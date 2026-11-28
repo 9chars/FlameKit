@@ -3237,8 +3237,12 @@ block with none in the bag, some in a magic chest, in the building tool's materi
 all in the game (0 Lua mods): broken. 4. Server with NO FlameKit (0 Lua mods, no Native; game none): WORKS. 5. Server
 Native only (0 Lua mods): WORKS. 6. Server Lua with 11 features: broken; 6 features: broken; 2 features (changes,
 server_save): broken. 7. Server main.lua replaced by ONE emf.log line (FlameKit's code does nothing): BROKEN.
-=> ANY Lua mod loaded on the server breaks the build menu's use of magic chests: EMF's Lua runtime (mods\lua\lua.dll
-1.40.0, EMF 0.6.19), not FlameKit's code. To report to EMF.
+=> (WRONG, see 14:26) looked like any Lua mod on the server breaks it. CONFOUND: with FlameKit's folder gone FlameKit Native
+also had no free_build_spots.txt, so no remembered-spot zones. 14:24 `fkbuild free off` on the server (live, 1-line Lua
+still in): owner 14:26 "I see all the inventory now". CAUSE: FlameKit Native's 15 remembered-spot zones in the server's
+zone list (they go in FIRST, right after clear_buildzones, since 0.15.460; the game's altar zones come after them).
+Likely fix: add FlameKit's zones after add_buildzones_server (post) so the altars keep their places. Server is in
+`fkbuild free off` now (no spot zones until a restart: spot builds are not protected meanwhile).
 TEST STATE LEFT (to undo): server emf\mods\flamekit\main.lua = the one-line test (original: _disabled_mods\main.lua.orig_1355,
 same md5 as the work folder's); the game: emf\mods\flamekit and flamekit_native moved to emf\mods.old\*_OFF_TEST_134x
 (also mods.old\flamekit_native_test_build_1324 = the test DLL); Bigger altar areas off; fk_blocks POOL_TEST_OFF = false.
