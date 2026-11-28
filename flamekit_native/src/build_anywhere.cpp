@@ -358,7 +358,9 @@ std::unordered_map<uint32_t, BoxSeen> g_seen;  // under g_seen_mx
 // adds them (after the bigger altar areas), kept from the last full rebuild: no player box while the player stands in
 // one, and the server's are written to altar_areas_server.txt for the Lua (no remembered spot for a piece in one).
 using Box = std::array<int64_t, 6>;
-struct Altars { std::vector<Box> cur, last; };
+// (0.15.563, owner 16:05 "yes": only the altars of the last full rebuild for the spots' base ids, so an altar that was
+// picked up or destroyed is not used any more) cur_info / last_info: the game's own values for each altar it added.
+struct Altars { std::vector<Box> cur, last; std::vector<AltarInfo> cur_info, last_info; };
 std::mutex g_altar_mx;
 std::unordered_map<void*, Altars> g_altar_boxes;  // under g_altar_mx
 void altar_add(void* bzs, const int64_t* b) {
@@ -370,6 +372,14 @@ void altar_new_pass(void* bzs) {  // a new rebuild: what was gathered is the lis
     Altars& a = g_altar_boxes[bzs];
     a.last.swap(a.cur);
     a.cur.clear();
+    a.last_info.swap(a.cur_info);
+    a.cur_info.clear();
+}
+// The altars (with their base ids) of zone list `bzs`'s last full rebuild.
+std::vector<AltarInfo> altar_last_info(void* bzs) {
+    std::lock_guard<std::mutex> lk(g_altar_mx);
+    auto it = g_altar_boxes.find(bzs);
+    return it == g_altar_boxes.end() ? std::vector<AltarInfo>{} : it->second.last_info;
 }
 // A copy of zone list `bzs`'s altar areas from its last full rebuild.
 std::vector<Box> altar_last(void* bzs) {
@@ -492,6 +502,7 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
         const int64_t sh = int64_t(g_spot_half.load() * 4294967296.0);
         const bool owners = TestBase(g_test_base.load()) != TestBase::None;  // (0.15.474) "none": owner 0 as before
         const int smode = g_spot_mode.load();
+        const std::vector<AltarInfo> live = altar_last_info(bzs);  // (0.15.563) altars that still exist
         const uint8_t slist = uint8_t(g_spot_list.load());
         for (const auto& c : spots) {  // (0.15.440) the remembered spots
             int64_t b[6] = {c[0] - sh, c[1] - sh, c[2] - sh, c[0] + sh, c[1] + sh, c[2] + sh};
@@ -508,16 +519,15 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
                 memcpy(no_base + 8, &h2, 8);
                 no_base[6] = uint8_t((no_base[6] & 0x0f) | 0x40);  // a version 4 GUID's marks, so it looks like any other
                 no_base[8] = uint8_t((no_base[8] & 0x3f) | 0x80);
-            } else if (smode != 0) {  // (0.15.563 TEST) the nearest real altar's base data
-                std::lock_guard<std::mutex> lk(g_altar_info_mx);
+            } else if (smode != 0) {  // (0.15.563) the nearest real altar's base data, among the altars of the last rebuild
                 double best = -1;
-                for (const auto& kv : g_altar_info) {
-                    const double dx = double(kv.second.cx - c[0]), dz = double(kv.second.cz - c[2]), d2 = dx * dx + dz * dz;
+                for (const AltarInfo& a : live) {
+                    const double dx = double(a.cx - c[0]), dz = double(a.cz - c[2]), d2 = dx * dx + dz * dz;
                     if (best < 0 || d2 < best) {
                         best = d2;
-                        abandoned = kv.second.abandoned;
-                        memcpy(no_base, kv.second.base_id, 16);
-                        if (smode == 2) owner_id = kv.second.entity;
+                        abandoned = a.abandoned;
+                        memcpy(no_base, a.base_id, 16);
+                        if (smode == 2) owner_id = a.entity;
                     }
                 }
             }
@@ -794,6 +804,10 @@ uint64_t add_zone_detour(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, i
         ai.entity = entity;
         ai.abandoned = abandoned;
         memcpy(ai.base_id, base_id, 16);
+        {
+            std::lock_guard<std::mutex> lk2(g_altar_mx);
+            g_altar_boxes[bzs].cur_info.push_back(ai);  // (0.15.563) this rebuild's altars
+        }
         std::lock_guard<std::mutex> lk(g_altar_info_mx);
         const bool fresh = g_altar_info.find(entity) == g_altar_info.end();
         g_altar_info[entity] = ai;

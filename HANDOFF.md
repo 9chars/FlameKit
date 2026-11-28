@@ -3291,3 +3291,10 @@ they are added) are taken out of list 0 for each call and put back (the diff emp
 freeze when a NEW remembered spot is made (a new static zone with a base id: once per 32 m cell). Server log: "Build zones
 changed" 13 times in the test run (was several a second). DLL f2eb29d4 on the local server and the owner's game.
 EMF gotcha learned: a hook_program post hook runs after EACH BATCH of a program (add_buildzones_server runs in several).
+**(16:05) spots' base ids from LIVE altars only** (owner "yes"): FlameKit kept every altar it ever saw (g_altar_info), so a
+spot near a picked-up/destroyed altar would keep a base id of a base that no longer exists (like the "own" ids that broke
+the magic chests). Now the altars of the zone list's LAST FULL REBUILD (Altars.cur_info/last_info, swapped in
+altar_new_pass, filled in add_zone_detour) give the spots their base ids. DLL 55b18d8e on the local server and the
+owner's game 16:08. Not tested yet: place a new altar near spots, then pick it up, and check the base's magic chests.
+State 16:08: all 21 FlameKit features on, Bigger altar areas on (experimental_world.json {}), fk_blocks: Granite City
+Wall + Red Luminescent Block (the other five deliberately out).
