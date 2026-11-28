@@ -213,6 +213,24 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
 using AddZoneFn = uint64_t (*)(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, int64_t* box, uint32_t entity,
                                uint8_t abandoned, void* base_id);
 AddZoneFn g_add_zone = nullptr;
+
+// (0.15.563, owner 2026-11-28 15:23 "what about actually fixing the source of the problem?", 15:29 "go and find it")
+// THE FREE BUILD FREEZES. The game's clear_buildzones (server exe 1287369: 0x1400f10d0) first calls the zone list's DIFF
+// (0x140920380, BuildZoneSystem*): it compares this step's list 0 (data bzs+0x10, count +0x18, 0x48-byte zones) with the
+// last one (+0xd8/+0xe0) by owner entity (+0x40) and box, records every added, moved and removed zone (0x68-byte records
+// at +0x100), then keeps a copy of the list (+0xd8) and empties the lists. Those records make the server reload what lies
+// in the zones and resend them to the players ("Build zones changed", then bursts of "Could not prune enough replication
+// states": the freezes). The moving Free build area moves every few metres, so it was a "changed" zone again and again.
+// Now the moving areas FlameKit put in (their owners: the players, per zone list) are taken out of the list just before
+// the diff: the game never sees them, so nothing is reloaded or resent. They are put in again after each add_buildzones
+// (FlameKit's zones), so the game's own "inside a building area?" queries during the step still find them (the cursor's
+// 0x14094a860 / 0x14094be60 / 0x14094a8f0 / 0x14094af20 all walk list 0). The remembered spots stay in the diff (they do
+// not move; a player's game learns them from the server's zone message). Signature checked unique in the server exe.
+using ZoneDiffFn = void (*)(void* bzs);
+ZoneDiffFn g_zone_diff = nullptr;
+std::mutex g_box_owner_mx;
+std::unordered_map<void*, std::set<uint32_t>> g_box_owners;  // zone list -> the owners of the moving areas FlameKit added
+std::atomic<uint64_t> g_boxes_hidden{0};
 std::atomic<int> g_zone_said{0};
 
 // (0.15.470, owner 07:30 "can you start figuring out how we can add the missing base data its looking for", 07:41
@@ -591,6 +609,10 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
             }
         }
         g_add_zone(bzs, 0, flag, 0, b, z_entity, z_abandoned, no_base);
+        if (z_entity != 0 && g_zone_diff) {  // (0.15.563) kept out of the game's diff (see g_zone_diff)
+            std::lock_guard<std::mutex> lk(g_box_owner_mx);
+            g_box_owners[bzs].insert(z_entity);
+        }
         g_boxes.fetch_add(1);
         if (w.is_server()) {  // (0.15.466) for the speed log
             std::lock_guard<std::mutex> lk(g_seen_mx);
@@ -689,6 +711,77 @@ void probe_add_server(void*, void*) {
 }
 void probe_add_client(void*, void*) {
     if (emf::World wc = emf::client_world()) after_add(wc.singleton("BuildZoneSystem"), "this game");
+}
+
+// (0.15.563) Takes the moving areas FlameKit put into list 0 of `bzs` out of it (the others close up) and returns them
+// (0x48 bytes each), so a game function can run as if they were not there; put_back appends them again.
+std::vector<uint8_t> take_boxes(void* bzs, const std::set<uint32_t>& owners) {
+    std::vector<uint8_t> out;
+    if (!bzs || owners.empty()) return out;
+    uint8_t* data = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(bzs) + 0x10);
+    uint64_t& count = *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(bzs) + 0x18);
+    if (!data || count > 100000) return out;
+    uint64_t kept = 0;
+    for (uint64_t i = 0; i < count; ++i) {
+        uint8_t* z = data + i * 0x48;
+        if (owners.count(*reinterpret_cast<uint32_t*>(z + 0x40))) {
+            out.insert(out.end(), z, z + 0x48);
+            continue;
+        }
+        if (kept != i) memmove(data + kept * 0x48, z, 0x48);
+        ++kept;
+    }
+    count = kept;
+    return out;
+}
+void put_back(void* bzs, const std::vector<uint8_t>& boxes) {
+    if (!bzs || boxes.empty()) return;
+    uint8_t* data = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(bzs) + 0x10);
+    uint64_t& count = *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(bzs) + 0x18);
+    memcpy(data + count * 0x48, boxes.data(), boxes.size());  // the slots they had: the capacity is unchanged
+    count += boxes.size() / 0x48;
+}
+std::set<uint32_t> box_owners(void* bzs, bool forget) {
+    std::lock_guard<std::mutex> lk(g_box_owner_mx);
+    auto it = g_box_owners.find(bzs);
+    if (it == g_box_owners.end()) return {};
+    std::set<uint32_t> o = it->second;
+    if (forget) it->second.clear();
+    return o;
+}
+
+// (0.15.563) before the game's diff: FlameKit's moving areas out of list 0 (see g_zone_diff). The diff then empties the
+// list, so they are not put back (FlameKit adds them again after add_buildzones).
+void zone_diff_detour(void* bzs) {
+    const std::vector<uint8_t> hidden = take_boxes(bzs, box_owners(bzs, true));
+    if (!hidden.empty() && g_boxes_hidden.fetch_add(1) < 2)
+        EMF_LOG(kMod, "free build: %zu moving area(s) kept out of the game's zone diff (list %p)", hidden.size() / 0x48, bzs);
+    g_zone_diff(bzs);
+}
+
+// (0.15.563, 15:41: the diff alone did not stop the freezes) Each step the server also gathers list 0's areas
+// (0x140932a30: every zone not abandoned, as float boxes; the same list goes into the save), hashes them (0x14068eca0)
+// and on a new hash logs "[ecs] Build zones changed" and updates what each player is sent (0x1407a4cf0 before it). The
+// moving areas are taken out for that gather and put back right after.
+// (0.15.563, 15:50: still "Build zones changed" several times a second while walking, and freezes when a new spot came)
+// A second gathering of list 0 (0x140941d30, hashed by 0x14068fc10, the other "Build zones changed") gets the same.
+using GatherFn = void* (*)(void* out, void* vec, void* bzs);
+GatherFn g_gather = nullptr;
+GatherFn g_gather2 = nullptr;
+void* gather2_detour(void* out, void* vec, void* bzs) {
+    const std::vector<uint8_t> hidden = take_boxes(bzs, box_owners(bzs, false));
+    void* r = g_gather2(out, vec, bzs);
+    put_back(bzs, hidden);
+    return r;
+}
+std::atomic<uint64_t> g_gather_hidden{0};
+void* gather_detour(void* out, void* vec, void* bzs) {
+    const std::vector<uint8_t> hidden = take_boxes(bzs, box_owners(bzs, false));
+    void* r = g_gather(out, vec, bzs);
+    put_back(bzs, hidden);
+    if (!hidden.empty() && g_gather_hidden.fetch_add(1) < 2)
+        EMF_LOG(kMod, "free build: %zu moving area(s) kept out of the game's zone gathering (list %p)", hidden.size() / 0x48, bzs);
+    return r;
 }
 
 uint64_t add_zone_detour(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, int64_t* box, uint32_t entity,
@@ -1617,6 +1710,23 @@ bool fk_build_anywhere_load(bool dedicated) {
                                       reinterpret_cast<void*>(&add_zone_detour), reinterpret_cast<void**>(&g_add_zone));
     EMF_LOG(kMod, "free build and bigger altar areas (up to x%.1f, the world's option): hook on addZone %s", kMaxFactor,
             al ? "installed" : "NOT installed");
+    {  // (0.15.563) the game's zone diff (see g_zone_diff)
+        const bool zd = emf::hook_pattern("flamekit: build zone diff (free build areas left out)",
+            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 70 45 33 C9 48 8D 71 10 4C 8B F1 45 8B F9 4C 39 89 E0",
+            reinterpret_cast<void*>(&zone_diff_detour), reinterpret_cast<void**>(&g_zone_diff));
+        if (!zd) g_zone_diff = nullptr;
+        const bool ga = zd && emf::hook_pattern("flamekit: build zone gathering (free build areas left out)",
+            "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 33 F6 0F 29 78 C8 4D 8B F0",
+            reinterpret_cast<void*>(&gather_detour), reinterpret_cast<void**>(&g_gather));
+        if (!ga) g_gather = nullptr;
+        const bool gb = zd && emf::hook_pattern("flamekit: build zone gathering 2 (free build areas left out)",
+            "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 45 33 FF 0F 29 78 C8 49 8B E8 48 C7 42 08 00 00 00 00 48 8B DA 48 8B F9 44 0F 29 40 B8 44 0F 29 48 A8 4D 39 78 18",
+            reinterpret_cast<void*>(&gather2_detour), reinterpret_cast<void**>(&g_gather2));
+        if (!gb) g_gather2 = nullptr;
+        EMF_LOG(kMod, "free build: hooks on the zone gatherings: %s, %s", ga ? "installed" : "NOT installed", gb ? "installed" : "NOT installed");
+        EMF_LOG(kMod, "free build: hook on the zone diff %s", zd ? "installed: the moving areas cause no reloads"
+                                                                 : "NOT installed (moving areas reload what lies in them, as before)");
+    }
     if (dedicated) {  // (0.15.537) the animal hold's hooks (see g_raid_hold)
         const bool c = emf::hook_pattern("flamekit: path request create (animal hold)", kPathCreateSig, reinterpret_cast<void*>(&path_create_detour),
                                          reinterpret_cast<void**>(&g_path_create));

@@ -3280,3 +3280,14 @@ name -> descriptor -> fn pointer at +0x10): server_cursor_no_prediction 0x14009c
 quest_entity_check 0x1401031a0 (copies list-0 boxes via 0x140932dd0 and tests points inline, int64 compares),
 player_control_not_predicted 0x1400cfa60, draw_buildzones 0x1400f4030. EMF's docs say the build-permission test "is not
 isolated"; the placement check is inside server_cursor_no_prediction (server) and client_cursor (the game). Not found yet.
+**(15:32-15:56) FREE BUILD FREEZES FIXED (owner 15:29 "go and find it"):** the cause: each move of the moving Free build
+area changed the server's zone list; the game then (a) recorded it in the zone DIFF (clear_buildzones -> 0x140920380) and
+(b) GATHERED list 0 twice per step (0x140932a30 and 0x140941d30, non-abandoned zones as float boxes), hashed them
+(0x14068eca0 / 0x14068fc10: "[ecs] Build zones changed" on a new hash) and updated what each player is sent (0x1407a4cf0),
+all from the server's per-step zone sync (in 0x1407bbeb0). FlameKit Native 0.15.563 hooks all three (EMF hook_pattern,
+signatures unique in the server exe, they also matched the game exe): the moving areas (owners recorded per zone list as
+they are added) are taken out of list 0 for each call and put back (the diff empties the list itself). Result (owner
+15:48/15:56): no freezes walking with Free build on; base magic chests still work; building outside works; one short
+freeze when a NEW remembered spot is made (a new static zone with a base id: once per 32 m cell). Server log: "Build zones
+changed" 13 times in the test run (was several a second). DLL f2eb29d4 on the local server and the owner's game.
+EMF gotcha learned: a hook_program post hook runs after EACH BATCH of a program (add_buildzones_server runs in several).
