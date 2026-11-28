@@ -3271,3 +3271,12 @@ replication states" (a freeze). Same with the spots on zero base ids (15:11) and
 there before today's fix (G-Portal's logs have 27,000+ of those lines since 11-15 anyway). Not fixed; the server is back
 on 0.15.563 (f67dbfe9) at 15:18. free_build_spot_base.txt removed (normal: altar). Idea not built: move the area less often
 (a coarser grid or a margin before it moves).
+**(15:25-) RESEARCH: Free build without a moving zone (owner 15:25 "lets see what you can find first before doing the
+fall back fixes").** Server exe (build 1287369, copy in claude_scratch\re\): addZone 0x140916310 builds a 0x48-byte record
+{box 0x30 (min xyz, max xyz int64), base id 0x10 at +0x30, owner entity u32 +0x40, flag +0x44, ownerKind +0x45, +0x46 =
+list 0 and not abandoned} and pushes it (0x140952ad0; vector {data +0, count +8, capacity +0x10}) onto list 0 at bzs+0x10,
+list 1 at bzs+0x38, list 2 at bzs+0x60. A list-0 zone passed with flag 1 is NOT added. Server program functions (from the
+name -> descriptor -> fn pointer at +0x10): server_cursor_no_prediction 0x14009cbd0, impact_simulation 0x140197cb0,
+quest_entity_check 0x1401031a0 (copies list-0 boxes via 0x140932dd0 and tests points inline, int64 compares),
+player_control_not_predicted 0x1400cfa60, draw_buildzones 0x1400f4030. EMF's docs say the build-permission test "is not
+isolated"; the placement check is inside server_cursor_no_prediction (server) and client_cursor (the game). Not found yet.
