@@ -3247,3 +3247,11 @@ TEST STATE LEFT (to undo): server emf\mods\flamekit\main.lua = the one-line test
 same md5 as the work folder's); the game: emf\mods\flamekit and flamekit_native moved to emf\mods.old\*_OFF_TEST_134x
 (also mods.old\flamekit_native_test_build_1324 = the test DLL); Bigger altar areas off; fk_blocks POOL_TEST_OFF = false.
 During the 1-line test FlameKit Native reloaded the Lua every 2 min (no heartbeat): expected.
+**0.15.563 FIX (owner 14:29 "we just need to fix it"):** build_anywhere.cpp: FlameKit's zones (remembered spots, Free build
+boxes) now go in AFTER the game's own zones: EMF hook_program post of add_buildzones_server / add_buildzones_client
+(g_after_add); the clear only starts each rebuild's altar list (altar_new_pass). Fallback (hooks refused): at the clear as
+before. Built (DLL 97da0c35), installed 14:31 on the local server and the owner's game (old DLLs kept as
+flamekit_native.dll.old_562), server main.lua back to the real one, the game's FlameKit and Native back from mods.old.
+Server log: "hooks after add_buildzones_server installed, add_buildzones_client installed", 15 remembered spot zones in.
+Lua: mod.json 0.15.563, changes.txt (two lines), Unlimited blocks (building.lua). Note: the game's building.lua had
+been replaced by an older one while it sat in mods.old (the updater?): copied again 14:33. Waiting for the owner's check.

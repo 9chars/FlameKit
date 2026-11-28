@@ -1,3 +1,7 @@
+0.15.563 Nov 28, 2026
+- Building: blocks kept in magic chests show in the build menu again. FlameKit's remembered Free build spots pushed the base's flame altar out of its place in the game's list of building areas; they now go in after the game's own areas. Needs FlameKit Native 0.15.563 on the server.
+- Building: new Unlimited blocks switch: each time you place a block, your bag is filled back up to a full stack of it.
+
 0.15.562 Nov 28, 2026
 - Servers: when EMF pauses FlameKit (the script ran too long), FlameKit Native now brings it back by itself within about a minute. Needs FlameKit Native 0.15.562 on the server.
 

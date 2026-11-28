@@ -399,6 +399,13 @@ void write_altar_areas(void* bzs) {
 // altar on the map. false (fkbuild clear off, or the program hooks could not be set): the old way, from inside the
 // game's addZone call for the first altar of each rebuild (no altar on the map: no Free build).
 std::atomic<bool> g_clear_path{true};
+// (0.15.563, owner 2026-11-28 13:04 "blocks from my magic chests are NOT showing up in the build menu", found 14:26: with
+// the remembered spots' zones out of the list (fkbuild free off) the build menu takes blocks from the magic chests again)
+// FlameKit's zones went in FIRST (right after the clear), ahead of the game's altar zones; the game's base storage lookup
+// then no longer found the base's magic chests. Now they go in AFTER the game's own zones: post of add_buildzones_server /
+// add_buildzones_client (EMF hook_program), so every altar keeps its place in the list. The clear still starts each
+// rebuild's altar list. false (those hooks could not be set): FlameKit's zones go in at the clear, as before.
+std::atomic<bool> g_after_add{false};
 // (0.15.461) Writes which way is in use to free_build_way.txt for the Lua part: "clear" (no altar needed) or "altar"
 // (the old way: the Building tab warns on a map without an altar).
 void write_way() {
@@ -419,7 +426,7 @@ int list0_flag(void* bzs) {
     return it == g_list0_flag.end() ? kFlagUnknown : it->second;
 }
 
-void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_clear = false) {
+void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_clear = false, bool new_pass = true) {
     // once per rebuild of the zone list: a new world step (on_tick) or (0.15.440) the altar that came first in the
     // last rebuild coming again (while the world loads, before any on_tick, the list is rebuilt too: the remembered
     // spots must be in it then). (0.15.460) Called right after the game emptied the list (from_clear): always a new one.
@@ -435,7 +442,7 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
         p.step = now;
         p.first = altar_entity;
     }
-    altar_new_pass(bzs);  // (0.15.443)
+    if (new_pass) altar_new_pass(bzs);  // (0.15.443) (0.15.563: done at the clear when the zones go in after the altars)
     if (!g_free_on.load()) return;  // fkbuild free off: the altar list only
     const std::vector<Box> altars = altar_last(bzs);
     emf::World ws = emf::server_world(), wc = emf::client_world();
@@ -579,10 +586,32 @@ void after_clear(void* bzs, const char* side) {
     add_player_boxes(bzs, uint8_t(known == kFlagUnknown ? 0 : known), 0, true);
 }
 void probe_clear_server(void*, void*) {
-    if (emf::World ws = emf::server_world()) after_clear(ws.singleton("BuildZoneSystem"), "server");
+    emf::World ws = emf::server_world();
+    if (!ws) return;
+    if (g_after_add.load() && g_clear_path.load()) altar_new_pass(ws.singleton("BuildZoneSystem"));  // (0.15.563) zones go in after the altars
+    else after_clear(ws.singleton("BuildZoneSystem"), "server");
 }
 void probe_clear_client(void*, void*) {
-    if (emf::World wc = emf::client_world()) after_clear(wc.singleton("BuildZoneSystem"), "this game");
+    emf::World wc = emf::client_world();
+    if (!wc) return;
+    if (g_after_add.load() && g_clear_path.load()) altar_new_pass(wc.singleton("BuildZoneSystem"));
+    else after_clear(wc.singleton("BuildZoneSystem"), "this game");
+}
+// (0.15.563) after the game added its own zones (the altars): FlameKit's zones go in at the end of the list.
+void after_add(void* bzs, const char* side) {
+    if (!bzs || !g_clear_path.load() || !g_after_add.load()) return;
+    const int known = list0_flag(bzs);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 2)
+        EMF_LOG(kMod, "free build (%s): FlameKit's zones go in after the game's own zones (list %p, flag %d)", side, bzs,
+                known == kFlagUnknown ? 0 : known);
+    add_player_boxes(bzs, uint8_t(known == kFlagUnknown ? 0 : known), 0, true, false);
+}
+void probe_add_server(void*, void*) {
+    if (emf::World ws = emf::server_world()) after_add(ws.singleton("BuildZoneSystem"), "server");
+}
+void probe_add_client(void*, void*) {
+    if (emf::World wc = emf::client_world()) after_add(wc.singleton("BuildZoneSystem"), "this game");
 }
 
 uint64_t add_zone_detour(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, int64_t* box, uint32_t entity,
@@ -1510,6 +1539,14 @@ bool fk_build_anywhere_load(bool dedicated) {
         const bool a = emf::api()->hook_program("clear_buildzones", nullptr, probe_clear_server, nullptr);
         const bool b = emf::api()->hook_program("clear_buildzones_client", nullptr, probe_clear_client, nullptr);
         g_clear_path = a && b;  // (0.15.460) both needed, else the old way
+        if (g_clear_path.load()) {  // (0.15.563) FlameKit's zones after the game's own (see g_after_add)
+            const bool c = emf::api()->hook_program("add_buildzones_server", nullptr, probe_add_server, nullptr);
+            const bool d = emf::api()->hook_program("add_buildzones_client", nullptr, probe_add_client, nullptr);
+            g_after_add = c && d;
+            EMF_LOG(kMod, "free build: hooks after add_buildzones_server %s, add_buildzones_client %s: FlameKit's zones go in %s",
+                    c ? "installed" : "NOT installed", d ? "installed" : "NOT installed",
+                    g_after_add.load() ? "after the game's own zones" : "right after the clear (as before)");
+        }
     } else {
         g_clear_path = false;
     }
