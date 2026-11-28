@@ -3265,3 +3265,9 @@ program's post hook after EACH BATCH and add_buildzones_server runs in several, 
 clear). 15:07 owner "the freezes are gone now"; server log: 0 "Could not prune". Test switch kept:
 free_build_spot_base.txt (no file = altar; "zero", "altarowner", "own", "list <n>"). DLL f67dbfe9 on the local server
 and the owner's game. free_build_test_base.txt on the local server = "owner" (normal).
+**(15:10-15:18) Free build freezes:** with Free build on outside the base, each move of the moving area (a 4 m grid,
+kAimStep; the local test size file says 16 m) is a "Build zones changed" followed by a burst of "Could not prune enough
+replication states" (a freeze). Same with the spots on zero base ids (15:11) and SAME WITH 0.15.562's DLL (15:16): it was
+there before today's fix (G-Portal's logs have 27,000+ of those lines since 11-15 anyway). Not fixed; the server is back
+on 0.15.563 (f67dbfe9) at 15:18. free_build_spot_base.txt removed (normal: altar). Idea not built: move the area less often
+(a coarser grid or a margin before it moves).
