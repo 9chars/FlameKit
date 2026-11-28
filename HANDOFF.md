@@ -3216,3 +3216,18 @@ levels are encoded as a 4x4 tiled copy (one 16-byte block). Client only. 11:46:5
 **#21 (12:02)** next: the Red Luminescent Block recipe; the owner will send what it should cost (now a copy of the blue one's: 5 + 5 of two items -> 100).
 **#21 (12:34-12:53) Red Luminescent Block recipe**: owner: "Cinder's Cradle Sand" x5 + "Magma Gel" x1, kept with the "Blocks - Luminescent" (right after the blue one). mod.lua recipe_inputs by debug name (resolved to GUIDs from every ItemInfo on both sides): Build_TerrainMaterial_T7_Dirt_AncientLand_Sand (57f712da-5ad3-4b31-b700-0f5761472b5e) x5, Material_T7_LavaPlant_Magma_Gel (aaaada0e-b056-4950-bead-71abb4a6d82e) x1; makes 100 (the blue one's). Owner 12:53: "it looks good".
 Open for #21: a FlameKit way to give the blocks; shipping fk_blocks to players and G-Portal (every player needs the same content mod; EML on the client).
+**(12:56-13:01) Unlimited blocks** (owner: an "Unlimited Block" in the Building tab; 12:59 "fill them up to a max stack size
+and keep it there"): features/building.lua, per player, saved (building.json "unlimited"); after each BuildingPlaceEvent
+of that player whose trackingItemId's debug name has "Block", his bag is filled back up to one full stack (items.max_stack)
+with emf.put (own_puts.note; one fill at a time per player and block). Live on the local server and the owner's game
+13:00 (Lua reload, no version bump yet; tests ALL PASSED both ways). Not tested in game yet (the owner moved to the
+magic chest question).
+**(13:04-13:38) "Blocks in magic chests do not show in the build menu" (all blocks, the game's too):** not FlameKit's pool
+insert (fk_blocks POOL_TEST_OFF test), not Bigger altar areas (switched off 13:13; the OWNER LEFT IT OFF: to switch back
+on), not FlameKit Native (game without it, checked by log 13:35: still missing; the 13:22 "they are there" was a misread,
+owner 13:36). Owner 13:37: a player reported it before the block mod. Steam: players report the build menu not listing
+blocks that are only in magic chests; one says the changelog wants at least one in the bag. Test native build with
+native_test_skip.txt switches was made (13:24, work folder out\ DLL 8c865836 is that TEST build: rebuild before any
+release) and its source was put back (repo and work folder = HEAD). The owner's game has the release 562 DLL again.
+Note: during the tests something put emf\mods\flamekit_native back (release DLL) when it was missing (13:32; cause not
+looked into).

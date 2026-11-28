@@ -99,6 +99,8 @@ local guid_of = material_guids()
 
 if not guid_of then print("[fk_blocks] no checked material list: placeVoxelMaterial left as copied") end
 
+local POOL_TEST_OFF = false  -- (13:05 TEST, see the pool step below; 13:10 not the cause: back on)
+
 local function add_block(b)
 	local new_id = content.add_item{
 		guid = b.guid, name_guid = b.name_guid, debug_name = b.debug_name, name = b.name, clone_of = b.clone_of,
@@ -175,7 +177,9 @@ local function add_block(b)
 	-- (10:02) still not placeable or in build mode's block list: build mode offers only the items of a
 	-- keen::VoxelBlueprintMaterialPool (by ItemId). The new block goes into every pool that has its source, after it.
 	local src_id = tonumber(game.assets.get_resource(b.clone_of, "keen::ItemInfo").data.itemId.value)
-	local pools = game.assets.get_resources_by_type("keen::VoxelBlueprintMaterialPoolRegistryResource") or {}
+	-- (13:05 TEST) owner: no block in his magic chests shows in the build menu's block list (the game's blocks too).
+	-- With POOL_TEST_OFF the new blocks are not put into the pool, to see whether that insert is what breaks it.
+	local pools = POOL_TEST_OFF and {} or game.assets.get_resources_by_type("keen::VoxelBlueprintMaterialPoolRegistryResource") or {}
 	local added = 0
 	for _, r in ipairs(pools) do
 		for _, pool in ipairs(r.data.materialPools or {}) do
