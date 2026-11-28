@@ -31,11 +31,8 @@ local BLOCKS = {
 		clone_of = GRANITE_BLOCK, material = 187,
 		recipe_guid = "7de822f7-cb42-4f34-aab1-966fd06aaffb",  -- FIXED as well (a save marks crafted recipes by its id)
 	},
-	-- (11:05, owner "do it": the other five real hidden materials; each a copy of the closest game block, with its recipe)
-	-- (11:15) off = true: the owner's game crashed again and again (6 starts 11:10-11:13) once these five were in; only
-	-- the City Wall (fine 10:59-11:05) stays on until the crash is found. (11:20, owner: test group 1 first: the
-	-- House Wall and both House Roofs are on again; Red Glow Dirt and White Block stay off: no crash.) (11:29, owner:
-	-- Red Glow Dirt next: on; White Block off.)
+	-- (11:05, owner "do it": the other five real hidden materials, each a copy of the closest game block with its recipe.
+	-- One of them crashed the game at load: most likely White Block, as the others ran fine when tested one group at a time.)
 	-- (11:29, owner: "take them all out except for the Granite city wall block") 188 House Wall, 189 / 190 House Roof 1 / 2
 	-- looked like the game's Granite and Granite roofs: removed. Their GUIDs are retired, never to be used again:
 	-- b7e9db6a-84d9-4a1c-8f1c-50ca5467f6d6 37928d8f-5cc1-447d-9215-7400ae6cf196 77e83ac2-808e-4cb7-81d2-7ba858bb41f2
@@ -99,14 +96,13 @@ local guid_of = material_guids()
 
 if not guid_of then print("[fk_blocks] no checked material list: placeVoxelMaterial left as copied") end
 
-local POOL_TEST_OFF = false  -- (13:05 TEST, see the pool step below; 13:10 not the cause: back on)
 
 local function add_block(b)
 	local new_id = content.add_item{
 		guid = b.guid, name_guid = b.name_guid, debug_name = b.debug_name, name = b.name, clone_of = b.clone_of,
 		edit = function(it)
 			it.equipment.voxelData.placeVoxelMaterialId = b.material
-			local g = b.material_guid or (guid_of and guid_of(b.material))
+			local g = guid_of and guid_of(b.material)
 			if g then it.equipment.voxelData.placeVoxelMaterial = g end
 			print(string.format("[fk_blocks] %s placeVoxelMaterial %s", b.debug_name, tostring(it.equipment.voxelData.placeVoxelMaterial)))
 		end,
@@ -177,9 +173,7 @@ local function add_block(b)
 	-- (10:02) still not placeable or in build mode's block list: build mode offers only the items of a
 	-- keen::VoxelBlueprintMaterialPool (by ItemId). The new block goes into every pool that has its source, after it.
 	local src_id = tonumber(game.assets.get_resource(b.clone_of, "keen::ItemInfo").data.itemId.value)
-	-- (13:05 TEST) owner: no block in his magic chests shows in the build menu's block list (the game's blocks too).
-	-- With POOL_TEST_OFF the new blocks are not put into the pool, to see whether that insert is what breaks it.
-	local pools = POOL_TEST_OFF and {} or game.assets.get_resources_by_type("keen::VoxelBlueprintMaterialPoolRegistryResource") or {}
+	local pools = game.assets.get_resources_by_type("keen::VoxelBlueprintMaterialPoolRegistryResource") or {}
 	local added = 0
 	for _, r in ipairs(pools) do
 		for _, pool in ipairs(r.data.materialPools or {}) do
@@ -270,8 +264,7 @@ end
 
 -- one block failing (a game update moved its source) leaves the others in place
 for _, b in ipairs(BLOCKS) do
-	local ok, err = true, nil
-	if b.off then print(string.format("[fk_blocks] %s is off", b.debug_name)) else ok, err = pcall(add_block, b) end
+	local ok, err = pcall(add_block, b)
 	if not ok then print(string.format("[fk_blocks] %s FAILED: %s", b.debug_name, tostring(err))) end
 end
 

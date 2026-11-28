@@ -215,19 +215,19 @@ using AddZoneFn = uint64_t (*)(void* bzs, uint8_t list, uint8_t flag, uint8_t ow
 AddZoneFn g_add_zone = nullptr;
 
 // (0.15.563, owner 2026-11-28 15:23 "what about actually fixing the source of the problem?", 15:29 "go and find it")
-// THE FREE BUILD FREEZES. The game's clear_buildzones (server exe 1287369: 0x1400f10d0) first calls the zone list's DIFF
-// (0x140920380, BuildZoneSystem*): it compares this step's list 0 (data bzs+0x10, count +0x18, 0x48-byte zones) with the
-// last one (+0xd8/+0xe0) by owner entity (+0x40) and box, records every added, moved and removed zone (0x68-byte records
-// at +0x100), then keeps a copy of the list (+0xd8) and empties the lists. Those records make the server reload what lies
-// in the zones and resend them to the players ("Build zones changed", then bursts of "Could not prune enough replication
-// states": the freezes). The moving Free build area moves every few metres, so it was a "changed" zone again and again.
-// The server also GATHERS list 0 twice per step and hashes it ("Build zones changed" on a new hash, then updates what
-// each player is sent): that was the per-move work. The moving areas FlameKit put in (their owners: the players, per zone
-// list) are taken out of list 0 for those two gatherings and put back right after. (Not for the diff: see
-// zone_diff_detour.) They are put in again after each add_buildzones
-// (FlameKit's zones), so the game's own "inside a building area?" queries during the step still find them (the cursor's
-// 0x14094a860 / 0x14094be60 / 0x14094a8f0 / 0x14094af20 all walk list 0). The remembered spots stay in the diff (they do
-// not move; a player's game learns them from the server's zone message). Signature checked unique in the server exe.
+// THE FREE BUILD FREEZES. Each step the server GATHERS list 0 of the zone list (data bzs+0x10, count +0x18, 0x48-byte
+// zones) twice (server exe 1287369: 0x140932a30 and 0x140941d30, every zone not abandoned, as float boxes), hashes it
+// (0x14068eca0 / 0x14068fc10) and on a new hash logs "[ecs] Build zones changed" and updates what each player is sent
+// (0x1407a4cf0; all from the per-step zone sync in 0x1407bbeb0). The moving Free build area moves every few metres, so
+// the hash changed again and again, followed by bursts of "Could not prune enough replication states": the freezes. The
+// moving areas FlameKit put in (their owners: the players, per zone list) are taken out of list 0 for those two
+// gatherings and put back right after (owner 15:48/15:56/16:29: no freezes). They stay in list 0 for everything else:
+// the game's own "inside a building area?" queries (the cursor's 0x14094a860 / 0x14094be60 / 0x14094a8f0 / 0x14094af20
+// all walk list 0) and the zone DIFF (clear_buildzones 0x1400f10d0 -> 0x140920380: compares the list with the last one by
+// owner (+0x40) and box, records added / moved / removed zones, keeps a copy at +0xd8 and empties the lists), whose
+// "added" records are what clear the shroud in a new building area (hidden there too: "Cannot build in Shroud", 16:18).
+// The diff hook only forgets each rebuild's moving-area owners (the diff empties the list). Signatures checked unique in
+// the server exe; they also match the game's exe.
 using ZoneDiffFn = void (*)(void* bzs);
 ZoneDiffFn g_zone_diff = nullptr;
 std::mutex g_box_owner_mx;
@@ -440,14 +440,10 @@ std::atomic<bool> g_after_add{false};
 // "altar" "I do see all the inventory now"). Tested and NOT the cause: FlameKit's zones before the altars (14:35), their
 // owner ids (owner 0: 14:36); a base id of FlameKit's own per spot does NOT work either (14:48). So every FlameKit zone
 // that stays (a remembered spot) carries the base id and abandoned flag of the NEAREST REAL FLAME ALTAR (the game's own
-// values for that altar, from its addZone calls); its owner stays its own. No altar known yet: no base id. (A player's
-// moving Free build area keeps none: with a base id each move resent the whole base and locked the game up, 14:54.)
-// Test switch: free_build_spot_base.txt (the server's FlameKit folder, read every 15 steps): what a remembered spot's zone gets.
-// "altar" (or no file: the normal way): the base id and abandoned flag of the nearest real flame altar (its owner stays
-// the spot's own); "zero": no base id (before 0.15.563: breaks the magic chests); "altarowner": that altar's entity as
-// the owner too; "own": a base id of FlameKit's own per spot (does not work); optional "list <n>": the zone list number.
-std::atomic<int> g_spot_mode{1};  // 0 zero, 1 altar (the normal way since 0.15.563), 2 altarowner, 3 own (tested 14:48: does NOT work)
-std::atomic<int> g_spot_list{0};
+// values for that altar, from its addZone calls), among the altars of the zone list's last full rebuild (16:05: an altar
+// picked up or destroyed is not used any more; tested 16:17); its owner stays its own. No altar: no base id (then there
+// is no base and no magic chest to break). A player's moving Free build area keeps none: with a base id each move resent
+// the whole base and locked the game up (14:54).
 // (0.15.461) Writes which way is in use to free_build_way.txt for the Lua part: "clear" (no altar needed) or "altar"
 // (the old way: the Building tab warns on a map without an altar).
 void write_way() {
@@ -502,37 +498,22 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
         }
         const int64_t sh = int64_t(g_spot_half.load() * 4294967296.0);
         const bool owners = TestBase(g_test_base.load()) != TestBase::None;  // (0.15.474) "none": owner 0 as before
-        const int smode = g_spot_mode.load();
         const std::vector<AltarInfo> live = altar_last_info(bzs);  // (0.15.563) altars that still exist
-        const uint8_t slist = uint8_t(g_spot_list.load());
         for (const auto& c : spots) {  // (0.15.440) the remembered spots
             int64_t b[6] = {c[0] - sh, c[1] - sh, c[2] - sh, c[0] + sh, c[1] + sh, c[2] + sh};
             uint8_t no_base[16] = {};
-            uint32_t owner_id = owners ? spot_owner(w, c) : 0;  // (0.15.474) its own owner id
+            const uint32_t owner_id = owners ? spot_owner(w, c) : 0;  // (0.15.474) its own owner id
             uint8_t abandoned = 0;
-            if (smode == 3) {  // (0.15.563 TEST, owner 14:41 "#2") a base id of FlameKit's own per spot, from its centre
-                uint64_t h1 = 1469598103934665603ull, h2 = 0x46b5f1d2a5c3e917ull;
-                for (int k = 0; k < 3; ++k) {
-                    h1 = (h1 ^ uint64_t(c[k])) * 1099511628211ull;
-                    h2 = (h2 ^ uint64_t(c[k] >> 16)) * 0x100000001b3ull + 0x9e3779b97f4a7c15ull;
-                }
-                memcpy(no_base, &h1, 8);
-                memcpy(no_base + 8, &h2, 8);
-                no_base[6] = uint8_t((no_base[6] & 0x0f) | 0x40);  // a version 4 GUID's marks, so it looks like any other
-                no_base[8] = uint8_t((no_base[8] & 0x3f) | 0x80);
-            } else if (smode != 0) {  // (0.15.563) the nearest real altar's base data, among the altars of the last rebuild
-                double best = -1;
-                for (const AltarInfo& a : live) {
-                    const double dx = double(a.cx - c[0]), dz = double(a.cz - c[2]), d2 = dx * dx + dz * dz;
-                    if (best < 0 || d2 < best) {
-                        best = d2;
-                        abandoned = a.abandoned;
-                        memcpy(no_base, a.base_id, 16);
-                        if (smode == 2) owner_id = a.entity;
-                    }
+            double best = -1;  // (0.15.563) the nearest real altar's base id and abandoned flag (THE MAGIC CHEST FIX, above)
+            for (const AltarInfo& a : live) {
+                const double dx = double(a.cx - c[0]), dz = double(a.cz - c[2]), d2 = dx * dx + dz * dz;
+                if (best < 0 || d2 < best) {
+                    best = d2;
+                    abandoned = a.abandoned;
+                    memcpy(no_base, a.base_id, 16);
                 }
             }
-            g_add_zone(bzs, slist, flag, 0, b, owner_id, abandoned, no_base);
+            g_add_zone(bzs, 0, flag, 0, b, owner_id, abandoned, no_base);
         }
         static std::atomic<int> spots_said{0};
         if (!spots.empty() && spots_said.fetch_add(1) == 0)
@@ -1156,24 +1137,6 @@ void write_places(emf::World w) {
                 names.size(), pool_size);
 }
 
-void read_spot_base() {  // (0.15.563 TEST) see g_spot_mode
-    char w[16] = {}, l[8] = {};
-    int n = 0;
-    if (FILE* f = _wfopen(lua_file(L"free_build_spot_base.txt").c_str(), L"r")) {
-        if (fscanf(f, "%15s", w) != 1) w[0] = 0;
-        if (fscanf(f, "%7s %d", l, &n) != 2 || strcmp(l, "list") != 0 || n < 0 || n > 7) n = 0;
-        fclose(f);
-    }
-    const int mode = strcmp(w, "own") == 0 ? 3 : strcmp(w, "altarowner") == 0 ? 2 : strcmp(w, "zero") == 0 ? 0 : 1;  // (no file: altar)
-    if (mode != g_spot_mode.load() || n != g_spot_list.load()) {
-        g_spot_mode = mode;
-        g_spot_list = n;
-        EMF_LOG(kMod, "free build (server): TEST remembered spots' zones from free_build_spot_base.txt: %s, list %d",
-                mode == 3 ? "a base id of FlameKit's own per spot" : mode == 2 ? "the nearest altar's base id, abandoned flag and owner" : mode == 1 ? "the nearest altar's base id and abandoned flag"
-                                                                                       : "no base id (as before)", n);
-    }
-}
-
 void read_test_base() {  // (0.15.470) see g_test_base
     char w[16] = {};
     unsigned long fixed = 0;
@@ -1742,8 +1705,8 @@ bool fk_build_anywhere_load(bool dedicated) {
             reinterpret_cast<void*>(&gather2_detour), reinterpret_cast<void**>(&g_gather2));
         if (!gb) g_gather2 = nullptr;
         EMF_LOG(kMod, "free build: hooks on the zone gatherings: %s, %s", ga ? "installed" : "NOT installed", gb ? "installed" : "NOT installed");
-        EMF_LOG(kMod, "free build: hook on the zone diff %s", zd ? "installed: the moving areas cause no reloads"
-                                                                 : "NOT installed (moving areas reload what lies in them, as before)");
+        EMF_LOG(kMod, "free build: hook on the zone diff %s", zd ? "installed (it forgets each rebuild's moving areas)"
+                                                                 : "NOT installed (the moving areas are not kept out of the gatherings)");
     }
     if (dedicated) {  // (0.15.537) the animal hold's hooks (see g_raid_hold)
         const bool c = emf::hook_pattern("flamekit: path request create (animal hold)", kPathCreateSig, reinterpret_cast<void*>(&path_create_detour),
@@ -1844,7 +1807,6 @@ bool fk_build_anywhere_load(bool dedicated) {
                 static uint32_t places_n = 0;
                 if (places_n++ % 120 == 2) write_places(w);  // (0.15.488) every 30 s (120 x 15 steps), the first 0.5 s after the start
                 read_test_base();  // (0.15.470)
-                read_spot_base();  // (0.15.563 TEST)
                 read_list(L"free_build_server.txt", g_free_server, g_alt_server, "server");
                 read_spots("server");
                 read_factor(L"altar_size_server.txt", "server", kMaxFactor);

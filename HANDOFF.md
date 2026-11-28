@@ -3307,3 +3307,13 @@ only -> shroud OK and no freezes (owner 16:29; "Build zones changed" 6 a minute 
 records are what clear the shroud in a new building area. Final (DLL 101af009, local server + owner's game 16:33): the
 diff hook only forgets the rebuild's moving-area owners; the two gathering hooks hide them. Test switch removed (files
 renamed *.old_test). Note: the diff hook's log line still says "the moving areas cause no reloads" (wording only).
+**(16:36-16:40) CLEANUP (owner "yes clean it all up"):** build_anywhere.cpp: the spots' test switch (free_build_spot_base.txt,
+modes own / altarowner / list) removed: spots always take the nearest live altar's base id (none when there is no
+altar); the zone diff hook's log line and the freeze comment rewritten to what was found. fk_blocks: POOL_TEST_OFF, the
+`off` flag and the unused material_guid gone (the retired GUIDs stay listed). Kept as is (works, would need a new test
+round): FlameKit's zones going in after add_buildzones (g_after_add) and the diff hook that only forgets owners.
+Test files moved (nothing deleted) to EnshroudedServer\_to_delete\ (server_flamekit_tests: free_build_hide/spot_base,
+free_build_test_base.txt "owner", free_build_test_size.txt "16" -> the local Free build area is the normal 24 m again;
+server_dll_copies; disabled_mods_tests) and the game's emf\_to_delete\ (old 562 DLL, the 13:24 test DLL folder, two
+test files). Kept: claude_scratch\re\enshrouded_server.exe (22 MB, for more digging). DLL 6ca6b001 on the local server
+and the owner's game 16:40. Still untested in game: Unlimited blocks.
