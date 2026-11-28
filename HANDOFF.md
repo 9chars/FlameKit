@@ -3231,3 +3231,15 @@ native_test_skip.txt switches was made (13:24, work folder out\ DLL 8c865836 is 
 release) and its source was put back (repo and work folder = HEAD). The owner's game has the release 562 DLL again.
 Note: during the tests something put emf\mods\flamekit_native back (release DLL) when it was missing (13:32; cause not
 looked into).
+**(13:40-14:21) MAGIC CHESTS, CLEAN RETEST (owner: "redo all the tests from the very start", same check each time: a
+block with none in the bag, some in a magic chest, in the building tool's material list):**
+1. Normal (FlameKit + Native in game and server, fk_blocks): broken. 2. No Native in the game: broken. 3. No FlameKit at
+all in the game (0 Lua mods): broken. 4. Server with NO FlameKit (0 Lua mods, no Native; game none): WORKS. 5. Server
+Native only (0 Lua mods): WORKS. 6. Server Lua with 11 features: broken; 6 features: broken; 2 features (changes,
+server_save): broken. 7. Server main.lua replaced by ONE emf.log line (FlameKit's code does nothing): BROKEN.
+=> ANY Lua mod loaded on the server breaks the build menu's use of magic chests: EMF's Lua runtime (mods\lua\lua.dll
+1.40.0, EMF 0.6.19), not FlameKit's code. To report to EMF.
+TEST STATE LEFT (to undo): server emf\mods\flamekit\main.lua = the one-line test (original: _disabled_mods\main.lua.orig_1355,
+same md5 as the work folder's); the game: emf\mods\flamekit and flamekit_native moved to emf\mods.old\*_OFF_TEST_134x
+(also mods.old\flamekit_native_test_build_1324 = the test DLL); Bigger altar areas off; fk_blocks POOL_TEST_OFF = false.
+During the 1-line test FlameKit Native reloaded the Lua every 2 min (no heartbeat): expected.
