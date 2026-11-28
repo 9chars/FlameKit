@@ -3301,3 +3301,9 @@ Wall + Red Luminescent Block (the other five deliberately out).
 **(16:17) altar removal tested** (owner, his own way): a new spot next to an existing altar (16:11, 2960 2448), then that
 altar removed (16:13, altar areas 16 -> 15): base magic chests still work, no "Could not prune". (The owner had used
 Forget all spots earlier: 0 spots at the 16:07 start.)
+**(16:18-16:33) "Cannot build in Shroud" (owner 16:18) from the diff hook:** tested live with a temporary switch file:
+moving area hidden from the diff only -> shroud blocked; hidden from nothing -> shroud OK; hidden from the two gatherings
+only -> shroud OK and no freezes (owner 16:29; "Build zones changed" 6 a minute instead of 300-500). So the diff's "added"
+records are what clear the shroud in a new building area. Final (DLL 101af009, local server + owner's game 16:33): the
+diff hook only forgets the rebuild's moving-area owners; the two gathering hooks hide them. Test switch removed (files
+renamed *.old_test). Note: the diff hook's log line still says "the moving areas cause no reloads" (wording only).

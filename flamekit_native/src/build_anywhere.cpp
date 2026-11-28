@@ -221,8 +221,10 @@ AddZoneFn g_add_zone = nullptr;
 // at +0x100), then keeps a copy of the list (+0xd8) and empties the lists. Those records make the server reload what lies
 // in the zones and resend them to the players ("Build zones changed", then bursts of "Could not prune enough replication
 // states": the freezes). The moving Free build area moves every few metres, so it was a "changed" zone again and again.
-// Now the moving areas FlameKit put in (their owners: the players, per zone list) are taken out of the list just before
-// the diff: the game never sees them, so nothing is reloaded or resent. They are put in again after each add_buildzones
+// The server also GATHERS list 0 twice per step and hashes it ("Build zones changed" on a new hash, then updates what
+// each player is sent): that was the per-move work. The moving areas FlameKit put in (their owners: the players, per zone
+// list) are taken out of list 0 for those two gatherings and put back right after. (Not for the diff: see
+// zone_diff_detour.) They are put in again after each add_buildzones
 // (FlameKit's zones), so the game's own "inside a building area?" queries during the step still find them (the cursor's
 // 0x14094a860 / 0x14094be60 / 0x14094a8f0 / 0x14094af20 all walk list 0). The remembered spots stay in the diff (they do
 // not move; a player's game learns them from the server's zone message). Signature checked unique in the server exe.
@@ -230,7 +232,6 @@ using ZoneDiffFn = void (*)(void* bzs);
 ZoneDiffFn g_zone_diff = nullptr;
 std::mutex g_box_owner_mx;
 std::unordered_map<void*, std::set<uint32_t>> g_box_owners;  // zone list -> the owners of the moving areas FlameKit added
-std::atomic<uint64_t> g_boxes_hidden{0};
 std::atomic<int> g_zone_said{0};
 
 // (0.15.470, owner 07:30 "can you start figuring out how we can add the missing base data its looking for", 07:41
@@ -762,10 +763,13 @@ std::set<uint32_t> box_owners(void* bzs, bool forget) {
 
 // (0.15.563) before the game's diff: FlameKit's moving areas out of list 0 (see g_zone_diff). The diff then empties the
 // list, so they are not put back (FlameKit adds them again after add_buildzones).
+// (0.15.563, owner 16:18 "Cannot build in Shroud", tested live 16:26-16:29) The moving areas are NOT kept out of the diff
+// itself: the diff's "added" records are what clears the shroud in a new building area, so hidden there the player got
+// "Cannot build in Shroud". Kept out of the two gatherings only, there are no freezes either (16:29: 6 "Build zones changed"
+// in a minute instead of 300 to 500). The diff empties list 0, so the owners of this rebuild's moving areas are forgotten
+// here (FlameKit adds the areas again after add_buildzones).
 void zone_diff_detour(void* bzs) {
-    const std::vector<uint8_t> hidden = take_boxes(bzs, box_owners(bzs, true));
-    if (!hidden.empty() && g_boxes_hidden.fetch_add(1) < 2)
-        EMF_LOG(kMod, "free build: %zu moving area(s) kept out of the game's zone diff (list %p)", hidden.size() / 0x48, bzs);
+    box_owners(bzs, true);
     g_zone_diff(bzs);
 }
 
