@@ -3298,3 +3298,6 @@ altar_new_pass, filled in add_zone_detour) give the spots their base ids. DLL 55
 owner's game 16:08. Not tested yet: place a new altar near spots, then pick it up, and check the base's magic chests.
 State 16:08: all 21 FlameKit features on, Bigger altar areas on (experimental_world.json {}), fk_blocks: Granite City
 Wall + Red Luminescent Block (the other five deliberately out).
+**(16:17) altar removal tested** (owner, his own way): a new spot next to an existing altar (16:11, 2960 2448), then that
+altar removed (16:13, altar areas 16 -> 15): base magic chests still work, no "Could not prune". (The owner had used
+Forget all spots earlier: 0 spots at the 16:07 start.)
