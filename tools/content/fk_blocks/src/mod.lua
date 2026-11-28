@@ -31,13 +31,6 @@ local BLOCKS = {
 		clone_of = GRANITE_BLOCK, material = 187,
 		recipe_guid = "7de822f7-cb42-4f34-aab1-966fd06aaffb",  -- FIXED as well (a save marks crafted recipes by its id)
 	},
-	-- (11:05, owner "do it": the other five real hidden materials, each a copy of the closest game block with its recipe.
-	-- One of them crashed the game at load: most likely White Block, as the others ran fine when tested one group at a time.)
-	-- (11:29, owner: "take them all out except for the Granite city wall block") 188 House Wall, 189 / 190 House Roof 1 / 2
-	-- looked like the game's Granite and Granite roofs: removed. Their GUIDs are retired, never to be used again:
-	-- b7e9db6a-84d9-4a1c-8f1c-50ca5467f6d6 37928d8f-5cc1-447d-9215-7400ae6cf196 77e83ac2-808e-4cb7-81d2-7ba858bb41f2
-	-- 26bcadbc-0ba2-471e-964f-a61c11edc39d dee8b40e-18a1-49c7-a6db-ae4086263ee7 62785035-7c19-46ef-80c5-5eae9f5d1489
-	-- a957e9dd-2408-4d9e-b18c-e32c0553a652 63da9546-d8a5-42df-9eba-60b07b75699f 40e04632-7c67-4052-bbb7-72b18cd146b9
 	{  -- material 175: red glow dirt (Glowdirt_02)
 		guid = "429f63c5-2e8f-4ba0-becd-646edf4cf8aa", name_guid = "3cde4eb8-1274-4b5a-8ebe-5e1c8b62f306",
 		recipe_guid = "660c49b9-cae4-4e06-abcb-726aef0ce322",
@@ -47,9 +40,6 @@ local BLOCKS = {
 		recipe_inputs = {{"Build_TerrainMaterial_T7_Dirt_AncientLand_Sand", 5}, {"Material_T7_LavaPlant_Magma_Gel", 1}},  -- (11:35/11:44, owner: the copied icon is blue; a picture of its own)
 		clone_of = GLOWDIRT_BLUE, material = 175,
 	},
-	-- (11:35, owner: "forget about the white block I don't want it") 134 White Block removed (it was off: one of it or
-	-- the red one crashed the game, and the red one runs fine). Retired GUIDs, never to be used again:
-	-- 8f2e04ad-0337-49a8-82d8-617c970106f2 a969dc13-3f13-4619-ac55-989cb0f97ab7 4c7e8056-73c9-45ee-a869-38b5df25b252
 }
 
 -- (09:53) The block could not be placed or picked in build mode: the copy kept Granite's placeVoxelMaterial GUID
