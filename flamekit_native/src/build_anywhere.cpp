@@ -406,6 +406,19 @@ std::atomic<bool> g_clear_path{true};
 // add_buildzones_client (EMF hook_program), so every altar keeps its place in the list. The clear still starts each
 // rebuild's altar list. false (those hooks could not be set): FlameKit's zones go in at the clear, as before.
 std::atomic<bool> g_after_add{false};
+// (0.15.563, owner 14:29 "we just need to fix it") THE MAGIC CHEST FIX: a zone in list 0 with no base id (all zero)
+// makes the game's build menu stop taking blocks from the base's magic chests (all of them, everywhere: owner 14:40 with
+// "altar" "I do see all the inventory now"). Tested and NOT the cause: FlameKit's zones before the altars (14:35), their
+// owner ids (owner 0: 14:36); a base id of FlameKit's own per spot does NOT work either (14:48). So every FlameKit zone
+// that stays (a remembered spot) carries the base id and abandoned flag of the NEAREST REAL FLAME ALTAR (the game's own
+// values for that altar, from its addZone calls); its owner stays its own. No altar known yet: no base id. (A player's
+// moving Free build area keeps none: with a base id each move resent the whole base and locked the game up, 14:54.)
+// Test switch: free_build_spot_base.txt (the server's FlameKit folder, read every 15 steps): what a remembered spot's zone gets.
+// "altar" (or no file: the normal way): the base id and abandoned flag of the nearest real flame altar (its owner stays
+// the spot's own); "zero": no base id (before 0.15.563: breaks the magic chests); "altarowner": that altar's entity as
+// the owner too; "own": a base id of FlameKit's own per spot (does not work); optional "list <n>": the zone list number.
+std::atomic<int> g_spot_mode{1};  // 0 zero, 1 altar (the normal way since 0.15.563), 2 altarowner, 3 own (tested 14:48: does NOT work)
+std::atomic<int> g_spot_list{0};
 // (0.15.461) Writes which way is in use to free_build_way.txt for the Lua part: "clear" (no altar needed) or "altar"
 // (the old way: the Building tab warns on a map without an altar).
 void write_way() {
@@ -460,10 +473,37 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
         }
         const int64_t sh = int64_t(g_spot_half.load() * 4294967296.0);
         const bool owners = TestBase(g_test_base.load()) != TestBase::None;  // (0.15.474) "none": owner 0 as before
+        const int smode = g_spot_mode.load();
+        const uint8_t slist = uint8_t(g_spot_list.load());
         for (const auto& c : spots) {  // (0.15.440) the remembered spots
             int64_t b[6] = {c[0] - sh, c[1] - sh, c[2] - sh, c[0] + sh, c[1] + sh, c[2] + sh};
             uint8_t no_base[16] = {};
-            g_add_zone(bzs, 0, flag, 0, b, owners ? spot_owner(w, c) : 0, 0, no_base);  // (0.15.474) its own owner id
+            uint32_t owner_id = owners ? spot_owner(w, c) : 0;  // (0.15.474) its own owner id
+            uint8_t abandoned = 0;
+            if (smode == 3) {  // (0.15.563 TEST, owner 14:41 "#2") a base id of FlameKit's own per spot, from its centre
+                uint64_t h1 = 1469598103934665603ull, h2 = 0x46b5f1d2a5c3e917ull;
+                for (int k = 0; k < 3; ++k) {
+                    h1 = (h1 ^ uint64_t(c[k])) * 1099511628211ull;
+                    h2 = (h2 ^ uint64_t(c[k] >> 16)) * 0x100000001b3ull + 0x9e3779b97f4a7c15ull;
+                }
+                memcpy(no_base, &h1, 8);
+                memcpy(no_base + 8, &h2, 8);
+                no_base[6] = uint8_t((no_base[6] & 0x0f) | 0x40);  // a version 4 GUID's marks, so it looks like any other
+                no_base[8] = uint8_t((no_base[8] & 0x3f) | 0x80);
+            } else if (smode != 0) {  // (0.15.563 TEST) the nearest real altar's base data
+                std::lock_guard<std::mutex> lk(g_altar_info_mx);
+                double best = -1;
+                for (const auto& kv : g_altar_info) {
+                    const double dx = double(kv.second.cx - c[0]), dz = double(kv.second.cz - c[2]), d2 = dx * dx + dz * dz;
+                    if (best < 0 || d2 < best) {
+                        best = d2;
+                        abandoned = kv.second.abandoned;
+                        memcpy(no_base, kv.second.base_id, 16);
+                        if (smode == 2) owner_id = kv.second.entity;
+                    }
+                }
+            }
+            g_add_zone(bzs, slist, flag, 0, b, owner_id, abandoned, no_base);
         }
         static std::atomic<int> spots_said{0};
         if (!spots.empty() && spots_said.fetch_add(1) == 0)
@@ -532,6 +572,9 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
         const TestBase tb = w.is_server() ? TestBase(g_test_base.load()) : TestBase::Owner;  // (0.15.474) this game: owner = the player
         if (tb == TestBase::Entity || tb == TestBase::Owner) {  // (0.15.474) the moving area's owner: the player
             z_entity = id;
+            // (0.15.563) NOT the nearest altar's base id here: tried 14:50, the moving area then made the server resend
+            // that whole base each time it moved ("Could not prune enough replication states", the owner's game locked up,
+            // 14:54). It keeps no base id; it is only there outside altar areas, while its player builds.
         } else if (tb == TestBase::Fixed) {
             z_entity = g_test_owner.load();
         } else if (tb == TestBase::Altar) {
@@ -585,21 +628,55 @@ void after_clear(void* bzs, const char* side) {
     }
     add_player_boxes(bzs, uint8_t(known == kFlagUnknown ? 0 : known), 0, true);
 }
+// (0.15.563) each zone list's rebuild number: one more at each clear (the game empties the list in one batch)
+std::mutex g_rebuild_mx;
+std::unordered_map<void*, uint64_t> g_rebuild;
+void new_rebuild(void* bzs) {
+    std::lock_guard<std::mutex> lk(g_rebuild_mx);
+    ++g_rebuild[bzs];
+}
+uint64_t rebuild_of(void* bzs) {
+    std::lock_guard<std::mutex> lk(g_rebuild_mx);
+    return g_rebuild[bzs];
+}
 void probe_clear_server(void*, void*) {
     emf::World ws = emf::server_world();
     if (!ws) return;
-    if (g_after_add.load() && g_clear_path.load()) altar_new_pass(ws.singleton("BuildZoneSystem"));  // (0.15.563) zones go in after the altars
+    if (g_after_add.load() && g_clear_path.load()) {  // (0.15.563) zones go in after the altars
+        new_rebuild(ws.singleton("BuildZoneSystem"));
+        altar_new_pass(ws.singleton("BuildZoneSystem"));
+    }
     else after_clear(ws.singleton("BuildZoneSystem"), "server");
 }
 void probe_clear_client(void*, void*) {
     emf::World wc = emf::client_world();
     if (!wc) return;
-    if (g_after_add.load() && g_clear_path.load()) altar_new_pass(wc.singleton("BuildZoneSystem"));
+    if (g_after_add.load() && g_clear_path.load()) {
+        new_rebuild(wc.singleton("BuildZoneSystem"));
+        altar_new_pass(wc.singleton("BuildZoneSystem"));
+    }
     else after_clear(wc.singleton("BuildZoneSystem"), "this game");
 }
 // (0.15.563) after the game added its own zones (the altars): FlameKit's zones go in at the end of the list.
 void after_add(void* bzs, const char* side) {
     if (!bzs || !g_clear_path.load() || !g_after_add.load()) return;
+    {  // (0.15.563, owner 15:02 "these freezes happen with free build off") once per rebuild: EMF calls a program's post
+        // hook after each of its batches, and add_buildzones runs in a varying number of them, so the 15 spots went in once
+        // or twice (the BuildingZones message flapped between 2,575 and 3,295 bytes = 15 zones), each flap a "Build zones
+        // changed" and, with base ids, a resend of those bases (the freezes). The clear (one batch) starts each rebuild.
+        static std::mutex mx;
+        static std::unordered_map<void*, uint64_t> done;  // zone list -> the rebuild its zones went into
+        static std::atomic<int> extra_said{0};
+        const uint64_t now = rebuild_of(bzs);
+        std::lock_guard<std::mutex> lk(mx);
+        auto it = done.find(bzs);
+        if (it != done.end() && it->second == now) {
+            if (extra_said.fetch_add(1) < 3)
+                EMF_LOG(kMod, "free build (%s): add_buildzones ran in more than one batch in this rebuild: FlameKit's zones went in once", side);
+            return;
+        }
+        done[bzs] = now;
+    }
     const int known = list0_flag(bzs);
     static std::atomic<int> said{0};
     if (said.fetch_add(1) < 2)
@@ -966,6 +1043,24 @@ void write_places(emf::World w) {
     if (write_if_changed(L"base_names_server.txt", L"base_names_server.tmp", tb, last_bases))
         EMF_LOG(kMod, "raid places: %zu flame altar(s), %zu with a name (%zu name(s) read from the server's pool of %u)", bases.size(), named,
                 names.size(), pool_size);
+}
+
+void read_spot_base() {  // (0.15.563 TEST) see g_spot_mode
+    char w[16] = {}, l[8] = {};
+    int n = 0;
+    if (FILE* f = _wfopen(lua_file(L"free_build_spot_base.txt").c_str(), L"r")) {
+        if (fscanf(f, "%15s", w) != 1) w[0] = 0;
+        if (fscanf(f, "%7s %d", l, &n) != 2 || strcmp(l, "list") != 0 || n < 0 || n > 7) n = 0;
+        fclose(f);
+    }
+    const int mode = strcmp(w, "own") == 0 ? 3 : strcmp(w, "altarowner") == 0 ? 2 : strcmp(w, "zero") == 0 ? 0 : 1;  // (no file: altar)
+    if (mode != g_spot_mode.load() || n != g_spot_list.load()) {
+        g_spot_mode = mode;
+        g_spot_list = n;
+        EMF_LOG(kMod, "free build (server): TEST remembered spots' zones from free_build_spot_base.txt: %s, list %d",
+                mode == 3 ? "a base id of FlameKit's own per spot" : mode == 2 ? "the nearest altar's base id, abandoned flag and owner" : mode == 1 ? "the nearest altar's base id and abandoned flag"
+                                                                                       : "no base id (as before)", n);
+    }
 }
 
 void read_test_base() {  // (0.15.470) see g_test_base
@@ -1621,6 +1716,7 @@ bool fk_build_anywhere_load(bool dedicated) {
                 static uint32_t places_n = 0;
                 if (places_n++ % 120 == 2) write_places(w);  // (0.15.488) every 30 s (120 x 15 steps), the first 0.5 s after the start
                 read_test_base();  // (0.15.470)
+                read_spot_base();  // (0.15.563 TEST)
                 read_list(L"free_build_server.txt", g_free_server, g_alt_server, "server");
                 read_spots("server");
                 read_factor(L"altar_size_server.txt", "server", kMaxFactor);

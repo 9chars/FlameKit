@@ -3255,3 +3255,13 @@ flamekit_native.dll.old_562), server main.lua back to the real one, the game's F
 Server log: "hooks after add_buildzones_server installed, add_buildzones_client installed", 15 remembered spot zones in.
 Lua: mod.json 0.15.563, changes.txt (two lines), Unlimited blocks (building.lua). Note: the game's building.lua had
 been replaced by an older one while it sat in mods.old (the updater?): copied again 14:33. Waiting for the owner's check.
+**0.15.563 magic chest fix, where it ended (14:35-15:07):** zones after the altars alone: still broken (14:35); owner 0
+(free_build_test_base.txt "none"): broken (14:36); spots with the NEAREST REAL ALTAR'S BASE ID (+abandoned): WORKS
+(14:40); a base id of FlameKit's own per spot: broken (14:48). => A list-0 zone with an unknown/zero base id breaks the
+build menu's magic chests. The moving Free build area with an altar's base id locked the game up (resent the base each
+move, "Could not prune enough replication states"): it keeps no base id. Then freezes with Free build off: EMF calls a
+program's post hook after EACH BATCH and add_buildzones_server runs in several, so the spots went in 1-2 times per rebuild
+(BuildingZones 2,575 <-> 3,295 bytes), each flip resending bases. Fixed: once per rebuild (rebuild number bumped at the
+clear). 15:07 owner "the freezes are gone now"; server log: 0 "Could not prune". Test switch kept:
+free_build_spot_base.txt (no file = altar; "zero", "altarowner", "own", "list <n>"). DLL f67dbfe9 on the local server
+and the owner's game. free_build_test_base.txt on the local server = "owner" (normal).
