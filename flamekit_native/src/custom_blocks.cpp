@@ -1679,6 +1679,65 @@ bool patch_menu_rows() {
     return true;
 }
 
+// ---- preview models (the player's game; 2026-11-29 investigation) ----
+// An item's equipment.voxelObject (+0x354) names a VoxelModelResource (the aiming preview's cells). The game gets one
+// with a getter (0x1402f82d0 and a twin at 0x1402fde20: out {system, {blob, size}, index}, system, GUID): the blob is
+// the loaded resource in memory. For now this only logs and dumps the blobs (to learn their layout).
+using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
+ModelGet g_model_get1 = nullptr, g_model_get2 = nullptr;
+std::atomic<int> g_model_logged{0}, g_model_dumped{0};
+bool safe_copy(void* dst, const void* src, size_t n) {
+    __try {
+        std::memcpy(dst, src, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+void model_log(const char* which, const uint8_t* out, const uint8_t* guid) {
+    const uint8_t* blob = *reinterpret_cast<uint8_t* const*>(out + 8);
+    const uint64_t size = *reinterpret_cast<const uint32_t*>(out + 0x10);
+    const uint32_t index = *reinterpret_cast<const uint32_t*>(out + 0x18);
+    if (g_model_logged.fetch_add(1) < 40)
+        say(fklog::kInfo, "preview model %s: %s -> blob %p, size %llu, index %u", which, emf::guid_to_text(guid).c_str(), blob,
+            static_cast<unsigned long long>(size), index);
+    if (blob && size && size < (1u << 20) && g_model_dumped.load() < 6) {
+        static std::mutex mx;
+        static std::unordered_set<std::string> done;
+        std::lock_guard<std::mutex> l(mx);
+        const std::string key = emf::guid_to_text(guid);
+        if (done.count(key)) return;
+        done.insert(key);
+        g_model_dumped.fetch_add(1);
+        wchar_t path[MAX_PATH];
+        HMODULE me = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&model_log), &me);
+        const DWORD n = GetModuleFileNameW(me, path, MAX_PATH);
+        std::wstring p(path, n);
+        p = p.substr(0, p.find_last_of(L"\\/") + 1) + L"model_" + std::wstring(key.begin(), key.end()) + L".bin";
+        std::vector<uint8_t> copy(static_cast<size_t>(size));
+        if (!safe_copy(copy.data(), blob, copy.size())) {
+            say(fklog::kWarn, "preview model: the blob of %s could not be read (%llu bytes)", key.c_str(), static_cast<unsigned long long>(size));
+            return;
+        }
+        if (FILE* f = _wfopen(p.c_str(), L"wb")) {
+            fwrite(copy.data(), 1, copy.size(), f);
+            fclose(f);
+        }
+    }
+}
+void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
+    void* r = g_model_get1(out, system, guid);
+    if (out && guid) model_log("get1", out, guid);
+    return r;
+}
+void* model_get2_detour(uint8_t* out, void* system, const uint8_t* guid) {
+    void* r = g_model_get2(out, system, guid);
+    if (out && guid) model_log("get2", out, guid);
+    return r;
+}
+
 // ---- recipe unlocks (the player's game) ----
 // The crafting menu shows a recipe only if the player's list of unlocked recipes (a map recipe id -> unlocked, kept by
 // the game per world, filled from the knowledge system) says so; FlameKit's recipes are not in that list. The game's three
@@ -2493,6 +2552,13 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
         g_row_fill = reinterpret_cast<RowFill>(emf::find_pattern(
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1"));
+        const bool mg1 = emf::hook_pattern("flamekit: preview model getter 1 (blocks)",
+            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 C7 45 C0 AF FB 3A E5",
+            reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
+        const bool mg2 = emf::hook_pattern("flamekit: preview model getter 2 (blocks)",
+            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 41 0F 10 08 33 F6 C7 45 C0 AF FB 3A E5",
+            reinterpret_cast<void*>(&model_get2_detour), reinterpret_cast<void**>(&g_model_get2));
+        say(fklog::kInfo, "hooks (this game): preview model getters %s, %s", mg1 ? "on" : "OFF", mg2 ? "on" : "OFF");
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
