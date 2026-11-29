@@ -2,6 +2,7 @@
 - Building: blocks kept in magic chests show in the build menu again. FlameKit's remembered Free build spots pushed the base's flame altar out of its place in the game's list of building areas; they now go in after the game's own areas. Needs FlameKit Native 0.15.563 on the server.
 - Building: Free build no longer freezes the game while you walk around with it on: the game no longer reloads and resends the area around you every few steps. Building somewhere new still gives one short pause when that place is first remembered. Needs FlameKit Native 0.15.563 on the server and in your game.
 - Building: new Unlimited blocks switch: each time you place a block, your bag is filled back up to a full stack of it.
+- Blocks: the Granite City Wall and the Red Luminescent Block are now added by FlameKit Native while the game runs; nothing in the game's files is changed any more, and a game without them simply has no such items. Placed blocks look the same to players without FlameKit. Needs FlameKit Native 0.15.563 on the server and in your game.
 
 0.15.562 Nov 28, 2026
 - Servers: when EMF pauses FlameKit (the script ran too long), FlameKit Native now brings it back by itself within about a minute. Needs FlameKit Native 0.15.562 on the server.

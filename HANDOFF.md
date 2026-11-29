@@ -3317,3 +3317,21 @@ free_build_test_base.txt "owner", free_build_test_size.txt "16" -> the local Fre
 server_dll_copies; disabled_mods_tests) and the game's emf\_to_delete\ (old 562 DLL, the 13:24 test DLL folder, two
 test files). Kept: claude_scratch\re\enshrouded_server.exe (22 MB, for more digging). DLL 6ca6b001 on the local server
 and the owner's game 16:40. Still untested in game: Unlimited blocks.
+
+## 2026-11-28 17:00-18:10 BLOCKS IN MEMORY (owner 16:59 "do it and make sure you fix the risk areas")
+The EML block mod is gone (taking it out broke the game: EML had rewritten the game's files). FlameKit Native
+(`flamekit_native/src/custom_blocks.cpp`, part of 0.15.563) adds both blocks in memory, server and game: items, names,
+icons, recipes, crafting menu, build menu, shapes. Same GUIDs as before. The header comment of custom_blocks.cpp has the
+game's tables and offsets (build 1287369, same layout in both exes). Risk fixes: the items go into the item list in the
+very call that finishes loading it (no inventory is checked before), the game's own map inserts are used (they grow the
+maps), every table is checked first, a crash in a step is caught and stops further changes.
+Found on the way: recipes show at a station only if they are in the game's per-world unlocked-recipes map (FlameKit's
+recipes answer with their source recipe's state: three hooked checks); item names go through three loca lookups (all
+three hooked); the crafting menu is FbUiBundle +0xf098 (the set's entries array is moved next to the bundle).
+Red icon: borrows the icon slot of an unlisted item (found in the data index at start; 256 px, 78a90603-...) and the
+picture's bytes are swapped as the game reads them (ReadFile/GetQueuedCompletionStatus import hooks).
+`block_icons.h` is generated from tools/content/fk_blocks/icons/red_luminescent.png by bc7_encode.py.
+Owner 18:09: blocks craft, show names and icons, and place. Server's old EML mod moved to
+`EnshroudedServer\_disabled_mods\fk_blocks_eml`; the game's `mods\.fk_blocks_off` and EML's dbghelp.dll (renamed by the
+owner) stay off. Lost on the way: the blocks in the owner's chests (the 17:37 start had no items on the server; the game
+removes unknown items). Open: test that a player without FlameKit sees placed blocks.
