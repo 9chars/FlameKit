@@ -596,9 +596,14 @@ void on_world_tick(emf::World w) {
     if (s.board_vk && board_key.pressed(emf::keys::down(s.board_vk))) g_board_toggle = true;
     static emf::keys::Edge messages_key;
     if (s.messages_vk && messages_key.pressed(emf::keys::down(s.messages_vk))) g_messages_toggle = true;
-    {  // (2026-11-29) the building item the player has selected: custom_blocks.cpp's 6m/8m aiming previews
-        const auto* nc = w.get<gen::NetworkCursor>(emf::local_player());
-        fk_blocks_set_cursor_item(nc ? nc->currentBuildingItemId.value : 0u);
+    {  // (2026-11-29) the building item the player has selected: custom_blocks.cpp's 6m/8m aiming previews. (15:45 "you've
+        // got them switched around": NetworkCursor follows a step later than the preview is made) The player's own input
+        // (ClientPlayerInputData.createBuildingItemAction, set when the shape is picked) first, NetworkCursor otherwise.
+        uint32_t item = 0;
+        if (const auto* in = w.get<gen::ClientPlayerInputData>(emf::local_player())) item = in->createBuildingItemAction.itemId.value;
+        if (!item)
+            if (const auto* nc = w.get<gen::NetworkCursor>(emf::local_player())) item = nc->currentBuildingItemId.value;
+        fk_blocks_set_cursor_item(item);
     }
     const auto* t = w.get<gen::CurrentTransform>(emf::local_player());
     if (!t) return;
