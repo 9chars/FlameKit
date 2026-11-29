@@ -1925,6 +1925,15 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    a save and restart. Still to test: forget the spot, then the reset (30 min or a restart: ask first).
    16:58:29 owner forgot the spot (0 left), no error; 16:58:51 he zoned to 7501 1064 4825 (about 1,700 m away, in an
    altar area). The game's ~30-minute reset of the dispenser's place is expected from about 17:28.
+6. **FlameKit ground shapes (second material list)** (owner 2026-11-29 11:21-11:26): the game's build menu keeps, per
+   shape item (Blueprint_Terrain_*, equipment +0x3a0 voxelBlueprintMaterialPool), a fixed box of 64 materials
+   (0x1403cca80, 0x610-byte records); TerrainMaterials has 56 of the game's own, so only 8 FlameKit ground materials fit.
+   Plan (owner agreed: a second list of 64, ALL FlameKit ground items in it, none in the game's list): a FlameKit pool
+   (equipmentSlot 17) + FlameKit copies of the ground shapes pointing to it. Past 64: a third list + shape copies.
+7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
+   different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
+   pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
+   terrainVoxelObject / voxelBlueprintConfig). After #6.
 17:16 owner "#10 make it its own feature": 0.15.452 features/building.lua (the Building tab: Free build switch,
 Bigger altar areas, remembered spots, forget buttons; channel "build"; saved switches building.json, copied once from
 experimental.json; PvP through the new core/pvp_state.lua, set by experimental.lua's apply), all Free build code taken
