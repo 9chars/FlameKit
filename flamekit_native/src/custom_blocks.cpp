@@ -1404,12 +1404,34 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kGoldIcon256, 0, sizeof kGoldIcon256},
                            {nullptr, kAquamarineIcon256, 0, sizeof kAquamarineIcon256},
                            {nullptr, kDiamondIcon256, 0, sizeof kDiamondIcon256},
-                           {nullptr, kCelesthiumIcon256, 0, sizeof kCelesthiumIcon256}};
-constexpr int kTabIconIndex = 5;  // kIcons: the workbench tab's flame
-// The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor).
-constexpr int kTabDonor = kBlockCount, kDonorCount = kBlockCount + 1;
-int donor_icon(int i) { return i == kTabDonor ? kTabIconIndex : kBlocks[i].icon; }
-const char* donor_name(int i) { return i == kTabDonor ? "the FlameKit tab" : kBlocks[i].name; }
+                           {nullptr, kCelesthiumIcon256, 0, sizeof kCelesthiumIcon256},
+                           // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
+                           {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
+                           {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
+                           {nullptr, kShapeRamp45aIcon256, 0, sizeof kShapeRamp45aIcon256},
+                           {nullptr, kShapeCube42Icon256, 0, sizeof kShapeCube42Icon256},
+                           {nullptr, kShapeRamp22bIcon256, 0, sizeof kShapeRamp22bIcon256},
+                           {nullptr, kShapeRamp45bIcon256, 0, sizeof kShapeRamp45bIcon256},
+                           {nullptr, kShapeDiscIcon256, 0, sizeof kShapeDiscIcon256},
+                           {nullptr, kShapeHalfIcon256, 0, sizeof kShapeHalfIcon256},
+                           {nullptr, kShapeBlobIcon256, 0, sizeof kShapeBlobIcon256},
+                           {nullptr, kShapeCube1Icon256, 0, sizeof kShapeCube1Icon256}};
+constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
+constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
+static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kShapeIconIndex + kShapeCount, "one icon per FlameKit ground shape");
+// The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
+// ground shape (kShapeDonor + its index).
+constexpr int kTabDonor = kBlockCount, kShapeDonor = kBlockCount + 1, kDonorCount = kBlockCount + 1 + kShapeCount;
+int donor_icon(int i) {
+    if (i == kTabDonor) return kTabIconIndex;
+    if (i >= kShapeDonor) return kShapeIconIndex + (i - kShapeDonor);
+    return kBlocks[i].icon;
+}
+const char* donor_name(int i) {
+    if (i == kTabDonor) return "the FlameKit tab";
+    if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
+    return kBlocks[i].name;
+}
 struct Donor {
     uint8_t guid[16];
     uint32_t file = 0;                    // enshrouded_<file>.dat
@@ -1440,12 +1462,16 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             return g_tex(mgr, k, flag);
         }
         // (owner 2026-11-29 12:04, a crash opening the hammer: "corrupted game ui texture: <a FlameKit shape's GUID>")
-        // a shape's icon is the UiTexture with the shape item's own GUID: FlameKit's shapes show their source's
-        for (const ShapeCopy& sc : kShapes) {
+        // a shape's icon is the UiTexture with the shape item's own GUID: FlameKit's shapes show their own (the game's
+        // with the FlameKit mark, owner 12:10) in a borrowed slot, or their source's until a slot is found
+        for (int i = 0; i < kShapeCount; ++i) {
+            const ShapeCopy& sc = kShapes[i];
             if (std::memcmp(key, sc.g, 16) != 0) continue;
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
-            std::memcpy(k, sc.sg, 16);
+            const Donor& dn = g_donors[kShapeDonor + i];
+            const bool own = g_donor_state.load() == 1 && dn.size;
+            std::memcpy(k, own ? dn.guid : sc.sg, 16);
             return g_tex(mgr, k, flag);
         }
     }
