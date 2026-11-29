@@ -131,16 +131,27 @@ Block kBlocks[] = {
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
-// (owner 2026-11-29 07:49 "make a new section called "FlameKit" and put it below "Essentials -- Water Utilities"")
-// The workbench's crafting menu gets a section of its own for FlameKit's recipes (see patch_crafting_menu): its
-// heading's loca tag (the text hooks give "FlameKit") and its own set id; it goes right after the section whose set id
-// is Water utilities' (kAfterSetGuid).
-const char* const kSectionLabelGuid = "6f0e6a52-3b1d-4c8e-9a47-2d5f1c0b8e31";
-const char* const kSectionSetGuid = "b8a4e9d3-7c25-4f61-8e0a-5d93c2f7a146";
-const uint8_t kAfterSetGuid[16] = {0xe2, 0x7c, 0xb5, 0x35, 0x35, 0xd9, 0xde, 0x4d, 0x98, 0xf0, 0x72, 0xad, 0x2b, 0x90, 0xe1, 0xf0};
-constexpr const char* kSectionName = "FlameKit";
-uint8_t g_section_label[16], g_section_set[16];
-uint32_t g_section_label_id = 0;
+// (owner 2026-11-29 08:33 "lets add "FlameKit -- Blocks" and "FlameKit -- Ground Materials""; 08:35 a new tab) The
+// station's crafting menu gets a tab of its own, "FlameKit" (after the station's own tabs), with two sections: "Blocks"
+// (building materials, 128 and up) and "Ground Materials" (the ground items). Each text's loca tag is answered by the
+// text hooks; the tab's icon is a UiTexture GUID of FlameKit's that the texture lookup turns into a borrowed icon slot with
+// FlameKit's flame picture (or the game's Blocks tab icon until that slot is found).
+struct MenuText {
+    const char* guid;
+    const char* text;
+    uint8_t g[16];
+    uint32_t id;
+};
+MenuText kMenuTexts[] = {{"5f09e159-3874-4e00-91de-caf0e48981c3", "FlameKit", {}, 0},
+                         {"4317dd73-ba7a-421b-a0d8-0b6a8306cdf1", "Blocks", {}, 0},
+                         {"0b9ec9dd-25f3-48b4-99f6-2e1ac3507ab2", "Ground Materials", {}, 0}};
+constexpr int kMenuTextCount = sizeof(kMenuTexts) / sizeof(kMenuTexts[0]);
+const char* const kTabGroupGuid = "3e715ebb-c3b1-4472-b68f-a3c2b36f6d24";
+const char* const kTabIconGuid = "fc635f43-dec6-4605-9b95-e425f46c9ebc";
+const char* const kSetBlocksGuid = "d1866bb8-c3cb-42da-9371-bebba9812dad";
+const char* const kSetGroundGuid = "5f09e159-3874-4e00-91de-caf0e48981c4";
+const uint8_t kBlocksTabIcon[16] = {0x25, 0xde, 0x98, 0xf6, 0xb8, 0xdc, 0x6a, 0x44, 0x8c, 0x78, 0xad, 0x1c, 0x9b, 0xfd, 0x90, 0xca};
+uint8_t g_tab_group[16], g_tab_icon[16], g_set_blocks[16], g_set_ground[16];
 
 bool g_dedicated = false;
 std::atomic<bool> g_ok{false};  // the GUIDs parsed and checked
@@ -540,81 +551,94 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         return;
     }
     KMap rm{reg + 0x48};
-    // (owner 2026-11-29 07:49) FlameKit's recipes go into a section of their own, "FlameKit", right after Water
-    // utilities (kAfterSetGuid) in that station's tree; a recipe of another station goes after its source as before.
-    // The section: the group's sets array is copied near it with one more set (each copied set's entries field points
-    // to the same entries as before), and the group's sets field is pointed at the copy.
+    // (owner 2026-11-29 08:33/08:35/08:49) FlameKit's recipes go into a tab of their own, "FlameKit", right after the
+    // station's first tab (Essentials): section "Blocks" (building materials) and section "Ground Materials"; a recipe of another station than the
+    // tab's goes after its source as before. The tab: the station's groups array is copied near its field with one more
+    // group (each copied group's sets field points to the same sets as before) and the field is pointed at the copy.
     bool in_section[kBlockCount] = {};
     for (uint32_t w = 0; w < wn; ++w) {
-        const uint8_t* tree = trees + w * 8;
-        const uint8_t* groups = rel(tree);
-        for (uint32_t gi = 0; groups && gi < rel_n(tree) && gi < 64; ++gi) {
-            uint8_t* grp = const_cast<uint8_t*>(groups + gi * 56);
-            const uint8_t* sets = rel(grp + 0x30);
-            const uint32_t sn = rel_n(grp + 0x30);
-            int after = -1;
-            for (uint32_t si = 0; sets && si < sn && si < 64; ++si)
-                if (std::memcmp(sets + si * 40 + 0x10, kAfterSetGuid, 16) == 0) after = static_cast<int>(si);
-            if (after < 0) continue;
-            const uint32_t station = reinterpret_cast<const uint32_t*>(ws)[w];
-            std::vector<uint32_t> list;
-            for (int i = 0; i < kBlockCount; ++i) {
-                const Block& b = kBlocks[i];
-                const uint8_t* src = source_recipe(rm, b.like_id);
-                if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + 0x24) != station) continue;
-                list.push_back(b.recipe_id);
-                in_section[i] = true;
-            }
-            if (list.empty()) break;
-            for (uint32_t si = 0; si < sn; ++si)
-                if (std::memcmp(sets + si * 40 + 0x10, g_section_set, 16) == 0) list.clear();  // (already there)
-            if (list.empty()) break;
-            uint8_t* ns = static_cast<uint8_t*>(alloc_near(grp + 0x30, (sn + 1) * 40 + list.size() * 4));
-            if (!ns) {
-                say(fklog::kWarn, "crafting menu: no memory near the menu data: no FlameKit section");
-                for (bool& f : in_section) f = false;
-                break;
-            }
-            uint32_t* arr = reinterpret_cast<uint32_t*>(ns + (sn + 1) * 40);
-            std::memcpy(arr, list.data(), list.size() * 4);
-            bool fits = true;
-            uint32_t at = 0;
-            for (uint32_t si = 0; si <= sn; ++si) {
-                uint8_t* d = ns + si * 40;
-                if (si == static_cast<uint32_t>(after) + 1) {  // FlameKit's section
-                    std::memcpy(d, g_section_label, 16);
-                    std::memcpy(d + 0x10, g_section_set, 16);
-                    const int64_t o = reinterpret_cast<uint8_t*>(arr) - (d + 0x20);
-                    *reinterpret_cast<int32_t*>(d + 0x20) = static_cast<int32_t>(o);
-                    *reinterpret_cast<uint32_t*>(d + 0x24) = static_cast<uint32_t>(list.size());
-                    continue;
-                }
-                const uint8_t* from = sets + at * 40;
-                ++at;
-                std::memcpy(d, from, 40);
-                const uint8_t* e = rel(from + 0x20);
-                const int64_t o = e ? e - (d + 0x20) : 0;
-                if (o < INT32_MIN || o > INT32_MAX) fits = false;
-                *reinterpret_cast<int32_t*>(d + 0x20) = e ? static_cast<int32_t>(o) : 0;
-            }
-            const int64_t off = ns - (grp + 0x30);
-            if (!fits || off < INT32_MIN || off > INT32_MAX) {
-                say(fklog::kWarn, "crafting menu: the new section is too far from the menu data: no FlameKit section");
-                for (bool& f : in_section) f = false;
-                break;
-            }
-            uint8_t f[8];
-            const int32_t off32 = static_cast<int32_t>(off);
-            const uint32_t count = sn + 1;
-            std::memcpy(f, &off32, 4);
-            std::memcpy(f + 4, &count, 4);
-            const bool ok = emf::api()->write_memory && emf::api()->write_memory(grp + 0x30, f, 8);
-            say(ok ? fklog::kInfo : fklog::kWarn, "crafting menu: section \"%s\" %s (station 0x%08x, group %u, after set %d, %zu recipes)",
-                kSectionName, ok ? "added" : "could NOT be added", station, gi, after, list.size());
-            if (!ok)
-                for (bool& fl : in_section) fl = false;
-            break;
+        const uint32_t station = reinterpret_cast<const uint32_t*>(ws)[w];
+        std::vector<uint32_t> blocks, ground;
+        bool mine[kBlockCount] = {};
+        for (int i = 0; i < kBlockCount; ++i) {
+            const Block& b = kBlocks[i];
+            const uint8_t* src = source_recipe(rm, b.like_id);
+            if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + 0x24) != station) continue;
+            (b.material >= 128 ? blocks : ground).push_back(b.recipe_id);
+            mine[i] = true;
         }
+        if (blocks.empty() && ground.empty()) continue;
+        uint8_t* field = const_cast<uint8_t*>(trees + w * 8);
+        const uint8_t* groups = rel(field);
+        const uint32_t gn = rel_n(field);
+        if (!groups || gn == 0 || gn > 64) continue;
+        bool there = false;
+        for (uint32_t gi = 0; gi < gn; ++gi)
+            if (std::memcmp(groups + gi * 56, g_tab_group, 16) == 0) there = true;
+        if (there) {
+            for (int i = 0; i < kBlockCount; ++i) in_section[i] = in_section[i] || mine[i];
+            continue;
+        }
+        // (owner 09:02: the Blocks section showed as "UNASSORTED") the game shows a tab's first section as its unnamed
+        // ("Unassorted") one, so the tab starts with an empty section like the game's own tabs (zero label and set id)
+        const uint32_t sn = 1 + (blocks.empty() ? 0 : 1) + (ground.empty() ? 0 : 1);
+        const size_t bytes = (gn + 1) * 56 + sn * 40 + (blocks.size() + ground.size()) * 4;
+        uint8_t* ng = static_cast<uint8_t*>(alloc_near(field, bytes));
+        if (!ng) {
+            say(fklog::kWarn, "crafting menu: no memory near the menu data: no FlameKit tab");
+            continue;
+        }
+        uint8_t* sets = ng + (gn + 1) * 56;
+        uint32_t* lists = reinterpret_cast<uint32_t*>(sets + sn * 40);
+        bool fits = true;
+        auto point = [&](uint8_t* f, const void* to, uint32_t count) {  // a self-relative {offset, count} field
+            const int64_t o = static_cast<const uint8_t*>(to) - f;
+            if (o < INT32_MIN || o > INT32_MAX) fits = false;
+            *reinterpret_cast<int32_t*>(f) = static_cast<int32_t>(o);
+            *reinterpret_cast<uint32_t*>(f + 4) = count;
+        };
+        // (owner 08:55 "move them under the essentials category") FlameKit's tab right after the station's first tab
+        // (Essentials at the workbench), then the rest of its own tabs
+        for (uint32_t gi = 0; gi < gn; ++gi) {  // the station's own tabs, as they were
+            const uint8_t* from = groups + gi * 56;
+            uint8_t* d = ng + (gi == 0 ? 0 : gi + 1) * 56;
+            std::memcpy(d, from, 56);
+            const uint8_t* fs = rel(from + 0x30);
+            if (fs) point(d + 0x30, fs, rel_n(from + 0x30));
+        }
+        uint8_t* tab = ng + 56;  // FlameKit's tab: {groupId, icon (UiTexture: image GUID), label, sets}
+        std::memcpy(tab, g_tab_group, 16);
+        std::memcpy(tab + 0x10, g_tab_icon, 16);
+        std::memcpy(tab + 0x20, kMenuTexts[0].g, 16);
+        point(tab + 0x30, sets, sn);
+        std::memset(sets, 0, 40);  // the empty first section (its entries field: no offset, count 0)
+        uint32_t si = 1, li = 0;
+        for (int which = 0; which < 2; ++which) {  // its sections: {label, recipeSetId, entries}
+            const std::vector<uint32_t>& list = which == 0 ? blocks : ground;
+            if (list.empty()) continue;
+            uint8_t* d = sets + si * 40;
+            std::memcpy(d, kMenuTexts[1 + which].g, 16);
+            std::memcpy(d + 0x10, which == 0 ? g_set_blocks : g_set_ground, 16);
+            std::memcpy(lists + li, list.data(), list.size() * 4);
+            point(d + 0x20, lists + li, static_cast<uint32_t>(list.size()));
+            li += static_cast<uint32_t>(list.size());
+            ++si;
+        }
+        const int64_t off = ng - field;
+        if (!fits || off < INT32_MIN || off > INT32_MAX) {
+            say(fklog::kWarn, "crafting menu: the new tab is too far from the menu data: no FlameKit tab");
+            continue;
+        }
+        uint8_t f[8];
+        const int32_t off32 = static_cast<int32_t>(off);
+        const uint32_t count = gn + 1;
+        std::memcpy(f, &off32, 4);
+        std::memcpy(f + 4, &count, 4);
+        const bool ok = emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
+        say(ok ? fklog::kInfo : fklog::kWarn, "crafting menu: tab \"FlameKit\" %s (station 0x%08x, second of %u tabs: %zu blocks, %zu ground materials)",
+            ok ? "added" : "could NOT be added", station, gn + 1, blocks.size(), ground.size());
+        if (ok)
+            for (int i = 0; i < kBlockCount; ++i) in_section[i] = in_section[i] || mine[i];
     }
     for (int bi = 0; bi < kBlockCount; ++bi) {
         Block& b = kBlocks[bi];
@@ -909,7 +933,7 @@ struct alignas(8) OwnText {
     char text[2048];
     std::atomic<bool> ready{false};
 };
-OwnText g_texts[kBlockCount * 2 + 1];  // per block: name, description; then the section heading
+OwnText g_texts[kBlockCount * 2 + kMenuTextCount];  // per block: name, description; then the menu's texts
 std::mutex g_text_mx;
 
 // The game's own text entry of `id` (its entry lookup), or nullptr.
@@ -957,14 +981,15 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         if (id == b.name_id) slot = i * 2;
         else if (id == b.desc_id) slot = i * 2 + 1;
     }
-    if (slot < 0 && id == g_section_label_id) slot = kBlockCount * 2;
+    for (int m = 0; m < kMenuTextCount && slot < 0; ++m)
+        if (id == kMenuTexts[m].id) slot = kBlockCount * 2 + m;
     if (slot < 0) return nullptr;
     OwnText& t = g_texts[slot];
     if (t.ready.load()) return &t;
     std::lock_guard<std::mutex> l(g_text_mx);
     if (t.ready.load()) return &t;
-    if (slot == kBlockCount * 2) {
-        text = kSectionName;
+    if (slot >= kBlockCount * 2) {
+        text = kMenuTexts[slot - kBlockCount * 2].text;
     } else if (slot % 2 == 0) {
         text = kBlocks[slot / 2].name;
     } else {
@@ -1044,20 +1069,33 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {kLavaIcon512, kLavaIcon256, sizeof kLavaIcon512, sizeof kLavaIcon256},
                            {kCoalIcon512, kCoalIcon256, sizeof kCoalIcon512, sizeof kCoalIcon256},
                            {kObsidianIcon512, kObsidianIcon256, sizeof kObsidianIcon512, sizeof kObsidianIcon256},
-                           {kAmberIcon512, kAmberIcon256, sizeof kAmberIcon512, sizeof kAmberIcon256}};
+                           {kAmberIcon512, kAmberIcon256, sizeof kAmberIcon512, sizeof kAmberIcon256},
+                           {kTabIcon512, kTabIcon256, sizeof kTabIcon512, sizeof kTabIcon256}};
+constexpr int kTabIconIndex = 5;  // kIcons: the workbench tab's flame
+// The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor).
+constexpr int kTabDonor = kBlockCount, kDonorCount = kBlockCount + 1;
+int donor_icon(int i) { return i == kTabDonor ? kTabIconIndex : kBlocks[i].icon; }
+const char* donor_name(int i) { return i == kTabDonor ? "the FlameKit tab" : kBlocks[i].name; }
 struct Donor {
     uint8_t guid[16];
     uint32_t file = 0;                    // enshrouded_<file>.dat
     uint64_t offset = 0, size = 0;        // its picture there (size 0: this block has no slot)
     const unsigned char* bytes = nullptr;  // ours, `size` bytes
 };
-Donor g_donors[kBlockCount];
+Donor g_donors[kDonorCount];
 std::atomic<int> g_donor_state{0};  // 0 searching, 1 done (see each donor's size), 2 none at all
 
 using TexLookup = void* (*)(void* mgr, const uint8_t* key, uint32_t flag);
 TexLookup g_tex = nullptr;
 void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
     if (g_ok.load() && key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeUiTexture) {
+        if (std::memcmp(key, g_tab_icon, 16) == 0) {  // the FlameKit tab's icon: its slot, or the Blocks tab's icon
+            alignas(16) uint8_t k[32];
+            std::memcpy(k, key, 32);
+            const bool own = g_donor_state.load() == 1 && g_donors[kTabDonor].size;
+            std::memcpy(k, own ? g_donors[kTabDonor].guid : kBlocksTabIcon, 16);
+            return g_tex(mgr, k, flag);
+        }
         for (int i = 0; i < kBlockCount; ++i) {
             const Block& b = kBlocks[i];
             if (std::memcmp(key, b.g, 16) != 0) continue;
@@ -1106,7 +1144,7 @@ void swap_bytes(const Donor& d, const char* who, uint8_t* buf, uint64_t off, uin
 }
 // The donor whose picture a read of the file range overlaps, or -1 (the file is checked only on an overlap: rare).
 int donor_of(HANDLE h, uint64_t off, uint64_t len) {
-    for (int i = 0; i < kBlockCount; ++i) {
+    for (int i = 0; i < kDonorCount; ++i) {
         const Donor& d = g_donors[i];
         if (d.size && off < d.offset + d.size && off + len > d.offset && is_donor_file(h, d.file)) return i;
     }
@@ -1120,7 +1158,7 @@ BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPP
         const int di = donor_of(h, off, len);
         if (di >= 0) {
             if (r) {
-                swap_bytes(g_donors[di], kBlocks[di].name, static_cast<uint8_t*>(buf), off, len);  // done already
+                swap_bytes(g_donors[di], donor_name(di), static_cast<uint8_t*>(buf), off, len);  // done already
             } else if (err == ERROR_IO_PENDING) {
                 std::lock_guard<std::mutex> l(g_pend_mx);
                 g_pending.push_back({di, ov, static_cast<uint8_t*>(buf), off, len});
@@ -1138,7 +1176,7 @@ BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov
         std::lock_guard<std::mutex> l(g_pend_mx);
         for (size_t i = 0; i < g_pending.size(); ++i) {
             if (g_pending[i].ov != *ov) continue;
-            if (r) swap_bytes(g_donors[g_pending[i].donor], kBlocks[g_pending[i].donor].name, g_pending[i].buf, g_pending[i].off, g_pending[i].len);
+            if (r) swap_bytes(g_donors[g_pending[i].donor], donor_name(g_pending[i].donor), g_pending[i].buf, g_pending[i].off, g_pending[i].len);
             g_pending.erase(g_pending.begin() + static_cast<std::ptrdiff_t>(i));
             g_pending_n = static_cast<int>(g_pending.size());
             break;
@@ -1312,11 +1350,11 @@ void find_donor() {
     std::sort(unlisted.begin(), unlisted.end());
     std::unordered_set<std::string> taken;
     int found = 0, wanted = 0;
-    for (int bi = 0; bi < kBlockCount; ++bi) {
-        const Block& b = kBlocks[bi];
-        if (b.icon < 0) continue;
+    for (int bi = 0; bi < kDonorCount; ++bi) {
+        if (donor_icon(bi) < 0) continue;
+        const char* const name = donor_name(bi);
         ++wanted;
-        const IconData& ic = kIcons[b.icon];
+        const IconData& ic = kIcons[donor_icon(bi)];
         bool done = false;
         for (int want : {512, 256}) {
             const size_t bytes = want == 512 ? ic.n512 : ic.n256;
@@ -1344,11 +1382,11 @@ void find_donor() {
                 taken.insert(g);
                 done = true;
                 ++found;
-                say(fklog::kInfo, "icon: %s uses the icon slot of unused item %s (%dx%d, enshrouded_%03u.dat at 0x%llx, %zu bytes)", b.name,
+                say(fklog::kInfo, "icon: %s uses the icon slot of unused item %s (%dx%d, enshrouded_%03u.dat at 0x%llx, %zu bytes)", name,
                     emf::guid_to_text(dn.guid).c_str(), want, want, dn.file, dn.offset, bytes);
             }
         }
-        if (!done) say(fklog::kWarn, "icon: no unused item icon slot left for %s: it shows its source's icon", b.name);
+        if (!done) say(fklog::kWarn, "icon: no unused item icon slot left for %s: it shows its source's icon", name);
     }
     g_donor_state = found ? 1 : 2;
     if (!found) say(fklog::kWarn, "icon: no unused item icon slots (%zu unlisted items, %d wanted)", unlisted.size(), wanted);
@@ -1404,8 +1442,13 @@ bool parse_all() {
         }
         if (b.id != emf::item_id(b.g)) return false;
     }
-    if (!emf::parse_guid(kSectionLabelGuid, g_section_label) || !emf::parse_guid(kSectionSetGuid, g_section_set)) return false;
-    g_section_label_id = fnv(g_section_label, 16);
+    for (MenuText& m : kMenuTexts) {
+        if (!emf::parse_guid(m.guid, m.g)) return false;
+        m.id = fnv(m.g, 16);
+    }
+    if (!emf::parse_guid(kTabGroupGuid, g_tab_group) || !emf::parse_guid(kTabIconGuid, g_tab_icon) ||
+        !emf::parse_guid(kSetBlocksGuid, g_set_blocks) || !emf::parse_guid(kSetGroundGuid, g_set_ground))
+        return false;
     return true;
 }
 }  // namespace
