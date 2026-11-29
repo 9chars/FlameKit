@@ -7468,15 +7468,16 @@ struct LoadScreenLayer : Layer {
         fk_blocks_status(&added, &total, &icons, &read);
         struct Line { std::wstring text; bool ok; };
         std::vector<Line> lines;
+        // (owner 10:16 "put the "World Data" part at the very top of the list")
+        wchar_t mb[96];
+        swprintf(mb, 96, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
+        lines.push_back({mb, false});
         lines.push_back({added == total ? L"FlameKit's blocks and materials: " + std::to_wstring(added) + L" added"
                                         : L"Adding FlameKit's blocks and materials...", added == total});
         lines.push_back({icons == 0 ? L"Preparing their icons..." : L"Icons ready", icons != 0});
         lines.push_back({connected ? L"Connected to the server" : L"Connecting to the server...", connected});
         lines.push_back({set_up ? L"World set up" : L"Setting up the world...", set_up});
         for (const Prep& p : kPrep) lines.push_back({p.text, prep_done(p)});
-        wchar_t mb[96];
-        swprintf(mb, 96, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
-        lines.push_back({mb, false});
         int widest = 0;  // (the widest any line can get, so nothing moves while the lines change)
         for (const wchar_t* w : {L"FlameKit's blocks and materials: 99 added", L"Adding FlameKit's blocks and materials...",
                                  L"Connecting to the server...", L"World data: 99999 MB loaded"})
