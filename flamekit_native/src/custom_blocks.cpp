@@ -81,21 +81,22 @@ const Input kCoalInputs[] = {{"75475b1e-e17c-449c-8aef-28df15ae5e76", 1}};      
 const Input kObsidianInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 1}};  // Obsidian (Material_T5_Obsidian)
 const Input kAmberInputs[] = {{"25e6f60d-44a2-4a39-82d0-92391a2a995f", 1}};     // Amber (Material_T2_Amber)
 // (owner 2026-11-29 10:53 "the recipes for each should just be 1 resource of the item to make 10 of the resource") the
-// item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount)
-const Input kSaltInputs[] = {{"e62ddb3c-9c6f-4cc7-86db-2ba78065912d", 1}};  // Material_T1_Salt
-const Input kFlintstoneInputs[] = {{"91d3f063-2bcb-4a35-b257-5b930df563db", 1}};  // Material_T1_Stone_Flint
-const Input kAmethystInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 1}};  // Material_T5_Amethyst
-const Input kClayInputs[] = {{"b52db774-a497-455a-9c17-17d8301b6f03", 1}};  // Material_T2_Clay
-const Input kCopperInputs[] = {{"c29a5ecb-1c7a-4dd5-84fc-2fff8cdf0ada", 1}};  // Material_T2_Ore_Copper
-const Input kTinInputs[] = {{"767a4256-c082-4a6e-a6e5-129a44058063", 1}};  // Material_T3_Ore_Tin
-const Input kIronInputs[] = {{"9a58bec9-ed97-4730-a7e6-a6cd5eec0af0", 1}};  // Material_T4_Ore_Iron
-const Input kSulfurInputs[] = {{"99bb8b93-9959-474f-8d9c-64c10cb1973d", 1}};  // Material_T4_Sulfur
-const Input kLapislazuliInputs[] = {{"a3888566-0bea-4a9d-911d-cbc039d1a56b", 1}};  // Material_T4_Lapislazuli
-const Input kSilverInputs[] = {{"29cfa47f-d501-4aa9-8895-2bff58d3eee9", 1}};  // Material_T5_Silver_Ore
-const Input kGoldInputs[] = {{"68807927-26ec-4791-b6d5-6d09198159be", 1}};  // Material_T6_Gold_Ore
-const Input kAquamarineInputs[] = {{"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}};  // Material_T6_Aquamarine
-const Input kDiamondInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}};  // Material_T7_Diamond
-const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}};  // Material_T7_Celesthium_Ore
+// item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount); 11:00 "lets
+// also add 3 stone to each of the new materials": and 3 Stone (Build_TerrainMaterial_T1_Stone)
+const Input kSaltInputs[] = {{"e62ddb3c-9c6f-4cc7-86db-2ba78065912d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T1_Salt, Stone
+const Input kFlintstoneInputs[] = {{"91d3f063-2bcb-4a35-b257-5b930df563db", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T1_Stone_Flint, Stone
+const Input kAmethystInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T5_Amethyst, Stone
+const Input kClayInputs[] = {{"b52db774-a497-455a-9c17-17d8301b6f03", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T2_Clay, Stone
+const Input kCopperInputs[] = {{"c29a5ecb-1c7a-4dd5-84fc-2fff8cdf0ada", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T2_Ore_Copper, Stone
+const Input kTinInputs[] = {{"767a4256-c082-4a6e-a6e5-129a44058063", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T3_Ore_Tin, Stone
+const Input kIronInputs[] = {{"9a58bec9-ed97-4730-a7e6-a6cd5eec0af0", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T4_Ore_Iron, Stone
+const Input kSulfurInputs[] = {{"99bb8b93-9959-474f-8d9c-64c10cb1973d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T4_Sulfur, Stone
+const Input kLapislazuliInputs[] = {{"a3888566-0bea-4a9d-911d-cbc039d1a56b", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T4_Lapislazuli, Stone
+const Input kSilverInputs[] = {{"29cfa47f-d501-4aa9-8895-2bff58d3eee9", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T5_Silver_Ore, Stone
+const Input kGoldInputs[] = {{"68807927-26ec-4791-b6d5-6d09198159be", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T6_Gold_Ore, Stone
+const Input kAquamarineInputs[] = {{"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T6_Aquamarine, Stone
+const Input kDiamondInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
+const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct Block {
     const char *guid, *name_guid, *recipe_guid, *debug_name, *name, *clone_of, *material_guid;
@@ -148,46 +149,46 @@ Block kBlocks[] = {
     // Basalt already places it); icons from each material's own texture (kIcons 6 and up)
     {"d911072b-0ede-409d-a424-2d31e100a1e6", "63c71ea8-e341-4123-bf5a-40d7184cfeaf", "c0709ef5-0211-4d86-831c-127a5ca13f5b",
      "Build_TerrainMaterial_Salt_FK", "Salt Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "aaceeb23-6e2f-4d3f-8359-db6cfc205cdb", 17, kSaltInputs, 1, 6, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "aaceeb23-6e2f-4d3f-8359-db6cfc205cdb", 17, kSaltInputs, 2, 6, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"50a3fade-0cad-403f-abde-c38a6a5e5281", "66244c1d-8adb-4c2b-8d02-795427c80472", "41216e98-fc5e-4807-acb3-fecf2602c3ea",
      "Build_TerrainMaterial_Flintstone_FK", "Flintstone Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "7a0b1b61-f162-4797-b8d8-4e70a335ccac", 19, kFlintstoneInputs, 1, 7, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "7a0b1b61-f162-4797-b8d8-4e70a335ccac", 19, kFlintstoneInputs, 2, 7, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"19cf0454-3ed4-4a90-8ea1-d0553d1bcdb9", "95e17e67-6cdf-4b2b-bfdb-b55e63e9615b", "bd56b032-c63c-42b0-8e2b-04c149d57fe8",
      "Build_TerrainMaterial_Amethyst_FK", "Amethyst Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "0335f80f-91eb-4df7-882e-e10be65bcd66", 24, kAmethystInputs, 1, 8, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "0335f80f-91eb-4df7-882e-e10be65bcd66", 24, kAmethystInputs, 2, 8, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"7ee9c31c-4a47-4cfd-af66-e2d4bb1b17ec", "ad349c48-7918-4637-8f03-c4e8916f040a", "a8e3159e-5329-4a73-a735-a6f036869491",
      "Build_TerrainMaterial_Clay_FK", "Clay Soil", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "94e00a80-5cd2-473f-b355-e68cd9467608", 25, kClayInputs, 1, 9, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "94e00a80-5cd2-473f-b355-e68cd9467608", 25, kClayInputs, 2, 9, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"2307e5f6-78cc-4bfc-91ed-a6853e93d203", "56f24492-92ff-452e-8801-ecd8427344da", "7d70681d-df7f-409a-bd39-7f1ce458a923",
      "Build_TerrainMaterial_Copper_FK", "Copper Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "182736bf-3fa6-49a6-b988-46acd0caae16", 26, kCopperInputs, 1, 10, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "182736bf-3fa6-49a6-b988-46acd0caae16", 26, kCopperInputs, 2, 10, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"29bb34a1-9332-4897-bc33-2ce8c88d1e73", "4b136178-d254-46d6-9fbf-29b3c8cdd250", "01f97c79-d2f8-4999-a07c-f279efd47c15",
      "Build_TerrainMaterial_Tin_FK", "Tin Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "2d8998f4-f5c1-47d6-8a2a-3bd849c1baaf", 27, kTinInputs, 1, 11, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "2d8998f4-f5c1-47d6-8a2a-3bd849c1baaf", 27, kTinInputs, 2, 11, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"289561e8-d472-41a9-b979-2134f145e23e", "edda81d1-cecb-4abd-afdc-e4b5620f7782", "a118c402-d833-46d6-bc88-359db3f501a1",
      "Build_TerrainMaterial_Iron_FK", "Iron Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "54c4ae38-9696-4876-821f-86e4ecf2f6e9", 29, kIronInputs, 1, 12, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "54c4ae38-9696-4876-821f-86e4ecf2f6e9", 29, kIronInputs, 2, 12, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"7fc92cc8-5499-4b2d-8686-c7b5050b5d68", "b96302f5-6305-4489-a27c-4d2eb4d4784c", "39ab5791-d626-4182-ba70-93e2cc1e43f2",
      "Build_TerrainMaterial_Sulfur_FK", "Sulfur Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "b7cbafe3-e66a-44ff-86d7-3103f3aa5a9c", 30, kSulfurInputs, 1, 13, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "b7cbafe3-e66a-44ff-86d7-3103f3aa5a9c", 30, kSulfurInputs, 2, 13, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"9c477c37-f0f5-4d0b-a1d5-fb792583e52c", "c0c35c5b-3619-409f-b0dc-beeb5f0b1cbe", "2a510774-c188-4a08-938e-0bea1e96d07a",
      "Build_TerrainMaterial_Lapislazuli_FK", "Lapislazuli Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "34bd0a3e-ca00-4cc8-a6b3-515d2cd08186", 31, kLapislazuliInputs, 1, 14, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "34bd0a3e-ca00-4cc8-a6b3-515d2cd08186", 31, kLapislazuliInputs, 2, 14, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"813e6321-d5a9-4008-b075-6466825f28fa", "445ae147-a52d-46c0-a4dd-ab1db94eb14b", "75c63c90-7ddb-458b-bc8c-75c07eaebbb4",
      "Build_TerrainMaterial_Silver_FK", "Silver Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "e6c83196-f450-48c9-bafd-e2e933da1fc5", 63, kSilverInputs, 1, 15, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "e6c83196-f450-48c9-bafd-e2e933da1fc5", 63, kSilverInputs, 2, 15, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"1196adf7-e022-4699-8ff9-2601c93291bc", "4b90418b-69d8-4697-9b2b-9537d19264f3", "17d6a6c0-2a94-4071-968d-af80fb2806f3",
      "Build_TerrainMaterial_Gold_FK", "Gold Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "a70ce49f-4fb7-4827-a463-2156323bec8a", 89, kGoldInputs, 1, 16, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "a70ce49f-4fb7-4827-a463-2156323bec8a", 89, kGoldInputs, 2, 16, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"8a276705-77b8-4c9e-a632-4d75aeee67f1", "4194be74-45c3-4ec8-8d8a-07d65e20f989", "6195412a-4e86-4fd9-adf6-5175ee3b2813",
      "Build_TerrainMaterial_Aquamarine_FK", "Aquamarine Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "beb209f0-86e4-4abc-b692-949f99023d52", 96, kAquamarineInputs, 1, 17, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "beb209f0-86e4-4abc-b692-949f99023d52", 96, kAquamarineInputs, 2, 17, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"47efef09-0f37-46f5-a58a-a9259cbeb8e1", "6c573fab-6c92-488b-bddf-5a5a4ed5fd32", "69598d2e-e325-4a49-aa02-84dfc5d4b08b",
      "Build_TerrainMaterial_Diamond_FK", "Diamond Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "3908bdde-3ac3-40e4-b6f3-225a1094bfd1", 113, kDiamondInputs, 1, 18, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "3908bdde-3ac3-40e4-b6f3-225a1094bfd1", 113, kDiamondInputs, 2, 18, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"df5e9432-55a8-4cc8-bbf6-de04c7fa587f", "a7f4dbd8-c1ad-4e28-826e-6ddc6829562b", "f2577a88-ff8b-4b41-8887-c9bf6f3f6c0a",
      "Build_TerrainMaterial_Celesthium_FK", "Celesthium Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 1, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 2, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
