@@ -707,6 +707,15 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
             say(fklog::kWarn, "%s: its source has no 4M row tag: not added", bs.debug_name);
             continue;
         }
+        // (owner 14:16 "the blue outline that shows the size of the block and how it will be placed doesn't resize")
+        // equipment.placementAABB and snappingAABB (+0x104 + 0x2cc / 0x2e4, min and max float3, metres; the 4 m
+        // wall's 0..4 x 0..4 x 0..0.5): from 0 to its own size
+        {
+            const Cells c = big_cells(bs.kind, bs.cells);
+            const float box[6] = {0.f, 0.f, 0.f, c.sx * 0.5f, c.sy * 0.5f, c.sz * 0.5f};
+            std::memcpy(it + 0x104 + 0x2cc, box, sizeof box);
+            std::memcpy(it + 0x104 + 0x2e4, box, sizeof box);
+        }
         std::memcpy(it + at, bs.debug_name, name_len + 1);
         set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
         if (!game_insert(g_find_item, im, bs.id, &it, 8)) {
