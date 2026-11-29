@@ -3344,3 +3344,8 @@ textures block; building: BuildingMaterialBlendingResource, 392 B per id 128+lay
 (Build_TerrainMaterial_Lava_FK, e43537fc-6de7-4024-be99-aa9760573c4f, a copy of Ancient Basalt, ground item, no recipe,
 in the build menu's TerrainMaterials list), given with `put Build_TerrainMaterial_Lava_FK 100 1` (server commands.txt;
 the owner's player is entity 1). Owner 18:41: "yes its the right one".
+18:47 owner: make lava diggable, keep the danger. TerraformingEfficiencyRegistry (+0x38 resource; terrainConfigs 184 B;
+the game reads entries through TerrainConfigFind each time): material 34's entry gets basalt's hardness 3, exchange rate,
+10 health points and damageSusceptibility, terrainItem = Lava Rock; isDangerous and its buff stay (write_memory, hook on
+the registry update, pattern in custom_blocks.cpp). Natural lava floors are diggable too. Owner 19:10 "yup works
+correctly". Open: Lava Rock icon + recipe (owner to choose), a real building block from the lava texture (not started).

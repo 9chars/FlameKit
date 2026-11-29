@@ -622,6 +622,51 @@ void ensure_shapes(uint8_t* reg) {
     mark_done(reg, 2);
 }
 
+// ---- digging (owner 18:47 "lets change it in memory so I can dig it like other terrain, it would be cool it if keeps
+// the dangerous effect") ----
+// TerraformingEfficiencyRegistry: +0x38 its resource, {terrainConfigs [184 B each], buildingConfigs}; the game looks a
+// material's entry up there every time (TerrainConfigFind). Ground material 34 (the Lava Rock's) is Unbreakable and gives
+// nothing; its entry gets Ancient Basalt's digging (hardness Hard, 10 health points, damaged like basalt) and gives the
+// Lava Rock. It stays dangerous with its own effect. The natural lava floors are the same material, so they can be dug
+// too.
+constexpr uint8_t kLavaMaterial = 34, kBasaltMaterial = 109;
+std::mutex g_dig_mx;
+std::unordered_set<const void*> g_dig_done;  // resources already changed
+uint8_t* terrain_config(uint8_t* data, uint8_t material) {
+    uint8_t* arr = const_cast<uint8_t*>(rel(data));
+    const uint32_t n = rel_n(data);
+    for (uint32_t i = 0; arr && i < n && i < 512; ++i)
+        if (arr[i * 184] == material) return arr + i * 184;
+    return nullptr;
+}
+void ensure_digging(uint8_t* reg) {
+    uint8_t* data = *reinterpret_cast<uint8_t**>(reg + 0x38);
+    if (!data) return;
+    {
+        std::lock_guard<std::mutex> l(g_dig_mx);
+        if (g_dig_done.count(data)) return;
+        g_dig_done.insert(data);
+    }
+    const Block* lava = nullptr;
+    for (const Block& b : kBlocks)
+        if (b.material == kLavaMaterial) lava = &b;
+    uint8_t* e = terrain_config(data, kLavaMaterial);
+    const uint8_t* basalt = terrain_config(data, kBasaltMaterial);
+    if (!lava || !e || !basalt || basalt[0x14] > 5) {
+        say(fklog::kWarn, "digging: the ground material entries are not as expected: Lava Rock stays unbreakable");
+        return;
+    }
+    uint8_t v[0xb8];
+    std::memcpy(v, e, sizeof v);
+    std::memcpy(v + 0x04, lava->g, 16);  // terrainItem: digging gives Lava Rock
+    v[0x14] = basalt[0x14];              // hardness
+    std::memcpy(v + 0x18, basalt + 0x18, 8);  // terrainPerLootItemExchangeRate, healthPoints
+    v[0x54] = basalt[0x54];              // damageSusceptibility
+    const bool ok = emf::api()->write_memory && emf::api()->write_memory(e, v, sizeof v);
+    say(ok ? fklog::kInfo : fklog::kWarn, "digging: ground material %u %s (hardness %u, %d health points, gives Lava Rock, still dangerous)",
+        kLavaMaterial, ok ? "can be dug now" : "could NOT be changed", v[0x14], *reinterpret_cast<int32_t*>(v + 0x1c));
+}
+
 // ---- hooks on the four registry updates ----
 using Update = void (*)(void*);
 Update g_item_update = nullptr, g_recipe_update = nullptr, g_pool_update = nullptr, g_shape_update = nullptr;
@@ -636,6 +681,12 @@ void recipe_update_detour(void* reg) {
 void pool_update_detour(void* reg) {
     g_pool_update(reg);
     run_step("build menu", ensure_pools, static_cast<uint8_t*>(reg));
+}
+using Update2 = void (*)(void*, void*);
+Update2 g_dig_update = nullptr;
+void dig_update_detour(void* reg, void* a2) {
+    g_dig_update(reg, a2);
+    run_step("digging", ensure_digging, static_cast<uint8_t*>(reg));
 }
 void shape_update_detour(void* reg) {
     g_shape_update(reg);
@@ -1092,7 +1143,11 @@ bool fk_custom_blocks_load(bool dedicated) {
     const bool shapes = emf::hook_pattern("flamekit: block shapes update (blocks)",
         "40 56 48 83 EC 50 48 83 79 20 00 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18",
         reinterpret_cast<void*>(&shape_update_detour), reinterpret_cast<void**>(&g_shape_update));
-    say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s", recipes ? "on" : "OFF", pools ? "on" : "OFF", shapes ? "on" : "OFF");
+    const bool dig = emf::hook_pattern("flamekit: digging settings update (blocks)",
+        "40 55 56 48 81 EC 58 01 00 00 48 83 79 18 00 48 8B EA 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 30",
+        reinterpret_cast<void*>(&dig_update_detour), reinterpret_cast<void**>(&g_dig_update));
+    say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
+        shapes ? "on" : "OFF", dig ? "on" : "OFF");
     if (!dedicated) {
         const bool names = emf::hook_pattern("flamekit: item names (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "
