@@ -524,12 +524,224 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (FlameKit's ground materials list)", sc.debug_name, sc.id);
     }
 }
+// ---- FlameKit's big block shapes: 6 m and 8 m (owner 2026-11-29 13:21-13:25: "these new shapes need to fit in with
+// the existing scale and dimensions as the other pieces: 2, 4 so new shapes should fit multiples of these: 6, 8, 10";
+// "duplicate all the existing block shapes, but add them in the bigger sizes"; "you'll need to add more menu's to for
+// 6m and 8m block sizes") ----
+// A building shape is a VoxelBlueprintItem {itemId, size (cells of 0.5 m), data, isDataCompressed}: compressed = one bit
+// per cell (x + y * sx + z * sx * sy, lowest bit first), set = filled. Each big shape is a copy of the game's 4 m shape
+// of its kind (its item, with its own id, GUID, name, description and row tag) with its own cells, made here. The build
+// menu shows them in two rows of their own, "6m" and "8m" (see the menu rows below), which pick shapes by the row tag.
+// THE GUIDs BELOW ARE FIXED FOREVER.
+enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv, kBigKinds };
+struct BigShape {
+    const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
+    BigKind kind;
+    int cells;  // the size in cells (12 = 6 m, 16 = 8 m)
+    int row;    // 0: the 6m row, 1: the 8m row
+    uint8_t g[16], sg[16], ng[16], dg[16];
+    uint32_t id, src_id, src_size, name_id, desc_id;
+    std::atomic<uint32_t> src_name_id{0}, src_desc_id{0};
+    std::atomic<bool> item_ok{false};
+};
+// the game's 4 m shapes (the 4M row of the build menu)
+#define FK_FOUNDATION_4M "64360778-339e-40bd-a9d6-d1cc847dd524"
+#define FK_WALL_4M "fa3f5fc2-ab7a-45bc-b5db-36dcb2fa91f6"
+#define FK_WINDOW_4M "1bd991dc-c7d4-4a55-b653-67fbd9ba0d0a"
+#define FK_DOOR_4M "74cf7092-c244-49a4-87bf-7e95641037ba"
+#define FK_BEAM_4M "d7db7f93-37cd-477f-acba-c763b23306bd"
+#define FK_COLUMN_4M "903833be-1ae9-47a1-93f9-1ae5c9bd8766"
+#define FK_CEILING_4M "5b859e75-e6cd-4d44-aa10-898191f6d46c"
+#define FK_STAIR_4M "f20cc07b-f140-491b-82be-ccd8a8672c4f"
+#define FK_WALLROOF_4M "78d0b023-701f-41e3-9e45-3fda1e0745a7"
+#define FK_WALLROOFINV_4M "22a185a9-4180-481a-8168-48091ec99aa6"
+BigShape kBig[] = {
+    {"337c86a1-1adf-4059-b011-9bf43edc9327", FK_FOUNDATION_4M, "Blueprint_Voxel_Block_Foundation_6m_FK", "6m", kFoundation, 12, 0},
+    {"051e376e-8bfb-445c-a4e4-0eda738a4cab", FK_WALL_4M, "Blueprint_Voxel_Block_Wall_Straight_6m_FK", "6m", kWall, 12, 0},
+    {"949aae4c-75d6-4322-8b23-2e1b18e2bf9e", FK_WINDOW_4M, "Blueprint_Voxel_Block_Wall_Window_6m_FK", "6m", kWindow, 12, 0},
+    {"297b9c74-c0ed-4bc6-b378-4310dc761a29", FK_DOOR_4M, "Blueprint_Voxel_Block_Wall_Door_6m_FK", "6m", kDoor, 12, 0},
+    {"518aa3be-7c46-4421-b36c-73b2f95ccfb3", FK_BEAM_4M, "Blueprint_Voxel_Block_Wall_Door_6m_large_beam_FK", "6m", kBeam, 12, 0},
+    {"65a114fd-b312-49e1-971f-23a81a2d2920", FK_COLUMN_4M, "Blueprint_Voxel_Block_Column_6m_FK", "6m", kColumn, 12, 0},
+    {"9d44380f-a98a-4862-b682-6f4bf5c7fc5b", FK_CEILING_4M, "Blueprint_Voxel_Block_Ceiling_6m_FK", "6m", kCeiling, 12, 0},
+    {"4c9fabb5-9600-43eb-83f2-ba7ed7b333a3", FK_STAIR_4M, "Blueprint_Voxel_Block_Stair_Straight_6m_FK", "6m", kStair, 12, 0},
+    {"8567f321-284d-41b8-a838-f0bbfe4e0fec", FK_WALLROOF_4M, "Blueprint_Voxel_Block_Wall_Roof_6m_FK", "6m", kWallRoof, 12, 0},
+    {"7fae3a39-4177-4534-981a-c2f28abf43e3", FK_WALLROOFINV_4M, "Blueprint_Voxel_Block_Wall_Roof_Inverted_6m_FK", "6m", kWallRoofInv, 12, 0},
+    {"aab908ac-382a-4fea-9522-5874f8ca0b8f", FK_FOUNDATION_4M, "Blueprint_Voxel_Block_Foundation_8m_FK", "8m", kFoundation, 16, 1},
+    {"c1c32424-ac0a-4db4-876d-25293f48fe8a", FK_WALL_4M, "Blueprint_Voxel_Block_Wall_Straight_8m_FK", "8m", kWall, 16, 1},
+    {"a1d9f5e4-7bdc-44f8-bde5-57849a16c846", FK_WINDOW_4M, "Blueprint_Voxel_Block_Wall_Window_8m_FK", "8m", kWindow, 16, 1},
+    {"3e0392b5-938b-4971-8b54-ddba028afdbe", FK_DOOR_4M, "Blueprint_Voxel_Block_Wall_Door_8m_FK", "8m", kDoor, 16, 1},
+    {"56aed777-ba1b-4b9e-8b39-351bd7cabb18", FK_BEAM_4M, "Blueprint_Voxel_Block_Wall_Door_8m_large_beam_FK", "8m", kBeam, 16, 1},
+    {"ca1fec43-7947-4734-9258-4915c0a89e3c", FK_COLUMN_4M, "Blueprint_Voxel_Block_Column_8m_FK", "8m", kColumn, 16, 1},
+    {"53f17688-150f-4b1c-989b-3506f8cced7a", FK_CEILING_4M, "Blueprint_Voxel_Block_Ceiling_8m_FK", "8m", kCeiling, 16, 1},
+    {"f968d8b7-0bd2-43ab-8ae7-b29e84d8e3de", FK_STAIR_4M, "Blueprint_Voxel_Block_Stair_Straight_8m_FK", "8m", kStair, 16, 1},
+    {"652198e1-d736-4ad4-afce-8cd94284ae3b", FK_WALLROOF_4M, "Blueprint_Voxel_Block_Wall_Roof_8m_FK", "8m", kWallRoof, 16, 1},
+    {"dcea4f15-7f87-4460-9869-cea55fe75363", FK_WALLROOFINV_4M, "Blueprint_Voxel_Block_Wall_Roof_Inverted_8m_FK", "8m", kWallRoofInv, 16, 1},
+};
+constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
+// The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
+const char* const kRowTagGuid[2] = {"27fe9be0-9c3c-4b40-83d5-188578861091", "4c9c12a2-3c5b-4815-8923-2d82434a94cb"};
+const char* const kRowLabelGuid[2] = {"d9732a24-6b22-4832-a9b1-58fad7e66aa7", "efae71a1-ab8b-4877-933d-51b3b68d7cd2"};
+const char* const kRowLabelText[2] = {"6m ", "8m "};  // as the game's "4m "
+uint8_t g_row_tag[2][16], g_row_label[2][16];
+uint32_t g_row_label_id[2] = {};
+// the game's 4M row tag (its items' tag; menu GUID 0x141d8a9b8) and the 4M label's text id ("4m ")
+const uint8_t kTag4m[16] = {0x6c, 0x67, 0x3c, 0x9a, 0x8e, 0x00, 0xa4, 0x4a, 0xac, 0xde, 0xaf, 0x2a, 0x9a, 0x98, 0x6b, 0x75};
+constexpr uint32_t kLabel4mId = 0x25c0ee1cu;
+// the game's BuildingDefaultMaterials reference (the block shapes' +0x4a4; menu GUID 0x141d8a7d8)
+const uint8_t kBuildingPoolRef[16] = {0x52, 0x84, 0xb2, 0x81, 0xd2, 0x7d, 0x55, 0x4c, 0xbd, 0xf1, 0xe1, 0xb8, 0x07, 0x02, 0x6e, 0x2e};
+
+// The cells of a big shape (size n cells; walls one cell thick, as the game's): the game's 4 m shape of the kind made
+// n cells big, its openings in proportion (the 4 m window: 2 x 3 cells from 2 up; the 4 m door: 4 x 5 from the bottom).
+struct Cells {
+    uint32_t sx = 0, sy = 0, sz = 0;
+    std::vector<uint8_t> bits;
+    void make(uint32_t x, uint32_t y, uint32_t z) {
+        sx = x; sy = y; sz = z;
+        bits.assign((static_cast<size_t>(x) * y * z + 7) / 8, 0);
+    }
+    void set(uint32_t x, uint32_t y, uint32_t z) {
+        const size_t i = x + static_cast<size_t>(y) * sx + static_cast<size_t>(z) * sx * sy;
+        bits[i >> 3] |= static_cast<uint8_t>(1u << (i & 7));
+    }
+};
+Cells big_cells(BigKind kind, int n) {
+    Cells c;
+    const uint32_t N = static_cast<uint32_t>(n);
+    switch (kind) {
+    case kFoundation:  // 4 m: 8 x 4 x 8 (2 m high): the same height
+        c.make(N, 4, N);
+        for (uint32_t z = 0; z < N; ++z)
+            for (uint32_t y = 0; y < 4; ++y)
+                for (uint32_t x = 0; x < N; ++x) c.set(x, y, z);
+        break;
+    case kWall: case kWindow: case kDoor: case kWallRoof: case kWallRoofInv: {
+        c.make(N, N, 1);
+        // openings: window N/4 wide, 3N/8 high, from N/4 up; door N/2 wide, 5N/8 high (rounded), from the bottom
+        const uint32_t ww = N / 4, wh = (3 * N + 4) / 8, wy = N / 4, wx = (N - ww) / 2;
+        const uint32_t dw = N / 2, dh = (5 * N + 4) / 8, dx = (N - dw) / 2;
+        for (uint32_t y = 0; y < N; ++y)
+            for (uint32_t x = 0; x < N; ++x) {
+                bool on = true;
+                if (kind == kWindow) on = !(x >= wx && x < wx + ww && y >= wy && y < wy + wh);
+                if (kind == kDoor) on = !(x >= dx && x < dx + dw && y < dh);
+                if (kind == kWallRoof) on = x + y < N - 1;   // 4 m: row y has 7 - y cells from the left
+                if (kind == kWallRoofInv) on = x + y > N - 1;
+                if (on) c.set(x, y, 0);
+            }
+        break;
+    }
+    case kBeam:  // 4 m: 8 x 1 x 1
+        c.make(N, 1, 1);
+        for (uint32_t x = 0; x < N; ++x) c.set(x, 0, 0);
+        break;
+    case kColumn:  // 4 m: 2 x 8 x 2 (1 m thick): the same thickness
+        c.make(2, N, 2);
+        for (uint32_t z = 0; z < 2; ++z)
+            for (uint32_t y = 0; y < N; ++y)
+                for (uint32_t x = 0; x < 2; ++x) c.set(x, y, z);
+        break;
+    case kCeiling:  // 4 m: 8 x 1 x 8
+        c.make(N, 1, N);
+        for (uint32_t z = 0; z < N; ++z)
+            for (uint32_t x = 0; x < N; ++x) c.set(x, 0, z);
+        break;
+    case kStair:  // 4 m: 8 x 8 x 8, the diagonal x = 7 - y on every z (the game makes the steps from it)
+        c.make(N, N, N);
+        for (uint32_t z = 0; z < N; ++z)
+            for (uint32_t y = 0; y < N; ++y) c.set(N - 1 - y, y, z);
+        break;
+    default:
+        break;
+    }
+    return c;
+}
+
+bool big_layout_ok(const uint8_t* src, uint32_t size) {
+    const uint8_t* name = rel(src + 0x820);
+    const uint32_t n = rel_n(src + 0x820);
+    if (!name || n < 16 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (std::memcmp(name, "Blueprint_Voxel_", 16) != 0) return false;
+    return std::memcmp(src + 0x4a4, kBuildingPoolRef, 16) == 0;  // a block shape (the game's building list)
+}
+void ensure_big_items(uint8_t* reg, const KMap& im) {
+    for (BigShape& bs : kBig) {
+        if (find_key(im, bs.id) >= 0) {
+            bs.item_ok = true;
+            continue;
+        }
+        const int64_t s = find_key(im, bs.src_id);
+        const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
+        if (!src || *reinterpret_cast<const uint32_t*>(src) != bs.src_id || std::memcmp(src + 4, bs.sg, 16) != 0) {
+            say(fklog::kWarn, "%s: its source shape %s is not in the item list as expected: not added", bs.debug_name, bs.clone_of);
+            continue;
+        }
+        uint32_t size = bs.src_size;
+        if (size < 0x828 || size > (1u << 20)) size = resource_size(reg, src);
+        if (size < 0x828 || size > (1u << 20) || !big_layout_ok(src, size)) {
+            say(fklog::kWarn, "%s: its source shape is not laid out as expected (size %u): not added", bs.debug_name, size);
+            continue;
+        }
+        const size_t name_len = std::strlen(bs.debug_name), at = (size + 15) & ~size_t(15);
+        uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
+        if (!it) continue;
+        std::memcpy(it, src, size);
+        *reinterpret_cast<uint32_t*>(it + 0x0) = bs.id;
+        std::memcpy(it + 0x4, bs.g, 16);
+        static const uint8_t zero16[16] = {};
+        bs.src_name_id = std::memcmp(src + 0x48, zero16, 16) ? fnv(src + 0x48, 16) : 0;
+        bs.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
+        std::memcpy(it + 0x48, bs.ng, 16);
+        std::memcpy(it + 0x68, bs.dg, 16);
+        // the row: its 4M tag becomes the 6m or 8m row's (the sort value stays: the same order as the 4M row)
+        bool tagged = false;
+        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + 0x5e0))) {
+            const uint32_t tn = rel_n(it + 0x5e0);
+            if (tags >= it && tags + tn * 24 <= it + size && tn < 32)
+                for (uint32_t t = 0; t < tn; ++t)
+                    if (std::memcmp(tags + t * 24, kTag4m, 16) == 0) {
+                        std::memcpy(tags + t * 24, g_row_tag[bs.row], 16);
+                        tagged = true;
+                    }
+        }
+        if (!tagged) {
+            say(fklog::kWarn, "%s: its source has no 4M row tag: not added", bs.debug_name);
+            continue;
+        }
+        std::memcpy(it + at, bs.debug_name, name_len + 1);
+        set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
+        if (!game_insert(g_find_item, im, bs.id, &it, 8)) {
+            say(fklog::kWarn, "%s: the shape could not go into the item list: not added", bs.debug_name);
+            continue;
+        }
+        bs.item_ok = true;
+        say(fklog::kInfo, "%s (id 0x%08x) added to an item list (the %s row)", bs.debug_name, bs.id, bs.label);
+    }
+}
+// Its shape entry (VoxelBlueprintItem): FlameKit's own cells.
+bool add_big_shape_entry(const KMap& bm, const BigShape& bs) {
+    if (find_key(bm, bs.id) >= 0) return true;
+    const Cells c = big_cells(bs.kind, bs.cells);
+    if (c.bits.empty()) return false;
+    const uint32_t n = static_cast<uint32_t>(c.bits.size());
+    uint8_t* e = static_cast<uint8_t*>(alloc(32 + n + 16));
+    if (!e) return false;
+    *reinterpret_cast<uint32_t*>(e + 0x0) = bs.id;
+    *reinterpret_cast<uint32_t*>(e + 0x4) = c.sx;
+    *reinterpret_cast<uint32_t*>(e + 0x8) = c.sy;
+    *reinterpret_cast<uint32_t*>(e + 0xc) = c.sz;
+    std::memcpy(e + 32, c.bits.data(), n);
+    set_rel(e + 0x10, e + 32, n);
+    e[0x18] = 1;  // isDataCompressed: one bit per cell
+    const bool ok = game_insert(g_find_shape, bm, bs.id, &e, 8);
+    say(ok ? fklog::kInfo : fklog::kWarn, "%s: shape entry %s (%u x %u x %u cells)", bs.debug_name, ok ? "added" : "NOT added", c.sx, c.sy, c.sz);
+    return ok;
+}
+
 // ItemRegistry.blueprints (the item registry's resource +0x18, the game's list of shapes the build menu has): the
 // copies go after the game's, in the game's order. Changed in place (a new list near it), once per resource.
 std::mutex g_bp_mx;
 std::unordered_set<const void*> g_bp_done;
 void ensure_blueprint_list(uint8_t* reg) {
-    if (!kShapeCopies) return;
     uint8_t* res = *reinterpret_cast<uint8_t**>(reg + 0x20);
     if (!res) return;
     {
@@ -550,15 +762,17 @@ void ensure_blueprint_list(uint8_t* reg) {
     }
     std::vector<uint32_t> list(a, a + n);
     int added = 0;
-    for (ShapeCopy& sc : kShapes) {
-        if (!sc.item_ok.load() || std::find(list.begin(), list.end(), sc.id) != list.end()) continue;
-        if (std::find(list.begin(), list.end(), sc.src_id) == list.end()) {
-            say(fklog::kWarn, "%s: its source is not in the game's list of shapes: left out", sc.debug_name);
-            continue;
+    auto add_one = [&](bool ok, uint32_t id, uint32_t src_id, const char* name) {
+        if (!ok || std::find(list.begin(), list.end(), id) != list.end()) return;
+        if (std::find(list.begin(), list.end(), src_id) == list.end()) {
+            say(fklog::kWarn, "%s: its source is not in the game's list of shapes: left out", name);
+            return;
         }
-        list.push_back(sc.id);
+        list.push_back(id);
         ++added;
-    }
+    };
+    for (ShapeCopy& sc : kShapes) add_one(kShapeCopies && sc.item_ok.load(), sc.id, sc.src_id, sc.debug_name);
+    for (BigShape& bs : kBig) add_one(bs.item_ok.load(), bs.id, bs.src_id, bs.debug_name);
     if (!added) {
         done();
         return;
@@ -578,7 +792,7 @@ void ensure_blueprint_list(uint8_t* reg) {
     std::memcpy(v, &off32, 4);
     std::memcpy(v + 4, &count, 4);
     const bool ok = emf::api()->write_memory && emf::api()->write_memory(f, v, 8);
-    say(ok ? fklog::kInfo : fklog::kWarn, "shapes: the game's list of shapes %s (%u of the game's, %d FlameKit ground shapes)",
+    say(ok ? fklog::kInfo : fklog::kWarn, "shapes: the game's list of shapes %s (%u of the game's, %d FlameKit shapes)",
         ok ? "now has FlameKit's" : "could NOT be changed", n, added);
 }
 
@@ -628,6 +842,7 @@ void ensure_items(uint8_t* reg) {
             b.material, mat ? "added" : "NOT added (the map is not as expected or has it)");
     }
     ensure_shape_items(reg, im);
+    ensure_big_items(reg, im);
     ensure_blueprint_list(reg);
 }
 
@@ -1086,6 +1301,8 @@ void ensure_shapes(uint8_t* reg) {
     for (Block& b : kBlocks) clone_shape_entry(bm, b.src_id, b.id, b.debug_name);
     for (ShapeCopy& sc : kShapes)
         if (sc.item_ok.load()) clone_shape_entry(bm, sc.src_id, sc.id, sc.debug_name);
+    for (const BigShape& bs : kBig)
+        if (bs.item_ok.load()) add_big_shape_entry(bm, bs);
     mark_done(reg, 2);
 }
 
@@ -1204,6 +1421,125 @@ uint64_t shape_row_detour(void* out, const uint8_t* pool, const uint8_t* tag) {
         g_shape_row(out, fk, tag);
     }
     return r;
+}
+
+// ---- the build menu's 6m and 8m rows (the player's game) ----
+// The build menu (enshrouded.exe 0x140c3f210, built again every frame it is open) fills its rows (1M, 2M, 4M, 2M
+// roofs, 4M roofs, terrain) with the row filler (0x140d142f0: the shapes of a material list with a row tag) and keeps
+// them in a list of 0x68-byte rows at rbp+0x248 {rows, count, capacity, grow}: row +4 its label's text id, +0x10 its
+// shapes {72-byte entries, count}. Right after its last row (the inc of the count at 0x140c4053c) a call to FlameKit is
+// patched in (the inc is done by FlameKit's stub): the 6m and 8m rows go in after the 4M row, copies of it with their own
+// label and shapes (the row filler with the building list and the 6m / 8m tag).
+using RowFill = uint64_t (*)(void* out, const uint8_t* pool, const uint8_t* tag);
+RowFill g_row_fill = nullptr;
+struct RowList {
+    uint8_t* data;
+    uint64_t count, cap;
+    void* grow;
+    uint64_t allocator;
+};
+constexpr size_t kRowEntry = 72, kRowCap = 256, kMenuRow = 0x68;
+alignas(16) uint8_t g_row_data[2][kRowCap * kRowEntry];
+RowList g_row_lists[2];
+using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
+std::atomic<bool> g_rows_broken{false};
+std::atomic<uint32_t> g_rows_said{0};
+void add_rows_inner(uint8_t* rbp) {
+    uint8_t* L = rbp + 0x248;
+    uint8_t* data = *reinterpret_cast<uint8_t**>(L);
+    uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
+    const uint64_t cap = *reinterpret_cast<uint64_t*>(L + 0x10);
+    void* grow = *reinterpret_cast<void**>(L + 0x18);
+    if (!data || count == 0 || count > 64 || !g_row_fill) return;
+    int64_t at = -1;
+    for (uint64_t i = 0; i < count; ++i) {
+        const uint32_t label = *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4);
+        if (label == g_row_label_id[0] || label == g_row_label_id[1]) return;  // in already
+        if (label == kLabel4mId) at = static_cast<int64_t>(i);
+    }
+    if (at < 0) {
+        if (g_rows_said.fetch_add(1) == 0) say(fklog::kWarn, "build menu: no 4M row found: the 6m and 8m rows are not shown");
+        return;
+    }
+    int add = 0;
+    for (int r = 0; r < 2; ++r) {
+        g_row_lists[r] = {g_row_data[r], 0, kRowCap, nullptr, 0};
+        g_row_fill(&g_row_lists[r], kBuildingPoolRef, g_row_tag[r]);
+        if (g_row_lists[r].count) ++add;
+    }
+    if (!add) return;
+    const uint64_t need = count + static_cast<uint64_t>(add);
+    if (need > cap) {
+        if (!grow || !(reinterpret_cast<ListGrow>(grow)(L, -static_cast<int64_t>(need), 0) & 0xff)) return;
+        data = *reinterpret_cast<uint8_t**>(L);
+        if (!data || *reinterpret_cast<uint64_t*>(L + 0x10) < need) return;
+    }
+    const uint64_t tail = count - static_cast<uint64_t>(at) - 1;
+    std::memmove(data + (at + 1 + add) * kMenuRow, data + (at + 1) * kMenuRow, tail * kMenuRow);
+    int k = 0;
+    for (int r = 0; r < 2; ++r) {
+        if (!g_row_lists[r].count) continue;
+        uint8_t* dst = data + (at + 1 + k) * kMenuRow;
+        std::memcpy(dst, data + at * kMenuRow, kMenuRow);
+        *reinterpret_cast<uint32_t*>(dst + 4) = g_row_label_id[r];
+        *reinterpret_cast<uint8_t**>(dst + 0x10) = g_row_lists[r].data;
+        *reinterpret_cast<uint64_t*>(dst + 0x18) = g_row_lists[r].count;
+        ++k;
+    }
+    count = need;
+    if (g_rows_said.fetch_add(1) == 0)
+        say(fklog::kInfo, "build menu: the 6m row (%llu shapes) and 8m row (%llu shapes) added after the 4M row",
+            static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
+}
+void fk_add_rows(uint8_t* rbp) {
+    if (g_rows_broken.load()) return;
+    __try {
+        add_rows_inner(rbp);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_rows_broken = true;
+    }
+}
+// Executable memory within 2 GB of `near` (for the call patched into the menu).
+void* alloc_exec_near(const void* near_addr, size_t n) {
+    void* p = alloc_near(near_addr, n);
+    DWORD old = 0;
+    if (p && !VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) return nullptr;
+    return p;
+}
+bool patch_menu_rows() {
+    // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
+    const uintptr_t site = emf::find_pattern(
+        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 50 02 00 00 48 83 3F FF 75 07", 12);
+    if (!site) return false;
+    static const uint8_t kInc[7] = {0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00};
+    if (std::memcmp(reinterpret_cast<const void*>(site), kInc, 7) != 0) return false;
+    uint8_t* stub = static_cast<uint8_t*>(alloc_exec_near(reinterpret_cast<void*>(site), 256));
+    if (!stub) return false;
+    std::vector<uint8_t> s;
+    auto put = [&](std::initializer_list<uint8_t> b) { s.insert(s.end(), b.begin(), b.end()); };
+    put({0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00});                    // inc qword [rbp+0x250] (the replaced instruction)
+    put({0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53});  // push rax rcx rdx r8 r9 r10 r11
+    put({0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00});                    // sub rsp, 0x90
+    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x7F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
+    put({0x48, 0x89, 0xE9});                                            // mov rcx, rbp
+    put({0x48, 0xB8});                                                  // mov rax, fk_add_rows
+    const uint64_t fn = reinterpret_cast<uint64_t>(&fk_add_rows);
+    for (int i = 0; i < 8; ++i) s.push_back(static_cast<uint8_t>(fn >> (i * 8)));
+    put({0xFF, 0xD0});                                                  // call rax
+    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x6F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
+    put({0x48, 0x81, 0xC4, 0x90, 0x00, 0x00, 0x00});                    // add rsp, 0x90
+    put({0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58});  // pop r11 r10 r9 r8 rdx rcx rax
+    put({0xC3});                                                        // ret
+    std::memcpy(stub, s.data(), s.size());
+    FlushInstructionCache(GetCurrentProcess(), stub, s.size());
+    const int64_t rel = reinterpret_cast<int64_t>(stub) - static_cast<int64_t>(site + 5);
+    if (rel < INT32_MIN || rel > INT32_MAX) return false;
+    uint8_t call[7] = {0xE8, 0, 0, 0, 0, 0x90, 0x90};
+    const int32_t r32 = static_cast<int32_t>(rel);
+    std::memcpy(call + 1, &r32, 4);
+    if (!emf::api()->write_memory || !emf::api()->write_memory(reinterpret_cast<void*>(site), call, sizeof call)) return false;
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site), sizeof call);
+    return true;
 }
 
 // ---- the materials on hand (the player's game) ----
@@ -1336,7 +1672,10 @@ struct alignas(8) OwnText {
     std::atomic<bool> ready{false};
 };
 constexpr int kShapeTextBase = kBlockCount * 2 + kMenuTextCount;
-OwnText g_texts[kShapeTextBase + kShapeCount * 2];  // per block: name, description; the menu's texts; per shape: name, description
+constexpr int kBigTextBase = kShapeTextBase + kShapeCount * 2, kRowTextBase = kBigTextBase + kBigCount * 2;
+// per block: name, description; the menu's texts; per ground shape copy and per big shape: name, description; the
+// build menu's two new row labels
+OwnText g_texts[kRowTextBase + 2];
 std::mutex g_text_mx;
 
 // The game's own text entry of `id` (its entry lookup), or nullptr.
@@ -1390,12 +1729,33 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         if (id == kShapes[i].name_id) slot = kShapeTextBase + i * 2;
         else if (id == kShapes[i].desc_id) slot = kShapeTextBase + i * 2 + 1;
     }
+    for (int i = 0; i < kBigCount && slot < 0; ++i) {
+        if (id == kBig[i].name_id) slot = kBigTextBase + i * 2;
+        else if (id == kBig[i].desc_id) slot = kBigTextBase + i * 2 + 1;
+    }
+    for (int r = 0; r < 2 && slot < 0; ++r)
+        if (id == g_row_label_id[r]) slot = kRowTextBase + r;
     if (slot < 0) return nullptr;
     OwnText& t = g_texts[slot];
     if (t.ready.load()) return &t;
     std::lock_guard<std::mutex> l(g_text_mx);
     if (t.ready.load()) return &t;
-    if (slot >= kShapeTextBase) {
+    if (slot >= kRowTextBase) {
+        text = kRowLabelText[slot - kRowTextBase];
+    } else if (slot >= kBigTextBase) {
+        const BigShape& bs = kBig[(slot - kBigTextBase) / 2];
+        if ((slot - kBigTextBase) % 2 == 0) {
+            const uint8_t* ignore = nullptr;
+            text = game_text(via, pool, bs.src_name_id.load(), &ignore);
+            if (text.empty()) text = "Shape";
+            text += " ";
+            text += bs.label;
+        } else {
+            text = game_text(via, pool, bs.src_desc_id.load(), &args_of);
+            if (!text.empty()) text += "\n\n";
+            text += kDescriptionEnd;
+        }
+    } else if (slot >= kShapeTextBase) {
         const ShapeCopy& sc = kShapes[(slot - kShapeTextBase) / 2];
         if ((slot - kShapeTextBase) % 2 == 0) {
             const uint8_t* ignore = nullptr;
@@ -1513,20 +1873,39 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kShapeDiscIcon256, 0, sizeof kShapeDiscIcon256},
                            {nullptr, kShapeHalfIcon256, 0, sizeof kShapeHalfIcon256},
                            {nullptr, kShapeBlobIcon256, 0, sizeof kShapeBlobIcon256},
-                           {nullptr, kShapeCube1Icon256, 0, sizeof kShapeCube1Icon256}};
+                           {nullptr, kShapeCube1Icon256, 0, sizeof kShapeCube1Icon256},
+                           // the 6m and 8m block shapes, one per kind (BigKind order; both sizes show the same)
+                           {nullptr, kBig0Icon256, 0, sizeof kBig0Icon256},
+                           {nullptr, kBig1Icon256, 0, sizeof kBig1Icon256},
+                           {nullptr, kBig2Icon256, 0, sizeof kBig2Icon256},
+                           {nullptr, kBig3Icon256, 0, sizeof kBig3Icon256},
+                           {nullptr, kBig4Icon256, 0, sizeof kBig4Icon256},
+                           {nullptr, kBig5Icon256, 0, sizeof kBig5Icon256},
+                           {nullptr, kBig6Icon256, 0, sizeof kBig6Icon256},
+                           {nullptr, kBig7Icon256, 0, sizeof kBig7Icon256},
+                           {nullptr, kBig8Icon256, 0, sizeof kBig8Icon256},
+                           {nullptr, kBig9Icon256, 0, sizeof kBig9Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
-static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kShapeIconIndex + kShapeCount, "one icon per FlameKit ground shape");
+constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
+static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
 // ground shape (kShapeDonor + its index).
-constexpr int kTabDonor = kBlockCount, kShapeDonor = kBlockCount + 1, kDonorCount = kBlockCount + 1 + kShapeCount;
+constexpr int kTabDonor = kBlockCount, kShapeDonor = kBlockCount + 1, kBigDonor = kShapeDonor + kShapeCount,
+              kDonorCount = kBigDonor + kBigKinds;
 int donor_icon(int i) {
     if (i == kTabDonor) return kTabIconIndex;
+    if (i >= kBigDonor) return kBigIconIndex + (i - kBigDonor);
     if (i >= kShapeDonor) return kShapeIconIndex + (i - kShapeDonor);
     return kBlocks[i].icon;
 }
 const char* donor_name(int i) {
     if (i == kTabDonor) return "the FlameKit tab";
+    static const char* const kBigKindNames[kBigKinds] = {"the 6m/8m Foundation", "the 6m/8m Wall", "the 6m/8m Wall Window",
+                                                         "the 6m/8m Wall Doorframe", "the 6m/8m beam", "the 6m/8m Column",
+                                                         "the 6m/8m Ceiling", "the 6m/8m Stair", "the 6m/8m Wall Roof",
+                                                         "the 6m/8m Wall Roof Inverted"};
+    if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
 }
@@ -1570,6 +1949,16 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             const Donor& dn = g_donors[kShapeDonor + i];
             const bool own = g_donor_state.load() == 1 && dn.size;
             std::memcpy(k, own ? dn.guid : sc.sg, 16);
+            return g_tex(mgr, k, flag);
+        }
+        // the 6m and 8m shapes: their kind's icon (the game's 4 m icon with the FlameKit mark), or the 4 m icon
+        for (const BigShape& bs : kBig) {
+            if (std::memcmp(key, bs.g, 16) != 0) continue;
+            alignas(16) uint8_t k[32];
+            std::memcpy(k, key, 32);
+            const Donor& dn = g_donors[kBigDonor + bs.kind];
+            const bool own = g_donor_state.load() == 1 && dn.size;
+            std::memcpy(k, own ? dn.guid : bs.sg, 16);
             return g_tex(mgr, k, flag);
         }
     }
@@ -1885,6 +2274,15 @@ void read_source_sizes() {
         }
         say(fklog::kInfo, "%s: its source item's data is %u bytes", b.debug_name, b.src_size);
     }
+    for (BigShape& bs : kBig) {
+        for (size_t i = 0; i < k.res_count; ++i) {
+            const uint8_t* key = k.key(i);
+            if (Kfc::u32(key + 16) == kTypeItemInfo && Kfc::u32(key + 20) == 0 && std::memcmp(key, bs.sg, 16) == 0) {
+                bs.src_size = Kfc::u32(&k.dir[k.res_values + i * 8 + 4]);
+                break;
+            }
+        }
+    }
     for (ShapeCopy& sc : kShapes) {
         for (size_t i = 0; i < k.res_count; ++i) {
             const uint8_t* key = k.key(i);
@@ -1939,6 +2337,23 @@ bool parse_all() {
         sc.desc_id = fnv(sc.dg, 16);
     }
     if (!emf::parse_guid(kGroundPoolGuid, g_ground_pool)) return false;
+    for (BigShape& bs : kBig) {
+        if (!emf::parse_guid(bs.guid, bs.g) || !emf::parse_guid(bs.clone_of, bs.sg)) return false;
+        bs.id = fnv(bs.g, 16);
+        bs.src_id = fnv(bs.sg, 16);
+        std::memcpy(bs.ng, bs.g, 16);
+        bs.ng[0] ^= 0x5a;
+        bs.ng[15] ^= 0xa5;
+        bs.name_id = fnv(bs.ng, 16);
+        std::memcpy(bs.dg, bs.g, 16);
+        bs.dg[0] ^= 0xd5;
+        bs.dg[15] ^= 0x3c;
+        bs.desc_id = fnv(bs.dg, 16);
+    }
+    for (int r = 0; r < 2; ++r) {
+        if (!emf::parse_guid(kRowTagGuid[r], g_row_tag[r]) || !emf::parse_guid(kRowLabelGuid[r], g_row_label[r])) return false;
+        g_row_label_id[r] = fnv(g_row_label[r], 16);
+    }
     g_ground_pool_id = fnv(g_ground_pool, 16);
     if (!emf::parse_guid(kTabGroupGuid, g_tab_group) || !emf::parse_guid(kTabIconGuid, g_tab_icon) ||
         !emf::parse_guid(kSetBlocksGuid, g_set_blocks) || !emf::parse_guid(kSetGroundGuid, g_set_ground))
@@ -2028,6 +2443,10 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
+        g_row_fill = reinterpret_cast<RowFill>(emf::find_pattern(
+            "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1"));
+        const bool big_rows = g_row_fill && patch_menu_rows();
+        say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
