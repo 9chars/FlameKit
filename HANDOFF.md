@@ -138,9 +138,11 @@ blocks worked live 19:35: 4943 -> 5000 red blocks). Two changes from the review:
 a source item is cloned only if its debugName (+0x820) is a "Block_"/"Build_" text inside its own data and it has a
 material (+0x444/+0x454): checked offline in both .kfc files for all three sources (passes); a game update that moves the
 fields now leaves the blocks out instead of making broken items. (2) building.lua: "not a block, not filled" logged once
-per item. DLL 5919f7b1 on the server and client (old one .old_review), needs a restart. Open before Stable: a player
-WITHOUT the block code (no FlameKit, or Stable 0.15.475) has never been tested with a block item in a chest or bag (only
-placed blocks); Unlimited blocks does not refill terrain items (Lava Rock: the place event names the shape, not the
+per item. DLL 5919f7b1 on the server and client (old one .old_review), needs a restart. Tested 19:47-19:55 (owner): a game
+WITHOUT any mods (dinput8.dll renamed, then back) on the 0.15.563 server, another character: no crash, placed blocks look
+right, the blocks in a chest are just not shown, and they are all still there with the mod again. Not tested: an unmodded
+player moving items in such a chest (could the hidden ones be lost?), digging lava without the mod (character too low).
+Open: Unlimited blocks does not refill terrain items (Lava Rock: the place event names the shape, not the
 material). Leftovers, harmless: game folder enshrouded_055..063.dat (EML, the .kfc is clean = .kfc.bak), the .old_* DLLs,
 EnshroudedServer\_disabled_mods, Enshrouded\mods\.fk_block_dump / .fk_blocks_off.
 
