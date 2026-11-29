@@ -42,6 +42,8 @@
 #include <malloc.h>
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -1228,6 +1230,52 @@ void fk_list_unused(void*) {}
 const void* const kFkAllocatorVtable[] = {reinterpret_cast<const void*>(&fk_list_unused), reinterpret_cast<const void*>(&fk_list_alloc),
                                           reinterpret_cast<const void*>(&fk_list_free), reinterpret_cast<const void*>(&fk_list_unused)};
 FkAllocator g_fk_allocator{kFkAllocatorVtable};
+// (owner 2026-11-29 13:05: then the build menu crashed the same way picking a ground shape, a second list of the
+// same kind in its material picker, enshrouded.exe 0x140d88a00) Every grow function of this kind of list (24 B
+// entries, 64 inline; one copy per use in the game, found by its bytes, 10 in build 1287369) gets the allocator when
+// the list has none, so none of them can crash at 65.
+const uint8_t kGrow24x64[] = {0x40, 0x56, 0x57, 0x41, 0x57, 0x48, 0x83, 0xec, 0x30, 0x4c, 0x8b, 0x79, 0x10, 0x48, 0x8b, 0xf2, 0x48, 0x8b, 0xf9, 0x49, 0x3b, 0xd7, 0x75, 0x0b, 0xb0, 0x01, 0x48, 0x83, 0xc4, 0x30, 0x41, 0x5f, 0x5f, 0x5e, 0xc3, 0x48, 0x89, 0x6c, 0x24, 0x28, 0x4c, 0x89, 0x74, 0x24, 0x20, 0x4d, 0x85, 0xff, 0x74, 0x09, 0xf6, 0x41, 0x20, 0x01, 0x49, 0x8b, 0xd7, 0x74, 0x05, 0xba, 0x40, 0x00, 0x00, 0x00, 0x48, 0x39, 0x71, 0x08, 0x4c, 0x8b, 0xf6, 0x48, 0x8b, 0x29, 0x4c, 0x0f, 0x42, 0x71, 0x08, 0x48, 0x89, 0x5c, 0x24, 0x60, 0x49, 0x83, 0xff, 0x40, 0x77, 0x22, 0x48, 0x3b, 0xf2, 0x77, 0x1d, 0x33, 0xdb, 0x4c, 0x89, 0x71, 0x08, 0x48, 0x85, 0xf6, 0x48, 0x89, 0x71, 0x10, 0x48, 0x8d, 0x41, 0x28, 0x48, 0x0f, 0x45, 0xd8, 0x48, 0x89, 0x19, 0xe9, 0xf4, 0x00, 0x00, 0x00, 0x48, 0x85, 0xf6, 0x75, 0x04, 0x33, 0xdb, 0xeb, 0x75, 0x48, 0x3b, 0xf2, 0x77, 0x06, 0x48, 0x8d, 0x59, 0x28, 0xeb, 0x6a, 0x48, 0x8b, 0x41, 0x20, 0x48, 0x8b, 0xc8, 0x48, 0x83, 0xe1, 0xfe, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xe4, 0x00, 0x00, 0x00, 0xeb, 0x39, 0xa8, 0x01, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xf6, 0x00, 0x00, 0x00, 0xeb, 0x2a, 0x48, 0x8d, 0x14, 0x76, 0x48, 0xc1, 0xe2, 0x03, 0x45, 0x84, 0xc0, 0x41, 0xb8, 0x10, 0x00, 0x00, 0x00, 0x74, 0x1e, 0x4c, 0x8d, 0x4c, 0x24, 0x50, 0xc6, 0x44, 0x24, 0x50, 0x00};
+using GrowFn = uint64_t (*)(uint8_t* list, uint64_t capacity, uint64_t flag);
+constexpr int kGrowMax = 16;
+GrowFn g_grow[kGrowMax] = {};
+std::atomic<uint32_t> g_grow_armed{0};
+void arm_list(uint8_t* list) {
+    if (!list) return;
+    uint64_t& allocator = *reinterpret_cast<uint64_t*>(list + 0x20);
+    if ((allocator & ~uint64_t(1)) != 0) return;
+    allocator = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;
+    if (g_grow_armed.fetch_add(1) < 8) say(fklog::kInfo, "lists: a 64-entry game list got FlameKit's allocator (it can grow now)");
+}
+template <int N>
+uint64_t grow_detour(uint8_t* list, uint64_t capacity, uint64_t flag) {
+    if (capacity > 0x40) arm_list(list);
+    return g_grow[N](list, capacity, flag);
+}
+using GrowDetour = uint64_t (*)(uint8_t*, uint64_t, uint64_t);
+template <int... I>
+constexpr std::array<GrowDetour, sizeof...(I)> grow_detours(std::integer_sequence<int, I...>) {
+    return {&grow_detour<I>...};
+}
+const auto kGrowDetours = grow_detours(std::make_integer_sequence<int, kGrowMax>{});
+int hook_grow_functions() {
+    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    int n = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+        if (std::memcmp(sec->Name, ".text", 5) != 0) continue;
+        uint8_t* p = base + sec->VirtualAddress;
+        const size_t size = sec->Misc.VirtualSize;
+        for (size_t o = 0; o + sizeof kGrow24x64 <= size && n < kGrowMax; o += 16) {  // functions start 16-aligned
+            if (p[o] != kGrow24x64[0] || std::memcmp(p + o, kGrow24x64, sizeof kGrow24x64) != 0) continue;
+            char name[96];
+            snprintf(name, sizeof name, "flamekit: 64-entry list grow %d (blocks)", n);
+            if (emf::hook_address(name, p + o, reinterpret_cast<void*>(kGrowDetours[n]), reinterpret_cast<void**>(&g_grow[n]))) ++n;
+        }
+    }
+    return n;
+}
 using MatAdd = void (*)(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5);
 MatAdd g_mat_add = nullptr;
 std::atomic<uint32_t> g_mat_grown{0};
@@ -1978,6 +2026,8 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 40 48 8B F9 4D 8B F9 48 8D 4C 24 20 41 8B D8 4C 8B F2 E8",
             reinterpret_cast<void*>(&mat_add_detour), reinterpret_cast<void**>(&g_mat_add));
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
+        const int grows = hook_grow_functions();
+        say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
