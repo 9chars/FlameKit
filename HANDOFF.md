@@ -129,8 +129,8 @@ to continue with it yet... just note it and put it on a list some place for me t
     content mod to players; G-Portal needs it too (G-Portal has its own dbghelp.dll = EML/ShroudForge, so EMF defers to
     it there). Test only on a COPY of a world on the local server.
 
-**Releases:** the Development channel (dist-test) is still 0.15.525 and Stable (dist) 0.15.475; nothing since was
-packaged or signed. G-Portal untouched. Only the owner's word moves those (Rule 0g).
+**Releases (2026-11-28 19:58):** Development (dist-test) 0.15.563 (owner 19:56 "yes lets do that", sig good; DLL
+5919f7b1); Stable (dist) and G-Portal 0.15.562 (commit 5f42d65). Only the owner's word moves Stable and G-Portal (Rule 0g).
 
 **0.15.563 review (owner 19:34 "full review of all the changes we've made today ... ready to release to stable"):** Lua
 tests ALL PASSED (host, joined); server and client logs clean (all block, digging, menu, icon and zone hooks on; Unlimited
