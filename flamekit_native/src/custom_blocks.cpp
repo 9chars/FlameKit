@@ -2588,7 +2588,9 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool mg1 = keys && emf::hook_pattern("flamekit: preview model getter (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 C7 45 C0 AF FB 3A E5",
             reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
-        g_preview_on = keys && mg1;
+        // (owner 14:56: with its own voxelObject GUID the 6m/8m shapes found no materials, and the preview did not
+        // change: the game resolves that GUID somewhere else too) OFF until that is found: the items keep the 4 m one
+        g_preview_on = false && keys && mg1;
         say(fklog::kInfo, "hooks (this game): resource key lookup %s, preview model getter %s", keys ? "on" : "OFF", mg1 ? "on" : "OFF");
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
