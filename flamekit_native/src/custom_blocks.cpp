@@ -75,6 +75,11 @@ const Input kRedInputs[] = {{"57f712da-5ad3-4b31-b700-0f5761472b5e", 5},   // Ci
                             {"aaaada0e-b056-4950-bead-71abb4a6d82e", 1}};  // Magma Gel
 const Input kLavaInputs[] = {{"dea7f8df-4d3c-4577-9744-2a22e34d1ced", 3},  // Cinder Rock (owner 19:11)
                              {"aaaada0e-b056-4950-bead-71abb4a6d82e", 1}};  // Magma Gel
+// (owner 2026-11-29 07:54 "Coal needs just x1 Coal, Obsidian just needs x1 Obsidian, and Amber just needs x1 Amber and
+// each makes x10 for now"; the amount is the pattern recipe's, Cinder Road Stone's 10)
+const Input kCoalInputs[] = {{"75475b1e-e17c-449c-8aef-28df15ae5e76", 1}};      // Coal (Material_T5_Coal)
+const Input kObsidianInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 1}};  // Obsidian (Material_T5_Obsidian)
+const Input kAmberInputs[] = {{"25e6f60d-44a2-4a39-82d0-92391a2a995f", 1}};     // Amber (Material_T2_Amber)
 
 struct Block {
     const char *guid, *name_guid, *recipe_guid, *debug_name, *name, *clone_of, *material_guid;
@@ -89,6 +94,12 @@ struct Block {
     uint32_t src_size;               // the source item's data size (from the game's data index at start; 0 = unknown)
     std::atomic<bool> item_ok{false};  // in an item list: recipes, menu entries and shapes only after that
     std::atomic<const uint8_t*> src_recipe{nullptr};  // the source recipe (the unlock checks below answer with it)
+    // (owner 2026-11-29 07:49 "add "Added by FlameKit" to the end of every description under the "Item Info"") its own
+    // description (+0x68, a loca tag): the source item's text with that line after it. The GUID is the item's GUID with
+    // two bytes changed (no list of GUIDs to keep); the source's description id is read when the item is made.
+    uint8_t dg[16]{};
+    uint32_t desc_id = 0;
+    mutable std::atomic<uint32_t> src_desc_id{0};
 };
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
@@ -104,8 +115,32 @@ Block kBlocks[] = {
     {"e43537fc-6de7-4024-be99-aa9760573c4f", "ef5a74b6-1595-47c5-9854-8cb988acc7e9", "a29c8a6e-4037-402c-8ee1-cac63cc76283",
      "Build_TerrainMaterial_Lava_FK", "Lava Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
      "51f87868-c6da-471a-b878-0b7d8629a966", 34, kLavaInputs, 2, 1, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-29 07:33 "lets start with #6 Coal, #7 Obsidian, #18 Amber", 07:50 "ground materials to start with",
+    // 07:55 "digging them to give back the resources like they normally would") ground items like Lava Rock (copies of
+    // Ancient Basalt, Cinder Road Stone's recipe pattern); the game's own digging settings of these materials are left
+    // alone, so digging gives Coal, Obsidian and Amber as in the wild. Material GUIDs: VoxelWorldResource.materialGuids.
+    {"0452e3c8-3a28-4503-91df-7d5397bcac76", "7f81ab1c-a3f3-4f49-9ec7-7898acebc08f", "b51dbdfd-1115-486e-83d7-83b39d73dc02",
+     "Build_TerrainMaterial_Coal_FK", "Coal Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
+     "fa03ae6b-2577-0345-b3c1-052b275eac27", 6, kCoalInputs, 1, 2, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    {"225042bc-de44-4e45-aa7c-3956ae1ff68c", "93b582c6-059d-461b-9fef-c757db470a5c", "43e866d2-446b-4e95-b867-1f51ea686660",
+     "Build_TerrainMaterial_Obsidian_FK", "Obsidian Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
+     "2484fd4e-1db1-cc4d-8e73-1fc1c955091c", 7, kObsidianInputs, 1, 3, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    {"70feb141-de0c-4d6f-9daf-892db0f3321a", "a8ba973a-91e7-4891-a0e2-c2074d885bd6", "4d253bb4-ff4e-4614-80b3-945f67067aea",
+     "Build_TerrainMaterial_Amber_FK", "Amber Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
+     "29d666ca-c3ad-45c6-b3ed-64e7d07da990", 18, kAmberInputs, 1, 4, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
+
+// (owner 2026-11-29 07:49 "make a new section called "FlameKit" and put it below "Essentials -- Water Utilities"")
+// The workbench's crafting menu gets a section of its own for FlameKit's recipes (see patch_crafting_menu): its
+// heading's loca tag (the text hooks give "FlameKit") and its own set id; it goes right after the section whose set id
+// is Water utilities' (kAfterSetGuid).
+const char* const kSectionLabelGuid = "6f0e6a52-3b1d-4c8e-9a47-2d5f1c0b8e31";
+const char* const kSectionSetGuid = "b8a4e9d3-7c25-4f61-8e0a-5d93c2f7a146";
+const uint8_t kAfterSetGuid[16] = {0xe2, 0x7c, 0xb5, 0x35, 0x35, 0xd9, 0xde, 0x4d, 0x98, 0xf0, 0x72, 0xad, 0x2b, 0x90, 0xe1, 0xf0};
+constexpr const char* kSectionName = "FlameKit";
+uint8_t g_section_label[16], g_section_set[16];
+uint32_t g_section_label_id = 0;
 
 bool g_dedicated = false;
 std::atomic<bool> g_ok{false};  // the GUIDs parsed and checked
@@ -294,6 +329,8 @@ uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     *reinterpret_cast<uint32_t*>(it + 0x0) = b.id;     // itemId
     std::memcpy(it + 0x4, b.g, 16);                    // objectId
     std::memcpy(it + 0x48, b.ng, 16);                  // name (a loca tag: FNV-1a of this GUID)
+    b.src_desc_id = fnv(src + 0x68, 16);               // (the source's description: the start of this one's)
+    std::memcpy(it + 0x68, b.dg, 16);                  // description: its own (the loca hooks below give its text)
     std::memcpy(it + 0x444, b.mg, 16);                 // equipment.voxelData.placeVoxelMaterial
     it[0x454] = b.material;                            // equipment.voxelData.placeVoxelMaterialId
     std::memcpy(it + at, b.debug_name, name_len + 1);  // debugName (what EMF's "items" and "give" use)
@@ -503,7 +540,85 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         return;
     }
     KMap rm{reg + 0x48};
-    for (Block& b : kBlocks) {
+    // (owner 2026-11-29 07:49) FlameKit's recipes go into a section of their own, "FlameKit", right after Water
+    // utilities (kAfterSetGuid) in that station's tree; a recipe of another station goes after its source as before.
+    // The section: the group's sets array is copied near it with one more set (each copied set's entries field points
+    // to the same entries as before), and the group's sets field is pointed at the copy.
+    bool in_section[kBlockCount] = {};
+    for (uint32_t w = 0; w < wn; ++w) {
+        const uint8_t* tree = trees + w * 8;
+        const uint8_t* groups = rel(tree);
+        for (uint32_t gi = 0; groups && gi < rel_n(tree) && gi < 64; ++gi) {
+            uint8_t* grp = const_cast<uint8_t*>(groups + gi * 56);
+            const uint8_t* sets = rel(grp + 0x30);
+            const uint32_t sn = rel_n(grp + 0x30);
+            int after = -1;
+            for (uint32_t si = 0; sets && si < sn && si < 64; ++si)
+                if (std::memcmp(sets + si * 40 + 0x10, kAfterSetGuid, 16) == 0) after = static_cast<int>(si);
+            if (after < 0) continue;
+            const uint32_t station = reinterpret_cast<const uint32_t*>(ws)[w];
+            std::vector<uint32_t> list;
+            for (int i = 0; i < kBlockCount; ++i) {
+                const Block& b = kBlocks[i];
+                const uint8_t* src = source_recipe(rm, b.like_id);
+                if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + 0x24) != station) continue;
+                list.push_back(b.recipe_id);
+                in_section[i] = true;
+            }
+            if (list.empty()) break;
+            for (uint32_t si = 0; si < sn; ++si)
+                if (std::memcmp(sets + si * 40 + 0x10, g_section_set, 16) == 0) list.clear();  // (already there)
+            if (list.empty()) break;
+            uint8_t* ns = static_cast<uint8_t*>(alloc_near(grp + 0x30, (sn + 1) * 40 + list.size() * 4));
+            if (!ns) {
+                say(fklog::kWarn, "crafting menu: no memory near the menu data: no FlameKit section");
+                for (bool& f : in_section) f = false;
+                break;
+            }
+            uint32_t* arr = reinterpret_cast<uint32_t*>(ns + (sn + 1) * 40);
+            std::memcpy(arr, list.data(), list.size() * 4);
+            bool fits = true;
+            uint32_t at = 0;
+            for (uint32_t si = 0; si <= sn; ++si) {
+                uint8_t* d = ns + si * 40;
+                if (si == static_cast<uint32_t>(after) + 1) {  // FlameKit's section
+                    std::memcpy(d, g_section_label, 16);
+                    std::memcpy(d + 0x10, g_section_set, 16);
+                    const int64_t o = reinterpret_cast<uint8_t*>(arr) - (d + 0x20);
+                    *reinterpret_cast<int32_t*>(d + 0x20) = static_cast<int32_t>(o);
+                    *reinterpret_cast<uint32_t*>(d + 0x24) = static_cast<uint32_t>(list.size());
+                    continue;
+                }
+                const uint8_t* from = sets + at * 40;
+                ++at;
+                std::memcpy(d, from, 40);
+                const uint8_t* e = rel(from + 0x20);
+                const int64_t o = e ? e - (d + 0x20) : 0;
+                if (o < INT32_MIN || o > INT32_MAX) fits = false;
+                *reinterpret_cast<int32_t*>(d + 0x20) = e ? static_cast<int32_t>(o) : 0;
+            }
+            const int64_t off = ns - (grp + 0x30);
+            if (!fits || off < INT32_MIN || off > INT32_MAX) {
+                say(fklog::kWarn, "crafting menu: the new section is too far from the menu data: no FlameKit section");
+                for (bool& f : in_section) f = false;
+                break;
+            }
+            uint8_t f[8];
+            const int32_t off32 = static_cast<int32_t>(off);
+            const uint32_t count = sn + 1;
+            std::memcpy(f, &off32, 4);
+            std::memcpy(f + 4, &count, 4);
+            const bool ok = emf::api()->write_memory && emf::api()->write_memory(grp + 0x30, f, 8);
+            say(ok ? fklog::kInfo : fklog::kWarn, "crafting menu: section \"%s\" %s (station 0x%08x, group %u, after set %d, %zu recipes)",
+                kSectionName, ok ? "added" : "could NOT be added", station, gi, after, list.size());
+            if (!ok)
+                for (bool& fl : in_section) fl = false;
+            break;
+        }
+    }
+    for (int bi = 0; bi < kBlockCount; ++bi) {
+        Block& b = kBlocks[bi];
+        if (in_section[bi]) continue;
         const uint8_t* src = source_recipe(rm, b.like_id);
         if (!src || find_key(rm, b.recipe_id) < 0) continue;
         const uint32_t src_id = *reinterpret_cast<const uint32_t*>(src + 0x10), station = *reinterpret_cast<const uint32_t*>(src + 0x24);
@@ -689,7 +804,16 @@ void ensure_digging(uint8_t* reg) {
         uint8_t* arr = const_cast<uint8_t*>(rel(data + 8));
         const uint32_t n = rel_n(data + 8);
         for (const Block& b : kBlocks) {
-            if (b.material < 128) continue;
+            if (b.material < 128) {
+                // (2026-11-29) a ground material: terrainConfigs (184 B each, +32 its KnowledgeQueryData); Coal's,
+                // Obsidian's and Amber's have the game's discovery flags (8bfda5a0, c944e0e9, 6f0139e1)
+                uint8_t* tc = terrain_config(data, b.material);
+                static const uint8_t none[12] = {};
+                const bool ok = tc && emf::api()->write_memory && emf::api()->write_memory(tc + 32, none, sizeof none);
+                say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (ground material %u) %s", b.debug_name, b.material,
+                    ok ? "shown to every player who has it (no discovery needed)" : "could NOT be changed: it needs its material's discovery");
+                continue;
+            }
             uint8_t* cfg = nullptr;
             for (uint32_t i = 0; arr && i < n && i < 256; ++i)
                 if (arr[i * 180] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * 180;
@@ -764,67 +888,146 @@ uint64_t unlock1_detour(const uint8_t* r, uint64_t a2, uint64_t a3, uint64_t a4)
 uint64_t unlock2_detour(const uint8_t* r, uint64_t a2, uint64_t a3, uint64_t a4) { return g_unlock2(as_source(r), a2, a3, a4); }
 uint64_t unlock3_detour(const uint8_t* r, uint64_t a2, uint64_t a3, uint64_t a4) { return g_unlock3(as_source(r), a2, a3, a4); }
 
-// ---- names (the player's game) ----
+// ---- names, descriptions and the menu section's heading (the player's game) ----
+// (owner 2026-11-29 07:49) Each text FlameKit gives the game: the blocks' names, their descriptions (the source item's
+// text, then "Added by FlameKit") and the crafting menu section's heading "FlameKit". Built once, the first time the game
+// asks (a description needs the game's own text of its source), then only read.
 using LocaLookup = void* (*)(void* out, void* pool, uint32_t id);
-LocaLookup g_loca = nullptr;
-void* loca_detour(void* out, void* pool, uint32_t id) {
-    if (g_ok.load()) {
-        for (const Block& b : kBlocks) {
-            if (id != b.name_id) continue;
-            uint8_t* o = static_cast<uint8_t*>(out);
-            o[0] = 0;  // no error
-            *reinterpret_cast<uint32_t*>(o + 4) = 0;
-            *reinterpret_cast<const char**>(o + 8) = b.name;
-            *reinterpret_cast<uint64_t*>(o + 0x10) = std::strlen(b.name);
-            return out;
-        }
-    }
-    return g_loca(out, pool, id);
-}
+LocaLookup g_loca = nullptr, g_loca_en = nullptr, g_loca_tag = nullptr;
 
-// The game has two more lookups: one for its own language only (LocaPool +0x40) with the same result, and one that
-// returns the text's whole entry (LocaTagResource, 24 bytes: id, text {offset from the field, length}, arguments,
-// generic arguments), which the UI uses. For the second, each name gets an entry of its own.
-LocaLookup g_loca_en = nullptr, g_loca_tag = nullptr;
-void* loca_en_detour(void* out, void* pool, uint32_t id) {
-    if (g_ok.load())
-        for (const Block& b : kBlocks)
-            if (id == b.name_id) return loca_detour(out, pool, id);
-    return g_loca_en(out, pool, id);
-}
-struct alignas(8) NameTag {
+constexpr const char* kDescriptionEnd = "Added by FlameKit";
+
+// One text in the form of the game's text entry (LocaTagResource, 24 bytes: id, text {offset from the field, length},
+// arguments {offset from the field, count}, generic arguments) with its text right after it.
+struct alignas(8) OwnText {
     uint32_t id;
     int32_t text_off;
     uint32_t text_len;
     int32_t args_off;
     uint32_t args_n;
     uint32_t generic;
-    char text[64];
+    char text[2048];
+    std::atomic<bool> ready{false};
 };
-NameTag g_tags[kBlockCount];
-void* loca_tag_detour(void* out, void* pool, uint32_t id) {
-    if (g_ok.load()) {
-        for (int i = 0; i < kBlockCount; ++i) {
-            const Block& b = kBlocks[i];
-            if (id != b.name_id) continue;
-            NameTag& t = g_tags[i];
-            if (t.id != id) {
-                const size_t n = std::min<size_t>(std::strlen(b.name), sizeof t.text - 1);
-                std::memcpy(t.text, b.name, n);
-                t.text[n] = 0;
-                t.text_len = static_cast<uint32_t>(n);
-                t.text_off = static_cast<int32_t>(reinterpret_cast<uint8_t*>(t.text) - reinterpret_cast<uint8_t*>(&t.text_off));
-                t.args_off = 0;
-                t.args_n = 0;
-                t.generic = 0;
-                t.id = id;
-            }
-            uint8_t* o = static_cast<uint8_t*>(out);
-            o[0] = 0;
-            *reinterpret_cast<uint32_t*>(o + 4) = 0;
-            *reinterpret_cast<NameTag**>(o + 8) = &t;
-            return out;
+OwnText g_texts[kBlockCount * 2 + 1];  // per block: name, description; then the section heading
+std::mutex g_text_mx;
+
+// The game's own text entry of `id` (its entry lookup), or nullptr.
+const uint8_t* game_entry(void* pool, uint32_t id) {
+    if (!g_loca_tag || !id) return nullptr;
+    alignas(16) uint8_t o[32] = {};
+    g_loca_tag(o, pool, id);
+    return o[0] == 0 ? *reinterpret_cast<const uint8_t**>(o + 8) : nullptr;
+}
+
+// The game's own text of `id`, asked the same way the game just asked FlameKit (via: 0 the text lookup, 1 the own
+// language lookup, 2 the entry lookup; each is given the pool it is given), or "". `entry`: the entry, when via 2.
+std::string game_text(int via, void* pool, uint32_t id, const uint8_t** entry) {
+    if (!id) return {};
+    const char* t = nullptr;
+    uint64_t n = 0;
+    if (via == 2) {
+        const uint8_t* e = game_entry(pool, id);
+        if (!e) return {};
+        *entry = e;
+        const int32_t to = *reinterpret_cast<const int32_t*>(e + 4);
+        n = *reinterpret_cast<const uint32_t*>(e + 8);
+        t = to ? reinterpret_cast<const char*>(e + 4 + to) : nullptr;
+    } else {
+        LocaLookup f = via == 0 ? g_loca : g_loca_en;
+        if (!f) return {};
+        alignas(16) uint8_t o[32] = {};
+        f(o, pool, id);
+        if (o[0] != 0) return {};
+        t = *reinterpret_cast<const char**>(o + 8);
+        n = *reinterpret_cast<const uint64_t*>(o + 0x10);
+    }
+    if (!t || n == 0 || n > 1800) return {};
+    return std::string(t, static_cast<size_t>(n));
+}
+
+// FlameKit's text for `id`, or nullptr (not one of FlameKit's).
+OwnText* own_text(int via, void* pool, uint32_t id) {
+    if (!g_ok.load() || !id) return nullptr;
+    int slot = -1;
+    std::string text;
+    const uint8_t* args_of = nullptr;
+    for (int i = 0; i < kBlockCount && slot < 0; ++i) {
+        const Block& b = kBlocks[i];
+        if (id == b.name_id) slot = i * 2;
+        else if (id == b.desc_id) slot = i * 2 + 1;
+    }
+    if (slot < 0 && id == g_section_label_id) slot = kBlockCount * 2;
+    if (slot < 0) return nullptr;
+    OwnText& t = g_texts[slot];
+    if (t.ready.load()) return &t;
+    std::lock_guard<std::mutex> l(g_text_mx);
+    if (t.ready.load()) return &t;
+    if (slot == kBlockCount * 2) {
+        text = kSectionName;
+    } else if (slot % 2 == 0) {
+        text = kBlocks[slot / 2].name;
+    } else {
+        const uint32_t src = kBlocks[slot / 2].src_desc_id.load();
+        text = game_text(via, pool, src, &args_of);  // (a description may have arguments: they stay the source's)
+        if (!text.empty()) text += "\n\n";
+        text += kDescriptionEnd;
+    }
+    const size_t n = std::min(text.size(), sizeof t.text - 1);
+    std::memcpy(t.text, text.data(), n);
+    t.text[n] = 0;
+    t.text_len = static_cast<uint32_t>(n);
+    t.text_off = static_cast<int32_t>(reinterpret_cast<uint8_t*>(t.text) - reinterpret_cast<uint8_t*>(&t.text_off));
+    t.args_off = 0;
+    t.args_n = 0;
+    t.generic = 0;
+    if (args_of) {
+        const int32_t ao = *reinterpret_cast<const int32_t*>(args_of + 0xc);
+        const uint32_t an = *reinterpret_cast<const uint32_t*>(args_of + 0x10);
+        const int64_t d = (args_of + 0xc + ao) - reinterpret_cast<const uint8_t*>(&t.args_off);
+        if (ao && an && an < 64 && d > INT32_MIN && d < INT32_MAX) {
+            t.args_off = static_cast<int32_t>(d);
+            t.args_n = an;
         }
+        t.generic = *reinterpret_cast<const uint32_t*>(args_of + 0x14);
+    }
+    t.id = id;
+    t.ready = true;
+    return &t;
+}
+
+void* loca_detour(void* out, void* pool, uint32_t id) {
+    if (OwnText* t = own_text(0, pool, id)) {
+        uint8_t* o = static_cast<uint8_t*>(out);
+        o[0] = 0;  // no error
+        *reinterpret_cast<uint32_t*>(o + 4) = 0;
+        *reinterpret_cast<const char**>(o + 8) = t->text;
+        *reinterpret_cast<uint64_t*>(o + 0x10) = t->text_len;
+        return out;
+    }
+    return g_loca(out, pool, id);
+}
+
+// The game has two more lookups: one for its own language only (LocaPool +0x40) with the same result, and one that
+// returns the text's whole entry (LocaTagResource), which the UI uses.
+void* loca_en_detour(void* out, void* pool, uint32_t id) {
+    if (OwnText* t = own_text(1, pool, id)) {
+        uint8_t* o = static_cast<uint8_t*>(out);
+        o[0] = 0;
+        *reinterpret_cast<uint32_t*>(o + 4) = 0;
+        *reinterpret_cast<const char**>(o + 8) = t->text;
+        *reinterpret_cast<uint64_t*>(o + 0x10) = t->text_len;
+        return out;
+    }
+    return g_loca_en(out, pool, id);
+}
+void* loca_tag_detour(void* out, void* pool, uint32_t id) {
+    if (OwnText* t = own_text(2, pool, id)) {
+        uint8_t* o = static_cast<uint8_t*>(out);
+        o[0] = 0;
+        *reinterpret_cast<uint32_t*>(o + 4) = 0;
+        *reinterpret_cast<OwnText**>(o + 8) = t;
+        return out;
     }
     return g_loca_tag(out, pool, id);
 }
@@ -838,7 +1041,10 @@ struct IconData {
     size_t n512, n256;
 };
 const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof kRedIcon256},
-                           {kLavaIcon512, kLavaIcon256, sizeof kLavaIcon512, sizeof kLavaIcon256}};
+                           {kLavaIcon512, kLavaIcon256, sizeof kLavaIcon512, sizeof kLavaIcon256},
+                           {kCoalIcon512, kCoalIcon256, sizeof kCoalIcon512, sizeof kCoalIcon256},
+                           {kObsidianIcon512, kObsidianIcon256, sizeof kObsidianIcon512, sizeof kObsidianIcon256},
+                           {kAmberIcon512, kAmberIcon256, sizeof kAmberIcon512, sizeof kAmberIcon256}};
 struct Donor {
     uint8_t guid[16];
     uint32_t file = 0;                    // enshrouded_<file>.dat
@@ -1181,6 +1387,10 @@ bool parse_all() {
         b.id = fnv(b.g, 16);
         b.name_id = fnv(b.ng, 16);
         b.recipe_id = fnv(b.rg, 16);
+        std::memcpy(b.dg, b.g, 16);
+        b.dg[0] ^= 0xd5;
+        b.dg[15] ^= 0x3c;
+        b.desc_id = fnv(b.dg, 16);
         b.src_id = fnv(b.sg, 16);
         b.like_id = b.src_id;
         if (b.recipe_like) {
@@ -1194,6 +1404,8 @@ bool parse_all() {
         }
         if (b.id != emf::item_id(b.g)) return false;
     }
+    if (!emf::parse_guid(kSectionLabelGuid, g_section_label) || !emf::parse_guid(kSectionSetGuid, g_section_set)) return false;
+    g_section_label_id = fnv(g_section_label, 16);
     return true;
 }
 }  // namespace

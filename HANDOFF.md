@@ -129,6 +129,21 @@ to continue with it yet... just note it and put it on a list some place for me t
     content mod to players; G-Portal needs it too (G-Portal has its own dbghelp.dll = EML/ShroudForge, so EMF defers to
     it there). Test only on a COPY of a world on the local server.
 
+**After 0.15.564 (2026-11-29 07:33-08:20, local server + game only, DLL a925104c, NOT released):** (1) Coal Rock,
+Obsidian Rock, Amber Rock (owner 07:33/07:50/07:54/07:55): ground items like Lava Rock on materials 6, 7, 18 (material
+GUIDs from VoxelWorldResource 0x75f48072 .materialGuids +0x1c, 16 B per material id); recipe 1 ore -> 10 (Cinder Road
+Stone's pattern); the game's digging settings left alone (digging gives Coal 1/8, Obsidian 1/10, Amber 1/20 voxels as
+in the wild); their terrainConfigs knowledgeQuery (+32) zeroed (they had the ores' discovery flags). Icons from each
+material's 512 albedo mip (largest mip first in the .dat; BC7 fmt 146) on the Cinder Rock icon shape
+(tools/content/fk_blocks/icons/*_rock.png). (2) Workbench section "FlameKit" after Essentials > Water utilities (set id
+e27cb535...): the group's sets array is copied near it with one more set (copied sets' entries offsets recomputed), label
+GUID 6f0e6a52-... answered "FlameKit" by the text hooks; all FlameKit recipes of that station go there. Menu layout:
+FbUiCraftingRecipeGroup 56 B {groupId, icon, label, sets +0x30}, FbUiCraftingRecipeSet 40 B {label, recipeSetId, entries
++0x20}; English texts: LocaTagCollectionResource 0x3f13ff35 .keenglishData (ContentHash: first u32 = size). (3) "Added by
+FlameKit" after each FlameKit item's description: the item's +0x68 description tag is its own (item GUID with bytes 0 and
+15 changed); the text hooks give the source's text + "\n\nAdded by FlameKit" (source text read the same way the game
+asked). Owner 08:08 "looks good so far", 08:20 "those all crafted well and seem to work".
+
 **0.15.564 (2026-11-28 20:10-20:49, owner on G-Portal 20:10 "I have NO BLOCKS in the build menu", 20:15 "you fix the
 problem"):** two bugs of 0.15.563 that only G-Portal showed. (1) MAGIC CHESTS: G-Portal's 38 remembered spots (fetched:
 upload.ps1 now also fetches free_build_spots.txt) on the local server broke every base's magic chests (20:29); 14 spots
