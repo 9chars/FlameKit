@@ -21,6 +21,12 @@
 -- Kept in experimental_world.json ({ bigaltars = false } when off; the same file as before the move); FlameKit Native
 -- reads the factor from altar_size_server.txt (the server) / altar_size_client.txt (a player's own game).
 --
+-- UNLIMITED BLOCKS (0.15.563, owner 2026-11-28 12:56 "an "Unlimited Block" under the "Building" tab which just lets the
+-- player keep using the same block without having to craft more as long is they have some of it in their inventory",
+-- 12:59 "fill them up to a max stack size and keep it there"): per player, saved (building.json "unlimited"). After each
+-- BuildingPlaceEvent of that player whose trackingItemId is a block item (debug name with "Block"), his bag is filled
+-- back up to one full stack of that block (items.max_stack: 5000) with emf.put; one fill at a time per player and block.
+--
 -- The tab: a player's game asks the server for its state every ASK_STEPS on the channel "build" ({op = "get"}; the
 -- answer {op = "state", freebuild, pvp, bigaltars, admin, spot, note}); a click sends {op = "set" | "forget_spot" |
 -- "forget_all_spots"}. In a game that hosts the world everything is done right here (no message).
@@ -28,6 +34,9 @@
 -- Uses only core modules (HANDOFF rule 0b), and features.chat for the announcements, as features/experimental.lua does.
 
 local admins = require("core.admins")
+local bag = require("core.bag")
+local items = require("core.items")
+local own_puts = require("core.own_puts")
 local players = require("core.players")
 local pvp_state = require("core.pvp_state")
 
@@ -79,15 +88,16 @@ local function saved()
   if ok and type(t) == "table" then
     S.saved = type(t.freebuild) == "table" and t.freebuild or {}
     S.altars = type(t.altars) == "table" and t.altars or {}
+    S.unlimited = type(t.unlimited) == "table" and t.unlimited or {}
     return S.saved
   end
-  S.saved, S.altars = {}, {}
+  S.saved, S.altars, S.unlimited = {}, {}, {}
   local okx, x = pcall(kit.store.load, "experimental", {})
   local n = 0
   for account, set in pairs(okx and type(x) == "table" and x or {}) do
     if type(set) == "table" and set.freebuild == true then S.saved[account] = true n = n + 1 end
   end
-  pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars })
+  pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars, unlimited = S.unlimited })
   emf.log(string.format("building: Free build switches copied from experimental.json: %d player(s)", n))
   return S.saved
 end
@@ -97,10 +107,52 @@ local function free_on(account)
   return account ~= nil and saved()[tostring(account)] == true and not pvp_state.on(account)
 end
 
--- Saves both switches (building.json).
+-- Saves the players' switches (building.json).
 local function save_switches()
   saved()
-  pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars })
+  pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars, unlimited = S.unlimited })
+end
+
+-- Whether this player has Unlimited blocks on.
+local function unlimited_on(account)
+  saved()
+  return account ~= nil and S.unlimited[tostring(account)] == true
+end
+
+-- Unlimited blocks: after a piece is placed, fills the player's bag back up to one full stack of the block he used.
+S.filling = {}  -- "player item" -> os.clock() of a fill on its way (one at a time; forgotten after 2 s)
+local function refill(world, owner, account, e)
+  if not unlimited_on(account) then return end
+  local item = tonumber((pcall(function() return e.trackingItemId.value end) and e.trackingItemId.value)
+    or (pcall(function() return e.trackingItemId end) and e.trackingItemId) or 0) or 0
+  if item == 0 then return end
+  local name = items.debug_name(item)
+  if not (name and name:find("Block")) then
+    S.not_block = S.not_block or {}  -- (0.15.563 review) logged once per item, not at every placement
+    if not S.not_block[item] then
+      S.not_block[item] = true
+      emf.log(string.format("building: unlimited blocks: player %d placed %s (%s): not a block, not filled", owner, tostring(name), tostring(item)))
+    end
+    return
+  end
+  local key = owner .. " " .. item
+  local busy = S.filling[key]
+  if busy and os.clock() - busy < 2 then return end
+  local max = items.max_stack(item)
+  if not max then return end
+  local stacks, ok = bag.stacks(world, owner)
+  if ok == false then return end
+  local have = 0
+  for _, st in ipairs(stacks or {}) do if st.item == item then have = have + (st.count or 0) end end
+  if have >= max then return end
+  local n = max - have
+  S.filling[key] = os.clock()
+  pcall(own_puts.note, owner, item, n)
+  local okp = pcall(emf.put, world, owner, item, n, function(_, added)
+    S.filling[key] = nil
+    emf.log(string.format("building: unlimited blocks: player %d had %d %s, %s added", owner, have, name, tostring(added)))
+  end)
+  if not okp then S.filling[key] = nil end
 end
 
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).
@@ -200,6 +252,7 @@ local function on_place(world, e)
   if owner == 0 then return end
   local oka, account = pcall(world.account, world, owner)
   account = oka and account and tostring(account) or nil
+  pcall(refill, world, owner, account, e)
   if not free_on(account) then return end
   local x, y, z
   pcall(function() local q = e.position x, y, z = tonumber(q.x), tonumber(q.y), tonumber(q.z) end)
@@ -281,6 +334,7 @@ local function state(world, account, entity, from)
   local admin = is_admin(account, from)
   local st = { op = "state", freebuild = saved()[account] == true or nil, pvp = pvp_state.on(account) or nil,
                altars = S.altars[account] == true or nil, altars_on = altars_on(account) or nil,
+               unlimited = unlimited_on(account) or nil,
                bigaltars = big_on() or nil, admin = admin or nil, spot = spot_info(world, account, entity),
                noaltars = (S.no_altar_since ~= nil and os.time() - S.no_altar_since >= 60) or nil, note = S.notes[account] }
   S.notes[account] = nil
@@ -314,6 +368,14 @@ local function handle(world, account, entity, msg, from)
       S.altars[account] = on or nil
       save_switches()
       emf.log(string.format("building: player %s switched Free build inside altar areas %s", tostring(entity), on and "on" or "off"))
+    end
+  elseif msg.op == "set" and msg.key == "unlimited" then  -- (0.15.563) the player's own Unlimited blocks
+    local on = msg.on == true
+    saved()
+    if (S.unlimited[account] == true) ~= on then
+      S.unlimited[account] = on or nil
+      save_switches()
+      emf.log(string.format("building: player %s switched Unlimited blocks %s", tostring(entity), on and "on" or "off"))
     end
   elseif msg.op == "set" and msg.key == "bigaltars" then
     if not is_admin(account, from) then return refused("Only FlameKit admins can switch Bigger altar areas.") end
@@ -457,6 +519,11 @@ function F.panel(world)
   if v.noaltars then
     rows[#rows + 1] = { color = "#ffb060", text = "This map has no flame altar yet: Free build needs at least one flame altar somewhere on the map for now." }
   end
+  rows[#rows + 1] = { heading = "Blocks" }
+  rows[#rows + 1] = { button = "b:unlimited", text = (v.unlimited and "On    " or "Off   ") .. "Unlimited blocks",
+    selected = v.unlimited == true,
+    tooltip = "Keep building with the same block without crafting more: each time you place a block, your bag is filled back "
+      .. "up to a full stack of it (5000), as long as you still have some. Only for you. Needs FlameKit on the server too." }
   local on = v.bigaltars == true
   rows[#rows + 1] = { heading = "Flame altars" }
   rows[#rows + 1] = { button = "b:big", text = (on and "On    " or "Off   ") .. "Bigger altar areas (1.5x)" .. only,
@@ -499,6 +566,8 @@ function F.click(world, key)
     act(world, { op = "set", key = "freebuild", on = not (v.freebuild == true) })
   elseif key == "b:altars" then
     act(world, { op = "set", key = "altars", on = not (v.altars == true) })
+  elseif key == "b:unlimited" then
+    act(world, { op = "set", key = "unlimited", on = not (v.unlimited == true) })
   elseif key == "b:big" then
     act(world, { op = "set", key = "bigaltars", on = not (v.bigaltars == true) })
   elseif key == "b:forget" then
@@ -551,6 +620,6 @@ end
 F._state = function(world, account, entity, from) return state(world, account, entity, from) end
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
-F._reset = function() S.saved, S.altars, S.world, S.spots, S.written, S.said, S.notes = nil, nil, nil, nil, {}, {}, {} end
+F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
 
 return F
