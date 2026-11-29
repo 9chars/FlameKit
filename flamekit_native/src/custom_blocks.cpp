@@ -254,6 +254,7 @@ uint32_t g_ground_pool_id = 0;
 uint8_t g_terrain_pool_ref[16];          // the game's TerrainMaterials reference (the source shapes' +0x4a4)
 std::atomic<bool> g_terrain_pool_known{false};
 constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
+std::atomic<bool> g_preview_on{false};  // the key lookup and preview model getter hooks are on (the player's game)
 // (owner 2026-11-29 12:35-12:37) The copies are OFF: the game's own shapes already offer FlameKit's ground materials (the
 // material picker does not take its materials from the shape's list), so the copies added nothing ("I asked for new
 // shapes, not duplicate up existing ones"). The code stays for new shapes (to do #7): kShapeCopies turns it on.
@@ -543,6 +544,11 @@ struct BigShape {
     uint32_t id, src_id, src_size, name_id, desc_id;
     std::atomic<uint32_t> src_name_id{0}, src_desc_id{0};
     std::atomic<bool> item_ok{false};
+    // its aiming preview (the player's game): equipment.voxelObject (+0x354) becomes its own GUID (mg, the item's GUID
+    // with two bytes changed); the game's lookups of that GUID are answered with the source's (smg), and the preview
+    // model's cells with FlameKit's (model, a VoxelModelResource made here)
+    uint8_t mg[16]{}, smg[16]{};
+    uint8_t* model = nullptr;
 };
 // the game's 4 m shapes (the 4M row of the build menu)
 #define FK_FOUNDATION_4M "64360778-339e-40bd-a9d6-d1cc847dd524"
@@ -706,6 +712,10 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         if (!tagged) {
             say(fklog::kWarn, "%s: its source has no 4M row tag: not added", bs.debug_name);
             continue;
+        }
+        if (!g_dedicated && g_preview_on.load()) {  // the aiming preview (see BigShape::mg; only with both hooks on)
+            std::memcpy(bs.smg, it + 0x104 + 0x354, 16);
+            std::memcpy(it + 0x104 + 0x354, bs.mg, 16);
         }
         // (owner 14:16 "the blue outline that shows the size of the block and how it will be placed doesn't resize")
         // equipment.placementAABB and snappingAABB (+0x104 + 0x2cc / 0x2e4, min and max float3, metres; the 4 m
@@ -1679,62 +1689,79 @@ bool patch_menu_rows() {
     return true;
 }
 
-// ---- preview models (the player's game; 2026-11-29 investigation) ----
-// An item's equipment.voxelObject (+0x354) names a VoxelModelResource (the aiming preview's cells). The game gets one
-// with a getter (0x1402f82d0 and a twin at 0x1402fde20: out {system, {blob, size}, index}, system, GUID): the blob is
-// the loaded resource in memory. For now this only logs and dumps the blobs (to learn their layout).
-using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
-ModelGet g_model_get1 = nullptr, g_model_get2 = nullptr;
-std::atomic<int> g_model_logged{0}, g_model_dumped{0};
-bool safe_copy(void* dst, const void* src, size_t n) {
+// ---- preview models (the player's game) ----
+// (owner 14:30 "the blue outline shape doesn't match the currently selected block size") The aiming preview is the
+// VoxelModelResource named by the item's equipment.voxelObject (+0x354): {size uint3, data (int32 offset from the
+// field, count), isTerrain}, then one byte per cell (0x12 filled, 0 empty; the stairs: 0x01 around the diagonal). Each
+// big shape names its own GUID there (BigShape::mg). The game's key lookup (0x141080b60: GUID + type -> the resource's
+// index) is answered for it with the source's GUID, so everything the game loads for it is the 4 m shape's; the preview
+// model getter (0x1402f82d0, out {system, {model, ...}, index}) then gets FlameKit's model instead of the 4 m one, once
+// the 4 m one is checked to be laid out as above.
+using KeyLookup = void* (*)(void* out, void* system, const uint8_t* key);
+KeyLookup g_key_lookup = nullptr;
+void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
+    if (key && g_ok.load())
+        for (const BigShape& bs : kBig)
+            if (std::memcmp(key, bs.mg, 16) == 0) {
+                alignas(16) uint8_t k[24];
+                std::memcpy(k, key, 24);
+                std::memcpy(k, bs.smg, 16);
+                return g_key_lookup(out, system, k);
+            }
+    return g_key_lookup(out, system, key);
+}
+uint8_t* make_model(const BigShape& bs) {
+    const Cells c = big_cells(bs.kind, bs.cells);
+    const uint32_t n = c.sx * c.sy * c.sz;
+    if (!n) return nullptr;
+    uint8_t* m = static_cast<uint8_t*>(alloc(0x18 + n + 16));
+    if (!m) return nullptr;
+    *reinterpret_cast<uint32_t*>(m + 0x0) = c.sx;
+    *reinterpret_cast<uint32_t*>(m + 0x4) = c.sy;
+    *reinterpret_cast<uint32_t*>(m + 0x8) = c.sz;
+    *reinterpret_cast<int32_t*>(m + 0xc) = 0xc;  // data: 0x18 (from the field at 0xc)
+    *reinterpret_cast<uint32_t*>(m + 0x10) = n;
+    m[0x14] = 0;  // isTerrain
+    for (uint32_t i = 0; i < n; ++i) {
+        const bool on = (c.bits[i >> 3] >> (i & 7)) & 1;
+        m[0x18 + i] = on ? 0x12 : (bs.kind == kStair ? 0x01 : 0x00);
+    }
+    return m;
+}
+bool model_safe_check(const uint8_t* src, uint32_t sx, uint32_t sy, uint32_t sz) {
     __try {
-        std::memcpy(dst, src, n);
-        return true;
+        return *reinterpret_cast<const uint32_t*>(src) == sx && *reinterpret_cast<const uint32_t*>(src + 4) == sy &&
+               *reinterpret_cast<const uint32_t*>(src + 8) == sz && *reinterpret_cast<const int32_t*>(src + 0xc) == 0xc &&
+               *reinterpret_cast<const uint32_t*>(src + 0x10) == sx * sy * sz;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
-void model_log(const char* which, const uint8_t* out, const uint8_t* guid) {
-    const uint8_t* blob = *reinterpret_cast<uint8_t* const*>(out + 8);
-    const uint64_t size = *reinterpret_cast<const uint32_t*>(out + 0x10);
-    const uint32_t index = *reinterpret_cast<const uint32_t*>(out + 0x18);
-    if (g_model_logged.fetch_add(1) < 40)
-        say(fklog::kInfo, "preview model %s: %s -> blob %p, size %llu, index %u", which, emf::guid_to_text(guid).c_str(), blob,
-            static_cast<unsigned long long>(size), index);
-    if (blob && size && size < (1u << 20) && g_model_dumped.load() < 6) {
-        static std::mutex mx;
-        static std::unordered_set<std::string> done;
-        std::lock_guard<std::mutex> l(mx);
-        const std::string key = emf::guid_to_text(guid);
-        if (done.count(key)) return;
-        done.insert(key);
-        g_model_dumped.fetch_add(1);
-        wchar_t path[MAX_PATH];
-        HMODULE me = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&model_log), &me);
-        const DWORD n = GetModuleFileNameW(me, path, MAX_PATH);
-        std::wstring p(path, n);
-        p = p.substr(0, p.find_last_of(L"\\/") + 1) + L"model_" + std::wstring(key.begin(), key.end()) + L".bin";
-        std::vector<uint8_t> copy(static_cast<size_t>(size));
-        if (!safe_copy(copy.data(), blob, copy.size())) {
-            say(fklog::kWarn, "preview model: the blob of %s could not be read (%llu bytes)", key.c_str(), static_cast<unsigned long long>(size));
-            return;
-        }
-        if (FILE* f = _wfopen(p.c_str(), L"wb")) {
-            fwrite(copy.data(), 1, copy.size(), f);
-            fclose(f);
-        }
-    }
-}
+// the 4 m model's size, by kind (its VoxelModelResource as in the game's data)
+const uint32_t kSrcModelSize[kBigKinds][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {8, 8, 1}, {8, 1, 1}, {2, 8, 2}, {8, 1, 8},
+                                              {8, 8, 8}, {8, 8, 1}, {8, 8, 1}};
+using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
+ModelGet g_model_get1 = nullptr;
+std::atomic<int> g_model_said{0};
 void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
     void* r = g_model_get1(out, system, guid);
-    if (out && guid) model_log("get1", out, guid);
-    return r;
-}
-void* model_get2_detour(uint8_t* out, void* system, const uint8_t* guid) {
-    void* r = g_model_get2(out, system, guid);
-    if (out && guid) model_log("get2", out, guid);
+    if (!out || !guid || !g_ok.load()) return r;
+    for (BigShape& bs : kBig) {
+        if (std::memcmp(guid, bs.mg, 16) != 0) continue;
+        uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
+        if (!model) break;  // not loaded yet
+        const uint32_t* sz = kSrcModelSize[bs.kind];
+        if (!model_safe_check(model, sz[0], sz[1], sz[2])) {
+            if (g_model_said.fetch_add(1) < 3) say(fklog::kWarn, "preview model: the 4 m model of %s is not laid out as expected: kept", bs.debug_name);
+            break;
+        }
+        if (!bs.model) bs.model = make_model(bs);
+        if (bs.model) {
+            model = bs.model;
+            if (g_model_said.fetch_add(1) < 8) say(fklog::kInfo, "preview model: %s shows its own size", bs.debug_name);
+        }
+        break;
+    }
     return r;
 }
 
@@ -2456,6 +2483,9 @@ bool parse_all() {
         bs.dg[0] ^= 0xd5;
         bs.dg[15] ^= 0x3c;
         bs.desc_id = fnv(bs.dg, 16);
+        std::memcpy(bs.mg, bs.g, 16);
+        bs.mg[0] ^= 0x77;
+        bs.mg[15] ^= 0x11;
     }
     for (int r = 0; r < 2; ++r) {
         if (!emf::parse_guid(kRowTagGuid[r], g_row_tag[r]) || !emf::parse_guid(kRowLabelGuid[r], g_row_label[r])) return false;
@@ -2552,13 +2582,14 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
         g_row_fill = reinterpret_cast<RowFill>(emf::find_pattern(
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1"));
-        const bool mg1 = emf::hook_pattern("flamekit: preview model getter 1 (blocks)",
+        const bool keys = emf::hook_pattern("flamekit: resource key lookup (blocks)",
+            "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 D8 07 00 00 FF D0",
+            reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
+        const bool mg1 = keys && emf::hook_pattern("flamekit: preview model getter (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 C7 45 C0 AF FB 3A E5",
             reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
-        const bool mg2 = emf::hook_pattern("flamekit: preview model getter 2 (blocks)",
-            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 41 0F 10 08 33 F6 C7 45 C0 AF FB 3A E5",
-            reinterpret_cast<void*>(&model_get2_detour), reinterpret_cast<void**>(&g_model_get2));
-        say(fklog::kInfo, "hooks (this game): preview model getters %s, %s", mg1 ? "on" : "OFF", mg2 ? "on" : "OFF");
+        g_preview_on = keys && mg1;
+        say(fklog::kInfo, "hooks (this game): resource key lookup %s, preview model getter %s", keys ? "on" : "OFF", mg1 ? "on" : "OFF");
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
