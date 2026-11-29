@@ -3349,3 +3349,8 @@ the game reads entries through TerrainConfigFind each time): material 34's entry
 10 health points and damageSusceptibility, terrainItem = Lava Rock; isDangerous and its buff stay (write_memory, hook on
 the registry update, pattern in custom_blocks.cpp). Natural lava floors are diggable too. Owner 19:10 "yup works
 correctly". Open: Lava Rock icon + recipe (owner to choose), a real building block from the lava texture (not started).
+19:11-19:34 Lava Rock recipe (owner: Cinder Rock x3 = Build_TerrainMaterial_T7_AncientLand_Stone dea7f8df-..., Magma Gel x1;
+pattern: the Cinder Road Stone recipe Material_T7_Road_Stone_5, makes 10; Block.recipe_like) and its own icon (owner picked
+the middle of three: tools/content/fk_blocks/icons/lava_rock.png, a Cinder Rock icon shape in the lava's crack texture;
+each block with its own icon now borrows its own unused item icon slot). Item names were looked up in the En_Us text
+table (content in enshrouded_053.dat). Owner 19:34 "yes it looks good".

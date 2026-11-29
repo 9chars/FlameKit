@@ -73,16 +73,19 @@ struct Input {
 };
 const Input kRedInputs[] = {{"57f712da-5ad3-4b31-b700-0f5761472b5e", 5},   // Cinder's Cradle Sand (owner 12:34)
                             {"aaaada0e-b056-4950-bead-71abb4a6d82e", 1}};  // Magma Gel
+const Input kLavaInputs[] = {{"dea7f8df-4d3c-4577-9744-2a22e34d1ced", 3},  // Cinder Rock (owner 19:11)
+                             {"aaaada0e-b056-4950-bead-71abb4a6d82e", 1}};  // Magma Gel
 
 struct Block {
     const char *guid, *name_guid, *recipe_guid, *debug_name, *name, *clone_of, *material_guid;
     uint8_t material;
     const Input* inputs;  // nullptr: the source recipe's inputs
     int input_count;
-    bool own_icon;  // the red picture (block_icons.h); otherwise the source's icon
+    int icon;  // its own picture (kIcons, block_icons.h), or -1: the source's icon
+    const char* recipe_like;  // the item whose recipe is the pattern (station, time, unlock, amount); nullptr: clone_of
     // parsed at load
     uint8_t g[16], ng[16], rg[16], sg[16], mg[16], in_g[4][16];
-    uint32_t id, name_id, recipe_id, src_id, in_id[4];
+    uint32_t id, name_id, recipe_id, src_id, in_id[4], like_id;
     uint32_t src_size;               // the source item's data size (from the game's data index at start; 0 = unknown)
     std::atomic<bool> item_ok{false};  // in an item list: recipes, menu entries and shapes only after that
     std::atomic<const uint8_t*> src_recipe{nullptr};  // the source recipe (the unlock checks below answer with it)
@@ -90,16 +93,17 @@ struct Block {
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
      "Block_T5_Stone_Granite_CityWall_FK", "Granite City Wall", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
-     "a4c745ae-b452-45f0-82f1-e0a23e88072b", 187, nullptr, 0, false, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0},
+     "a4c745ae-b452-45f0-82f1-e0a23e88072b", 187, nullptr, 0, -1, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     {"429f63c5-2e8f-4ba0-becd-646edf4cf8aa", "3cde4eb8-1274-4b5a-8ebe-5e1c8b62f306", "660c49b9-cae4-4e06-abcb-726aef0ce322",
      "Block_T1_GlowDirt_Red_FK", "Red Luminescent Block", "40fcec7b-c55b-453d-b5b6-cefd042ddf77",
-     "7a195af2-7b5b-4700-8d91-68b97b56307a", 175, kRedInputs, 2, true, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0},
+     "7a195af2-7b5b-4700-8d91-68b97b56307a", 175, kRedInputs, 2, 0, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     // (owner 18:31 "can we try to add this as a block and see if its the one I'm looking for?") ground material 34 (texture
     // "blaze floorglow", the fire areas' floor, no item in the game): a ground item like the game's dirt and stone, a
-    // copy of Ancient Basalt (material 109). A test: no recipe of its own (the basalt has none; given with "put").
+    // copy of Ancient Basalt (material 109). Its recipe (owner 19:11: Cinder Rock x3, Magma Gel x1) follows the game's
+    // Cinder Road Stone (Build_TerrainMaterial_T7_Road_Stone_5): the same station, unlock and amount (10), listed after it.
     {"e43537fc-6de7-4024-be99-aa9760573c4f", "ef5a74b6-1595-47c5-9854-8cb988acc7e9", "a29c8a6e-4037-402c-8ee1-cac63cc76283",
      "Build_TerrainMaterial_Lava_FK", "Lava Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
-     "51f87868-c6da-471a-b878-0b7d8629a966", 34, nullptr, 0, false, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0},
+     "51f87868-c6da-471a-b878-0b7d8629a966", 34, kLavaInputs, 2, 1, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -393,7 +397,7 @@ void ensure_recipes(uint8_t* reg) {
     if (!rm.sane() || !wm.sane() || rm.count() < 10) return;
     for (Block& b : kBlocks) {
         if (!b.item_ok.load() || find_key(rm, b.recipe_id) >= 0) continue;
-        const uint8_t* src = source_recipe(rm, b.src_id);
+        const uint8_t* src = source_recipe(rm, b.like_id);
         if (!src) {
             say(fklog::kWarn, "%s: no recipe makes its source item: no recipe added", b.debug_name);
             continue;
@@ -484,7 +488,7 @@ void patch_crafting_menu_locked(uint8_t* reg) {
     }
     KMap rm{reg + 0x48};
     for (Block& b : kBlocks) {
-        const uint8_t* src = source_recipe(rm, b.src_id);
+        const uint8_t* src = source_recipe(rm, b.like_id);
         if (!src || find_key(rm, b.recipe_id) < 0) continue;
         const uint32_t src_id = *reinterpret_cast<const uint32_t*>(src + 0x10), station = *reinterpret_cast<const uint32_t*>(src + 0x24);
         bool placed = false;
@@ -778,27 +782,35 @@ void* loca_tag_detour(void* out, void* pool, uint32_t id) {
 }
 
 // ---- icons (the player's game) ----
-// The Red Luminescent Block's picture: the icon slot of an item the game keeps in its data but no longer lists (found in
-// the data files at start, see find_donor), whose picture bytes are swapped for block_icons.h's as they are read.
+// A block's own picture (the Red Luminescent Block, the Lava Rock): the icon slot of an item the game keeps in its data
+// but no longer lists, one each (found in the data files at start, see find_donor), whose picture bytes are swapped for
+// block_icons.h's as they are read. Without a slot the block shows its source's icon.
+struct IconData {
+    const unsigned char *b512, *b256;
+    size_t n512, n256;
+};
+const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof kRedIcon256},
+                           {kLavaIcon512, kLavaIcon256, sizeof kLavaIcon512, sizeof kLavaIcon256}};
 struct Donor {
     uint8_t guid[16];
     uint32_t file = 0;                    // enshrouded_<file>.dat
-    uint64_t offset = 0, size = 0;        // its picture there
+    uint64_t offset = 0, size = 0;        // its picture there (size 0: this block has no slot)
     const unsigned char* bytes = nullptr;  // ours, `size` bytes
 };
-Donor g_donor;
-std::atomic<int> g_donor_state{0};  // 0 searching, 1 found, 2 none (the red block shows the blue block's icon)
+Donor g_donors[kBlockCount];
+std::atomic<int> g_donor_state{0};  // 0 searching, 1 done (see each donor's size), 2 none at all
 
 using TexLookup = void* (*)(void* mgr, const uint8_t* key, uint32_t flag);
 TexLookup g_tex = nullptr;
 void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
     if (g_ok.load() && key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeUiTexture) {
-        for (const Block& b : kBlocks) {
+        for (int i = 0; i < kBlockCount; ++i) {
+            const Block& b = kBlocks[i];
             if (std::memcmp(key, b.g, 16) != 0) continue;
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
-            const bool own = b.own_icon && g_donor_state.load() == 1;
-            std::memcpy(k, own ? g_donor.guid : b.sg, 16);
+            const bool own = b.icon >= 0 && g_donor_state.load() == 1 && g_donors[i].size;
+            std::memcpy(k, own ? g_donors[i].guid : b.sg, 16);
             return g_tex(mgr, k, flag);
         }
     }
@@ -812,6 +824,7 @@ using GqcsFn = BOOL(WINAPI*)(HANDLE, LPDWORD, PULONG_PTR, LPOVERLAPPED*, DWORD);
 ReadFileFn g_read = nullptr;
 GqcsFn g_gqcs = nullptr;
 struct Pending {
+    int donor;
     OVERLAPPED* ov;
     uint8_t* buf;
     uint64_t off, len;
@@ -821,33 +834,42 @@ std::vector<Pending> g_pending;
 std::atomic<int> g_pending_n{0};
 std::atomic<uint32_t> g_swapped{0};
 
-bool is_donor_file(HANDLE h) {
+bool is_donor_file(HANDLE h, uint32_t file) {
     wchar_t path[MAX_PATH * 2];
     const DWORD n = GetFinalPathNameByHandleW(h, path, MAX_PATH * 2, FILE_NAME_NORMALIZED);
     if (n == 0 || n >= MAX_PATH * 2) return false;
     wchar_t want[32];
-    swprintf(want, 32, L"enshrouded_%03u.dat", g_donor.file);
+    swprintf(want, 32, L"enshrouded_%03u.dat", file);
     const size_t wl = wcslen(want);
     return n >= wl && _wcsicmp(path + n - wl, want) == 0 && (n == wl || path[n - wl - 1] == L'\\');
 }
-void swap_bytes(uint8_t* buf, uint64_t off, uint64_t len) {
-    const uint64_t lo = std::max(off, g_donor.offset), hi = std::min(off + len, g_donor.offset + g_donor.size);
+void swap_bytes(const Donor& d, const char* who, uint8_t* buf, uint64_t off, uint64_t len) {
+    const uint64_t lo = std::max(off, d.offset), hi = std::min(off + len, d.offset + d.size);
     if (lo >= hi) return;
-    std::memcpy(buf + (lo - off), g_donor.bytes + (lo - g_donor.offset), hi - lo);
+    std::memcpy(buf + (lo - off), d.bytes + (lo - d.offset), hi - lo);
     const uint32_t n = g_swapped.fetch_add(1);
-    if (n < 5) say(fklog::kInfo, "icon: the Red Luminescent Block's picture swapped in (%llu bytes, read %u)", hi - lo, n + 1);
+    if (n < 8) say(fklog::kInfo, "icon: %s's picture swapped in (%llu bytes, read %u)", who, hi - lo, n + 1);
+}
+// The donor whose picture a read of the file range overlaps, or -1 (the file is checked only on an overlap: rare).
+int donor_of(HANDLE h, uint64_t off, uint64_t len) {
+    for (int i = 0; i < kBlockCount; ++i) {
+        const Donor& d = g_donors[i];
+        if (d.size && off < d.offset + d.size && off + len > d.offset && is_donor_file(h, d.file)) return i;
+    }
+    return -1;
 }
 BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPPED ov) {
     const BOOL r = g_read(h, buf, len, got, ov);
     if (g_donor_state.load(std::memory_order_relaxed) == 1 && ov && buf) {
         const DWORD err = GetLastError();
         const uint64_t off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
-        if (off < g_donor.offset + g_donor.size && off + len > g_donor.offset && is_donor_file(h)) {
+        const int di = donor_of(h, off, len);
+        if (di >= 0) {
             if (r) {
-                swap_bytes(static_cast<uint8_t*>(buf), off, len);  // done already
+                swap_bytes(g_donors[di], kBlocks[di].name, static_cast<uint8_t*>(buf), off, len);  // done already
             } else if (err == ERROR_IO_PENDING) {
                 std::lock_guard<std::mutex> l(g_pend_mx);
-                g_pending.push_back({ov, static_cast<uint8_t*>(buf), off, len});
+                g_pending.push_back({di, ov, static_cast<uint8_t*>(buf), off, len});
                 g_pending_n = static_cast<int>(g_pending.size());
             }
         }
@@ -862,7 +884,7 @@ BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov
         std::lock_guard<std::mutex> l(g_pend_mx);
         for (size_t i = 0; i < g_pending.size(); ++i) {
             if (g_pending[i].ov != *ov) continue;
-            if (r) swap_bytes(g_pending[i].buf, g_pending[i].off, g_pending[i].len);
+            if (r) swap_bytes(g_donors[g_pending[i].donor], kBlocks[g_pending[i].donor].name, g_pending[i].buf, g_pending[i].off, g_pending[i].len);
             g_pending.erase(g_pending.begin() + static_cast<std::ptrdiff_t>(i));
             g_pending_n = static_cast<int>(g_pending.size());
             break;
@@ -993,7 +1015,7 @@ void find_donor() {
     k.dir_path = d.substr(0, d.find_last_of(L"\\/") + 1);
     if (!k.load()) {
         g_donor_state = 2;
-        say(fklog::kWarn, "icon: the game's data index could not be read: the Red Luminescent Block shows the blue block's icon");
+        say(fklog::kWarn, "icon: the game's data index could not be read: the blocks show their sources' icons");
         return;
     }
     // the items the game lists (ItemRegistryResource.itemRefs) and every item record
@@ -1014,7 +1036,7 @@ void find_donor() {
     }
     if (listed.size() < 1000) {
         g_donor_state = 2;
-        say(fklog::kWarn, "icon: the game's item list was not read (%zu items): the Red Luminescent Block shows the blue block's icon", listed.size());
+        say(fklog::kWarn, "icon: the game's item list was not read (%zu items): the blocks show their sources' icons", listed.size());
         return;
     }
     // every picture's record, in file order (each chunk unpacked once): its content hash, how many records share it
@@ -1034,35 +1056,48 @@ void find_donor() {
         if (!listed.count(g)) unlisted.push_back(g);
     }
     std::sort(unlisted.begin(), unlisted.end());
-    for (int want : {512, 256}) {
-        const size_t bytes = want == 512 ? sizeof kRedIcon512 : sizeof kRedIcon256;
-        for (const std::string& g : unlisted) {
-            auto t = tex_of.find(g);
-            if (t == tex_of.end()) continue;
-            const std::vector<uint8_t>& r = tex[t->second].second;
-            if (Kfc::u32(&r[0x28]) != static_cast<uint32_t>(want) || Kfc::u32(&r[0x2c]) != static_cast<uint32_t>(want) || r[0x31] != 0x91 ||
-                r[0x32] != (want == 512 ? 10 : 9) || Kfc::u32(&r[0]) != bytes)
-                continue;
-            if (uses[std::string(reinterpret_cast<const char*>(r.data()), 16)] != 1) continue;  // its picture is someone else's too
-            size_t c = k.con_count;
-            for (size_t i = 0; i < k.con_count && c == k.con_count; ++i)
-                if (std::memcmp(&k.dir[k.con_keys + i * 16], r.data(), 16) == 0) c = i;
-            if (c == k.con_count) continue;
-            const uint8_t* v = &k.dir[k.con_values + c * 16];
-            std::memcpy(g_donor.guid, g.data(), 16);
-            g_donor.offset = Kfc::u32(v);
-            g_donor.file = v[6] | (v[7] << 8);
-            g_donor.size = bytes;
-            g_donor.bytes = want == 512 ? kRedIcon512 : kRedIcon256;
-            g_donor_state = 1;
-            say(fklog::kInfo, "icon: the Red Luminescent Block uses the icon slot of unused item %s (%dx%d, enshrouded_%03u.dat at 0x%llx, "
-                "%zu bytes)", emf::guid_to_text(g_donor.guid).c_str(), want, want, g_donor.file, g_donor.offset, bytes);
-            return;
+    std::unordered_set<std::string> taken;
+    int found = 0, wanted = 0;
+    for (int bi = 0; bi < kBlockCount; ++bi) {
+        const Block& b = kBlocks[bi];
+        if (b.icon < 0) continue;
+        ++wanted;
+        const IconData& ic = kIcons[b.icon];
+        bool done = false;
+        for (int want : {512, 256}) {
+            const size_t bytes = want == 512 ? ic.n512 : ic.n256;
+            for (const std::string& g : unlisted) {
+                if (done) break;
+                if (taken.count(g)) continue;
+                auto t = tex_of.find(g);
+                if (t == tex_of.end()) continue;
+                const std::vector<uint8_t>& r = tex[t->second].second;
+                if (Kfc::u32(&r[0x28]) != static_cast<uint32_t>(want) || Kfc::u32(&r[0x2c]) != static_cast<uint32_t>(want) || r[0x31] != 0x91 ||
+                    r[0x32] != (want == 512 ? 10 : 9) || Kfc::u32(&r[0]) != bytes)
+                    continue;
+                if (uses[std::string(reinterpret_cast<const char*>(r.data()), 16)] != 1) continue;  // its picture is someone else's too
+                size_t c = k.con_count;
+                for (size_t i = 0; i < k.con_count && c == k.con_count; ++i)
+                    if (std::memcmp(&k.dir[k.con_keys + i * 16], r.data(), 16) == 0) c = i;
+                if (c == k.con_count) continue;
+                const uint8_t* v = &k.dir[k.con_values + c * 16];
+                Donor& dn = g_donors[bi];
+                std::memcpy(dn.guid, g.data(), 16);
+                dn.offset = Kfc::u32(v);
+                dn.file = v[6] | (v[7] << 8);
+                dn.bytes = want == 512 ? ic.b512 : ic.b256;
+                dn.size = bytes;
+                taken.insert(g);
+                done = true;
+                ++found;
+                say(fklog::kInfo, "icon: %s uses the icon slot of unused item %s (%dx%d, enshrouded_%03u.dat at 0x%llx, %zu bytes)", b.name,
+                    emf::guid_to_text(dn.guid).c_str(), want, want, dn.file, dn.offset, bytes);
+            }
         }
+        if (!done) say(fklog::kWarn, "icon: no unused item icon slot left for %s: it shows its source's icon", b.name);
     }
-    g_donor_state = 2;
-    say(fklog::kWarn, "icon: no unused item icon of the right size (%zu unlisted items): the Red Luminescent Block shows the blue block's icon",
-        unlisted.size());
+    g_donor_state = found ? 1 : 2;
+    if (!found) say(fklog::kWarn, "icon: no unused item icon slots (%zu unlisted items, %d wanted)", unlisted.size(), wanted);
 }
 
 // The source items' data sizes, from the game's data index (enshrouded.kfc / enshrouded_server.kfc): a record's size
@@ -1099,6 +1134,12 @@ bool parse_all() {
         b.name_id = fnv(b.ng, 16);
         b.recipe_id = fnv(b.rg, 16);
         b.src_id = fnv(b.sg, 16);
+        b.like_id = b.src_id;
+        if (b.recipe_like) {
+            uint8_t lg[16];
+            if (!emf::parse_guid(b.recipe_like, lg)) return false;
+            b.like_id = fnv(lg, 16);
+        }
         for (int i = 0; i < b.input_count && i < 4; ++i) {
             if (!emf::parse_guid(b.inputs[i].guid, b.in_g[i])) return false;
             b.in_id[i] = fnv(b.in_g[i], 16);
