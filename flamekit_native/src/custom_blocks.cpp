@@ -1553,6 +1553,26 @@ using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
 std::atomic<bool> g_rows_broken{false};
 std::atomic<unsigned long> g_rows_crash{0};
 std::atomic<uint32_t> g_rows_said{0};
+// (owner 15:10 "I cannot scroll wheel down to the last 2 rows in the list. its skips over them") The menu's row state
+// (rdi at the patch place): +0 the selected row, +8 one entry (8 bytes) per row {data, count, capacity, grow, allocator}
+// filled once when empty; it had room for 6 rows (no allocator) and the scroll wraps at its count. It gets FlameKit's
+// allocator and an entry for each row FlameKit added.
+void fix_row_state(uint8_t* st, uint64_t rows) {
+    if (!st) return;
+    uint8_t* L = st + 8;
+    uint64_t& allocator = *reinterpret_cast<uint64_t*>(L + 0x20);
+    if ((allocator & ~uint64_t(1)) == 0) allocator = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;
+    uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
+    if (count == 0 || count >= rows || rows > 64) return;  // empty: the game fills it itself (it can grow now)
+    if (rows > *reinterpret_cast<uint64_t*>(L + 0x10)) {
+        void* grow = *reinterpret_cast<void**>(L + 0x18);
+        if (!grow || !(reinterpret_cast<ListGrow>(grow)(L, -static_cast<int64_t>(rows), 1) & 0xff)) return;
+    }
+    uint64_t* data = *reinterpret_cast<uint64_t**>(L);
+    if (!data) return;
+    while (count < rows) data[count++] = 0;
+}
+uint8_t* g_row_state = nullptr;
 void add_rows_inner(uint8_t* rbp) {
     uint8_t* L = rbp + 0x248;
     uint8_t* data = *reinterpret_cast<uint8_t**>(L);
@@ -1611,11 +1631,13 @@ void add_rows_inner(uint8_t* rbp) {
         ++k;
     }
     count = need;
+    fix_row_state(g_row_state, need);
     if (first)
         say(fklog::kInfo, "build menu: the 6m row (%llu shapes) and 8m row (%llu shapes) added after the 4M row",
             static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
 }
-void fk_add_rows(uint8_t* rbp) {
+void fk_add_rows(uint8_t* rbp, uint8_t* row_state) {
+    g_row_state = row_state;
     if (g_rows_broken.load()) {
         static std::atomic<bool> told{false};
         if (!told.exchange(true))
@@ -1661,6 +1683,7 @@ bool patch_menu_rows() {
     put({0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00});                    // sub rsp, 0x90
     for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x7F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
     put({0x48, 0x89, 0xE9});                                            // mov rcx, rbp
+    put({0x48, 0x89, 0xFA});                                            // mov rdx, rdi (the menu's row state)
     put({0x48, 0xB8});                                                  // mov rax, fk_add_rows
     const uint64_t fn = reinterpret_cast<uint64_t>(&fk_add_rows);
     for (int i = 0; i < 8; ++i) s.push_back(static_cast<uint8_t>(fn >> (i * 8)));
