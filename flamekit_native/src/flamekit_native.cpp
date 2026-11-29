@@ -46,6 +46,13 @@
 
 namespace gen = emf::gen::ecs;
 
+#include "loadscreen_art.h"
+extern "C" {
+size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
+unsigned ZSTD_isError(size_t code);
+}
+void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);  // custom_blocks.cpp (the load screen)
+
 namespace {
 constexpr const char* kMod = MOD_ID;
 constexpr const char* kKit = "flamekit";  // the settings live in FlameKit's own mod (one place for the whole kit)
@@ -203,6 +210,7 @@ void read_settings() {
 std::atomic<float> g_x{0}, g_z{0};        // the player's place in metres (x east, z north)
 std::atomic<float> g_y{0};                // how high the player is, in metres
 std::atomic<float> g_heading{0};          // radians, clockwise from north
+std::atomic<uint64_t> g_world_tick{0};   // (the load screen) GetTickCount64 of the player's world's last step
 std::atomic<uint64_t> g_seen{0};          // GetTickCount64 of the last update; old = no world
 
 double meters(int64_t fixed) { return static_cast<double>(fixed) / 4294967296.0; }  // 1 m = 2^32
@@ -567,6 +575,7 @@ std::wstring key_label(uint32_t vk) {
 // Every step of the player's world: the minimap and window keys, and what the overlay needs from the world (position, facing, markers, items).
 void on_world_tick(emf::World w) {
     if (!w.is_client()) return;
+    g_world_tick.store(GetTickCount64());
     const Settings s = settings();
     static emf::keys::Edge toggle;
     if (toggle.pressed(emf::keys::down(s.toggle_vk))) emf::set_setting(kKit, "map_show", s.show ? "0" : "1");
@@ -2367,8 +2376,9 @@ struct Layer {
     virtual ~Layer() = default;
     virtual const char* name() const = 0;
     virtual bool stays_in_build() const { return false; }  // true: shown in build mode too (see g_build_hide)
+    virtual bool ignores_hides() const { return false; }   // (the load screen) shown even while FlameKit's UI hides
     bool shown() const {  // what is on screen now
-        return visible && !(g_build_hide.load() && !stays_in_build()) && !g_travel_hide.load();
+        return visible && (ignores_hides() || (!(g_build_hide.load() && !stays_in_build()) && !g_travel_hide.load()));
     }
     // Brings the layer up to date: visible, rect (where, in the game window's client coordinates; its size is the
     // canvas's) and the picture. Sets changed when the picture changed.
@@ -7184,6 +7194,314 @@ struct Watchdog {
     }
 };
 
+
+// ---- the load screen (2026-11-29, owner 09:24 "a FlameKit branded logo and load screen telling the user what's loading
+// up as it goes"; 09:25 "I don't want to make it complicated"; 09:31 the stacked bolt logo with a flickering flame) ----
+// While the game loads after it starts: FlameKit's logo in the middle of the black screen (the game's own Enshrouded logo
+// in the lower right is left alone), its version and EMF's, and a few lines on what is loading: FlameKit's blocks, their
+// icons, the game's data (the bytes it has read) and entering the world. Shown only until the player is in a world (or
+// the game sits at its menu: nothing read for a while and no world): once per game start. The art (loadscreen_art.h,
+// made by tools/content/loadscreen/export.py): the logo without its flame, and the flame's three layers and glow, which
+// are drawn each frame with a gentle sway, stretch and pulse (the same motion as the preview the owner approved).
+struct LoadScreenLayer : Layer {
+    const char* name() const override { return "load_screen"; }
+    // (owner 09:45 "it never showed up at all": while a world is entered the fast travel hide is on, which hid every
+    // layer) the load screen is the one layer shown through FlameKit's hides
+    bool ignores_hides() const override { return true; }
+    bool done = false, art_ok = false, tried = false;
+    uint64_t start = 0, bytes_at = 0, said_at = 0;
+    unsigned long long bytes = 0;
+    std::vector<uint8_t> art;  // the unpacked art
+    // the art at the size of this game window (made again when that changes)
+    int sw = 0, sh = 0, fx = 0, fy = 0, fw = 0, fh = 0;
+    float scale = 1.0f;
+    std::vector<uint32_t> logo;                // premultiplied BGRA, sw x sh
+    std::vector<float> layer_px[3], glow_px;   // coverage 0..1, fw x fh
+    TextPainter text, minor;  // (not "small": a Windows header defines it)
+    std::wstring version;
+
+    static float sample(const std::vector<float>& m, int w, int h, float x, float y) {  // bilinear, 0 outside
+        if (x < 0.0f || y < 0.0f || x > static_cast<float>(w - 1) || y > static_cast<float>(h - 1)) return 0.0f;
+        const int x0 = static_cast<int>(x), y0 = static_cast<int>(y);
+        const int x1 = std::min(x0 + 1, w - 1), y1 = std::min(y0 + 1, h - 1);
+        const float tx = x - static_cast<float>(x0), ty = y - static_cast<float>(y0);
+        const float a = m[static_cast<size_t>(y0) * w + x0], b = m[static_cast<size_t>(y0) * w + x1];
+        const float c = m[static_cast<size_t>(y1) * w + x0], d = m[static_cast<size_t>(y1) * w + x1];
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    }
+
+    bool unpack() {
+        tried = true;
+        art.resize(kLsRawSize);
+        const size_t n = ZSTD_decompress(art.data(), art.size(), kLsArt, sizeof kLsArt);
+        art_ok = !ZSTD_isError(n) && n == kLsRawSize;
+        FK_LOG(art_ok ? fklog::kInfo : fklog::kError, "load screen: logo %s", art_ok ? "ready" : "could NOT be unpacked: no load screen");
+        if (!art_ok) art.clear();
+        return art_ok;
+    }
+
+    // The art at scale s: the logo (bilinear, premultiplied) and the flame's layers and glow.
+    void make(float s) {
+        scale = s;
+        sw = std::max(1, static_cast<int>(kLsW * s + 0.5f));
+        sh = std::max(1, static_cast<int>(kLsH * s + 0.5f));
+        logo.assign(static_cast<size_t>(sw) * sh, 0u);
+        const uint8_t* src = art.data();
+        for (int y = 0; y < sh; ++y)
+            for (int x = 0; x < sw; ++x) {
+                const float gx = std::min((x + 0.5f) / s - 0.5f, static_cast<float>(kLsW - 1)), gy = std::min((y + 0.5f) / s - 0.5f, static_cast<float>(kLsH - 1));
+                const int x0 = std::max(0, static_cast<int>(gx)), y0 = std::max(0, static_cast<int>(gy));
+                const int x1 = std::min(x0 + 1, kLsW - 1), y1 = std::min(y0 + 1, kLsH - 1);
+                const float tx = std::max(0.0f, gx - x0), ty = std::max(0.0f, gy - y0);
+                uint32_t out = 0;
+                for (int c = 0; c < 4; ++c) {
+                    auto at = [&](int xx, int yy) { return static_cast<float>(src[(static_cast<size_t>(yy) * kLsW + xx) * 4 + c]); };
+                    const float v = (at(x0, y0) * (1 - tx) + at(x1, y0) * tx) * (1 - ty) + (at(x0, y1) * (1 - tx) + at(x1, y1) * tx) * ty;
+                    out |= static_cast<uint32_t>(std::min(255.0f, v + 0.5f)) << (8 * c);
+                }
+                logo[static_cast<size_t>(y) * sw + x] = out;
+            }
+        fx = static_cast<int>(kLsFlameX * s);
+        fy = static_cast<int>(kLsFlameY * s);
+        fw = std::max(1, static_cast<int>(kLsFlameW * s + 0.5f));
+        fh = std::max(1, static_cast<int>(kLsFlameH * s + 0.5f));
+        const uint8_t* masks = art.data() + static_cast<size_t>(kLsW) * kLsH * 4;
+        for (int k = 0; k < 4; ++k) {
+            std::vector<float> src_f(static_cast<size_t>(kLsFlameW) * kLsFlameH);
+            for (size_t i = 0; i < src_f.size(); ++i) src_f[i] = masks[k * src_f.size() + i] / 255.0f;
+            std::vector<float>& dst = k < 3 ? layer_px[k] : glow_px;
+            dst.assign(static_cast<size_t>(fw) * fh, 0.0f);
+            for (int y = 0; y < fh; ++y)
+                for (int x = 0; x < fw; ++x)
+                    dst[static_cast<size_t>(y) * fw + x] = sample(src_f, kLsFlameW, kLsFlameH, (x + 0.5f) / s - 0.5f, (y + 0.5f) / s - 0.5f);
+        }
+        FK_LOG(fklog::kInfo, "load screen: logo at %dx%d (scale %.2f)", sw, sh, s);
+    }
+
+    // The flame at time t (0..1, one loop) into the canvas, its region's top left at (x0, y0).
+    void draw_flame(int x0, int y0, float t) {
+        constexpr float kPi2 = 6.2831853f;
+        struct L { float top[3], bot[3], amp, ph; };
+        static const L layers[3] = {{{0.86f, 0.24f, 0.05f}, {1.0f, 0.55f, 0.12f}, 1.0f, 0.0f},
+                                    {{1.0f, 0.50f, 0.08f}, {1.0f, 0.78f, 0.25f}, 1.3f, 1.7f},
+                                    {{1.0f, 0.86f, 0.45f}, {1.0f, 0.97f, 0.82f}, 1.6f, 3.1f}};
+        const float top = kLsFlameTop * scale, base = kLsFlameBase * scale, span = base - top;
+        float sway[3], stretch[3];
+        for (int k = 0; k < 3; ++k) {
+            const L& l = layers[k];
+            sway[k] = (std::sin(kPi2 * (t + l.ph / kPi2)) * 3.2f + std::sin(kPi2 * (2 * t + l.ph)) * 1.6f) * l.amp * scale;
+            stretch[k] = 0.035f * std::sin(kPi2 * (2 * t + l.ph / 3));
+        }
+        const float core = 0.5f + 0.5f * std::sin(kPi2 * (3 * t + 0.4f));
+        const float glow = 0.60f + 0.12f * std::sin(kPi2 * (2 * t + 0.9f));
+        for (int y = 0; y < fh; ++y) {
+            const float ly = static_cast<float>(fy + y);  // in the scaled logo
+            const float h = std::clamp((base - ly) / span, 0.0f, 1.0f), hp = std::pow(h, 1.6f);
+            const float tc = std::clamp((ly - top) / span, 0.0f, 1.0f);
+            for (int x = 0; x < fw; ++x) {
+                const float g = glow_px[static_cast<size_t>(y) * fw + x] * glow;
+                float r = 0, gg = 0, b = 0, a = 0;
+                for (int k = 0; k < 3; ++k) {
+                    const float sy = base - (base - ly) / (1.0f + stretch[k] * h) - static_cast<float>(fy);
+                    const float m = sample(layer_px[k], fw, fh, static_cast<float>(x) - sway[k] * hp, sy);
+                    if (m <= 0.0f) continue;
+                    float c[3];
+                    for (int i = 0; i < 3; ++i) c[i] = layers[k].top[i] * (1 - tc) + layers[k].bot[i] * tc;
+                    if (k == 2) {
+                        static const float warm[3] = {1.0f, 0.80f, 0.35f};
+                        for (int i = 0; i < 3; ++i) c[i] = c[i] * (1 - 0.25f * core) + warm[i] * 0.25f * core;
+                    }
+                    r = r * (1 - m) + c[0] * m;
+                    gg = gg * (1 - m) + c[1] * m;
+                    b = b * (1 - m) + c[2] * m;
+                    a = std::max(a, m);
+                }
+                if (g > 0.003f) canvas.blend(x0 + x, y0 + y, 255.0f, 115.0f, 25.0f, std::min(1.0f, g));
+                if (a > 0.003f) canvas.blend(x0 + x, y0 + y, r * 255.0f, gg * 255.0f, b * 255.0f, std::min(1.0f, a));
+            }
+        }
+    }
+
+    // (owner 09:58 "as soon as the screen goes to the black loading, the logo should come up immediately"; 10:04 more
+    // detail on what is loading) The game's own log (enshrouded.log beside the exe) says what its loading screen into a
+    // world does: "[play] start creation step LoadingScreenStart" (it starts), "[Session] finished transition from
+    // 'Lobby'" (the server took the player), "start creation step GameClientInit" (the world is set up), "pending scene
+    // render finished flags: { ... }" (what the renderer still prepares; {} when nothing), "start creation step
+    // LoadingScreenDone" (it ends). What the log gained is read about 5 times a second, line by line in order.
+    long long log_at = 0;
+    uint64_t log_read_at = 0;
+    int ev_start = 0, ev_done = 0;  // loading screens started and ended (counted, so none is missed between frames)
+    bool connected = false, set_up = false, prepared = false, reported = false;
+    std::vector<std::string> pending;  // what the renderer still prepares (the game's names)
+    void log_line(const std::string& l) {
+        if (l.find("start creation step LoadingScreenStart") != std::string::npos) {
+            ++ev_start;
+            connected = set_up = prepared = reported = false;
+            pending.clear();
+        } else if (l.find("[Session] finished transition from 'Lobby'") != std::string::npos) {
+            connected = true;
+        } else if (l.find("start creation step GameClientInit") != std::string::npos) {
+            connected = set_up = true;
+        } else if (const size_t at = l.find("pending scene render finished flags: {"); at != std::string::npos) {
+            set_up = reported = true;
+            pending.clear();
+            const size_t open = l.find('{', at), close = l.find('}', at);
+            std::string list = close != std::string::npos ? l.substr(open + 1, close - open - 1) : std::string();
+            size_t p = 0;
+            while (p < list.size()) {
+                size_t q = list.find(',', p);
+                if (q == std::string::npos) q = list.size();
+                std::string name = list.substr(p, q - p);
+                name.erase(0, name.find_first_not_of(' '));
+                name.erase(name.find_last_not_of(' ') + 1);
+                if (!name.empty()) pending.push_back(name);
+                p = q + 1;
+            }
+            prepared = pending.empty();
+        } else if (l.find("start creation step LoadingScreenDone") != std::string::npos) {
+            ++ev_done;
+        }
+    }
+    void read_log(uint64_t now) {
+        if (now - log_read_at < 200) return;
+        log_read_at = now;
+        FILE* fp = _wfsopen((g_game_dir + L"enshrouded.log").c_str(), L"rb", _SH_DENYNO);
+        if (!fp) return;
+        _fseeki64(fp, 0, SEEK_END);
+        const long long size = _ftelli64(fp);
+        if (size < log_at) log_at = 0;  // a new log (the game started again)
+        if (size > log_at) {
+            const long long from = std::max(log_at, size - 1048576);
+            std::string chunk(static_cast<size_t>(size - from), '\0');
+            _fseeki64(fp, from, SEEK_SET);
+            chunk.resize(fread(chunk.data(), 1, chunk.size(), fp));
+            size_t p = 0;
+            for (size_t nl; (nl = chunk.find('\n', p)) != std::string::npos; p = nl + 1) log_line(chunk.substr(p, nl - p));
+            log_at = from + static_cast<long long>(p);  // whole lines only (the rest next time)
+        }
+        fclose(fp);
+    }
+    // (owner 10:08 "make it be a list with a check mark next to it like all the others": the one "Preparing:" line that
+    // got shorter moved everything around) What the renderer prepares, one line each, always in this order; a line is
+    // ticked once the game no longer lists its names as pending.
+    struct Prep {
+        const wchar_t* text;
+        const char* names[2];
+    };
+    static constexpr Prep kPrep[] = {{L"Terrain", {"VoxelMeshing", nullptr}},     {L"Buildings", {"BrickTree", nullptr}},
+                                     {L"Models", {"ModelLoader", nullptr}},       {L"Water", {"WaterBrickTree", nullptr}},
+                                     {L"Lighting", {"WorldSdf", "GpuCache"}},     {L"Weather", {"Weather", nullptr}}};
+    bool prep_done(const Prep& p) const {
+        if (prepared) return true;
+        if (!reported) return false;
+        for (const std::string& n : pending)
+            for (const char* name : p.names)
+                if (name && n == name) return false;
+        return true;
+    }
+
+    void update(const Frame& f) override {
+        // (owner 09:41 "it should only show on the load screen going INTO the world not when the game immediately starts
+        // up") shown from the game's loading screen into a world (its log line, above; or the world's first step, should
+        // the log not say) until the player is in it; again the next time a world is entered
+        const bool was = visible;
+        const bool world = f.now - g_world_tick.load() < 5000;
+        auto begin = [&](const char* why) {
+            start = f.now;
+            done = false;
+            fk_blocks_status(nullptr, nullptr, nullptr, &bytes);
+            bytes_at = bytes;  // the world's data is counted from here
+            FK_LOG(fklog::kInfo, "load screen: entering a world (%s)", why);
+        };
+        const int starts = ev_start, dones = ev_done;
+        read_log(f.now);
+        if (ev_start != starts) begin("the game's loading screen started");
+        else if (world && !start && !done) begin("the world's first step");
+        if (start && !done && (ev_done != dones || f.in_world)) {
+            done = true;
+            fk_blocks_status(nullptr, nullptr, nullptr, &bytes);
+            FK_LOG(fklog::kInfo, "load screen: done (%s after %.1f s, %llu MB read)", ev_done != dones ? "the game's loading screen ended" : "in the world",
+                   (f.now - start) / 1000.0, (bytes - bytes_at) >> 20);
+        }
+        if (done && !world) {  // the world is over: ready for the next
+            done = false;
+            start = 0;
+        }
+        // (owner 09:45 "it never showed up at all": the Claude app was the front window, the game on screen beside it) not
+        // only while the game is in front: the overlay then sits just above the game's window, under the front window
+        visible = start && !done && f.game && !IsIconic(f.game) && f.gw >= 320 && f.gh >= 240 && (art_ok || (!tried && unpack()));
+        if (start && !done && f.now - said_at >= 2000) {  // (while a world is entered: what the screen does, every 2 s)
+            said_at = f.now;
+            FK_LOG(fklog::kInfo, "load screen: %s (game window %s, game in front %d, ours in front %d, %dx%d, travel hide %d, build hide %d)",
+                   visible ? "shown" : "NOT shown", f.game ? "yes" : "no", f.game_front ? 1 : 0, f.ours_front ? 1 : 0, f.gw, f.gh,
+                   g_travel_hide.load() ? 1 : 0, g_build_hide.load() ? 1 : 0);
+        }
+        if (!visible) {
+            if (was) changed = true;
+            return;
+        }
+        const float s = std::min(f.gh * 0.40f / kLsH, f.gw * 0.45f / kLsW);
+        if (std::fabs(s - scale) > 0.001f || logo.empty()) make(s);
+        const int line_px = std::max(14, static_cast<int>(f.gh * 0.019f));
+        const int small_px = std::max(12, static_cast<int>(f.gh * 0.016f));
+        const int line_h = line_px + line_px / 2;
+        const int cw = std::max(sw, static_cast<int>(f.gw * 0.5f));
+        const int ch = sh + small_px * 3 + line_h * 12;
+        resize(cw, ch);
+        place((f.gw - cw) / 2, std::max(0, static_cast<int>(f.gh * 0.14f)));
+        std::fill(pixels.begin(), pixels.end(), 0u);
+        const int lx = (cw - sw) / 2;
+        for (int y = 0; y < sh; ++y) std::memcpy(&pixels[static_cast<size_t>(y) * cw + lx], &logo[static_cast<size_t>(y) * sw], static_cast<size_t>(sw) * 4);
+        draw_flame(lx + fx, fy, static_cast<float>((f.now - start) % 1500) / 1500.0f);
+
+        // the version, then what is loading
+        if (version.empty()) {
+            version = L"FlameKit " + widen(version_in(g_flamekit_dir + L"mod.json"));
+            if (!g_emf_version.empty()) version += L"     EMF " + g_emf_version;
+        }
+        if (!minor.ready(g_screen, small_px) || !text.ready(g_screen, line_px)) return;
+        int y = sh + small_px;
+        minor.draw(canvas, (cw - minor.width(version)) / 2, y, version, 165, 170, 180);
+        y += small_px * 2;
+        int added = 0, total = 0, icons = 0;
+        unsigned long long read = 0;
+        fk_blocks_status(&added, &total, &icons, &read);
+        struct Line { std::wstring text; bool ok; };
+        std::vector<Line> lines;
+        lines.push_back({added == total ? L"FlameKit's blocks and materials: " + std::to_wstring(added) + L" added"
+                                        : L"Adding FlameKit's blocks and materials...", added == total});
+        lines.push_back({icons == 0 ? L"Preparing their icons..." : L"Icons ready", icons != 0});
+        lines.push_back({connected ? L"Connected to the server" : L"Connecting to the server...", connected});
+        lines.push_back({set_up ? L"World set up" : L"Setting up the world...", set_up});
+        for (const Prep& p : kPrep) lines.push_back({p.text, prep_done(p)});
+        wchar_t mb[96];
+        swprintf(mb, 96, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
+        lines.push_back({mb, false});
+        int widest = 0;  // (the widest any line can get, so nothing moves while the lines change)
+        for (const wchar_t* w : {L"FlameKit's blocks and materials: 99 added", L"Adding FlameKit's blocks and materials...",
+                                 L"Connecting to the server...", L"World data: 99999 MB loaded"})
+            widest = std::max(widest, text.width(std::wstring(L"✓  ") + w));
+        const int x = (cw - widest) / 2;
+        const int dots = static_cast<int>((f.now / 400) % 4);
+        for (const Line& l : lines) {
+            if (l.ok) text.draw(canvas, x, y, L"✓", 255, 170, 60);
+            else text.draw(canvas, x, y, std::wstring(1, L"·••·"[dots]), 255, 140, 40);
+            text.draw(canvas, x + text.width(L"✓  "), y, l.text, l.ok ? 215 : 240, l.ok ? 215 : 235, l.ok ? 220 : 225);
+            y += line_h;
+        }
+        // (owner 10:09 "a short fade in from black") the whole screen comes up over 0.6 s (premultiplied: every channel)
+        const float fade = std::clamp(static_cast<float>(f.now - start) / 600.0f, 0.0f, 1.0f);
+        if (fade < 1.0f) {
+            const uint32_t k = static_cast<uint32_t>(fade * fade * 256.0f);
+            for (uint32_t& px : pixels) {
+                const uint32_t rb = ((px & 0x00FF00FFu) * k >> 8) & 0x00FF00FFu, ga = (((px >> 8) & 0x00FF00FFu) * k) & 0xFF00FF00u;
+                px = rb | ga;
+            }
+        }
+        changed = true;
+    }
+};
+
 // ---- the UI thread ----
 void ui_thread_body() {
     const HINSTANCE inst = GetModuleHandleW(nullptr);
@@ -7230,10 +7548,11 @@ void ui_thread_body() {
     nodes_win.def_y_pt = 1500;
     nodes_win.default_h = 560;
     BoardLayer board;
+    LoadScreenLayer load_screen;  // (2026-11-29) the game's first loading screen
     UpdateDialog update_dialog;
     ChangeLogDialog change_log;
     g_act = [&window](const std::string& what, const std::string& arg) { window.act(what, arg); };
-    g_compositor.layers = {&hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
+    g_compositor.layers = {&load_screen, &hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
     Watchdog watchdog;
     HWND game = nullptr;
     uint64_t looked = 0, ordered = 0, stats_at = 0;

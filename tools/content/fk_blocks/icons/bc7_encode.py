@@ -1,4 +1,7 @@
-# BC7 mode 6 encoder (numpy). Writes all mip levels back to back, levels under 4x4 as one 4x4 block (EML's layout).
+# BC7 encoder (numpy): mode 6, and (2026-11-29, owner: an ugly black and white stroke around the Red block's icon)
+# mode 5 for blocks with see-through pixels, when it fits them better: mode 5 keeps the alpha apart from the colour, so a
+# see-through pixel stays see-through (mode 6 mixes both into one line, and at the icon's edge that gave pale and dark
+# specks around it). Writes all mip levels back to back, levels under 4x4 as one 4x4 block (EML's layout).
 import numpy as np, sys
 from PIL import Image
 W=np.array([0,4,9,13,17,21,26,30,34,38,43,47,51,55,60,64],dtype=np.int32)
@@ -66,6 +69,67 @@ def encode_blocks(B):
         assert pos==128
         out[i]=np.frombuffer(bits.to_bytes(16,'little'),np.uint8)
     return out.tobytes(),err
+
+W2=np.array([0,21,43,64],dtype=np.int32)
+def encode_mode5(B):  # N x16 x4 -> (bytes N x16, decoded N x16 x4)
+    n=len(B); rgb=B[:,:,:3]; al=B[:,:,3]
+    w=np.clip(al/255.0,0.02,1.0)  # see-through pixels hardly count for the colour
+    sw=w.sum(1,keepdims=True)
+    mean=(rgb*w[...,None]).sum(1)/sw
+    X=(rgb-mean[:,None,:])*np.sqrt(w)[...,None]
+    cov=np.einsum('nki,nkj->nij',X,X)
+    v=np.ones((n,3))
+    for _ in range(12):
+        v=np.einsum('nij,nj->ni',cov,v); nv=np.linalg.norm(v,axis=1,keepdims=True); v=np.where(nv>1e-9,v/np.maximum(nv,1e-12),np.ones(3)/np.sqrt(3))
+    t=np.einsum('nki,ni->nk',rgb-mean[:,None,:],v)
+    vis=al>=128
+    tmin=np.where(vis.any(1),np.where(vis,t,np.inf).min(1),t.min(1)); tmax=np.where(vis.any(1),np.where(vis,t,-np.inf).max(1),t.max(1))
+    e0=np.clip(mean+v*tmin[:,None],0,255); e1=np.clip(mean+v*tmax[:,None],0,255)
+    def q7(e): return np.clip(np.round(e*127/255),0,127).astype(np.int32)
+    def x7(c): return (c<<1)|(c>>6)
+    for it in range(3):
+        c0,c1=q7(e0),q7(e1)
+        pal=((64-W2)[None,:,None]*x7(c0)[:,None,:]+W2[None,:,None]*x7(c1)[:,None,:]+32)>>6  # N x4 x3
+        d=((rgb[:,:,None,:]-pal[:,None,:,:])**2).sum(3)
+        ci=d.argmin(2)
+        wt=W2[ci]/64.0; a_=(1-wt)*w; b_=wt*w
+        aa=(a_*(1-wt)).sum(1); bb=(b_*wt).sum(1); ab=(a_*wt).sum(1)
+        ax=np.einsum('nk,nkc->nc',a_,rgb); bx=np.einsum('nk,nkc->nc',b_,rgb)
+        det=aa*bb-ab*ab; ok=np.abs(det)>1e-9
+        e0=np.clip(np.where(ok[:,None],(bb[:,None]*ax-ab[:,None]*bx)/np.where(ok,det,1)[:,None],e0),0,255)
+        e1=np.clip(np.where(ok[:,None],(aa[:,None]*bx-ab[:,None]*ax)/np.where(ok,det,1)[:,None],e1),0,255)
+    c0,c1=q7(e0),q7(e1)
+    pal=((64-W2)[None,:,None]*x7(c0)[:,None,:]+W2[None,:,None]*x7(c1)[:,None,:]+32)>>6
+    ci=((rgb[:,:,None,:]-pal[:,None,:,:])**2).sum(3).argmin(2)
+    a0=al.min(1).astype(np.int32); a1=al.max(1).astype(np.int32)
+    apal=((64-W2)[None,:]*a0[:,None]+W2[None,:]*a1[:,None]+32)>>6
+    ai=np.abs(al[:,:,None]-apal[:,None,:]).argmin(2)
+    dec=np.concatenate([np.take_along_axis(pal,ci[...,None].repeat(3,2),1),np.take_along_axis(apal,ai,1)[...,None]],2)
+    # anchors: the first pixel's index must have its top bit 0
+    s1=ci[:,0]>=2; c0,c1=np.where(s1[:,None],c1,c0),np.where(s1[:,None],c0,c1); ci=np.where(s1[:,None],3-ci,ci)
+    s2=ai[:,0]>=2; a0,a1=np.where(s2,a1,a0),np.where(s2,a0,a1); ai=np.where(s2[:,None],3-ai,ai)
+    out=np.zeros((n,16),np.uint8)
+    for i in range(n):
+        bits=1<<5; pos=6+2  # mode 5, rotation 0
+        for ch in range(3):
+            bits|=int(c0[i,ch])<<pos; pos+=7
+            bits|=int(c1[i,ch])<<pos; pos+=7
+        bits|=int(a0[i])<<pos; pos+=8
+        bits|=int(a1[i])<<pos; pos+=8
+        for k in range(16):
+            nb=1 if k==0 else 2
+            bits|=int(ci[i,k])<<pos; pos+=nb
+        for k in range(16):
+            nb=1 if k==0 else 2
+            bits|=int(ai[i,k])<<pos; pos+=nb
+        assert pos==128
+        out[i]=np.frombuffer(bits.to_bytes(16,'little'),np.uint8)
+    return out,dec
+def weighted_err(B,dec):  # colour error where it shows, and see-through mistakes counted hard
+    w=B[:,:,3:4]/255.0
+    return ((((dec[:,:,:3]-B[:,:,:3])**2)*w).sum((1,2)))+(((dec[:,:,3]-B[:,:,3])**2)*4).sum(1)
+def palette6_dec(data,B):
+    return None
 def mips(img, levels):
     out=[]; cur=img.astype(np.float64)
     for k in range(levels):
@@ -87,7 +151,27 @@ if __name__=='__main__':
     a=np.array(im)
     levels=int(np.log2(size))+1
     data=b''
+    import ctypes, os
+    dec7=None
+    for lib in ('/tmp/kfc/libbcx.so',):
+        if os.path.exists(lib): dec7=ctypes.CDLL(lib)
+    used5=0; total=0
     for l in mips(a,levels):
-        b,_=encode_blocks(blocks(pad4(l)))
-        data+=b
+        B=blocks(pad4(l))
+        b6,_=encode_blocks(B)
+        b6=np.frombuffer(b6,np.uint8).reshape(-1,16).copy()
+        if (B[:,:,3]<255).any():
+            b5,d5=encode_mode5(B)
+            # mode 6's own result, decoded, to compare (one block at a time through the decoder)
+            d6=np.zeros_like(B)
+            buf=ctypes.create_string_buffer(64)
+            for i in range(len(B)):
+                if (B[i,:,3]<255).any():
+                    dec7.dec7(bytes(b6[i]),buf,4); d6[i]=np.frombuffer(buf.raw,np.uint8).reshape(16,4)
+            e6=weighted_err(B,d6); e5=weighted_err(B,d5)
+            use=(B[:,:,3]<255).any(1)&(e5<e6)
+            b6[use]=b5[use]; used5+=int(use.sum())
+        total+=len(B)
+        data+=b6.tobytes()
+    print('mode 5 blocks:',used5,'of',total)
     open(dst,'wb').write(data); print(dst,len(data),levels)

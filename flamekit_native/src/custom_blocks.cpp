@@ -1125,6 +1125,7 @@ std::mutex g_pend_mx;
 std::vector<Pending> g_pending;
 std::atomic<int> g_pending_n{0};
 std::atomic<uint32_t> g_swapped{0};
+std::atomic<uint64_t> g_bytes_read{0};  // (2026-11-29, the load screen) bytes the game read from its files (completed reads)
 
 bool is_donor_file(HANDLE h, uint32_t file) {
     wchar_t path[MAX_PATH * 2];
@@ -1152,6 +1153,7 @@ int donor_of(HANDLE h, uint64_t off, uint64_t len) {
 }
 BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPPED ov) {
     const BOOL r = g_read(h, buf, len, got, ov);
+    if (r && !ov && got) g_bytes_read.fetch_add(*got, std::memory_order_relaxed);  // (an overlapped read: counted when it completes)
     if (g_donor_state.load(std::memory_order_relaxed) == 1 && ov && buf) {
         const DWORD err = GetLastError();
         const uint64_t off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
@@ -1171,6 +1173,7 @@ BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPP
 }
 BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov, DWORD ms) {
     const BOOL r = g_gqcs(port, n, key, ov, ms);
+    if (r && n && ov && *ov) g_bytes_read.fetch_add(*n, std::memory_order_relaxed);
     if (g_pending_n.load(std::memory_order_relaxed) > 0 && ov && *ov) {
         const DWORD err = GetLastError();
         std::lock_guard<std::mutex> l(g_pend_mx);
@@ -1452,6 +1455,18 @@ bool parse_all() {
     return true;
 }
 }  // namespace
+
+// (2026-11-29, owner 09:24: FlameKit's loading screen, flamekit_native.cpp LoadScreenLayer) What FlameKit's block part
+// has done so far: items in the game's item list (of all), the icons (0 looking, 1 found, 2 none), and how many bytes
+// the game has read from its files (the game's own loading).
+void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes) {
+    int n = 0;
+    for (const Block& b : kBlocks) n += b.item_ok.load() ? 1 : 0;
+    if (added) *added = n;
+    if (total) *total = kBlockCount;
+    if (icons) *icons = g_donor_state.load();
+    if (bytes) *bytes = g_bytes_read.load(std::memory_order_relaxed);
+}
 
 bool fk_custom_blocks_load(bool dedicated) {
     g_dedicated = dedicated;
