@@ -2249,7 +2249,7 @@ void find_donor() {
     std::unordered_set<std::string> taken;
     int found = 0, wanted = 0;
     for (int bi = 0; bi < kDonorCount; ++bi) {
-        if (donor_icon(bi) < 0 || (bi >= kShapeDonor && !kShapeCopies)) continue;
+        if (donor_icon(bi) < 0 || (bi >= kShapeDonor && bi < kBigDonor && !kShapeCopies)) continue;
         const char* const name = donor_name(bi);
         ++wanted;
         const IconData& ic = kIcons[donor_icon(bi)];
