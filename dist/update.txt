@@ -1,8 +1,8 @@
-0.15.563
+0.15.564
 3731 f9394e44 flamekit/README.md
-163280 d34dcc22 flamekit/changes.txt
+163814 42285ff0 flamekit/changes.txt
 2644 e0b95c92 flamekit/main.lua
-15940 a8c19fc8 flamekit/mod.json
+15940 b2e0ecad flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 4327 ef29fe94 flamekit/core/bases.lua
@@ -79,5 +79,5 @@
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
-2133504 5ea5d8a7 flamekit_native/flamekit_native.dll
-464 11a71a09 flamekit_native/mod.json
+2135552 9746a6a1 flamekit_native/flamekit_native.dll
+464 48c36d48 flamekit_native/mod.json
