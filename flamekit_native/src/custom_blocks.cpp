@@ -248,6 +248,8 @@ const char* const kGroundPoolGuid = "33b3b5cc-59a7-4b5f-89f0-7b5ceaeb52de";
 constexpr const char* kGroundPoolName = "FlameKitTerrainMaterials";
 uint8_t g_ground_pool[16];
 uint32_t g_ground_pool_id = 0;
+uint8_t g_terrain_pool_ref[16];          // the game's TerrainMaterials reference (the source shapes' +0x4a4)
+std::atomic<bool> g_terrain_pool_known{false};
 constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
 
 const uint8_t kBlocksTabIcon[16] = {0x25, 0xde, 0x98, 0xf6, 0xb8, 0xdc, 0x6a, 0x44, 0x8c, 0x78, 0xad, 0x1c, 0x9b, 0xfd, 0x90, 0xca};
@@ -484,7 +486,21 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
         std::memcpy(it, src, size);
         *reinterpret_cast<uint32_t*>(it + 0x0) = sc.id;        // itemId
         std::memcpy(it + 0x4, sc.g, 16);                       // objectId
+        if (!g_terrain_pool_known.load()) {
+            std::memcpy(g_terrain_pool_ref, src + 0x4a4, 16);
+            g_terrain_pool_known = true;
+        }
         std::memcpy(it + 0x4a4, g_ground_pool, 16);            // equipment.voxelBlueprintMaterialPool: FlameKit's list
+        // tags (+0x5e0, 24 B each: tag GUID, sort value {numerator, denominator}): the build menu's row comes from the
+        // tag, its place in the row from the value; FlameKit's shapes get 100 more, so they come after the game's
+        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + 0x5e0))) {
+            const uint32_t tn = rel_n(it + 0x5e0);
+            if (tags >= it && tags + tn * 24 <= it + size && tn < 32)
+                for (uint32_t t = 0; t < tn; ++t) {
+                    uint32_t* v = reinterpret_cast<uint32_t*>(tags + t * 24 + 16);
+                    if (v[1] != 0 && v[1] < 1000) v[0] += 100 * v[1];
+                }
+        }
         static const uint8_t zero16[16] = {};
         sc.src_name_id = std::memcmp(src + 0x48, zero16, 16) ? fnv(src + 0x48, 16) : 0;
         sc.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
@@ -1162,6 +1178,23 @@ void dig_update_detour(void* reg, void* a2) {
 void shape_update_detour(void* reg) {
     g_shape_update(reg);
     run_step("shapes", ensure_shapes, static_cast<uint8_t*>(reg));
+}
+
+// ---- the build menu's shape rows (the player's game) ----
+// The build menu fills each row (1M, 2M, 4M, 2M roofs, 4M roofs, Terrain) with this function: every shape of
+// ItemRegistry.blueprints whose material list is `pool` (a GUID) and that has the row's tag, then sorted by the tag's
+// value (enshrouded.exe 0x140d142f0, called 8 times with fixed GUIDs). For the game's ground list it is called a second
+// time with FlameKit's, so FlameKit's ground shapes join the same rows, after the game's.
+using ShapeRow = uint64_t (*)(void* out, const uint8_t* pool, const uint8_t* tag);
+ShapeRow g_shape_row = nullptr;
+uint64_t shape_row_detour(void* out, const uint8_t* pool, const uint8_t* tag) {
+    const uint64_t r = g_shape_row(out, pool, tag);
+    if (g_ok.load() && !g_broken.load() && pool && g_terrain_pool_known.load() && std::memcmp(pool, g_terrain_pool_ref, 16) == 0) {
+        alignas(16) uint8_t fk[16];
+        std::memcpy(fk, g_ground_pool, 16);
+        g_shape_row(out, fk, tag);
+    }
+    return r;
 }
 
 // ---- recipe unlocks (the player's game) ----
@@ -1856,6 +1889,10 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 EC 02 00 00 48 8B 90 D0 00 00 00 48 83 BA A8 3A 03 00 00",
             reinterpret_cast<void*>(&unlock3_detour), reinterpret_cast<void**>(&g_unlock3));
         say(fklog::kInfo, "hooks (this game): recipe unlock checks %s, %s, %s", u1 ? "on" : "OFF", u2 ? "on" : "OFF", u3 ? "on" : "OFF");
+        const bool rows = emf::hook_pattern("flamekit: build menu shape rows (blocks)",
+            "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
+            reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
+        say(fklog::kInfo, "hooks (this game): build menu shape rows %s", rows ? "on" : "OFF (FlameKit's ground shapes are not in the menu)");
         const bool icons = emf::hook_pattern("flamekit: item icons (blocks)",
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
