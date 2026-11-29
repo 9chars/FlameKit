@@ -3334,4 +3334,4 @@ picture's bytes are swapped as the game reads them (ReadFile/GetQueuedCompletion
 Owner 18:09: blocks craft, show names and icons, and place. Server's old EML mod moved to
 `EnshroudedServer\_disabled_mods\fk_blocks_eml`; the game's `mods\.fk_blocks_off` and EML's dbghelp.dll (renamed by the
 owner) stay off. Lost on the way: the blocks in the owner's chests (the 17:37 start had no items on the server; the game
-removes unknown items). Open: test that a player without FlameKit sees placed blocks.
+removes unknown items). Confirmed (owner 18:12): his game without any block mod showed the placed blocks normally.
