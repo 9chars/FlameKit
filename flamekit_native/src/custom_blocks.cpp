@@ -1423,125 +1423,6 @@ uint64_t shape_row_detour(void* out, const uint8_t* pool, const uint8_t* tag) {
     return r;
 }
 
-// ---- the build menu's 6m and 8m rows (the player's game) ----
-// The build menu (enshrouded.exe 0x140c3f210, built again every frame it is open) fills its rows (1M, 2M, 4M, 2M
-// roofs, 4M roofs, terrain) with the row filler (0x140d142f0: the shapes of a material list with a row tag) and keeps
-// them in a list of 0x68-byte rows at rbp+0x248 {rows, count, capacity, grow}: row +4 its label's text id, +0x10 its
-// shapes {72-byte entries, count}. Right after its last row (the inc of the count at 0x140c4053c) a call to FlameKit is
-// patched in (the inc is done by FlameKit's stub): the 6m and 8m rows go in after the 4M row, copies of it with their own
-// label and shapes (the row filler with the building list and the 6m / 8m tag).
-using RowFill = uint64_t (*)(void* out, const uint8_t* pool, const uint8_t* tag);
-RowFill g_row_fill = nullptr;
-struct RowList {
-    uint8_t* data;
-    uint64_t count, cap;
-    void* grow;
-    uint64_t allocator;
-};
-constexpr size_t kRowEntry = 72, kRowCap = 256, kMenuRow = 0x68;
-alignas(16) uint8_t g_row_data[2][kRowCap * kRowEntry];
-RowList g_row_lists[2];
-using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
-std::atomic<bool> g_rows_broken{false};
-std::atomic<uint32_t> g_rows_said{0};
-void add_rows_inner(uint8_t* rbp) {
-    uint8_t* L = rbp + 0x248;
-    uint8_t* data = *reinterpret_cast<uint8_t**>(L);
-    uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
-    const uint64_t cap = *reinterpret_cast<uint64_t*>(L + 0x10);
-    void* grow = *reinterpret_cast<void**>(L + 0x18);
-    if (!data || count == 0 || count > 64 || !g_row_fill) return;
-    int64_t at = -1;
-    for (uint64_t i = 0; i < count; ++i) {
-        const uint32_t label = *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4);
-        if (label == g_row_label_id[0] || label == g_row_label_id[1]) return;  // in already
-        if (label == kLabel4mId) at = static_cast<int64_t>(i);
-    }
-    if (at < 0) {
-        if (g_rows_said.fetch_add(1) == 0) say(fklog::kWarn, "build menu: no 4M row found: the 6m and 8m rows are not shown");
-        return;
-    }
-    int add = 0;
-    for (int r = 0; r < 2; ++r) {
-        g_row_lists[r] = {g_row_data[r], 0, kRowCap, nullptr, 0};
-        g_row_fill(&g_row_lists[r], kBuildingPoolRef, g_row_tag[r]);
-        if (g_row_lists[r].count) ++add;
-    }
-    if (!add) return;
-    const uint64_t need = count + static_cast<uint64_t>(add);
-    if (need > cap) {
-        if (!grow || !(reinterpret_cast<ListGrow>(grow)(L, -static_cast<int64_t>(need), 0) & 0xff)) return;
-        data = *reinterpret_cast<uint8_t**>(L);
-        if (!data || *reinterpret_cast<uint64_t*>(L + 0x10) < need) return;
-    }
-    const uint64_t tail = count - static_cast<uint64_t>(at) - 1;
-    std::memmove(data + (at + 1 + add) * kMenuRow, data + (at + 1) * kMenuRow, tail * kMenuRow);
-    int k = 0;
-    for (int r = 0; r < 2; ++r) {
-        if (!g_row_lists[r].count) continue;
-        uint8_t* dst = data + (at + 1 + k) * kMenuRow;
-        std::memcpy(dst, data + at * kMenuRow, kMenuRow);
-        *reinterpret_cast<uint32_t*>(dst + 4) = g_row_label_id[r];
-        *reinterpret_cast<uint8_t**>(dst + 0x10) = g_row_lists[r].data;
-        *reinterpret_cast<uint64_t*>(dst + 0x18) = g_row_lists[r].count;
-        ++k;
-    }
-    count = need;
-    if (g_rows_said.fetch_add(1) == 0)
-        say(fklog::kInfo, "build menu: the 6m row (%llu shapes) and 8m row (%llu shapes) added after the 4M row",
-            static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
-}
-void fk_add_rows(uint8_t* rbp) {
-    if (g_rows_broken.load()) return;
-    __try {
-        add_rows_inner(rbp);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        g_rows_broken = true;
-    }
-}
-// Executable memory within 2 GB of `near` (for the call patched into the menu).
-void* alloc_exec_near(const void* near_addr, size_t n) {
-    void* p = alloc_near(near_addr, n);
-    DWORD old = 0;
-    if (p && !VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) return nullptr;
-    return p;
-}
-bool patch_menu_rows() {
-    // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
-    const uintptr_t site = emf::find_pattern(
-        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 50 02 00 00 48 83 3F FF 75 07", 12);
-    if (!site) return false;
-    static const uint8_t kInc[7] = {0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00};
-    if (std::memcmp(reinterpret_cast<const void*>(site), kInc, 7) != 0) return false;
-    uint8_t* stub = static_cast<uint8_t*>(alloc_exec_near(reinterpret_cast<void*>(site), 256));
-    if (!stub) return false;
-    std::vector<uint8_t> s;
-    auto put = [&](std::initializer_list<uint8_t> b) { s.insert(s.end(), b.begin(), b.end()); };
-    put({0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00});                    // inc qword [rbp+0x250] (the replaced instruction)
-    put({0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53});  // push rax rcx rdx r8 r9 r10 r11
-    put({0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00});                    // sub rsp, 0x90
-    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x7F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
-    put({0x48, 0x89, 0xE9});                                            // mov rcx, rbp
-    put({0x48, 0xB8});                                                  // mov rax, fk_add_rows
-    const uint64_t fn = reinterpret_cast<uint64_t>(&fk_add_rows);
-    for (int i = 0; i < 8; ++i) s.push_back(static_cast<uint8_t>(fn >> (i * 8)));
-    put({0xFF, 0xD0});                                                  // call rax
-    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x6F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
-    put({0x48, 0x81, 0xC4, 0x90, 0x00, 0x00, 0x00});                    // add rsp, 0x90
-    put({0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58});  // pop r11 r10 r9 r8 rdx rcx rax
-    put({0xC3});                                                        // ret
-    std::memcpy(stub, s.data(), s.size());
-    FlushInstructionCache(GetCurrentProcess(), stub, s.size());
-    const int64_t rel = reinterpret_cast<int64_t>(stub) - static_cast<int64_t>(site + 5);
-    if (rel < INT32_MIN || rel > INT32_MAX) return false;
-    uint8_t call[7] = {0xE8, 0, 0, 0, 0, 0x90, 0x90};
-    const int32_t r32 = static_cast<int32_t>(rel);
-    std::memcpy(call + 1, &r32, 4);
-    if (!emf::api()->write_memory || !emf::api()->write_memory(reinterpret_cast<void*>(site), call, sizeof call)) return false;
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site), sizeof call);
-    return true;
-}
-
 // ---- the materials on hand (the player's game) ----
 // (owner 2026-11-29 12:51: the game crashed when 69 kinds of ground material were put in a magic chest beside him,
 // "No allocator set in BaseDynamicArray"; 12:55 "there is no situation were limiting the player to 64 is acceptable")
@@ -1629,6 +1510,164 @@ void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a
         }
     }
     g_mat_add(list, item, a3, a4, a5);
+}
+
+// ---- the build menu's 6m and 8m rows (the player's game) ----
+// The build menu (enshrouded.exe 0x140c3f210, built again every frame it is open) fills its rows (1M, 2M, 4M, 2M
+// roofs, 4M roofs, terrain) with the row filler (0x140d142f0: the shapes of a material list with a row tag) and keeps
+// them in a list of 0x68-byte rows at rbp+0x248 {rows, count, capacity, grow}: row +4 its label's text id, +0x10 its
+// shapes {72-byte entries, count}. Right after its last row (the inc of the count at 0x140c4053c) a call to FlameKit is
+// patched in (the inc is done by FlameKit's stub): the 6m and 8m rows go in after the 4M row, copies of it with their own
+// label and shapes (the row filler with the building list and the 6m / 8m tag).
+using RowFill = uint64_t (*)(void* out, const uint8_t* pool, const uint8_t* tag);
+RowFill g_row_fill = nullptr;
+struct RowList {
+    uint8_t* data;
+    uint64_t count, cap;
+    void* grow;
+    uint64_t allocator;
+};
+constexpr size_t kRowEntry = 72, kRowCap = 256, kMenuRow = 0x68;
+alignas(16) uint8_t g_row_data[2][kRowCap * kRowEntry];
+RowList g_row_lists[2];
+using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
+std::atomic<bool> g_rows_broken{false};
+std::atomic<unsigned long> g_rows_crash{0};
+std::atomic<uint32_t> g_rows_said{0};
+void add_rows_inner(uint8_t* rbp) {
+    uint8_t* L = rbp + 0x248;
+    uint8_t* data = *reinterpret_cast<uint8_t**>(L);
+    uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
+    const uint64_t cap = *reinterpret_cast<uint64_t*>(L + 0x10);
+    void* grow = *reinterpret_cast<void**>(L + 0x18);
+    const bool first = g_rows_said.fetch_add(1) == 0;
+    if (first) say(fklog::kInfo, "build menu rows: first call (%llu rows, capacity %llu)", static_cast<unsigned long long>(count),
+                    static_cast<unsigned long long>(cap));
+    if (!data || count == 0 || count > 64 || !g_row_fill) return;
+    int64_t at = -1;
+    for (uint64_t i = 0; i < count; ++i) {
+        const uint32_t label = *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4);
+        if (label == g_row_label_id[0] || label == g_row_label_id[1]) return;  // in already
+        if (label == kLabel4mId) at = static_cast<int64_t>(i);
+    }
+    if (at < 0) {
+        if (first) {
+            char labels[256] = {};
+            for (uint64_t i = 0; i < count && i < 12; ++i)
+                snprintf(labels + std::strlen(labels), sizeof labels - std::strlen(labels), " %08x",
+                         *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4));
+            say(fklog::kWarn, "build menu rows: no 4M row found (labels:%s): the 6m and 8m rows are not shown", labels);
+        }
+        return;
+    }
+    int add = 0;
+    for (int r = 0; r < 2; ++r) {
+        g_row_lists[r] = {g_row_data[r], 0, kRowCap, nullptr, 0};
+        g_row_fill(&g_row_lists[r], kBuildingPoolRef, g_row_tag[r]);
+        if (g_row_lists[r].count) ++add;
+    }
+    if (first) say(fklog::kInfo, "build menu rows: 4M row is row %lld; the row filler found %llu (6m) and %llu (8m) shapes", at,
+                    static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
+    if (!add) return;
+    const uint64_t need = count + static_cast<uint64_t>(add);
+    if (need > cap) {
+        // (14:09: the game's row list has room for 6 rows and no allocator: its grow stopped the game; it was caught)
+        // the list gets FlameKit's allocator first, as the 64-entry lists do
+        uint64_t& allocator = *reinterpret_cast<uint64_t*>(L + 0x20);
+        if ((allocator & ~uint64_t(1)) == 0) allocator = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;
+        if (!grow || !(reinterpret_cast<ListGrow>(grow)(L, -static_cast<int64_t>(need), 0) & 0xff)) return;
+        data = *reinterpret_cast<uint8_t**>(L);
+        if (!data || *reinterpret_cast<uint64_t*>(L + 0x10) < need) return;
+    }
+    const uint64_t tail = count - static_cast<uint64_t>(at) - 1;
+    std::memmove(data + (at + 1 + add) * kMenuRow, data + (at + 1) * kMenuRow, tail * kMenuRow);
+    int k = 0;
+    for (int r = 0; r < 2; ++r) {
+        if (!g_row_lists[r].count) continue;
+        uint8_t* dst = data + (at + 1 + k) * kMenuRow;
+        std::memcpy(dst, data + at * kMenuRow, kMenuRow);
+        *reinterpret_cast<uint32_t*>(dst + 4) = g_row_label_id[r];
+        *reinterpret_cast<uint8_t**>(dst + 0x10) = g_row_lists[r].data;
+        *reinterpret_cast<uint64_t*>(dst + 0x18) = g_row_lists[r].count;
+        ++k;
+    }
+    count = need;
+    if (first)
+        say(fklog::kInfo, "build menu: the 6m row (%llu shapes) and 8m row (%llu shapes) added after the 4M row",
+            static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
+}
+void fk_add_rows(uint8_t* rbp) {
+    if (g_rows_broken.load()) {
+        static std::atomic<bool> told{false};
+        if (!told.exchange(true))
+            say(fklog::kError, "build menu rows: a crash was caught (code 0x%08lx): the 6m and 8m rows are off", g_rows_crash.load());
+        return;
+    }
+    __try {
+        add_rows_inner(rbp);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_rows_broken = true;
+        g_rows_crash = GetExceptionCode();
+    }
+}
+// Executable memory within 2 GB of `near` (for the call patched into the menu).
+void* alloc_exec_near(const void* near_addr, size_t n) {
+    void* p = alloc_near(near_addr, n);
+    DWORD old = 0;
+    if (p && !VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) return nullptr;
+    return p;
+}
+bool patch_menu_rows() {
+    // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
+    const uintptr_t site = emf::find_pattern(
+        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 50 02 00 00 48 83 3F FF 75 07", 12);
+    if (!site) {
+        say(fklog::kWarn, "build menu rows: the place after the game's last row was not found");
+        return false;
+    }
+    static const uint8_t kInc[7] = {0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00};
+    if (std::memcmp(reinterpret_cast<const void*>(site), kInc, 7) != 0) {
+        say(fklog::kWarn, "build menu rows: the place after the game's last row is not the row count's inc");
+        return false;
+    }
+    uint8_t* stub = static_cast<uint8_t*>(alloc_exec_near(reinterpret_cast<void*>(site), 256));
+    if (!stub) {
+        say(fklog::kWarn, "build menu rows: no executable memory near the menu code");
+        return false;
+    }
+    std::vector<uint8_t> s;
+    auto put = [&](std::initializer_list<uint8_t> b) { s.insert(s.end(), b.begin(), b.end()); };
+    put({0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00});                    // inc qword [rbp+0x250] (the replaced instruction)
+    put({0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53});  // push rax rcx rdx r8 r9 r10 r11
+    put({0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00});                    // sub rsp, 0x90
+    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x7F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
+    put({0x48, 0x89, 0xE9});                                            // mov rcx, rbp
+    put({0x48, 0xB8});                                                  // mov rax, fk_add_rows
+    const uint64_t fn = reinterpret_cast<uint64_t>(&fk_add_rows);
+    for (int i = 0; i < 8; ++i) s.push_back(static_cast<uint8_t>(fn >> (i * 8)));
+    put({0xFF, 0xD0});                                                  // call rax
+    for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x6F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
+    put({0x48, 0x81, 0xC4, 0x90, 0x00, 0x00, 0x00});                    // add rsp, 0x90
+    put({0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58});  // pop r11 r10 r9 r8 rdx rcx rax
+    put({0xC3});                                                        // ret
+    std::memcpy(stub, s.data(), s.size());
+    FlushInstructionCache(GetCurrentProcess(), stub, s.size());
+    const int64_t rel = reinterpret_cast<int64_t>(stub) - static_cast<int64_t>(site + 5);
+    if (rel < INT32_MIN || rel > INT32_MAX) return false;
+    uint8_t call[7] = {0xE8, 0, 0, 0, 0, 0x90, 0x90};
+    const int32_t r32 = static_cast<int32_t>(rel);
+    std::memcpy(call + 1, &r32, 4);
+    // the game's code in memory (never on disk): made writable for these 7 bytes, then back
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(site), sizeof call, PAGE_EXECUTE_READWRITE, &old)) {
+        say(fklog::kWarn, "build menu rows: the menu code could not be made writable (%lu)", GetLastError());
+        return false;
+    }
+    std::memcpy(reinterpret_cast<void*>(site), call, sizeof call);
+    DWORD tmp = 0;
+    VirtualProtect(reinterpret_cast<void*>(site), sizeof call, old, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site), sizeof call);
+    return true;
 }
 
 // ---- recipe unlocks (the player's game) ----
@@ -2445,6 +2484,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
         g_row_fill = reinterpret_cast<RowFill>(emf::find_pattern(
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1"));
+        if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
