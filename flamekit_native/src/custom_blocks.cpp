@@ -251,6 +251,10 @@ uint32_t g_ground_pool_id = 0;
 uint8_t g_terrain_pool_ref[16];          // the game's TerrainMaterials reference (the source shapes' +0x4a4)
 std::atomic<bool> g_terrain_pool_known{false};
 constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
+// (owner 2026-11-29 12:35-12:37) The copies are OFF: the game's own shapes already offer FlameKit's ground materials (the
+// material picker does not take its materials from the shape's list), so the copies added nothing ("I asked for new
+// shapes, not duplicate up existing ones"). The code stays for new shapes (to do #7): kShapeCopies turns it on.
+constexpr bool kShapeCopies = false;
 
 const uint8_t kBlocksTabIcon[16] = {0x25, 0xde, 0x98, 0xf6, 0xb8, 0xdc, 0x6a, 0x44, 0x8c, 0x78, 0xad, 0x1c, 0x9b, 0xfd, 0x90, 0xca};
 uint8_t g_tab_group[16], g_tab_icon[16], g_set_blocks[16], g_set_ground[16];
@@ -463,6 +467,7 @@ bool shape_layout_ok(const uint8_t* src, uint32_t size) {
     return std::memcmp(src + 0x4a4, zero, 16) != 0;
 }
 void ensure_shape_items(uint8_t* reg, const KMap& im) {
+    if (!kShapeCopies) return;
     for (ShapeCopy& sc : kShapes) {
         if (find_key(im, sc.id) >= 0) {
             sc.item_ok = true;
@@ -521,6 +526,7 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 std::mutex g_bp_mx;
 std::unordered_set<const void*> g_bp_done;
 void ensure_blueprint_list(uint8_t* reg) {
+    if (!kShapeCopies) return;
     uint8_t* res = *reinterpret_cast<uint8_t**>(reg + 0x20);
     if (!res) return;
     {
@@ -1723,7 +1729,7 @@ void find_donor() {
     std::unordered_set<std::string> taken;
     int found = 0, wanted = 0;
     for (int bi = 0; bi < kDonorCount; ++bi) {
-        if (donor_icon(bi) < 0) continue;
+        if (donor_icon(bi) < 0 || (bi >= kShapeDonor && !kShapeCopies)) continue;
         const char* const name = donor_name(bi);
         ++wanted;
         const IconData& ic = kIcons[donor_icon(bi)];
@@ -1924,7 +1930,7 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 EC 02 00 00 48 8B 90 D0 00 00 00 48 83 BA A8 3A 03 00 00",
             reinterpret_cast<void*>(&unlock3_detour), reinterpret_cast<void**>(&g_unlock3));
         say(fklog::kInfo, "hooks (this game): recipe unlock checks %s, %s, %s", u1 ? "on" : "OFF", u2 ? "on" : "OFF", u3 ? "on" : "OFF");
-        const bool rows = emf::hook_pattern("flamekit: build menu shape rows (blocks)",
+        const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
         say(fklog::kInfo, "hooks (this game): build menu shape rows %s", rows ? "on" : "OFF (FlameKit's ground shapes are not in the menu)");
