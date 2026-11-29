@@ -149,6 +149,10 @@ if __name__=='__main__':
     im=Image.open(src).convert('RGBA')
     if im.size!=(size,size): im=im.resize((size,size),Image.LANCZOS)
     a=np.array(im)
+    # (2026-11-29) the game's own icons are premultiplied (colour times alpha, see-through pixels black: checked on the
+    # Blue Luminescent Block's and Granite's icons) and it draws them that way: a straight-alpha icon gets a light
+    # fringe where it is partly see-through (the Red block's "black and white stroke"). So ours are premultiplied too.
+    af=a.astype(np.float64); af[...,:3]=af[...,:3]*af[...,3:4]/255.0; a=np.clip(np.round(af),0,255).astype(np.uint8)
     levels=int(np.log2(size))+1
     data=b''
     import ctypes, os
