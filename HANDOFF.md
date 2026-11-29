@@ -129,6 +129,22 @@ to continue with it yet... just note it and put it on a list some place for me t
     content mod to players; G-Portal needs it too (G-Portal has its own dbghelp.dll = EML/ShroudForge, so EMF defers to
     it there). Test only on a COPY of a world on the local server.
 
+**Icons and the load screen (2026-11-29 08:33-10:42, local only, DLL 4ba2c018, NOT released):** (1) ICONS ARE
+PREMULTIPLIED: the game's own item icons store colour times alpha (see-through pixels black; checked on the Blue
+Luminescent Block's and Granite's icons) and the game draws them that way; a straight-alpha icon gets a light jagged
+fringe wherever it is partly see-through (the Red block's "black and white stroke", owner 09:10-10:30; edge repaints and
+a from-scratch cube were wrong turns). tools/content/fk_blocks/icons/bc7_encode.py now premultiplies, and uses BC7 mode 5
+for edge blocks where it fits better (mode 6 alone left specks). Check any new icon by decoding it and drawing it
+premultiplied over the owner's slot background (dark navy with circles). Owner 10:42 "you finally got the block right".
+(2) Workbench: tab "FlameKit" (second, after Essentials; a flame icon in the game's brush style, through its own icon
+slot) with sections Blocks and Ground Materials; a tab's first section is always shown as "Unassorted", so it starts with
+an empty one. (3) Load screen (flamekit_native.cpp LoadScreenLayer, art in loadscreen_art.h from
+tools/content/loadscreen): from the game's "[play] start creation step LoadingScreenStart" in enshrouded.log (beside the
+exe) until "LoadingScreenDone" or the player is in the world; shown even when another window is in front and through
+FlameKit's hides; the bolt logo with a flickering flame, fade-in 0.6 s, versions, a checklist (World data MB, blocks,
+icons, server, world set up, Terrain/Buildings/Models/Water/Lighting/Weather from the renderer's pending flags). (4) The
+"FlameKit vX" label on the main screen is gone (owner 10:28).
+
 **After 0.15.564 (2026-11-29 07:33-08:20, local server + game only, DLL a925104c, NOT released):** (1) Coal Rock,
 Obsidian Rock, Amber Rock (owner 07:33/07:50/07:54/07:55): ground items like Lava Rock on materials 6, 7, 18 (material
 GUIDs from VoxelWorldResource 0x75f48072 .materialGuids +0x1c, 16 B per material id); recipe 1 ore -> 10 (Cinder Road
