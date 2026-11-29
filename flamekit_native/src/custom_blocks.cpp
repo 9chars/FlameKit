@@ -211,6 +211,45 @@ const char* const kTabGroupGuid = "3e715ebb-c3b1-4472-b68f-a3c2b36f6d24";
 const char* const kTabIconGuid = "fc635f43-dec6-4605-9b95-e425f46c9ebc";
 const char* const kSetBlocksGuid = "d1866bb8-c3cb-42da-9371-bebba9812dad";
 const char* const kSetGroundGuid = "5f09e159-3874-4e00-91de-caf0e48981c4";
+// ---- FlameKit ground shapes (owner 2026-11-29 11:21-11:28: "unacceptable" that only 8 FlameKit ground materials fit;
+// "might as well if you're going to build new lists of them anyways") ----
+// The build menu keeps, for each shape item of ItemRegistry.blueprints (the game's list of shapes, +0x18 of the item
+// registry's resource), a box of at most 64 materials: those of the material list its equipment points to (+0x4a4,
+// equipment.voxelBlueprintMaterialPool, a GUID; the list's id is its FNV-1a). The game's ground shapes all use
+// TerrainMaterials (56 of the game's own). FlameKit's ground materials go in a list of their own (kGroundPool, the same
+// equipment slot as TerrainMaterials), and FlameKit copies of the game's 10 ground shapes point to it. The copies are
+// added to the item list, the shapes list (VoxelBlueprintItemRegistry) and ItemRegistry.blueprints, after the game's.
+// THE GUIDs BELOW ARE FIXED FOREVER (a save keeps the shape a player picked by its item id).
+struct ShapeCopy {
+    const char *guid, *clone_of, *debug_name;
+    uint8_t g[16], sg[16];
+    uint32_t id, src_id, src_size;
+    std::atomic<bool> item_ok{false};
+    // its own name ("<the game's shape name> (FlameKit)") and description (the game's, then "Added by FlameKit"): loca
+    // tags from the item's GUID with two bytes changed; the source's tags are read when the copy is made
+    uint8_t ng[16]{}, dg[16]{};
+    uint32_t name_id = 0, desc_id = 0;
+    std::atomic<uint32_t> src_name_id{0}, src_desc_id{0};
+};
+ShapeCopy kShapes[] = {
+    {"1f3ed1e3-3124-4a1f-9e7a-6bb6820c9d21", "967028fe-7714-43bb-af97-b6c0e0e2d4a3", "Blueprint_Terrain_Whitebox_2x2_Ramp_22_FK"},
+    {"4d8c43e7-0d5e-4d34-ab83-056ba0284a4a", "b8d67307-2253-4bbc-a090-35cdd1758a16", "Blueprint_Terrain_Whitebox_2x2_Cube_FK"},
+    {"053bcf99-a69b-432c-8f72-1f2a27c07f4e", "0c035add-c3a9-4852-8e7b-fddd28bf7578", "Blueprint_Terrain_Whitebox_2x2_Ramp_45_FK"},
+    {"a2eed0dc-2178-4502-ba60-cdcc9fe4749a", "b226757b-bd2e-4e0f-a181-671f1ffa067b", "Blueprint_Terrain_Whitebox_4x2_Cube_FK"},
+    {"80f76871-2bcd-41fd-972b-7ae9e2d00a8c", "33226340-2b06-44bf-a52c-ab57f1ed1e77", "Blueprint_Terrain_Whitebox_4x4_Ramp_22_FK"},
+    {"f741ecf8-25f2-4786-a934-3742f0fa05f8", "90ef3043-8ec4-496d-8737-55b2329baef3", "Blueprint_Terrain_Whitebox_4x4_Ramp_45_FK"},
+    {"03ac3a4e-ad5d-49a1-b4d6-b58581ddc493", "08485d74-7866-462e-8697-2027d310f889", "Blueprint_Terrain_Whitebox_3x3_Disc_FK"},
+    {"648cfb05-e371-4f85-b34f-46a15a665c63", "1b3bbd16-0300-41ed-8214-0313a0fc807d", "Blueprint_Terrain_05m_FK"},
+    {"b19fb910-4e1a-4cc8-a459-6d91006098d2", "4afc8521-7f9d-472e-8d75-bc534fd15ac2", "Blueprint_Terrain_Whitebox_2x2_Blob_Rock_FK"},
+    {"bd0e5434-2efd-4f1a-93f4-7405034a0685", "c80d4694-ae85-4817-b333-5fb2cfeae263", "Blueprint_Terrain_Whitebox_1x1m_Cube_FK"},
+};
+constexpr int kShapeCount = sizeof(kShapes) / sizeof(kShapes[0]);
+const char* const kGroundPoolGuid = "33b3b5cc-59a7-4b5f-89f0-7b5ceaeb52de";
+constexpr const char* kGroundPoolName = "FlameKitTerrainMaterials";
+uint8_t g_ground_pool[16];
+uint32_t g_ground_pool_id = 0;
+constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
+
 const uint8_t kBlocksTabIcon[16] = {0x25, 0xde, 0x98, 0xf6, 0xb8, 0xdc, 0x6a, 0x44, 0x8c, 0x78, 0xad, 0x1c, 0x9b, 0xfd, 0x90, 0xca};
 uint8_t g_tab_group[16], g_tab_icon[16], g_set_blocks[16], g_set_ground[16];
 
@@ -410,6 +449,114 @@ uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     return it;
 }
 
+// ---- FlameKit ground shapes: the items ----
+// A shape copy is its source's whole resource with its own id, GUID, debug name and material list (+0x4a4).
+bool shape_layout_ok(const uint8_t* src, uint32_t size) {
+    const uint8_t* name = rel(src + 0x820);
+    const uint32_t n = rel_n(src + 0x820);
+    if (!name || n < 18 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (std::memcmp(name, "Blueprint_Terrain_", 18) != 0) return false;
+    // its material list: the game's TerrainMaterials (any non-empty reference)
+    static const uint8_t zero[16] = {};
+    return std::memcmp(src + 0x4a4, zero, 16) != 0;
+}
+void ensure_shape_items(uint8_t* reg, const KMap& im) {
+    for (ShapeCopy& sc : kShapes) {
+        if (find_key(im, sc.id) >= 0) {
+            sc.item_ok = true;
+            continue;
+        }
+        const int64_t s = find_key(im, sc.src_id);
+        const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
+        if (!src || *reinterpret_cast<const uint32_t*>(src) != sc.src_id || std::memcmp(src + 4, sc.sg, 16) != 0) {
+            say(fklog::kWarn, "%s: its source shape %s is not in the item list as expected: not added", sc.debug_name, sc.clone_of);
+            continue;
+        }
+        uint32_t size = sc.src_size;
+        if (size < 0x828 || size > (1u << 20)) size = resource_size(reg, src);
+        if (size < 0x828 || size > (1u << 20) || !shape_layout_ok(src, size)) {
+            say(fklog::kWarn, "%s: its source shape is not laid out as expected (size %u): not added", sc.debug_name, size);
+            continue;
+        }
+        const size_t name_len = std::strlen(sc.debug_name), at = (size + 15) & ~size_t(15);
+        uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
+        if (!it) continue;
+        std::memcpy(it, src, size);
+        *reinterpret_cast<uint32_t*>(it + 0x0) = sc.id;        // itemId
+        std::memcpy(it + 0x4, sc.g, 16);                       // objectId
+        std::memcpy(it + 0x4a4, g_ground_pool, 16);            // equipment.voxelBlueprintMaterialPool: FlameKit's list
+        static const uint8_t zero16[16] = {};
+        sc.src_name_id = std::memcmp(src + 0x48, zero16, 16) ? fnv(src + 0x48, 16) : 0;
+        sc.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
+        std::memcpy(it + 0x48, sc.ng, 16);                     // name: its own (the loca hooks give its text)
+        std::memcpy(it + 0x68, sc.dg, 16);                     // description: its own
+        std::memcpy(it + at, sc.debug_name, name_len + 1);     // debugName
+        set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
+        if (!game_insert(g_find_item, im, sc.id, &it, 8)) {
+            say(fklog::kWarn, "%s: the shape could not go into the item list: not added", sc.debug_name);
+            continue;
+        }
+        sc.item_ok = true;
+        say(fklog::kInfo, "%s (id 0x%08x) added to an item list (FlameKit's ground materials list)", sc.debug_name, sc.id);
+    }
+}
+// ItemRegistry.blueprints (the item registry's resource +0x18, the game's list of shapes the build menu has): the
+// copies go after the game's, in the game's order. Changed in place (a new list near it), once per resource.
+std::mutex g_bp_mx;
+std::unordered_set<const void*> g_bp_done;
+void ensure_blueprint_list(uint8_t* reg) {
+    uint8_t* res = *reinterpret_cast<uint8_t**>(reg + 0x20);
+    if (!res) return;
+    {
+        std::lock_guard<std::mutex> l(g_bp_mx);
+        if (g_bp_done.count(res)) return;
+    }
+    auto done = [&] {
+        std::lock_guard<std::mutex> l(g_bp_mx);
+        g_bp_done.insert(res);
+    };
+    uint8_t* f = res + 0x18;
+    const uint32_t* a = reinterpret_cast<const uint32_t*>(rel(f));
+    const uint32_t n = rel_n(f);
+    if (!a || n == 0 || n > 4096) {
+        say(fklog::kWarn, "shapes: the game's list of shapes is not as expected (%u): FlameKit's ground shapes are not in the build menu", n);
+        done();
+        return;
+    }
+    std::vector<uint32_t> list(a, a + n);
+    int added = 0;
+    for (ShapeCopy& sc : kShapes) {
+        if (!sc.item_ok.load() || std::find(list.begin(), list.end(), sc.id) != list.end()) continue;
+        if (std::find(list.begin(), list.end(), sc.src_id) == list.end()) {
+            say(fklog::kWarn, "%s: its source is not in the game's list of shapes: left out", sc.debug_name);
+            continue;
+        }
+        list.push_back(sc.id);
+        ++added;
+    }
+    if (!added) {
+        done();
+        return;
+    }
+    done();
+    uint32_t* arr = static_cast<uint32_t*>(alloc_near(f, list.size() * 4));
+    if (!arr) {
+        say(fklog::kWarn, "shapes: no memory near the game's list of shapes: FlameKit's ground shapes are not in the build menu");
+        return;
+    }
+    std::memcpy(arr, list.data(), list.size() * 4);
+    const int64_t off = reinterpret_cast<uint8_t*>(arr) - f;
+    if (off < INT32_MIN || off > INT32_MAX) return;
+    uint8_t v[8];
+    const int32_t off32 = static_cast<int32_t>(off);
+    const uint32_t count = static_cast<uint32_t>(list.size());
+    std::memcpy(v, &off32, 4);
+    std::memcpy(v + 4, &count, 4);
+    const bool ok = emf::api()->write_memory && emf::api()->write_memory(f, v, 8);
+    say(ok ? fklog::kInfo : fklog::kWarn, "shapes: the game's list of shapes %s (%u of the game's, %d FlameKit ground shapes)",
+        ok ? "now has FlameKit's" : "could NOT be changed", n, added);
+}
+
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -455,6 +602,8 @@ void ensure_items(uint8_t* reg) {
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items), material %u -> item %s", b.debug_name, b.id, im.count(),
             b.material, mat ? "added" : "NOT added (the map is not as expected or has it)");
     }
+    ensure_shape_items(reg, im);
+    ensure_blueprint_list(reg);
 }
 
 // ---- recipes ----
@@ -773,11 +922,46 @@ bool all_items() {
         if (!b.item_ok.load()) return false;
     return true;
 }
+// FlameKit's own ground materials list (a VoxelBlueprintMaterialPool, 24 B: equipmentSlot, poolId, materials,
+// debugName) with all of FlameKit's ground items, at most kPoolMax; FlameKit's ground shapes point to it.
+void add_ground_pool(const KMap& pm, uint32_t slot) {
+    if (find_key(pm, g_ground_pool_id) >= 0) return;
+    std::vector<uint32_t> ids;
+    std::string left_out;
+    for (const Block& b : kBlocks) {
+        if (b.material >= 128 || !b.item_ok.load()) continue;
+        if (ids.size() >= kPoolMax) {
+            left_out += left_out.empty() ? "" : ", ";
+            left_out += b.name;
+            continue;
+        }
+        ids.push_back(b.id);
+    }
+    if (!left_out.empty())
+        say(fklog::kWarn, "build menu: FlameKit's ground materials list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
+    const size_t name_len = std::strlen(kGroundPoolName);
+    uint8_t* p = static_cast<uint8_t*>(alloc(32 + ids.size() * 4 + name_len + 16));
+    if (!p || ids.empty()) return;
+    *reinterpret_cast<uint32_t*>(p + 0) = slot;
+    *reinterpret_cast<uint32_t*>(p + 4) = g_ground_pool_id;
+    uint8_t* mats = p + 32;
+    std::memcpy(mats, ids.data(), ids.size() * 4);
+    uint8_t* nm = mats + ids.size() * 4;
+    std::memcpy(nm, kGroundPoolName, name_len + 1);
+    set_rel(p + 8, mats, static_cast<uint32_t>(ids.size()));
+    set_rel(p + 16, nm, static_cast<uint32_t>(name_len));
+    const bool ok = insert_key(pm, g_ground_pool_id, &p, 8);
+    say(ok ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's ground materials list (slot %u) %s with %zu ground materials", slot,
+        ok ? "added" : "could NOT be added", ids.size());
+}
+
 void ensure_pools(uint8_t* reg) {
     if (!*reinterpret_cast<void**>(reg + 0x20) || !all_items() || done_for(reg, 1)) return;
     KMap pm{reg + 0x38};
     if (!pm.sane() || pm.count() == 0) return;
     int changed = 0;
+    uint32_t ground_slot = 0;
+    bool ground_seen = false;
     for (uint64_t s = 0; s < pm.cap(); ++s) {
         if (!pm.used(s)) continue;
         uint8_t*& pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
@@ -789,13 +973,18 @@ void ensure_pools(uint8_t* reg) {
         // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a fixed array of 64
         // entries when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64", then an
         // access violation). TerrainMaterials has 56 of the game's own; 18 FlameKit ground items made it 74. A list never
-        // gets more than kPoolMax entries: the FlameKit blocks past that are left out (logged).
-        constexpr size_t kPoolMax = 64;
+        // gets more than kPoolMax entries: the FlameKit blocks past that are left out (logged). FlameKit's ground
+        // materials (below 128) are not put in the game's lists at all: they have their own list (after this loop).
         std::string left_out;
         for (Block& b : kBlocks) {
             if (!b.item_ok.load()) continue;
             auto src = std::find(list.begin(), list.end(), b.src_id);
             if (src == list.end() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
+            if (b.material < 128) {
+                ground_slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's ground list
+                ground_seen = true;
+                continue;
+            }
             if (list.size() >= kPoolMax) {
                 left_out += left_out.empty() ? "" : ", ";
                 left_out += b.name;
@@ -836,34 +1025,42 @@ void ensure_pools(uint8_t* reg) {
         say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added, in the game's own list)", name, list.size());
     }
     if (!changed) say(fklog::kWarn, "build menu: no block list holds the source blocks: FlameKit's blocks are not in the build menu");
+    if (ground_seen) add_ground_pool(pm, ground_slot);
+    else say(fklog::kWarn, "build menu: no block list holds the ground sources: FlameKit's ground materials list is not made");
     mark_done(reg, 1);
+}
+
+// A copy of the shape entry (VoxelBlueprintItem, 28 B: itemId, size, data, isDataCompressed) of `src_id` for `id`.
+bool clone_shape_entry(const KMap& bm, uint32_t src_id, uint32_t id, const char* what) {
+    if (find_key(bm, id) >= 0) return true;
+    const int64_t s = find_key(bm, src_id);
+    const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(bm.vals() + s * 8) : nullptr;
+    if (!src || *reinterpret_cast<const uint32_t*>(src) != src_id) {
+        say(fklog::kWarn, "%s: its source has no shape entry: not placeable", what);
+        return false;
+    }
+    const uint8_t* data = rel(src + 0x10);
+    const uint32_t n = rel_n(src + 0x10);
+    if (n > (16u << 20)) return false;
+    uint8_t* e = static_cast<uint8_t*>(alloc(32 + n + 16));
+    if (!e) return false;
+    std::memcpy(e, src, 0x1c);
+    *reinterpret_cast<uint32_t*>(e) = id;
+    if (data && n) std::memcpy(e + 32, data, n);
+    set_rel(e + 0x10, e + 32, n);
+    if (!data) *reinterpret_cast<int32_t*>(e + 0x10) = 0;
+    const bool ok = game_insert(g_find_shape, bm, id, &e, 8);
+    say(ok ? fklog::kInfo : fklog::kWarn, "%s: shape entry %s", what, ok ? "added" : "NOT added (the shape list did not take it)");
+    return ok;
 }
 
 void ensure_shapes(uint8_t* reg) {
     if (!*reinterpret_cast<void**>(reg + 0x20) || !all_items() || done_for(reg, 2)) return;
     KMap bm{reg + 0x38};
     if (!bm.sane() || bm.count() == 0) return;
-    for (Block& b : kBlocks) {
-        if (find_key(bm, b.id) >= 0) continue;
-        const int64_t s = find_key(bm, b.src_id);
-        const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(bm.vals() + s * 8) : nullptr;
-        if (!src || *reinterpret_cast<const uint32_t*>(src) != b.src_id) {
-            say(fklog::kWarn, "%s: its source has no block shape: not placeable from the action bar", b.debug_name);
-            continue;
-        }
-        const uint8_t* data = rel(src + 0x10);
-        const uint32_t n = rel_n(src + 0x10);
-        if (n > (16u << 20)) continue;
-        uint8_t* e = static_cast<uint8_t*>(alloc(32 + n + 16));
-        if (!e) continue;
-        std::memcpy(e, src, 0x1c);
-        *reinterpret_cast<uint32_t*>(e) = b.id;
-        if (data && n) std::memcpy(e + 32, data, n);
-        set_rel(e + 0x10, e + 32, n);
-        if (!data) *reinterpret_cast<int32_t*>(e + 0x10) = 0;
-        const bool ok = game_insert(g_find_shape, bm, b.id, &e, 8);
-        say(ok ? fklog::kInfo : fklog::kWarn, "%s: block shape %s", b.debug_name, ok ? "added" : "NOT added (the shape list did not take it)");
-    }
+    for (Block& b : kBlocks) clone_shape_entry(bm, b.src_id, b.id, b.debug_name);
+    for (ShapeCopy& sc : kShapes)
+        if (sc.item_ok.load()) clone_shape_entry(bm, sc.src_id, sc.id, sc.debug_name);
     mark_done(reg, 2);
 }
 
@@ -1007,7 +1204,8 @@ struct alignas(8) OwnText {
     char text[2048];
     std::atomic<bool> ready{false};
 };
-OwnText g_texts[kBlockCount * 2 + kMenuTextCount];  // per block: name, description; then the menu's texts
+constexpr int kShapeTextBase = kBlockCount * 2 + kMenuTextCount;
+OwnText g_texts[kShapeTextBase + kShapeCount * 2];  // per block: name, description; the menu's texts; per shape: name, description
 std::mutex g_text_mx;
 
 // The game's own text entry of `id` (its entry lookup), or nullptr.
@@ -1057,12 +1255,27 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
     }
     for (int m = 0; m < kMenuTextCount && slot < 0; ++m)
         if (id == kMenuTexts[m].id) slot = kBlockCount * 2 + m;
+    for (int i = 0; i < kShapeCount && slot < 0; ++i) {
+        if (id == kShapes[i].name_id) slot = kShapeTextBase + i * 2;
+        else if (id == kShapes[i].desc_id) slot = kShapeTextBase + i * 2 + 1;
+    }
     if (slot < 0) return nullptr;
     OwnText& t = g_texts[slot];
     if (t.ready.load()) return &t;
     std::lock_guard<std::mutex> l(g_text_mx);
     if (t.ready.load()) return &t;
-    if (slot >= kBlockCount * 2) {
+    if (slot >= kShapeTextBase) {
+        const ShapeCopy& sc = kShapes[(slot - kShapeTextBase) / 2];
+        if ((slot - kShapeTextBase) % 2 == 0) {
+            const uint8_t* ignore = nullptr;
+            text = game_text(via, pool, sc.src_name_id.load(), &ignore);
+            text += text.empty() ? "FlameKit Shape" : " (FlameKit)";
+        } else {
+            text = game_text(via, pool, sc.src_desc_id.load(), &args_of);
+            if (!text.empty()) text += "\n\n";
+            text += kDescriptionEnd;
+        }
+    } else if (slot >= kBlockCount * 2) {
         text = kMenuTexts[slot - kBlockCount * 2].text;
     } else if (slot % 2 == 0) {
         text = kBlocks[slot / 2].name;
@@ -1506,6 +1719,15 @@ void read_source_sizes() {
         }
         say(fklog::kInfo, "%s: its source item's data is %u bytes", b.debug_name, b.src_size);
     }
+    for (ShapeCopy& sc : kShapes) {
+        for (size_t i = 0; i < k.res_count; ++i) {
+            const uint8_t* key = k.key(i);
+            if (Kfc::u32(key + 16) == kTypeItemInfo && Kfc::u32(key + 20) == 0 && std::memcmp(key, sc.sg, 16) == 0) {
+                sc.src_size = Kfc::u32(&k.dir[k.res_values + i * 8 + 4]);
+                break;
+            }
+        }
+    }
 }
 
 bool parse_all() {
@@ -1537,6 +1759,21 @@ bool parse_all() {
         if (!emf::parse_guid(m.guid, m.g)) return false;
         m.id = fnv(m.g, 16);
     }
+    for (ShapeCopy& sc : kShapes) {
+        if (!emf::parse_guid(sc.guid, sc.g) || !emf::parse_guid(sc.clone_of, sc.sg)) return false;
+        sc.id = fnv(sc.g, 16);
+        sc.src_id = fnv(sc.sg, 16);
+        std::memcpy(sc.ng, sc.g, 16);
+        sc.ng[0] ^= 0x5a;
+        sc.ng[15] ^= 0xa5;
+        sc.name_id = fnv(sc.ng, 16);
+        std::memcpy(sc.dg, sc.g, 16);
+        sc.dg[0] ^= 0xd5;
+        sc.dg[15] ^= 0x3c;
+        sc.desc_id = fnv(sc.dg, 16);
+    }
+    if (!emf::parse_guid(kGroundPoolGuid, g_ground_pool)) return false;
+    g_ground_pool_id = fnv(g_ground_pool, 16);
     if (!emf::parse_guid(kTabGroupGuid, g_tab_group) || !emf::parse_guid(kTabIconGuid, g_tab_icon) ||
         !emf::parse_guid(kSetBlocksGuid, g_set_blocks) || !emf::parse_guid(kSetGroundGuid, g_set_ground))
         return false;
