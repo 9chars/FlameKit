@@ -40,6 +40,7 @@
 #include <windows.h>
 #include <share.h>
 #include <malloc.h>
+#include <intrin.h>
 
 #include <algorithm>
 #include <array>
@@ -258,6 +259,10 @@ std::atomic<bool> g_preview_on{false};  // the key lookup and preview model gett
 // (15:40) the building item the player has selected (NetworkCursor.currentBuildingItemId, read on each world step by
 // flamekit_native.cpp): the model getter gives a big shape's own preview model while it is selected
 std::atomic<uint32_t> g_cursor_item{0};
+// (16:05: the preview is made before NetworkCursor or the player's input have the new pick) the build menu's own
+// selection, read every frame the menu code runs (fk_add_rows): its selected row ([row state]) and that row's selected
+// shape (row state +8, one index per row); a shape entry (72 bytes) has the item id at +8
+std::atomic<uint32_t> g_menu_item{0};
 // (owner 2026-11-29 12:35-12:37) The copies are OFF: the game's own shapes already offer FlameKit's ground materials (the
 // material picker does not take its materials from the shape's list), so the copies added nothing ("I asked for new
 // shapes, not duplicate up existing ones"). The code stays for new shapes (to do #7): kShapeCopies turns it on.
@@ -1592,6 +1597,24 @@ void fix_row_state(uint8_t* st, uint64_t rows) {
     while (count < rows) data[count++] = 0;
 }
 uint8_t* g_row_state = nullptr;
+void read_menu_selection(const uint8_t* rows, uint64_t count) {
+    const uint8_t* st = g_row_state;
+    if (!st || !rows) return;
+    const uint64_t row = *reinterpret_cast<const uint64_t*>(st);
+    const uint64_t* cols = *reinterpret_cast<uint64_t* const*>(st + 8);
+    const uint64_t ncols = *reinterpret_cast<const uint64_t*>(st + 0x10);
+    if (row >= count || !cols || row >= ncols) return;
+    const uint64_t col = cols[row];
+    const uint8_t* shapes = *reinterpret_cast<uint8_t* const*>(rows + row * kMenuRow + 0x10);
+    const uint64_t nshapes = *reinterpret_cast<const uint64_t*>(rows + row * kMenuRow + 0x18);
+    if (!shapes || col >= nshapes) return;
+    const uint32_t item = *reinterpret_cast<const uint32_t*>(shapes + col * kRowEntry + 8);
+    if (g_menu_item.exchange(item) != item) {
+        static std::atomic<int> n{0};
+        if (n.fetch_add(1) < 20) say(fklog::kInfo, "build menu: selected row %llu shape %llu: item 0x%08x", static_cast<unsigned long long>(row),
+                                     static_cast<unsigned long long>(col), item);
+    }
+}
 void add_rows_inner(uint8_t* rbp) {
     uint8_t* L = rbp + 0x248;
     uint8_t* data = *reinterpret_cast<uint8_t**>(L);
@@ -1651,6 +1674,7 @@ void add_rows_inner(uint8_t* rbp) {
     }
     count = need;
     fix_row_state(g_row_state, need);
+    read_menu_selection(data, count);
     if (first)
         say(fklog::kInfo, "build menu: the 6m row (%llu shapes) and 8m row (%llu shapes) added after the 4M row",
             static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count));
@@ -1824,24 +1848,55 @@ uint32_t safe_u32(const uint8_t* p) {
         return 0;
     }
 }
+// (15:55 investigation) the getter runs when a shape is picked, before the selection reaches NetworkCursor: which of
+// the data the caller has at hand names the picked item? The caller's frame (from the return address) is searched:
+// every readable pointer in it, the first 0x100 bytes there, for the ids of the big shapes and their 4 m sources.
+const char* known_item(uint32_t id) {
+    for (const BigShape& bs : kBig) {
+        if (id == bs.id) return bs.debug_name;
+        if (id == bs.src_id) return "4m source";
+    }
+    return nullptr;
+}
+void scan_frame(const uint8_t* frame, int call) {
+    char line[480];
+    int found = 0;
+    for (int q = 0; q < 64 && found < 12; ++q) {
+        const uint64_t v = static_cast<uint64_t>(safe_u32(frame + q * 8)) | (static_cast<uint64_t>(safe_u32(frame + q * 8 + 4)) << 32);
+        if (const char* k = known_item(static_cast<uint32_t>(v))) {
+            snprintf(line, sizeof line, "preview scan #%d: frame +0x%x holds 0x%08x (%s)", call, q * 8, static_cast<uint32_t>(v), k);
+            say(fklog::kInfo, "%s", line);
+            ++found;
+        }
+        if (v < 0x10000 || v > 0x7fffffffffffull) continue;
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(v);
+        for (int o = 0; o < 0x100 && found < 12; o += 4) {
+            const uint32_t x = safe_u32(p + o);
+            if (const char* k = known_item(x)) {
+                snprintf(line, sizeof line, "preview scan #%d: frame +0x%x -> %p +0x%x holds 0x%08x (%s)", call, q * 8, p, o, x, k);
+                say(fklog::kInfo, "%s", line);
+                ++found;
+            }
+        }
+    }
+}
 void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
-    // (15:35 investigation) where the GUID comes from: an item's equipment.voxelObject (item + 0x458)?
     if (guid) {
         static std::atomic<int> n{0};
         const int k = n.fetch_add(1);
-        if (k < 40) {
-            const uint32_t id = safe_u32(guid - 0x458);
-            const char* who = "?";
-            for (const BigShape& bs : kBig) {
-                if (id == bs.id) who = bs.debug_name;
-                else if (id == bs.src_id && who[0] == '?') who = "a 4 m source shape";
-            }
-            say(fklog::kInfo, "preview: getter #%d %s at %p, item id there 0x%08x (%s)", k, emf::guid_to_text(guid).c_str(), guid, id, who);
+        if (k < 24) {
+            const uint8_t* ra = static_cast<const uint8_t*>(_ReturnAddress());
+            const uint8_t* frame = reinterpret_cast<const uint8_t*>(_AddressOfReturnAddress()) + 8;
+            const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            say(fklog::kInfo, "preview: getter #%d %s from exe+0x%llx, selected 0x%08x, menu 0x%08x", k, emf::guid_to_text(guid).c_str(),
+                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(ra) - exe), g_cursor_item.load(), g_menu_item.load());
+            (void)frame;
         }
     }
     void* r = g_model_get1(out, system, guid);
     if (!out || !guid || !g_ok.load()) return r;
-    const uint32_t sel = g_cursor_item.load(std::memory_order_relaxed);
+    const uint32_t menu = g_menu_item.load(std::memory_order_relaxed);
+    const uint32_t sel = menu ? menu : g_cursor_item.load(std::memory_order_relaxed);
     for (BigShape& bs : kBig) {
         if (sel != bs.id || std::memcmp(guid, bs.smg, 16) != 0) continue;
         uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
