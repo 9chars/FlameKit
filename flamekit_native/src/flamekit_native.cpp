@@ -51,7 +51,8 @@ extern "C" {
 size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
 unsigned ZSTD_isError(size_t code);
 }
-void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);  // custom_blocks.cpp (the load screen)
+void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);
+void fk_blocks_set_cursor_item(unsigned int item_id);  // custom_blocks.cpp: the selected building item (preview models)  // custom_blocks.cpp (the load screen)
 
 namespace {
 constexpr const char* kMod = MOD_ID;
@@ -595,6 +596,10 @@ void on_world_tick(emf::World w) {
     if (s.board_vk && board_key.pressed(emf::keys::down(s.board_vk))) g_board_toggle = true;
     static emf::keys::Edge messages_key;
     if (s.messages_vk && messages_key.pressed(emf::keys::down(s.messages_vk))) g_messages_toggle = true;
+    {  // (2026-11-29) the building item the player has selected: custom_blocks.cpp's 6m/8m aiming previews
+        const auto* nc = w.get<gen::NetworkCursor>(emf::local_player());
+        fk_blocks_set_cursor_item(nc ? nc->currentBuildingItemId.value : 0u);
+    }
     const auto* t = w.get<gen::CurrentTransform>(emf::local_player());
     if (!t) return;
     // Item details for FlameKit's panel (a Lua mod cannot read the game's item definitions): once per game start,

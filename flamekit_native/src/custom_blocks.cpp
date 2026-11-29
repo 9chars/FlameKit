@@ -255,6 +255,9 @@ uint8_t g_terrain_pool_ref[16];          // the game's TerrainMaterials referenc
 std::atomic<bool> g_terrain_pool_known{false};
 constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
 std::atomic<bool> g_preview_on{false};  // the key lookup and preview model getter hooks are on (the player's game)
+// (15:40) the building item the player has selected (NetworkCursor.currentBuildingItemId, read on each world step by
+// flamekit_native.cpp): the model getter gives a big shape's own preview model while it is selected
+std::atomic<uint32_t> g_cursor_item{0};
 // (owner 2026-11-29 12:35-12:37) The copies are OFF: the game's own shapes already offer FlameKit's ground materials (the
 // material picker does not take its materials from the shape's list), so the copies added nothing ("I asked for new
 // shapes, not duplicate up existing ones"). The code stays for new shapes (to do #7): kShapeCopies turns it on.
@@ -713,18 +716,34 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
             say(fklog::kWarn, "%s: its source has no 4M row tag: not added", bs.debug_name);
             continue;
         }
-        if (!g_dedicated && g_preview_on.load()) {  // the aiming preview (see BigShape::mg; only with both hooks on)
-            std::memcpy(bs.smg, it + 0x104 + 0x354, 16);
-            std::memcpy(it + 0x104 + 0x354, bs.mg, 16);
-        }
+        std::memcpy(bs.smg, it + 0x104 + 0x354, 16);  // the 4 m shape's preview model (see the model getter)
+        if (!g_dedicated && g_preview_on.load()) std::memcpy(it + 0x104 + 0x354, bs.mg, 16);  // (off, see BigShape::mg)
         // (owner 14:16 "the blue outline that shows the size of the block and how it will be placed doesn't resize")
         // equipment.placementAABB and snappingAABB (+0x104 + 0x2cc / 0x2e4, min and max float3, metres; the 4 m
         // wall's 0..4 x 0..4 x 0..0.5): from 0 to its own size
         {
             const Cells c = big_cells(bs.kind, bs.cells);
             const float box[6] = {0.f, 0.f, 0.f, c.sx * 0.5f, c.sy * 0.5f, c.sz * 0.5f};
+            // the source's box (its AABB max): the placement collider below has half of it
+            float src_box[3];
+            std::memcpy(src_box, it + 0x104 + 0x2d8, 12);
             std::memcpy(it + 0x104 + 0x2cc, box, sizeof box);
             std::memcpy(it + 0x104 + 0x2e4, box, sizeof box);
+            // (15:16: the preview stayed 4 m) equipment.placementColliders (+0x2fc, ColliderResourceData): the 4 m
+            // foundation's box collider has the half sizes 2 x 1 x 2, the 2 m one's 1 x 1 x 1: that box is the preview's
+            // size. The source's half sizes are found in the collider data and set to this shape's.
+            const float half_src[3] = {src_box[0] * 0.5f, src_box[1] * 0.5f, src_box[2] * 0.5f};
+            const float half_new[3] = {box[3] * 0.5f, box[4] * 0.5f, box[5] * 0.5f};
+            const uint8_t* col = rel(it + 0x104 + 0x2fc);
+            bool done = false;
+            if (col && col > it && col < it + size)
+                for (const uint8_t* q = col; q + 12 <= it + size && q < col + 0x200 && !done; q += 4)
+                    if (std::memcmp(q, half_src, 12) == 0) {
+                        std::memcpy(const_cast<uint8_t*>(q), half_new, 12);
+                        done = true;
+                    }
+            say(done ? fklog::kInfo : fklog::kWarn, "%s: placement collider %s (half %.2f x %.2f x %.2f)", bs.debug_name,
+                done ? "sized" : "NOT found (the preview stays the 4 m size)", half_new[0], half_new[1], half_new[2]);
         }
         std::memcpy(it + at, bs.debug_name, name_len + 1);
         set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
@@ -1721,16 +1740,48 @@ bool patch_menu_rows() {
 // model getter (0x1402f82d0, out {system, {model, ...}, index}) then gets FlameKit's model instead of the 4 m one, once
 // the 4 m one is checked to be laid out as above.
 using KeyLookup = void* (*)(void* out, void* system, const uint8_t* key);
-KeyLookup g_key_lookup = nullptr;
+KeyLookup g_key_lookup = nullptr, g_key_impl = nullptr;
+// (15:05 run: no lookup of the new GUIDs came through the thunk at 0x141080b60) The thunk calls the resource system's
+// own lookup (system +0x7d8); other places call that directly. It is hooked too, the first time the thunk runs.
+bool remap_key(const uint8_t* key, uint8_t* k) {
+    if (!key) return false;
+    for (const BigShape& bs : kBig)
+        if (std::memcmp(key, bs.mg, 16) == 0) {
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 30)
+                say(fklog::kInfo, "preview: key lookup for %s (type %08x) answered with the 4 m one", bs.debug_name,
+                    *reinterpret_cast<const uint32_t*>(key + 16));
+            std::memcpy(k, key, 24);
+            std::memcpy(k, bs.smg, 16);
+            return true;
+        }
+    return false;
+}
+void* key_impl_detour(void* out, void* system, const uint8_t* key) {
+    // (15:35 investigation) every lookup of a preview model or preview object, whatever its GUID
+    if (key) {
+        const uint32_t type = *reinterpret_cast<const uint32_t*>(key + 16);
+        if (type == 0xe53afbafu || type == 0xf7d7d5d0u) {
+            static std::atomic<int> n{0};
+            if (n.fetch_add(1) < 60) say(fklog::kInfo, "preview: lookup type %08x %s", type, emf::guid_to_text(key).c_str());
+        }
+    }
+    alignas(16) uint8_t k[24];
+    if (g_ok.load() && remap_key(key, k)) return g_key_impl(out, system, k);
+    return g_key_impl(out, system, key);
+}
+std::atomic<bool> g_key_impl_tried{false};
 void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
-    if (key && g_ok.load())
-        for (const BigShape& bs : kBig)
-            if (std::memcmp(key, bs.mg, 16) == 0) {
-                alignas(16) uint8_t k[24];
-                std::memcpy(k, key, 24);
-                std::memcpy(k, bs.smg, 16);
-                return g_key_lookup(out, system, k);
-            }
+    if (system && !g_key_impl_tried.exchange(true)) {
+        void* impl = *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + 0x7d8);
+        const bool ok = impl && emf::hook_address("flamekit: resource system key lookup (blocks)", impl,
+                                                  reinterpret_cast<void*>(&key_impl_detour), reinterpret_cast<void**>(&g_key_impl));
+        say(ok ? fklog::kInfo : fklog::kWarn, "preview: the resource system's own key lookup %s", ok ? "hooked" : "NOT hooked");
+        if (ok) return g_key_impl ? key_impl_detour(out, system, key) : g_key_lookup(out, system, key);
+    }
+    if (g_key_impl) return g_key_lookup(out, system, key);  // the thunk calls the hooked lookup
+    alignas(16) uint8_t k2[24];
+    if (g_ok.load() && remap_key(key, k2)) return g_key_lookup(out, system, k2);
     return g_key_lookup(out, system, key);
 }
 uint8_t* make_model(const BigShape& bs) {
@@ -1766,12 +1817,35 @@ const uint32_t kSrcModelSize[kBigKinds][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {
 using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
 ModelGet g_model_get1 = nullptr;
 std::atomic<int> g_model_said{0};
+uint32_t safe_u32(const uint8_t* p) {
+    __try {
+        return *reinterpret_cast<const uint32_t*>(p);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
 void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
+    // (15:35 investigation) where the GUID comes from: an item's equipment.voxelObject (item + 0x458)?
+    if (guid) {
+        static std::atomic<int> n{0};
+        const int k = n.fetch_add(1);
+        if (k < 40) {
+            const uint32_t id = safe_u32(guid - 0x458);
+            const char* who = "?";
+            for (const BigShape& bs : kBig) {
+                if (id == bs.id) who = bs.debug_name;
+                else if (id == bs.src_id && who[0] == '?') who = "a 4 m source shape";
+            }
+            say(fklog::kInfo, "preview: getter #%d %s at %p, item id there 0x%08x (%s)", k, emf::guid_to_text(guid).c_str(), guid, id, who);
+        }
+    }
     void* r = g_model_get1(out, system, guid);
     if (!out || !guid || !g_ok.load()) return r;
+    const uint32_t sel = g_cursor_item.load(std::memory_order_relaxed);
     for (BigShape& bs : kBig) {
-        if (std::memcmp(guid, bs.mg, 16) != 0) continue;
+        if (sel != bs.id || std::memcmp(guid, bs.smg, 16) != 0) continue;
         uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
+        if (g_model_said.fetch_add(1) < 30) say(fklog::kInfo, "preview: model getter for %s: %p", bs.debug_name, model);
         if (!model) break;  // not loaded yet
         const uint32_t* sz = kSrcModelSize[bs.kind];
         if (!model_safe_check(model, sz[0], sz[1], sz[2])) {
@@ -2525,6 +2599,8 @@ bool parse_all() {
 // (2026-11-29, owner 09:24: FlameKit's loading screen, flamekit_native.cpp LoadScreenLayer) What FlameKit's block part
 // has done so far: items in the game's item list (of all), the icons (0 looking, 1 found, 2 none), and how many bytes
 // the game has read from its files (the game's own loading).
+void fk_blocks_set_cursor_item(unsigned int item_id) { g_cursor_item.store(item_id, std::memory_order_relaxed); }
+
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes) {
     int n = 0;
     for (const Block& b : kBlocks) n += b.item_ok.load() ? 1 : 0;
@@ -2613,7 +2689,9 @@ bool fk_custom_blocks_load(bool dedicated) {
             reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
         // (owner 14:56: with its own voxelObject GUID the 6m/8m shapes found no materials, and the preview did not
         // change: the game resolves that GUID somewhere else too) OFF until that is found: the items keep the 4 m one
+        // (15:16: with the new GUID the game never asked for it, and the preview stayed 4 m: the preview is not this) OFF
         g_preview_on = false && keys && mg1;
+        // (15:35) the key hooks stay on to log which lookups happen (the items keep the 4 m GUID)
         say(fklog::kInfo, "hooks (this game): resource key lookup %s, preview model getter %s", keys ? "on" : "OFF", mg1 ? "on" : "OFF");
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
