@@ -1,3 +1,7 @@
+0.15.564 Nov 28, 2026
+- Building: blocks kept in magic chests show in the build menu again on servers with many remembered Free build spots far from any flame altar (they hid every base's magic chests). Needs FlameKit Native 0.15.564 on the server.
+- Blocks: the Red Luminescent Block and the Granite City Wall now show in the build menu for every player who has them, also next to a base's magic chests; before, a character needed to have discovered the game's own matching block first. Needs FlameKit Native 0.15.564 in your game.
+
 0.15.563 Nov 28, 2026
 - Building: blocks kept in magic chests show in the build menu again. FlameKit's remembered Free build spots pushed the base's flame altar out of its place in the game's list of building areas; they now go in after the game's own areas. Needs FlameKit Native 0.15.563 on the server.
 - Building: Free build no longer freezes the game while you walk around with it on: the game no longer reloads and resends the area around you every few steps. Building somewhere new still gives one short pause when that place is first remembered. Needs FlameKit Native 0.15.563 on the server and in your game.

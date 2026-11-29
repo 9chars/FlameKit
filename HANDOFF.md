@@ -129,6 +129,19 @@ to continue with it yet... just note it and put it on a list some place for me t
     content mod to players; G-Portal needs it too (G-Portal has its own dbghelp.dll = EML/ShroudForge, so EMF defers to
     it there). Test only on a COPY of a world on the local server.
 
+**0.15.564 (2026-11-28 20:10-20:49, owner on G-Portal 20:10 "I have NO BLOCKS in the build menu", 20:15 "you fix the
+problem"):** two bugs of 0.15.563 that only G-Portal showed. (1) MAGIC CHESTS: G-Portal's 38 remembered spots (fetched:
+upload.ps1 now also fetches free_build_spots.txt) on the local server broke every base's magic chests (20:29); 14 spots
+2 per base close to their altars and 6 around one altar worked (20:32/20:33): spots hundreds of metres from their nearest
+altar break it. Fix (build_anywhere.cpp): spot zones are kept out of the game's two zone gatherings like the moving areas
+(g_box_owners by their owner ids); building in a spot still works (owner 20:47). `fkbuild free off` was sent to G-Portal
+20:17 (by the outbox _emf\commands.txt) as the test: the spots are off there until its next start. (2) FLAMEKIT BLOCKS
+HIDDEN: the build menu shows a material only if the player passes buildingConfigs[mat-128].knowledgeQuery (+0x20, 12 B;
+175 had the Blue block's flag bbed8b2d, 187 the city walls' 538b2f00): now zeroed for FlameKit's block materials (as 6 game
+materials). And with the base's storage in use the menu reads the game's own pool, not the registry map's copy: the pool's
+block list field (+0x8) now points to a new list near it (write_memory). Owner 20:46 "looks like its there now". DLL
+9687e623; local server + game; local spots back to the owner's 6.
+
 **Releases (2026-11-28 19:58):** Development (dist-test) 0.15.563 (owner 19:56 "yes lets do that", sig good; DLL
 5919f7b1); Stable (dist) and G-Portal 0.15.562 (commit 5f42d65). Only the owner's word moves Stable and G-Portal (Rule 0g).
 

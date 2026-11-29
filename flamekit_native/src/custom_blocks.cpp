@@ -594,21 +594,33 @@ void ensure_pools(uint8_t* reg) {
             add = true;
         }
         if (!add) continue;
+        // (owner 2026-11-28 20:41 "the red block and the granite city wall block in my bag" not in the build menu while
+        // the base's magic chests are listed) The pool itself is changed in place: its block list field (+0x8) points to a
+        // new list near it. A copy put into this map (as before) was only seen by the build menu's own list; the base
+        // storage's list reads the game's pool, so FlameKit's blocks were missing whenever the base's storage was used.
         const uint8_t* dn = rel(pool + 0x10);
         const uint32_t dn_n = rel_n(pool + 0x10) < 256 ? rel_n(pool + 0x10) : 0;
-        uint8_t* np = static_cast<uint8_t*>(alloc(0x18 + list.size() * 4 + dn_n + 16));
-        if (!np) continue;
-        std::memcpy(np, pool, 0x18);
-        uint8_t* arr = np + 0x18;
-        std::memcpy(arr, list.data(), list.size() * 4);
-        char* name = reinterpret_cast<char*>(arr + list.size() * 4);
+        char name[260] = {};
         if (dn && dn_n) std::memcpy(name, dn, dn_n);
-        name[dn_n] = 0;
-        set_rel(np + 0x8, arr, static_cast<uint32_t>(list.size()));
-        set_rel(np + 0x10, name, dn_n);
-        pool = np;
+        uint32_t* arr = static_cast<uint32_t*>(alloc_near(pool + 0x8, list.size() * 4));
+        if (!arr) {
+            say(fklog::kWarn, "build menu: no memory near block list \"%s\": FlameKit's blocks are not in it", name);
+            continue;
+        }
+        std::memcpy(arr, list.data(), list.size() * 4);
+        const int64_t off = reinterpret_cast<uint8_t*>(arr) - (pool + 0x8);
+        if (off < INT32_MIN || off > INT32_MAX) continue;
+        uint8_t f[8];
+        const int32_t off32 = static_cast<int32_t>(off);
+        const uint32_t count = static_cast<uint32_t>(list.size());
+        std::memcpy(f, &off32, 4);
+        std::memcpy(f + 4, &count, 4);
+        if (!emf::api()->write_memory || !emf::api()->write_memory(pool + 0x8, f, 8)) {
+            say(fklog::kWarn, "build menu: block list \"%s\" could NOT be changed", name);
+            continue;
+        }
         ++changed;
-        say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added)", name, list.size());
+        say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added, in the game's own list)", name, list.size());
     }
     if (!changed) say(fklog::kWarn, "build menu: no block list holds the source blocks: FlameKit's blocks are not in the build menu");
     mark_done(reg, 1);
@@ -666,6 +678,26 @@ void ensure_digging(uint8_t* reg) {
         std::lock_guard<std::mutex> l(g_dig_mx);
         if (g_dig_done.count(data)) return;
         g_dig_done.insert(data);
+    }
+    // (owner 2026-11-28 20:20 on G-Portal "the new red block is not showing up": in the bag, placeable from the action bar,
+    // but not in the build menu) The build menu lists a building material only if the player passes its knowledgeQuery
+    // (buildingConfigs, 180 B each: +0 material - 128, +0x20 KnowledgeQueryData, 12 B). Material 175's is the Blue
+    // Luminescent Block's flag (bbed8b2d), 187's the city walls' (538b2f00): a character without that flag never sees the
+    // block. FlameKit's block materials (no game item uses them) get the empty query (id 0, as 6 of the game's materials
+    // have): shown whenever the player has the block.
+    {
+        uint8_t* arr = const_cast<uint8_t*>(rel(data + 8));
+        const uint32_t n = rel_n(data + 8);
+        for (const Block& b : kBlocks) {
+            if (b.material < 128) continue;
+            uint8_t* cfg = nullptr;
+            for (uint32_t i = 0; arr && i < n && i < 256; ++i)
+                if (arr[i * 180] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * 180;
+            static const uint8_t none[12] = {};
+            const bool ok = cfg && emf::api()->write_memory && emf::api()->write_memory(cfg + 0x20, none, sizeof none);
+            say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (material %u) %s", b.debug_name, b.material,
+                ok ? "shown to every player who has it (no discovery needed)" : "could NOT be changed: it needs its material's discovery");
+        }
     }
     const Block* lava = nullptr;
     for (const Block& b : kBlocks)

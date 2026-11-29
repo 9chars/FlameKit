@@ -514,6 +514,15 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
                 }
             }
             g_add_zone(bzs, 0, flag, 0, b, owner_id, abandoned, no_base);
+            // (owner 2026-11-28 20:10 on G-Portal: no magic chest blocks in the build menu; reproduced on the local server
+            // with G-Portal's 38 spots 20:29; spots close to an altar work (20:32, 20:33), spots hundreds of metres away
+            // break every base's magic chests) the spots are kept out of the game's two zone gatherings too, like the moving
+            // areas (see g_zone_diff): what the players are sent and the bases' storage no longer see them; the game's own
+            // "inside a building area?" queries and the zone diff still do, so building in them works.
+            if (owner_id != 0 && g_zone_diff) {
+                std::lock_guard<std::mutex> lk(g_box_owner_mx);
+                g_box_owners[bzs].insert(owner_id);
+            }
         }
         static std::atomic<int> spots_said{0};
         if (!spots.empty() && spots_said.fetch_add(1) == 0)
