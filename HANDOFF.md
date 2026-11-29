@@ -1953,6 +1953,25 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    13:18: chest 50172 (spawned at 7501.6 1062.5 4830.4) with 5 of each of 69 ground materials + 5 in the bag = 74
    kinds: "I counted 74 total in the build menu", no crash. DLL 0b0c59e7 (local only). Test materials still in chest
    50172 (5 each); the chest the owner placed at 7499.4 is empty.
+7. (continued) **New shapes, 2026-11-29 13:21-14:33.** Owner: sizes fit the 2/4 m grid; "duplicate all the existing
+   block shapes, but add them in the bigger sizes. then add the new shapes in all sizes as well: rounded/curved walls,
+   round columns, pillars, round floors. quarter and semi-circle shaped walls as well"; flame mark on every icon; "you'll
+   need to add more menu's to for 6m and 8m block sizes"; 14:33 "lets not worry about 10m block sizes for now" (6 and 8
+   only). Memory only, never files on disk (owner 13:45).
+   DONE (local, DLL aa6c68f1): kBig (custom_blocks.cpp): the 10 shapes of the 4M row (Foundation, Wall, Window, Door,
+   large beam, Column, Ceiling, Stair, Wall Roof, Wall Roof Inverted) in 6 m and 8 m, own cells (VoxelBlueprintItem:
+   1 bit per 0.5 m cell, x + y*sx + z*sx*sy; foundation stays 2 m high, column 1 m thick, window/door in proportion),
+   own row tags; placement/snapping AABB (equipment +0x2cc/+0x2e4) sized. New rows "6m "/"8m " after 4M: the build menu
+   (0x140c3f210, built every frame) keeps its rows at rbp+0x248 (0x68 B, +4 label text id, +0x10/+0x18 shapes); the inc
+   at 0x140c4053c is patched (in memory, VirtualProtect: EMF write_memory refused code) into a call to a stub that calls
+   fk_add_rows(rbp); the game's row filler 0x140d142f0 fills them; the row list (6 inline) gets FlameKit's allocator.
+   Owner 14:14 "it looks like they are in there". Icons: the game's 4 m icon per kind + mark (10 donor slots, shared by
+   6m/8m).
+   OPEN: (a) the aiming preview shows the 4 m block: an item's equipment.voxelObject (+0x354) names a
+   VoxelModelResource (size uint3, data = 1 byte per cell, isTerrain) in the game's data; new ones need FlameKit's own
+   resources in the game's resource system (in memory). The same would remove the 32 icon slot limit. Resource
+   lookups go through a function table (system+0x7e0 / +0x7d8; getters 0x1402f82d0, 0x1402fde20 for VoxelModelResource).
+   (b) no blocks icon next to the 6M/8M labels. (c) then the new shape types.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
