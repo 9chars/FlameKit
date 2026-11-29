@@ -132,6 +132,18 @@ to continue with it yet... just note it and put it on a list some place for me t
 **Releases:** the Development channel (dist-test) is still 0.15.525 and Stable (dist) 0.15.475; nothing since was
 packaged or signed. G-Portal untouched. Only the owner's word moves those (Rule 0g).
 
+**0.15.563 review (owner 19:34 "full review of all the changes we've made today ... ready to release to stable"):** Lua
+tests ALL PASSED (host, joined); server and client logs clean (all block, digging, menu, icon and zone hooks on; Unlimited
+blocks worked live 19:35: 4943 -> 5000 red blocks). Two changes from the review: (1) custom_blocks.cpp source_layout_ok:
+a source item is cloned only if its debugName (+0x820) is a "Block_"/"Build_" text inside its own data and it has a
+material (+0x444/+0x454): checked offline in both .kfc files for all three sources (passes); a game update that moves the
+fields now leaves the blocks out instead of making broken items. (2) building.lua: "not a block, not filled" logged once
+per item. DLL 5919f7b1 on the server and client (old one .old_review), needs a restart. Open before Stable: a player
+WITHOUT the block code (no FlameKit, or Stable 0.15.475) has never been tested with a block item in a chest or bag (only
+placed blocks); Unlimited blocks does not refill terrain items (Lava Rock: the place event names the shape, not the
+material). Leftovers, harmless: game folder enshrouded_055..063.dat (EML, the .kfc is clean = .kfc.bak), the .old_* DLLs,
+EnshroudedServer\_disabled_mods, Enshrouded\mods\.fk_block_dump / .fk_blocks_off.
+
 ## !!! THE ANIMAL HOLD: WHY RAID MONSTERS STOOD AROUND, AND THE FIX (0.15.538, 2026-11-23 22:29) !!!
 
 **Owner 22:28 "before a raid starts it has to stop all the animals", 22:29 "can you build that into the system and note it heavily".**

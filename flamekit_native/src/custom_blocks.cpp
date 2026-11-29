@@ -274,6 +274,18 @@ uint32_t resource_size(uint8_t* reg, const uint8_t* data) {
     return 0;
 }
 
+// (0.15.563 review) Whether the source item is laid out as this code expects (a game update could move the fields):
+// its debugName (+0x820) a text inside its own data that starts with "Block_" or "Build_", and a material at +0x444 /
+// +0x454. Nothing is cloned otherwise (a clone with fields in the wrong places could break the game later).
+bool source_layout_ok(const uint8_t* src, uint32_t size) {
+    const uint8_t* name = rel(src + 0x820);
+    const uint32_t n = rel_n(src + 0x820);
+    if (!name || n < 6 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (std::memcmp(name, "Block_", 6) != 0 && std::memcmp(name, "Build_", 6) != 0) return false;
+    static const uint8_t zero[16] = {};
+    return src[0x454] != 0 && std::memcmp(src + 0x444, zero, 16) != 0;
+}
+
 uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     const size_t name_len = std::strlen(b.debug_name), at = (size + 15) & ~size_t(15);
     uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
@@ -310,6 +322,10 @@ void ensure_items(uint8_t* reg) {
             KMap gm{reg + 0xe8};
             say(fklog::kWarn, "%s: its source item's data size is not known (%u; resource map cap %llu count %u limit %u): not added",
                 b.debug_name, size, gm.cap(), gm.count(), gm.limit());
+            continue;
+        }
+        if (!source_layout_ok(src, size)) {
+            say(fklog::kWarn, "%s: its source item is not laid out as expected (a game update?): not added", b.debug_name);
             continue;
         }
         uint8_t* it = make_item(b, src, size);

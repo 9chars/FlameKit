@@ -128,7 +128,11 @@ local function refill(world, owner, account, e)
   if item == 0 then return end
   local name = items.debug_name(item)
   if not (name and name:find("Block")) then
-    emf.log(string.format("building: unlimited blocks: player %d placed %s (%s): not a block, not filled", owner, tostring(name), tostring(item)))
+    S.not_block = S.not_block or {}  -- (0.15.563 review) logged once per item, not at every placement
+    if not S.not_block[item] then
+      S.not_block[item] = true
+      emf.log(string.format("building: unlimited blocks: player %d placed %s (%s): not a block, not filled", owner, tostring(name), tostring(item)))
+    end
     return
   end
   local key = owner .. " " .. item
@@ -616,6 +620,6 @@ end
 F._state = function(world, account, entity, from) return state(world, account, entity, from) end
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
-F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling = nil, nil, nil, nil, nil, {}, {}, {}, {} end
+F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
 
 return F
