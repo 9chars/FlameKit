@@ -1439,6 +1439,15 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             std::memcpy(k, own ? g_donors[i].guid : b.sg, 16);
             return g_tex(mgr, k, flag);
         }
+        // (owner 2026-11-29 12:04, a crash opening the hammer: "corrupted game ui texture: <a FlameKit shape's GUID>")
+        // a shape's icon is the UiTexture with the shape item's own GUID: FlameKit's shapes show their source's
+        for (const ShapeCopy& sc : kShapes) {
+            if (std::memcmp(key, sc.g, 16) != 0) continue;
+            alignas(16) uint8_t k[32];
+            std::memcpy(k, key, 32);
+            std::memcpy(k, sc.sg, 16);
+            return g_tex(mgr, k, flag);
+        }
     }
     return g_tex(mgr, key, flag);
 }
