@@ -839,6 +839,42 @@ void ensure_blueprint_list(uint8_t* reg) {
         ok ? "now has FlameKit's" : "could NOT be changed", n, added);
 }
 
+// ---- placement reach ----
+// (11-29) The Q key pushes a held build shape out only to its equipment.maxDistance (+0x104 + 0x2a8, 8 m for every
+// block and terrain shape; maxHorizontalDistance +0x2ac, also 8). Every item with a building material list (+0x4a4,
+// the build menu's shapes, FlameKit's own included) gets kReach for both, in memory only.
+constexpr float kReach = 24.0f;
+bool make_writable(uint8_t* p, size_t n) {
+    MEMORY_BASIC_INFORMATION mi{};
+    if (!VirtualQuery(p, &mi, sizeof mi) || mi.State != MEM_COMMIT) return false;
+    const DWORD pr = mi.Protect & 0xff;
+    if (pr == PAGE_READWRITE || pr == PAGE_EXECUTE_READWRITE || pr == PAGE_WRITECOPY || pr == PAGE_EXECUTE_WRITECOPY) return true;
+    DWORD old = 0;
+    return VirtualProtect(p, n, PAGE_READWRITE, &old) != 0;
+}
+void ensure_reach(const KMap& im) {
+    static const uint8_t zero[16] = {};
+    static const uint8_t* last_vals = nullptr;  // the list as last gone through: skipped while it is the same
+    static uint32_t last_count = 0;
+    if (im.vals() == last_vals && im.count() == last_count) return;
+    last_vals = im.vals();
+    last_count = im.count();
+    int changed = 0;
+    for (uint64_t s = 0; s < im.cap(); ++s) {
+        if (!im.used(s)) continue;
+        uint8_t* it = *reinterpret_cast<uint8_t**>(im.vals() + s * 8);
+        if (!it || std::memcmp(it + 0x4a4, zero, 16) == 0) continue;  // not a build shape
+        float* d = reinterpret_cast<float*>(it + 0x104 + 0x2a8);      // maxDistance, maxHorizontalDistance
+        if (d[0] >= kReach && d[1] >= kReach) continue;
+        if (!(d[0] > 0.0f && d[0] < 100.0f && d[1] > 0.0f && d[1] < 100.0f)) continue;  // not the expected values
+        if (!make_writable(reinterpret_cast<uint8_t*>(d), 8)) continue;
+        if (d[0] < kReach) d[0] = kReach;
+        if (d[1] < kReach) d[1] = kReach;
+        ++changed;
+    }
+    if (changed) say(fklog::kInfo, "placement reach: %d build shapes now reach %.0f m", changed, kReach);
+}
+
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -887,6 +923,7 @@ void ensure_items(uint8_t* reg) {
     ensure_shape_items(reg, im);
     ensure_big_items(reg, im);
     ensure_blueprint_list(reg);
+    ensure_reach(im);
 }
 
 // ---- recipes ----
