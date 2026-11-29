@@ -1940,6 +1940,19 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    shape item's GUID -> tex_detour maps copies to their source (without it: "corrupted game ui texture", crash
    12:02 opening the hammer). Owner idea 12:04 (not done): a FlameKit tool of its own; the menu rows are fixed in the
    game's code, so it would need its own menu screen.
+   **12:30-13:18 CHANGED: the copies are OFF (kShapeCopies = false; code kept for to do #7).** Owner: the game's own
+   shapes already offer FlameKit's materials ("I asked for new shapes, not duplicate up existing ones"). The material
+   picker does not use a shape's own list. The REAL limit (12:51 crash when 69 kinds were put in a magic chest beside
+   him, "No allocator set in BaseDynamicArray"): per tool category (equipment slot of each material list) the game keeps
+   the kinds the player has on hand (bag + base magic chests) in a BaseDynamicArray {data, count, cap, grow fn,
+   allocator|1, 64 x 24 B inline} WITHOUT an allocator (enshrouded.exe 0x14040ea00-0x14040ee60, add 0x14040c010), and
+   the picker copies it into another such list (0x140d88a00, crash 13:03 picking a ground shape). Owner 12:55 "there is
+   no situation were limiting the player to 64 is acceptable". FIX: FlameKit's allocator (vtable +0x8 allocate ->
+   _aligned_malloc, +0x10 free) is set on such a list when it has to grow: mat_add_detour (0x14040c010) and all 10 copies
+   of the 24-B/64-inline grow function (found by their 0xd4 bytes, kGrow24x64, hooked with emf::hook_address). Test
+   13:18: chest 50172 (spawned at 7501.6 1062.5 4830.4) with 5 of each of 69 ground materials + 5 in the bag = 74
+   kinds: "I counted 74 total in the build menu", no crash. DLL 0b0c59e7 (local only). Test materials still in chest
+   50172 (5 each); the chest the owner placed at 7499.4 is empty.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
