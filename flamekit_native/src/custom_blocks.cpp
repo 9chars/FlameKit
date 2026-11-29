@@ -94,6 +94,12 @@ Block kBlocks[] = {
     {"429f63c5-2e8f-4ba0-becd-646edf4cf8aa", "3cde4eb8-1274-4b5a-8ebe-5e1c8b62f306", "660c49b9-cae4-4e06-abcb-726aef0ce322",
      "Block_T1_GlowDirt_Red_FK", "Red Luminescent Block", "40fcec7b-c55b-453d-b5b6-cefd042ddf77",
      "7a195af2-7b5b-4700-8d91-68b97b56307a", 175, kRedInputs, 2, true, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0},
+    // (owner 18:31 "can we try to add this as a block and see if its the one I'm looking for?") ground material 34 (texture
+    // "blaze floorglow", the fire areas' floor, no item in the game): a ground item like the game's dirt and stone, a
+    // copy of Ancient Basalt (material 109). A test: no recipe of its own (the basalt has none; given with "put").
+    {"e43537fc-6de7-4024-be99-aa9760573c4f", "ef5a74b6-1595-47c5-9854-8cb988acc7e9", "a29c8a6e-4037-402c-8ee1-cac63cc76283",
+     "Build_TerrainMaterial_Lava_FK", "Lava Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
+     "51f87868-c6da-471a-b878-0b7d8629a966", 34, nullptr, 0, false, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 

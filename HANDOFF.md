@@ -3335,3 +3335,12 @@ Owner 18:09: blocks craft, show names and icons, and place. Server's old EML mod
 `EnshroudedServer\_disabled_mods\fk_blocks_eml`; the game's `mods\.fk_blocks_off` and EML's dbghelp.dll (renamed by the
 owner) stay off. Lost on the way: the blocks in the owner's chests (the 17:37 start had no items on the server; the game
 removes unknown items). Confirmed (owner 18:12): his game without any block mod showed the placed blocks normally.
+18:16-18:41 owner wanted a lava rock texture as a block. Client data index (claude_scratch\re\enshrouded.kfc(+_resources),
+copied by the owner; game folder added to the chat 18:25 for reading .dat pieces) -> catalog of all 201 voxel materials
+with textures (artifact "Enshrouded material catalog"; ground materials: WorldMaterialBlending2Resource, material ->
+layers in bakingVoxelMaterials (u16 start, count), layer (40 B, +4 first texture set), sets of 52 B in the rendering
+textures block; building: BuildingMaterialBlendingResource, 392 B per id 128+layer). The lava is ground material 34
+("blaze floorglow", GUID 51f87868-c6da-471a-b878-0b7d8629a966, no item). Test item "Lava Rock"
+(Build_TerrainMaterial_Lava_FK, e43537fc-6de7-4024-be99-aa9760573c4f, a copy of Ancient Basalt, ground item, no recipe,
+in the build menu's TerrainMaterials list), given with `put Build_TerrainMaterial_Lava_FK 100 1` (server commands.txt;
+the owner's player is entity 1). Owner 18:41: "yes its the right one".
