@@ -786,13 +786,26 @@ void ensure_pools(uint8_t* reg) {
         if (!m || n == 0 || n > 4096) continue;
         std::vector<uint32_t> list(m, m + n);
         bool add = false;
+        // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a fixed array of 64
+        // entries when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64", then an
+        // access violation). TerrainMaterials has 56 of the game's own; 18 FlameKit ground items made it 74. A list never
+        // gets more than kPoolMax entries: the FlameKit blocks past that are left out (logged).
+        constexpr size_t kPoolMax = 64;
+        std::string left_out;
         for (Block& b : kBlocks) {
             if (!b.item_ok.load()) continue;
             auto src = std::find(list.begin(), list.end(), b.src_id);
             if (src == list.end() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
+            if (list.size() >= kPoolMax) {
+                left_out += left_out.empty() ? "" : ", ";
+                left_out += b.name;
+                continue;
+            }
             list.insert(src + 1, b.id);
             add = true;
         }
+        if (!left_out.empty())
+            say(fklog::kWarn, "build menu: a block list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
         if (!add) continue;
         // (owner 2026-11-28 20:41 "the red block and the granite city wall block in my bag" not in the build menu while
         // the base's magic chests are listed) The pool itself is changed in place: its block list field (+0x8) points to a

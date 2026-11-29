@@ -3412,3 +3412,10 @@ pattern: the Cinder Road Stone recipe Material_T7_Road_Stone_5, makes 10; Block.
 the middle of three: tools/content/fk_blocks/icons/lava_rock.png, a Cinder Rock icon shape in the lava's crack texture;
 each block with its own icon now borrows its own unused item icon slot). Item names were looked up in the En_Us text
 table (content in enshrouded_053.dat). Owner 19:34 "yes it looks good".
+
+2026-11-29 11:15 crash on joining a world ("it keeps crashing on load") with the 14 new ground items: enshrouded.log
+"SmallDynamicArray is out of elements 64", then ACCESS_VIOLATION (enshrouded.exe 0x1403cca80 copies each build menu block
+list into a fixed 64-entry array). TerrainMaterials = 56 game entries + 18 FlameKit = 74. GAME LIMIT: a block list holds at
+most 64 (BuildingDefaultMaterials is at 63: 61 game + 2 FlameKit). ensure_pools now never goes past 64 and logs the
+blocks left out. Ground items that fit: Lava, Coal, Obsidian, Amber, Salt, Flintstone, Amethyst, Clay (8). Local game and
+server DLL 712e5e90 (not released). Open: how to show more ground materials (owner's choice).
