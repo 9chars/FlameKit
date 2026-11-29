@@ -1930,6 +1930,16 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    (0x1403cca80, 0x610-byte records); TerrainMaterials has 56 of the game's own, so only 8 FlameKit ground materials fit.
    Plan (owner agreed: a second list of 64, ALL FlameKit ground items in it, none in the game's list): a FlameKit pool
    (equipmentSlot 17) + FlameKit copies of the ground shapes pointing to it. Past 64: a third list + shape copies.
+   **DONE 2026-11-29 12:09 (owner: "I do see it there and it does appear to work"), local only, DLL 0a9ebe8b:**
+   custom_blocks.cpp kShapes (10 copies of Blueprint_Terrain_*, "_FK", GUIDs fixed forever), kGroundPool
+   "FlameKitTerrainMaterials" (33b3b5cc-..., slot 17, all 18 FlameKit ground items; none in TerrainMaterials any more).
+   Copies: item list, VoxelBlueprintItemRegistry entry, ItemRegistry.blueprints (+0x18 of the item registry resource,
+   new list near it), tag sort values +100 (after the game's shapes), own names "<game name> (FlameKit)" and
+   descriptions. Build menu rows: enshrouded.exe 0x140d142f0 (row filler: pool GUID + size tag, 8 fixed calls) hooked,
+   a second call with FlameKit's list for the game's TerrainMaterials. Icons: a shape's icon is the UiTexture with the
+   shape item's GUID -> tex_detour maps copies to their source (without it: "corrupted game ui texture", crash
+   12:02 opening the hammer). Owner idea 12:04 (not done): a FlameKit tool of its own; the menu rows are fixed in the
+   game's code, so it would need its own menu screen.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
