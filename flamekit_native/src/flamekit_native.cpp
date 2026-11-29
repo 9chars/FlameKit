@@ -6776,13 +6776,10 @@ struct HudLayer : Layer {
         in_world = f.in_world;
         if (f.now >= next_read) read_files(f.now);
         std::vector<Line> want;
-        if (!in_world) {
-            // (0.15.89, owner) On the game's main screen, before any world: one line, "FlameKit vX", in the lower RIGHT
-            // corner (the lower left holds the game's copyright lines there), on a dark box. Off when the player switched
-            // the label off (ui_hud.dat from the last game). The version is the one running now.
-            if (version.empty()) version = widen(version_in(g_flamekit_dir + L"mod.json"));
-            if (!hud_file || !label.empty()) want.push_back({L"FlameKit v" + version, 235, 225, 205});  // (0.15.103, owner: no "Loaded")
-        }
+        // (owner 2026-11-29 10:28 "get rid of that "FlameKit v0.15.563" label completely out of the lower right corner ...
+        // its no longer needed with the big load screen up") nothing on the game's main screen any more: the load screen
+        // (LoadScreenLayer) shows FlameKit's version while a world is entered. This layer still reads ui_hud.dat and the
+        // Lua part's requests (read_files).
         const bool vis = f.gw > 0 && f.gh > 0 && !want.empty();
         if (vis != visible) {
             visible = vis;
