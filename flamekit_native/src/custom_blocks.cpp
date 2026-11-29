@@ -1203,6 +1203,37 @@ uint64_t shape_row_detour(void* out, const uint8_t* pool, const uint8_t* tag) {
     return r;
 }
 
+// ---- the materials on hand (the player's game) ----
+// (owner 2026-11-29 12:51: the game crashed when 69 kinds of ground material were put in a magic chest beside him,
+// "No allocator set in BaseDynamicArray") For each tool category (blocks, roofs, ground, overgrowth) the game keeps a
+// list of the different materials the player has in the bag and the base's magic chests, with the amounts
+// (enshrouded.exe 0x14040ea00-0x14040ee60: every build menu material list, its category from its equipment slot; the
+// add at 0x14040c010, 24 B per kind). Each list has room for 64 kinds and cannot grow: the 65th kind crashes the game.
+// The game's own ground materials are 56, so with FlameKit's a player can go past 64. A kind that does not fit is now
+// left out of that list (it is not offered in the build menu until another kind is gone) instead of crashing the game.
+using MatAdd = void (*)(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5);
+MatAdd g_mat_add = nullptr;
+std::atomic<uint32_t> g_mat_skipped{0};
+void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5) {
+    if (list && item) {
+        const uint8_t* data = *reinterpret_cast<uint8_t* const*>(list);
+        const uint64_t n = *reinterpret_cast<const uint64_t*>(list + 0x8), cap = *reinterpret_cast<const uint64_t*>(list + 0x10);
+        const uint64_t allocator = *reinterpret_cast<const uint64_t*>(list + 0x20) & ~uint64_t(1);
+        if (data && n >= cap && cap <= 4096 && !allocator) {
+            bool have = false;
+            for (uint64_t i = 0; i < n && !have; ++i) have = *reinterpret_cast<const uint32_t*>(data + i * 24) == *item;
+            if (!have) {
+                const uint32_t k = g_mat_skipped.fetch_add(1);
+                if (k < 5 || (k & 1023) == 0)
+                    say(fklog::kWarn, "build menu: the materials on hand list is full (%llu kinds): item 0x%08x left out (%u so far)",
+                        static_cast<unsigned long long>(cap), *item, k + 1);
+                return;
+            }
+        }
+    }
+    g_mat_add(list, item, a3, a4, a5);
+}
+
 // ---- recipe unlocks (the player's game) ----
 // The crafting menu shows a recipe only if the player's list of unlocked recipes (a map recipe id -> unlocked, kept by
 // the game per world, filled from the knowledge system) says so; FlameKit's recipes are not in that list. The game's three
@@ -1930,6 +1961,10 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 EC 02 00 00 48 8B 90 D0 00 00 00 48 83 BA A8 3A 03 00 00",
             reinterpret_cast<void*>(&unlock3_detour), reinterpret_cast<void**>(&g_unlock3));
         say(fklog::kInfo, "hooks (this game): recipe unlock checks %s, %s, %s", u1 ? "on" : "OFF", u2 ? "on" : "OFF", u3 ? "on" : "OFF");
+        const bool onhand = emf::hook_pattern("flamekit: materials on hand (blocks)",
+            "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 40 48 8B F9 4D 8B F9 48 8D 4C 24 20 41 8B D8 4C 8B F2 E8",
+            reinterpret_cast<void*>(&mat_add_detour), reinterpret_cast<void**>(&g_mat_add));
+        say(fklog::kInfo, "hooks (this game): materials on hand list guard %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
