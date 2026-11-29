@@ -842,7 +842,8 @@ void ensure_blueprint_list(uint8_t* reg) {
 // ---- placement reach ----
 // (11-29) The Q key pushes a held build shape out only to its equipment.maxDistance (+0x104 + 0x2a8, 8 m for every
 // block and terrain shape; maxHorizontalDistance +0x2ac, also 8). Every item with a building material list (+0x4a4,
-// the build menu's shapes, FlameKit's own included) gets kReach for both, in memory only.
+// the build menu's shapes, FlameKit's own included) and both building hammers (Tool_Quickbuilder_Hammer*, also 8:
+// shapes alone at 24 m did not change the Q range) get kReach for both, in memory only.
 constexpr float kReach = 24.0f;
 bool make_writable(uint8_t* p, size_t n) {
     MEMORY_BASIC_INFORMATION mi{};
@@ -863,7 +864,15 @@ void ensure_reach(const KMap& im) {
     for (uint64_t s = 0; s < im.cap(); ++s) {
         if (!im.used(s)) continue;
         uint8_t* it = *reinterpret_cast<uint8_t**>(im.vals() + s * 8);
-        if (!it || std::memcmp(it + 0x4a4, zero, 16) == 0) continue;  // not a build shape
+        if (!it) continue;
+        const bool shape = std::memcmp(it + 0x4a4, zero, 16) != 0;
+        bool hammer = false;  // the building hammers (the item held while building; their 8 m may be what limits Q)
+        if (!shape) {
+            const char* nm = reinterpret_cast<const char*>(rel(it + 0x820));
+            static const char kHammer[] = "Tool_Quickbuilder_Hammer";
+            hammer = nm && rel_n(it + 0x820) >= sizeof kHammer - 1 && std::memcmp(nm, kHammer, sizeof kHammer - 1) == 0;
+        }
+        if (!shape && !hammer) continue;
         float* d = reinterpret_cast<float*>(it + 0x104 + 0x2a8);      // maxDistance, maxHorizontalDistance
         if (d[0] >= kReach && d[1] >= kReach) continue;
         if (!(d[0] > 0.0f && d[0] < 100.0f && d[1] > 0.0f && d[1] < 100.0f)) continue;  // not the expected values
@@ -872,7 +881,7 @@ void ensure_reach(const KMap& im) {
         if (d[1] < kReach) d[1] = kReach;
         ++changed;
     }
-    if (changed) say(fklog::kInfo, "placement reach: %d build shapes now reach %.0f m", changed, kReach);
+    if (changed) say(fklog::kInfo, "placement reach: %d build shapes and hammers now reach %.0f m", changed, kReach);
 }
 
 void ensure_items(uint8_t* reg) {
