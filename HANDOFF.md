@@ -1972,6 +1972,22 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    resources in the game's resource system (in memory). The same would remove the 32 icon slot limit. Resource
    lookups go through a function table (system+0x7e0 / +0x7d8; getters 0x1402f82d0, 0x1402fde20 for VoxelModelResource).
    (b) no blocks icon next to the 6M/8M labels. (c) then the new shape types.
+   **(a) FIXED 16:25 (owner "seems to work fine", scroll wheel and number keys), DLL 65cf36d0, local only.** The aiming
+   preview is the VoxelModelResource of equipment.voxelObject (VoxelModelResource: size uint3, data {int32 offset from
+   the field, count} -> 1 byte per cell 0x12 filled / 0 empty / stairs 0x01 around the diagonal, isTerrain). The game
+   asks for it with the getter 0x1402f82d0 (called from 0x1402fc150, exe+0x2fc1c6) ONCE when a shape is picked, BEFORE
+   NetworkCursor or ClientPlayerInputData have the new pick. FlameKit reads the pick from the build menu itself
+   (fk_add_rows each frame: row state [rdi] = selected row, [rdi+8][row] = selected shape; a shape entry (72 B) has the
+   item id at +8; g_menu_item) and, when that is a 6m/8m shape and the requested GUID is its 4 m source's, hands the
+   getter FlameKit's own model (make_model). DEAD ENDS (do not repeat): a new voxelObject GUID per shape breaks its
+   materials ("no materials", the GUID is resolved through a table built at load; no key lookup ever came); the
+   placement AABB (+0x2cc/+0x2e4) and placement collider (+0x2fc) are not the preview (both still set to the real size).
+   Scroll fix 15:13: the menu's row state list (+8, one u64 per row, 6 inline, no allocator) gets FlameKit's allocator
+   and entries for the 2 new rows (fix_row_state).
+   **RESTART RULE (owner 16:12, said many times):** the game must not be started before the server is fully up and
+   taking players: after a server restart wait for it, and before a game-only restart check the server log is live
+   (world saved every 30 s) first. A game stuck at "Execute #0" ~7 s in is the connection, NOT the build: do not
+   restart again and again or swap builds; tell the owner and check the server.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
