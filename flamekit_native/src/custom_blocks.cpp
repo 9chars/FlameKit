@@ -545,10 +545,10 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // THE GUIDs BELOW ARE FIXED FOREVER.
 // (owner 2026-11-29 13:25 / 18:42) the round shapes after the game's kinds, in all sizes (2m, 4m, 6m, 8m), at the end of
 // the existing rows ("theres no room for more rows? they need to go at the end of the existing rows"): curved walls
-// (a quarter and a half circle), flat walls shaped like a quarter and a half circle, a round column, a square pillar
-// with a base and a cap, a round floor
+// (a quarter and a half circle), flat walls shaped like a quarter and a half circle, a round column, a round floor
+// (18:54: the square pillar with a base and a cap taken out again, "its not that useful")
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
-               kCurveQuarter, kCurveHalf, kFlatQuarter, kFlatHalf, kRoundColumn, kPillar, kRoundFloor, kBigKinds };
+               kCurveQuarter, kCurveHalf, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
@@ -604,28 +604,24 @@ BigShape kBig[] = {
     {"eb71f674-c76c-466f-acfb-a83a1a2ff85c", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_2m_FK", "2m", kFlatQuarter, 4, 2},
     {"cf047a98-875b-4c43-ac41-af47b2a2999b", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Half_Circle_2m_FK", "2m", kFlatHalf, 4, 2},
     {"0b659853-21a1-4c85-b430-077263ffe9fc", FK_WALL_2M, "Blueprint_Voxel_Round_Column_Round_2m_FK", "2m", kRoundColumn, 4, 2},
-    {"aee67ab7-5c52-40e9-bfa6-23497b08257f", FK_WALL_2M, "Blueprint_Voxel_Round_Pillar_2m_FK", "2m", kPillar, 4, 2},
     {"b140b65d-cd32-4f07-b34f-e5470e2e21da", FK_WALL_2M, "Blueprint_Voxel_Round_Floor_Round_2m_FK", "2m", kRoundFloor, 4, 2},
     {"637c7e98-d6cf-478b-80cd-3b051a863f79", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_4m_FK", "4m", kCurveQuarter, 8, 3},
     {"3f44df81-3da7-4810-b297-90b273ee0668", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_4m_FK", "4m", kCurveHalf, 8, 3},
     {"3712b9fa-3739-4d24-822b-7d15570cf49c", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_4m_FK", "4m", kFlatQuarter, 8, 3},
     {"c13fe6cc-f295-44f6-9dcd-3142b9bf86f2", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_4m_FK", "4m", kFlatHalf, 8, 3},
     {"155953fa-bffb-4162-b274-4d03e4335ec1", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_4m_FK", "4m", kRoundColumn, 8, 3},
-    {"deecd57d-747d-43d7-9b1b-1281e307fbed", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_4m_FK", "4m", kPillar, 8, 3},
     {"0290c902-f1f2-4203-871e-5818f0895d3d", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_4m_FK", "4m", kRoundFloor, 8, 3},
     {"57d51f3b-5e95-4760-b19a-6f4745726e3b", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_6m_FK", "6m", kCurveQuarter, 12, 4},
     {"883c5983-5226-46e2-a58c-7ec9335ca173", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_6m_FK", "6m", kCurveHalf, 12, 4},
     {"cf4648b0-bcf9-41ad-aa14-881409f8d412", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_6m_FK", "6m", kFlatQuarter, 12, 4},
     {"4924c3c3-e824-469b-8c80-3af90aa2cf82", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_6m_FK", "6m", kFlatHalf, 12, 4},
     {"470c7fc6-13d8-406c-aeb9-1eadad1b57da", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_6m_FK", "6m", kRoundColumn, 12, 4},
-    {"fbf89b72-3dd7-43d1-8de5-414293c2904d", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_6m_FK", "6m", kPillar, 12, 4},
     {"a564cadc-0d8a-4484-8a2c-10399acead48", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_6m_FK", "6m", kRoundFloor, 12, 4},
     {"58ac7c81-bc04-4c6e-84e6-4b94ed4898f1", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_8m_FK", "8m", kCurveQuarter, 16, 5},
     {"9b649ee5-357e-488c-8739-eaf5a99eaf29", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_8m_FK", "8m", kCurveHalf, 16, 5},
     {"e9f233d1-d24e-45bc-9480-8faf301c902f", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_8m_FK", "8m", kFlatQuarter, 16, 5},
     {"c774edb5-f192-435a-8132-b3264c50dcbd", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_8m_FK", "8m", kFlatHalf, 16, 5},
     {"ef6ffb0e-2b40-463b-b1d7-07869d2a055f", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_8m_FK", "8m", kRoundColumn, 16, 5},
-    {"388dd85c-967b-4ea8-816d-d370278f68e4", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_8m_FK", "8m", kPillar, 16, 5},
     {"e51f6f81-3856-4889-bfb5-f6e82fd7e0e7", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_8m_FK", "8m", kRoundFloor, 16, 5},
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
@@ -732,16 +728,6 @@ void round_cells(Cells& c, BigKind kind, uint32_t N) {
             for (int x = 0; x < d; ++x)
                 if (in_disc(x, z, d / 2.0, d / 2.0, d / 2.0))
                     for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
-        break;
-    }
-    case kPillar: {  // a square shaft N / 4 thick (at least 1 m), a base and a cap one cell wider on each side
-        const int sh = std::max(2, n / 4), b = sh + 2, h = std::max(1, n / 8);
-        c.make(b, N, b);
-        for (int y = 0; y < n; ++y) {
-            const int w = (y < h || y >= n - h) ? b : sh, o = (b - w) / 2;
-            for (int z = o; z < o + w; ++z)
-                for (int x = o; x < o + w; ++x) c.set(x, y, z);
-        }
         break;
     }
     case kRoundFloor:  // a round floor N across, one cell thick (as the ceiling)
@@ -2295,11 +2281,11 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         const BigShape& bs = kBig[(slot - kBigTextBase) / 2];
         static const char* const kRoundName[kBigKinds - kFirstRound] = {"Curved Wall (Quarter)", "Curved Wall (Half)",
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
-                                                                         "Pillar", "Round Floor"};
+                                                                         "Round Floor"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.", "A wall that bends along a half circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
-            "A square pillar with a base and a cap.", "A round floor."};
+            "A round floor."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2457,8 +2443,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig12Icon256, 0, sizeof kBig12Icon256},
                            {nullptr, kBig13Icon256, 0, sizeof kBig13Icon256},
                            {nullptr, kBig14Icon256, 0, sizeof kBig14Icon256},
-                           {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256},
-                           {nullptr, kBig16Icon256, 0, sizeof kBig16Icon256}};
+                           {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2480,7 +2465,7 @@ const char* donor_name(int i) {
                                                          "the 6m/8m Ceiling", "the 6m/8m Stair", "the 6m/8m Wall Roof",
                                                          "the 6m/8m Wall Roof Inverted", "the curved wall (quarter)",
                                                          "the curved wall (half)", "the quarter circle wall",
-                                                         "the half circle wall", "the round column", "the pillar",
+                                                         "the half circle wall", "the round column",
                                                          "the round floor"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;

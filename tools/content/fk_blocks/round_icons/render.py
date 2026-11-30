@@ -40,7 +40,7 @@ em=Image.open('../shape_icons/emblem_solid.png')
 bw=96; bh=round(em.size[1]*bw/em.size[0]); badge=em.resize((bw,bh),Image.LANCZOS)
 sh=Image.new('RGBA',(bw+16,bh+16),(0,0,0,0)); sh.paste((0,0,0,150),(8,10),badge.split()[3]); sh=sh.filter(ImageFilter.GaussianBlur(3))
 bg=(22,38,58,255)
-P=Image.new('RGBA',(7*264+8,264+8+96),bg)
+P=Image.new('RGBA',(len(KINDS)*264+8,264+8+96),bg)
 for i,k in enumerate(KINDS):
     sx,sy,sz,c=cells(k,16)
     view={'CurveQuarter':(20,-55),'CurveHalf':(200,-42),'RoundFloor':(-30,-30)}.get(k,(-30,-24))

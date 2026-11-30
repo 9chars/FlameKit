@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','Pillar','RoundFloor']
+KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor']  # (18:54 the pillar taken out)
 def cells(kind,N):
     """-> (sx,sy,sz, set of (x,y,z)); y up, walls 1 cell thick"""
     out=set()
@@ -41,12 +41,6 @@ def cells(kind,N):
         d=max(4,N//2); sx,sy,sz=d,N,d
         for (x,z) in disc(d,d,d/2,d/2,d/2):
             for y in range(N): out.add((x,y,z))
-    elif kind=='Pillar':
-        s=max(2,N//4); b=s+2; h=max(1,N//8); sx,sy,sz=b,N,b
-        for y in range(N):
-            w=b if (y<h or y>=N-h) else s; o=(b-w)//2
-            for x in range(o,o+w):
-                for z in range(o,o+w): out.add((x,y,z))
     elif kind=='RoundFloor':
         sx,sy,sz=N,1,N
         for (x,z) in disc(N,N,N/2,N/2,N/2): out.add((x,0,z))
