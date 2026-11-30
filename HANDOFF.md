@@ -80,7 +80,18 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   ShaderData has NO opacity (emissive, albedo, metallic, roughness, reflectance, normal, height, ao only) and the layer
   data has no transparency setting: building voxels are drawn solid. The only transparency in the voxel chunk data is
   VoxelChunkShaderData.highlightColorPaletteIndexTransparency (the build preview's highlight). The shaders themselves
-  were NOT examined. Reason NOT known yet;
+  were NOT examined.
+  NEW TEXTURES (owner 16:40-16:51): no game texture suited him (texture catalog artifact "Enshrouded texture catalog":
+  the 3036 model albedos from RenderMaterialResource.images (96 B RenderMaterialImage: +8 RenderStreamedTexture 88 B:
+  w,h,levels,format,+8 content ref (16 B hash),+40 mipTail ref,+72 mip ranges,+80 name) + the 304
+  RenderTextureResource). 8 textures generated (tools: /home/claude/gentex/gen.py, not in the repo yet); owner picked
+  AMETHYST GEODE. Content location (kfc place 7 keys / 8 values, 16 B each): u32 file offset at +0, .dat number at byte
+  +6; mips largest first, contiguous. Content keys are grouped by (hash bytes 4..7) & 0x1ffff; place 6 = 131072 u32s
+  (the bucket table, not fully decoded). The game reads .dat files with Windows I/O rings (CreateIoRing etc. resolved
+  by name, option --disable-ioring) or ReadFile/ReadFileEx + IOCP. Plan: a new texture = new texture records whose
+  content hash maps to a location that does not exist, and the read of it is served from memory. 16:56 (DLL see git
+  log): TEMPORARY io_diag.cpp logs the game's .dat reads (I/O ring and ReadFile*, first 120, every read of the Ice
+  albedo at enshrouded_033.dat 0x11829000) with the calling code, to find the content lookup and the read path. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

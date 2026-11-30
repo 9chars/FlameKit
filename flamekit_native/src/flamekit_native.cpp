@@ -7967,6 +7967,7 @@ bool fk_companions_load();  // companions_server.cpp (0.15.364): the companion s
 bool fk_loot_news_load();   // loot_news.cpp (0.15.399): new loose items and containers to the Lua part, as events
 bool fk_build_anywhere_load(bool dedicated);  // build_anywhere.cpp (0.15.413): the build hammer's altar check (test)
 bool fk_custom_blocks_load(bool dedicated);   // custom_blocks.cpp (0.15.563): FlameKit's block items, in memory
+void fk_io_diag_load();   // io_diag.cpp: TEMPORARY (2026-11-30) how the game reads textures from its .dat files
 
 // (0.15.364, owner 2026-11-20 17:39 "lets get everything folded into one DLL") this DLL now also runs on a dedicated
 // server (mod.json side "both"). There only the companion part runs: no window, no updater (a server's FlameKit is
@@ -8068,6 +8069,7 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     fk_loot_news_load();  // (0.15.399) a game that hosts: its server world
     fk_build_anywhere_load(false);  // (0.15.413) the cursor check in this game (and a hosted server world)
     fk_custom_blocks_load(false);   // (0.15.563) the block items, names, icons and menus, before a world loads
+    fk_io_diag_load();   // TEMPORARY (2026-11-30): how the game reads textures (io_diag.cpp)
     const bool companions = fk_companions_load();
     FK_LOG(companions ? fklog::kInfo : fklog::kWarn, "start: the companion part %s", companions ? "loaded" : "NOT loaded");
     FK_LOG(fklog::kInfo, "start: loaded (the native part of FlameKit)");
