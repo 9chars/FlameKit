@@ -1637,7 +1637,6 @@ void ensure_shapes(uint8_t* reg) {
 constexpr uint8_t kLavaMaterial = 34, kBasaltMaterial = 109;
 std::mutex g_dig_mx;
 std::unordered_set<const void*> g_dig_done;  // resources already changed
-uint8_t* g_dig_reg = nullptr;  // TEMPORARY (removal diag): the registry (+0x50: a bitmap of the building materials)
 uint8_t* terrain_config(uint8_t* data, uint8_t material) {
     uint8_t* arr = const_cast<uint8_t*>(rel(data));
     const uint32_t n = rel_n(data);
@@ -1646,7 +1645,6 @@ uint8_t* terrain_config(uint8_t* data, uint8_t material) {
     return nullptr;
 }
 void ensure_digging(uint8_t* reg) {
-    g_dig_reg = reg;  // TEMPORARY (removal diag)
     uint8_t* data = *reinterpret_cast<uint8_t**>(reg + 0x38);
     if (!data) return;
     {
@@ -1686,22 +1684,6 @@ void ensure_digging(uint8_t* reg) {
             // what removing a block of this material gives: still the game's own for these unused materials. It becomes
             // FlameKit's block.
             if (cfg) {
-                {  // TEMPORARY (removal diag): this material's entry and the Blue Luminescent Block's (material 167)
-                    const uint8_t* blue = nullptr;
-                    for (uint32_t i = 0; arr && i < n && i < 256; ++i)
-                        if (arr[i * 180] == 167 - 128) blue = arr + i * 180;
-                    for (const uint8_t* e : {static_cast<const uint8_t*>(cfg), blue}) {
-                        if (!e) continue;
-                        std::string hex;
-                        for (int k = 0; k < 0x40; ++k) {
-                            char t[4];
-                            std::snprintf(t, sizeof t, "%02x", e[k]);
-                            hex += t;
-                            if (k % 4 == 3) hex += ' ';
-                        }
-                        say(fklog::kInfo, "removal diag: entry of material %u: %s", unsigned(e[0]) + 128, hex.c_str());
-                    }
-                }
                 const std::string before = emf::guid_to_text(cfg + 4);
                 const bool given = std::memcmp(cfg + 4, b.g, 16) == 0 ||
                                    (emf::api()->write_memory && emf::api()->write_memory(cfg + 4, b.g, 16));
@@ -2053,7 +2035,8 @@ bool patch_preview_steps() {
 // be previewed") The aiming preview of a shape is built from its model (0x1401df330: the cells padded by 7, then meshed)
 // in a scratch block of 1 MB ("mov r8d, 0x100000" before 0x1400fdaf0): the cell grids, the vertex list (52 bytes each)
 // and the index list come out of it, the lists doubling as they fill. The bigger curved and hollow shapes need more
-// than 1 MB: the builder fails and the game asks again every frame (no preview; placing works). Raised here in memory.
+// than 1 MB, it was thought; raised here in memory. (00:02 log: the builder worked; the real limit was the preview
+// holder's 1024 cells, below. This stays: harmless.)
 constexpr uint32_t kPreviewScratch = 0x800000;  // 8 MB
 bool patch_preview_scratch() {
     const uintptr_t site = emf::find_pattern("4C 8B BD E0 05 00 00 8D 46 07 89 45 60 41 B8 00 00 10 00 41 8D 45 07 48 89 4D 58");
@@ -2071,119 +2054,83 @@ bool patch_preview_scratch() {
     return true;
 }
 
-// (22:39 "so that didn't work": TEMPORARY diagnostic) which step of the preview builder fails for the big shapes: the
-// builder (0x1401df330: the model's size in, a handle out, 0 = failed), its mesher (0x1401dd990), the mesh check
-// (0x1401e4b40, false = failed), the mesh upload (0x140113b20, its result's first byte set = failed) and the second step
-// (0x140050480, 0 = failed). Each call's result is logged (at most 120 lines each).
-using Fn10 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
-Fn10 g_pv_build = nullptr, g_pv_mesh = nullptr, g_pv_check = nullptr, g_pv_upload = nullptr, g_pv_second = nullptr;
-std::atomic<int> g_pv_said[5];
-thread_local int t_in_builder = 0;  // the inner steps run for the world's own meshes too: logged only inside the builder
+// (2026-11-30 00:02 preview log: the 8m pieces 16 x 16 x 16 cells came back 0 from the second step, every frame; 16 x 4 x 16
+// and smaller worked) After the mesh, the preview's cells go into a holder from a pool (client exe 0x140050480 takes one
+// with 0x1400570e0, 0x8e8 B each): a list of 2-byte cells (+0x20 pointer, +0x28 count, +0x30 room, +0x38 its grow
+// function 0x14004f550, +0x40 its allocator) and a bitmap of the filled cells (+0x848 pointer, +0x850 bits, +0x858 its
+// allocator), both inside the holder, room for 1024 cells, no allocator: a model of more cells is refused (x*y*z > the
+// room: no preview). Turning the preview (0x140057c60) copies the cells through a list of its own (1024 on the stack, no
+// allocator either: more would stop the game). FlameKit gives the holder's lists an allocator of its own (the game's
+// interface: +8 allocate, +0x10 free; the game frees through it) and room for the model's cells before they are
+// filled; a list without an allocator that has to grow gets FlameKit's too.
 uint32_t safe_u32(const uint8_t* p);  // (below)
-uint32_t pv_u32(uint64_t p, int off) { return p > 0x10000 ? safe_u32(reinterpret_cast<const uint8_t*>(p) + off) : 0; }
-uint64_t pv_build_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
-    ++t_in_builder;
-    const uint64_t r = g_pv_build(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    --t_in_builder;
-    if (g_pv_said[0].fetch_add(1) < 40)
-        say(fklog::kInfo, "preview diag: builder #%d size %u x %u x %u (flag %u, menu item 0x%08x) -> %u", g_pv_said[0].load(), pv_u32(a3, 0),
-            pv_u32(a3, 4), pv_u32(a3, 8), unsigned(a4 & 0xff), g_menu_item.load(), unsigned(r));
-    return r;
+// (the allocator: g_fk_allocator, above, as for the materials-on-hand lists)
+uint32_t safe_u32(const uint8_t* p);  // (below)
+using CellsStep = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+using HolderGet = uint64_t (*)(uint64_t, uint64_t);
+CellsStep g_cells_step = nullptr;
+HolderGet g_holder_get = nullptr;
+ListGrow g_list_grow = nullptr;
+thread_local uint64_t t_cells_needed = 0;
+std::atomic<int> g_cells_said{0};
+uint64_t list_grow_detour(void* list, int64_t want, uint64_t flag) {
+    uint64_t* alloc = reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(list) + 0x20);
+    if (*alloc == 0) *alloc = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;  // the low bit: may allocate
+    return g_list_grow(list, want, flag);
 }
-uint64_t pv_mesh_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
-    const uint64_t r = g_pv_mesh(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    if (t_in_builder && g_pv_said[1].fetch_add(1) < 40) say(fklog::kInfo, "preview diag: mesher #%d -> 0x%llx", g_pv_said[1].load(), static_cast<unsigned long long>(r));
-    return r;
-}
-uint64_t pv_check_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
-    const uint64_t r = g_pv_check(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    if (t_in_builder && g_pv_said[2].fetch_add(1) < 40) say(fklog::kInfo, "preview diag: mesh check #%d -> %u", g_pv_said[2].load(), unsigned(r & 0xff));
-    return r;
-}
-uint64_t pv_upload_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
-    const uint64_t r = g_pv_upload(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    if (t_in_builder && g_pv_said[3].fetch_add(1) < 40)
-        say(fklog::kInfo, "preview diag: mesh upload #%d -> failed %u, value %u", g_pv_said[3].load(), pv_u32(a1, 0) & 0xff, pv_u32(a1, 8));
-    return r;
-}
-uint64_t pv_second_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
-    const uint64_t r = g_pv_second(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    if (g_pv_said[4].fetch_add(1) < 40)
-        say(fklog::kInfo, "preview diag: second step #%d size %u x %u x %u -> %u", g_pv_said[4].load(), pv_u32(a3, 0), pv_u32(a3, 4),
-            pv_u32(a3, 8), unsigned(r & 0xffff));
-    return r;
-}
-void hook_preview_diag() {
-    int n = 0;
-    n += emf::hook_pattern("flamekit: preview diag builder", "48 8B C4 48 89 50 10 48 89 48 08 55 53 48 8D A8 28 FA FF FF",
-                           reinterpret_cast<void*>(&pv_build_d), reinterpret_cast<void**>(&g_pv_build)) ? 1 : 0;
-    n += emf::hook_pattern("flamekit: preview diag mesher", "44 89 4C 24 20 4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 57 41",
-                           reinterpret_cast<void*>(&pv_mesh_d), reinterpret_cast<void**>(&g_pv_mesh)) ? 1 : 0;
-    n += emf::hook_pattern("flamekit: preview diag check", "48 8B C4 55 53 57 41 55 48 8D 6C 24 98 48 81 EC",
-                           reinterpret_cast<void*>(&pv_check_d), reinterpret_cast<void**>(&g_pv_check)) ? 1 : 0;
-    n += emf::hook_pattern("flamekit: preview diag upload", "48 89 5C 24 18 48 89 74 24 20 55 57 41 55 41 56 41 57 48 8D 6C 24 C9 48 81 EC A0 00",
-                           reinterpret_cast<void*>(&pv_upload_d), reinterpret_cast<void**>(&g_pv_upload)) ? 1 : 0;
-    n += emf::hook_pattern("flamekit: preview diag second step", "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83",
-                           reinterpret_cast<void*>(&pv_second_d), reinterpret_cast<void**>(&g_pv_second)) ? 1 : 0;
-    say(fklog::kInfo, "preview diag: %d of 5 hooks on", n);
-}
-
-// (2026-11-30 00:08 "it stays the same, the block is never returned, when I remove another block it gives it back":
-// TEMPORARY server diagnostic) The two server functions that turn removed voxels into items (server exe 1287369:
-// 0x1402296f0 and 0x14022a0b0; rcx = the list of items to give, entries of 24 B: +0x10 item id, +0x14 count; r8 = the
-// removed amounts per material, floats from material 1 on) are logged after each call: every building material
-// (128 and up) removed, and every item added to the list (at most 80 calls).
-using Fn4 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
-Fn4 g_rm_a = nullptr, g_rm_b = nullptr;
-std::atomic<int> g_rm_said{0};
-uint64_t rm_u64(uint64_t p, int off) { return p > 0x10000 ? (uint64_t(safe_u32(reinterpret_cast<const uint8_t*>(p) + off + 4)) << 32) | safe_u32(reinterpret_cast<const uint8_t*>(p) + off) : 0; }
-void rm_log(const char* which, uint64_t list, uint64_t amounts, uint64_t before) {
-    if (g_rm_said.fetch_add(1) >= 80) return;
-    std::string mats;
-    const uint64_t ap = rm_u64(amounts, 0), an = rm_u64(amounts, 8);
-    for (uint64_t m = 128; ap && m < an && m < 256; ++m) {
-        const uint32_t bits = safe_u32(reinterpret_cast<const uint8_t*>(ap) + m * 4);
-        float f;
-        std::memcpy(&f, &bits, 4);
-        if (f != 0.0f) {
-            char t[64];
-            uint32_t bit = 0;
-            if (g_dig_reg) bit = (safe_u32(g_dig_reg + 0x50 + ((m - 128) / 32) * 4) >> ((m - 128) % 32)) & 1;
-            std::snprintf(t, sizeof t, " %u:%.2f(bit %u)", unsigned(m), f, bit);
-            mats += t;
+uint64_t holder_get_detour(uint64_t pool, uint64_t out) {
+    const uint64_t r = g_holder_get(pool, out);
+    uint8_t* h = out ? *reinterpret_cast<uint8_t**>(out + 8) : nullptr;
+    const uint64_t need = t_cells_needed;
+    if (!h || need <= 0x400) return r;
+    uint64_t* list_alloc = reinterpret_cast<uint64_t*>(h + 0x40);
+    if (*list_alloc == 0) *list_alloc = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;
+    const bool list_ok = *reinterpret_cast<uint64_t*>(h + 0x30) >= need ||
+                         (g_list_grow(h + 0x20, -static_cast<int64_t>(need), 0) & 0xff) != 0;
+    bool bits_ok = *reinterpret_cast<uint64_t*>(h + 0x850) >= need;
+    if (!bits_ok && *reinterpret_cast<uint8_t**>(h + 0x848) == h + 0x860 && *reinterpret_cast<uint64_t*>(h + 0x858) == 0) {
+        const uint64_t bits = (need + 63) & ~uint64_t(63);
+        if (void* m = _aligned_malloc(bits / 8, 16)) {
+            std::memset(m, 0, bits / 8);
+            *reinterpret_cast<uint64_t*>(h + 0x858) = reinterpret_cast<uint64_t>(&g_fk_allocator);
+            *reinterpret_cast<void**>(h + 0x848) = m;
+            *reinterpret_cast<uint64_t*>(h + 0x850) = bits;
+            bits_ok = true;
         }
     }
-    std::string got;
-    const uint64_t lp = rm_u64(list, 0), ln = rm_u64(list, 8);
-    for (uint64_t i = before; lp && i < ln && i < before + 16; ++i) {
-        char t[64];
-        std::snprintf(t, sizeof t, " 0x%08x x%u", safe_u32(reinterpret_cast<const uint8_t*>(lp) + i * 24 + 0x10),
-                      safe_u32(reinterpret_cast<const uint8_t*>(lp) + i * 24 + 0x14));
-        got += t;
+    if ((!list_ok || !bits_ok) && g_cells_said.fetch_add(1) < 20)
+        say(fklog::kWarn, "preview cells: room for %llu cells could not be made (list %s, bitmap %s)",
+            static_cast<unsigned long long>(need), list_ok ? "ok" : "NOT", bits_ok ? "ok" : "NOT");
+    if (!bits_ok) *reinterpret_cast<uint64_t*>(h + 0x30) = std::min<uint64_t>(*reinterpret_cast<uint64_t*>(h + 0x30), 0x400);  // refused as before
+    return r;
+}
+uint64_t cells_step_detour(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8) {
+    const uint64_t before = t_cells_needed;
+    t_cells_needed = a3 > 0x10000 ? uint64_t(safe_u32(reinterpret_cast<const uint8_t*>(a3))) * safe_u32(reinterpret_cast<const uint8_t*>(a3) + 4) *
+                                        safe_u32(reinterpret_cast<const uint8_t*>(a3) + 8)
+                                  : 0;
+    const uint64_t r = g_cells_step(a1, a2, a3, a4, a5, a6, a7, a8);
+    t_cells_needed = before;
+    return r;
+}
+bool hook_preview_cells() {
+    const char* kStep = "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83 EC 78 48 8B EA 48 8B F1 48 8D 54 24 48 48 81 C1 A0 04 01 00 49 8B D8 E8 ?? ?? ?? ??";
+    const uintptr_t step = emf::find_pattern(kStep);
+    const uintptr_t get = emf::find_pattern(kStep, 0x28, true);
+    const uintptr_t grow = emf::find_pattern(
+        "48 89 43 20 48 8D 05 ?? ?? ?? ?? 48 89 43 38 48 8D 83 60 08 00 00 48 89 73 40 48 89 73 28 48 C7 43 30 00 04 00 00", 7, true);
+    if (!step || !get || !grow) {
+        say(fklog::kWarn, "preview cells: the game's preview holder was not found (a game update?): previews stay at 1024 cells");
+        return false;
     }
-    if (mats.empty() && got.empty()) { g_rm_said.fetch_sub(1); return; }
-    say(fklog::kInfo, "removal diag %s #%d: building materials removed:%s | items given:%s", which, g_rm_said.load(),
-        mats.empty() ? " none" : mats.c_str(), got.empty() ? " none" : got.c_str());
-}
-uint64_t rm_a_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
-    const uint64_t before = rm_u64(a1, 8);
-    const uint64_t r = g_rm_a(a1, a2, a3, a4);
-    rm_log("A", a1, a3, before);
-    return r;
-}
-uint64_t rm_b_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
-    const uint64_t before = rm_u64(a1, 8);
-    const uint64_t r = g_rm_b(a1, a2, a3, a4);
-    rm_log("B", a1, a3, before);
-    return r;
-}
-void hook_removal_diag() {
-    int n = 0;
-    n += emf::hook_pattern("flamekit: removal diag A", "48 8B C4 48 89 48 08 55 56 57 41 55 41 56 41 57 48 8D 68 A1 48 81 EC E8 00 00 00 4D 8B 78 08",
-                           reinterpret_cast<void*>(&rm_a_d), reinterpret_cast<void**>(&g_rm_a)) ? 1 : 0;
-    n += emf::hook_pattern("flamekit: removal diag B", "4C 8B DC 49 89 4B 08 56 57 41 54 41 55 48 81 EC A8 00 00 00 49 8B 40 08 33 FF BE 01 00 00 00",
-                           reinterpret_cast<void*>(&rm_b_d), reinterpret_cast<void**>(&g_rm_b)) ? 1 : 0;
-    say(fklog::kInfo, "removal diag: %d of 2 hooks on", n);
+    const bool g = emf::hook_address("flamekit: preview cell list grow (blocks)", reinterpret_cast<void*>(grow),
+                                     reinterpret_cast<void*>(&list_grow_detour), reinterpret_cast<void**>(&g_list_grow));
+    const bool h = g && emf::hook_address("flamekit: preview holder (blocks)", reinterpret_cast<void*>(get),
+                                          reinterpret_cast<void*>(&holder_get_detour), reinterpret_cast<void**>(&g_holder_get));
+    const bool s2 = h && emf::hook_address("flamekit: preview cells step (blocks)", reinterpret_cast<void*>(step),
+                                           reinterpret_cast<void*>(&cells_step_detour), reinterpret_cast<void**>(&g_cells_step));
+    say(s2 ? fklog::kInfo : fklog::kWarn, "preview cells: %s", s2 ? "big pieces get room for all their cells" : "a hook could NOT be set: previews stay at 1024 cells");
+    return s2;
 }
 
 bool patch_menu_rows() {
@@ -3243,7 +3190,6 @@ bool fk_custom_blocks_load(bool dedicated) {
         reinterpret_cast<void*>(&dig_update_detour), reinterpret_cast<void**>(&g_dig_update));
     say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
         shapes ? "on" : "OFF", dig ? "on" : "OFF");
-    if (dedicated) hook_removal_diag();  // TEMPORARY (2026-11-30 00:08)
     const bool own = emf::hook_pattern("flamekit: removing gives the block itself (blocks)",
         "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3",
         reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
@@ -3297,7 +3243,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
-        hook_preview_diag();  // TEMPORARY (22:39)
+        hook_preview_cells();
         if (patch_preview_scratch())
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
