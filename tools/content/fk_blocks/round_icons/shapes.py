@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall','RoomWalls']  # (21:40 the diagonal wall and chimney taken out; 21:44 T wall, cross wall, room; 21:58 T and cross taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall','RoomWalls','Tunnel','Frame']  # (22:05 tunnel, frame) (21:40 the diagonal wall and chimney taken out; 21:44 T wall, cross wall, room; 21:58 T and cross taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -99,6 +99,15 @@ def cells(kind,N):
         on={'TWall':lambda x,z: z==0 or x==m,'CrossWall':lambda x,z: x==m or z==m,
             'RoomWalls':lambda x,z: x in (0,N-1) or z in (0,N-1)}[kind]
         out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if on(x,z)}
+    elif kind=='Tunnel':
+        # a square tube along x: floor, ceiling and two walls, open at both ends (N long, wide and high)
+        sx,sy,sz=N,N,N
+        out={(x,y,z) for x in range(N) for y in range(N) for z in range(N) if y in (0,N-1) or z in (0,N-1)}
+    elif kind=='Frame':
+        # the cube's twelve edges as beams one cell thick
+        sx,sy,sz=N,N,N
+        e=lambda v: v in (0,N-1)
+        out={(x,y,z) for x in range(N) for y in range(N) for z in range(N) if e(x)+e(y)+e(z)>=2}
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:

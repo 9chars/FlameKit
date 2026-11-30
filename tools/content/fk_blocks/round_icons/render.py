@@ -43,7 +43,7 @@ bg=(22,38,58,255)
 P=Image.new('RGBA',(len(KINDS)*264+8,264+8+96),bg)
 for i,k in enumerate(KINDS):
     sx,sy,sz,c=cells(k,16)
-    view={'CurveQuarter':(20,-55),'CurveHalf':(200,-42),'RoundFloor':(-30,-30),'Sphere':(-30,-25),'HalfSphere':(-30,-25),'QuarterSphere':(200,-25),'HalfArch':(-25,-18),'RoundHalfArch':(-25,-18),'ConeRoof':(-160,-30),'BarrelVault':(60,-25),'CurvedStair':(-30,-35),'DiagonalWall':(-30,-25),'CornerWall':(200,-25),'TWall':(200,-25),'CrossWall':(-30,-30),'RoomWalls':(-30,-35),'Chimney':(-30,-30)}.get(k,(-30,-24))
+    view={'CurveQuarter':(20,-55),'CurveHalf':(200,-42),'RoundFloor':(-30,-30),'Sphere':(-30,-25),'HalfSphere':(-30,-25),'QuarterSphere':(200,-25),'HalfArch':(-25,-18),'RoundHalfArch':(-25,-18),'ConeRoof':(-160,-30),'BarrelVault':(60,-25),'CurvedStair':(-30,-35),'DiagonalWall':(-30,-25),'CornerWall':(200,-25),'TWall':(200,-25),'CrossWall':(-30,-30),'RoomWalls':(-30,-35),'Tunnel':(-30,-25),'Frame':(-30,-30),'Chimney':(-30,-30)}.get(k,(-30,-24))
     im=render(c,yaw=view[0],pitch=view[1])
     im.save('src_%d.png'%i)
     x=256-bw-4; y=256-bh-4

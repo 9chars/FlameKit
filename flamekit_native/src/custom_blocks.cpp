@@ -558,9 +558,11 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // with a diagonal wall, a corner wall and a chimney in 2m, 4m and 8m ("put 2m 4m and 8m sizes all into one row");
 // 21:40 the diagonal wall and the chimney taken out ("the only piece that looked right and made sense was the corner");
 // 21:44 a T wall, a cross wall and a room (four walls) added, all in the Extra row ("put it all on one row for now");
-// 21:58 the T and cross walls taken out ("keep the corner wall shape and the room cubes")
+// 21:58 the T and cross walls taken out ("keep the corner wall shape and the room cubes"); 22:05 "lets add the tunnel
+// piece and the frame cube edge pieces"
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
-               kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kBigKinds };
+               kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kTunnel, kFrame,
+               kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
@@ -628,6 +630,12 @@ BigShape kBig[] = {
     {"a6fcabbe-c502-4149-b605-fc150aa50a10", FK_WALL_2M, "Blueprint_Voxel_Extra_Walls_Room_2m_FK", "2m", kRoomWalls, 4, 6},
     {"40670474-ac34-4264-80eb-bc165740b000", FK_WALL_4M, "Blueprint_Voxel_Extra_Walls_Room_4m_FK", "4m", kRoomWalls, 8, 6},
     {"9e5846d5-c935-47ef-a8e7-7f5156ada7f9", FK_WALL_4M, "Blueprint_Voxel_Extra_Walls_Room_8m_FK", "8m", kRoomWalls, 16, 6},
+    {"9d254817-07b6-4064-aa32-a778a70eb4a3", FK_WALL_2M, "Blueprint_Voxel_Extra_Tunnel_2m_FK", "2m", kTunnel, 4, 6},
+    {"69d79472-f4b3-4d3b-8817-b748e4e71ca1", FK_WALL_4M, "Blueprint_Voxel_Extra_Tunnel_4m_FK", "4m", kTunnel, 8, 6},
+    {"88d1d763-97e3-463c-8c5b-6f9cc8bae6af", FK_WALL_4M, "Blueprint_Voxel_Extra_Tunnel_8m_FK", "8m", kTunnel, 16, 6},
+    {"0c3e9c7f-ff8c-42b4-92d6-d041ecebdd4a", FK_WALL_2M, "Blueprint_Voxel_Extra_Frame_2m_FK", "2m", kFrame, 4, 6},
+    {"af4c7a39-17ce-4278-90b4-c4e4e3deda7b", FK_WALL_4M, "Blueprint_Voxel_Extra_Frame_4m_FK", "4m", kFrame, 8, 6},
+    {"82202413-d332-412a-9861-d4211216ed68", FK_WALL_4M, "Blueprint_Voxel_Extra_Frame_8m_FK", "8m", kFrame, 16, 6},
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
@@ -791,6 +799,16 @@ void round_cells(Cells& c, BigKind kind, uint32_t N) {
             for (int x = 0; x < n; ++x)
                 if (on[x + y * n])
                     for (uint32_t z = 0; z < N; ++z) c.set(x, y, z);
+        break;
+    }
+    case kTunnel:  // a square tube along x: floor, ceiling and two walls, open at both ends
+    case kFrame: {  // the cube's twelve edges as beams one cell thick
+        c.make(N, N, N);
+        auto e = [&](uint32_t v) { return v == 0 || v == N - 1 ? 1 : 0; };
+        for (uint32_t z = 0; z < N; ++z)
+            for (uint32_t y = 0; y < N; ++y)
+                for (uint32_t x = 0; x < N; ++x)
+                    if (kind == kTunnel ? (e(y) || e(z)) : (e(x) + e(y) + e(z) >= 2)) c.set(x, y, z);
         break;
     }
     case kCornerWall:  // two walls in an L, N long and N high; the room: all four sides
@@ -2319,7 +2337,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
                                                                          "Round Floor", "Quarter Sphere", "Round Half Arch", "Cone Roof (Quarter)",
                                                                          "Barrel Vault (Quarter)", "Curved Stair (Quarter)",
-                                                                         "Corner Wall", "Room"};
+                                                                         "Corner Wall", "Room", "Tunnel", "Frame"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
@@ -2328,7 +2346,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
             "A quarter of a cone roof (four make a round tower roof).",
             "A quarter of a tunnel ceiling (two make an arched ceiling).",
             "A quarter turn of stairs (four make a round stair).", "Two walls joined in a corner.",
-            "Four walls around a room."};
+            "Four walls around a room.", "A square tunnel, open at both ends.", "A cube's edges as beams."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2492,7 +2510,9 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig18Icon256, 0, sizeof kBig18Icon256},
                            {nullptr, kBig19Icon256, 0, sizeof kBig19Icon256},
                            {nullptr, kBig20Icon256, 0, sizeof kBig20Icon256},
-                           {nullptr, kBig21Icon256, 0, sizeof kBig21Icon256}};
+                           {nullptr, kBig21Icon256, 0, sizeof kBig21Icon256},
+                           {nullptr, kBig22Icon256, 0, sizeof kBig22Icon256},
+                           {nullptr, kBig23Icon256, 0, sizeof kBig23Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2519,7 +2539,7 @@ const char* donor_name(int i) {
                                                          "the round half arch",
                                                          "the cone roof (quarter)", "the barrel vault (quarter)",
                                                          "the curved stair (quarter)", "the corner wall",
-                                                         "the room"};
+                                                         "the room", "the tunnel", "the frame"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
