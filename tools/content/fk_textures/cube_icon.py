@@ -1,12 +1,14 @@
-# (2026-11-30 17:20, owner: "that top most corner is way too high... it needs to be isometric") A block icon: the
-# texture on the three visible faces of a true isometric cube (faces at 120 degrees, vertical edges upright, the hexagon
-# as tall as the canvas allows), shaded per face (top lightest, right darkest), light edges. Replaces the skewed cube of
-# ice_icon.py. Usage: python3 cube_icon.py texture.png out.png
+# (2026-11-30) A block icon: the texture on the three visible faces of the game's block icon cube, shaded per face (top
+# lightest, right darkest), light edges. Usage: python3 cube_icon.py texture.png out.png [front corner y, default 140]
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np, numpy.linalg as la, sys
-S=512; cx,cy=256,256; L=236; h=L*np.sqrt(3)/2   # edge length on screen; half the hexagon's width
-T=(cx,cy-L); TL=(cx-h,cy-L/2); TR=(cx+h,cy-L/2); C=(cx,cy); BL=(cx-h,cy+L/2); BR=(cx+h,cy+L/2); B=(cx,cy+L)
-faces={'top':([TL,T,TR,C],1.16),'left':([TL,C,B,BL],0.95),'right':([C,TR,BR,B],0.74)}
+S=512
+# The face corners of the game's own block icons (the Red block's, make_icon.py / ice_icon.py), with the front top
+# corner lowered (owner 17:27: "put it back the way it was and just lower the front facing corner down a bit so it
+# looks like a SQUARE cube"): it was at y 112.
+FRONT=(352,int(sys.argv[3]) if len(sys.argv)>3 else 140)
+faces={'top':([(215,35),(482,72),FRONT,(38,88)],1.18),'left':([(38,88),FRONT,(340,475),(60,385)],0.98),
+       'right':([FRONT,(482,72),(462,340),(340,475)],0.72)}
 tex=np.asarray(Image.open(sys.argv[1]).convert('RGB').resize((S,S),Image.LANCZOS)).astype(float)
 def coeffs(quad):
     A=[];Bv=[]
