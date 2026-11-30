@@ -61,7 +61,12 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   the game's list of shapes" in the 14:50 and 15:26 server runs but not 13:41/14:12 (no server code change between
   14:12 and 14:50): it depends on the run's memory layout. Fix 15:31: alloc_near searches the whole reach of the 32-bit
   offset (2 GB less 16 MB), carves every request out of one shared 1 MB block, and logs "near memory: none free ..."
-  (closest free space each way, the data's block) if it still fails. CHECK EVERY SERVER LOG FOR "no memory near". Reason NOT known yet;
+  (closest free space each way, the data's block) if it still fails. CHECK EVERY SERVER LOG FOR "no memory near".
+  15:33 server run: removal list, shapes list and the server's building list (64, FlameKit's in it) all changed OK.
+  15:37 owner: the Ice Block can be picked, placed and removed; the preview looks like ice but is RED (no error shown).
+  So the SERVER's list decides placement. The client never logged a pick: the local player has NO MaterialSelection
+  component; the pick is in SlotSelection.materialSelection (+200, same 4 ids). 15:39 (DLL 6945b597): read from
+  SlotSelection (MaterialSelection as fallback), so the client's pick swap runs (client-only change). Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

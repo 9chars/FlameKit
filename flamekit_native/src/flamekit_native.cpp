@@ -607,7 +607,12 @@ void on_world_tick(emf::World w) {
         fk_blocks_set_cursor_item(item);
         // (2026-11-30 14:56) the building material picked in the build menu (MaterialSelection): custom_blocks.cpp puts a
         // FlameKit block into the game's building list while it is picked
-        if (const auto* ms = w.get<gen::MaterialSelection>(emf::local_player())) fk_blocks_set_building_material(ms->blueprintMaterialDefaultItemId.value);
+        // (15:37 owner: placing works, the preview stays red; no pick was ever logged) The player has no MaterialSelection
+        // component: the pick is SlotSelection.materialSelection (+200). MaterialSelection is the fallback.
+        if (const auto* ss = w.get<gen::SlotSelection>(emf::local_player()))
+            fk_blocks_set_building_material(ss->materialSelection.blueprintMaterialDefaultItemId.value);
+        else if (const auto* ms = w.get<gen::MaterialSelection>(emf::local_player()))
+            fk_blocks_set_building_material(ms->blueprintMaterialDefaultItemId.value);
     }
     const auto* t = w.get<gen::CurrentTransform>(emf::local_player());
     if (!t) return;
