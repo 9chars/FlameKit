@@ -576,8 +576,9 @@ enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kSt
                kRect4, kRect8, kThinColumn, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 constexpr int kKeepRow = -1;
-// a ground (terrain) shape: one byte per cell (0xff filled), the source's own ground material list, no preview model
-// of its own (the game draws a ground shape's preview from its cells)
+// a ground (terrain) shape: one byte per cell (0xff filled), the source's own ground material list; its preview is its
+// equipment.terrainVoxelObject (+0x468, a VoxelModelResource, isTerrain 1, 0xff per filled cell; the Cube 1m's 2 x 2 x
+// 2): (owner 09:48 "they only show the preview as one cube") the model getter gives FlameKit's, as for the big shapes)
 constexpr bool terrain_kind(int kind) { return kind == kRect4 || kind == kRect8; }
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
@@ -608,7 +609,8 @@ struct BigShape {
 #define FK_WALLROOF_4M "78d0b023-701f-41e3-9e45-3fda1e0745a7"
 #define FK_WALLROOFINV_4M "22a185a9-4180-481a-8168-48091ec99aa6"
 #define FK_COLUMN_2M "490d3c99-87c1-490c-b376-2aaf0f8c1ffe"  // the 2M row's Column (Blueprint_Voxel_Block_Column_2m, 1 x 4 x 1)
-#define FK_CUBE_1M "c80d4694-ae85-4817-b333-5fb2cfeae263"  // the 1M row's terrain Cube 1m (Blueprint_Terrain_Whitebox_1x1m_Cube)
+#define FK_CUBE_1M "c80d4694-ae85-4817-b333-5fb2cfeae263"
+#define FK_TERRAIN_CUBE_2M "b8d67307-2253-4bbc-a090-35cdd1758a16"  // the 2M row's terrain 2x2 Cube (the Rectangles' placing)  // the 1M row's terrain Cube 1m (Blueprint_Terrain_Whitebox_1x1m_Cube)
 BigShape kBig[] = {
     {"aab908ac-382a-4fea-9522-5874f8ca0b8f", FK_FOUNDATION_4M, "Blueprint_Voxel_Block_Foundation_8m_FK", "8m", kFoundation, 16, 1},
     {"c1c32424-ac0a-4db4-876d-25293f48fe8a", FK_WALL_4M, "Blueprint_Voxel_Block_Wall_Straight_8m_FK", "8m", kWall, 16, 1},
@@ -964,6 +966,27 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
         if (!it) continue;
         std::memcpy(it, src, size);
+        if (terrain_kind(bs.kind)) {
+            // (owner 09:49: the Rectangles did not turn) The Cube 1m is set up as a brush (it repeats while held, no
+            // blueprint config, isBuildingVoxel set, its own cursor): its equipment's behaviour comes from the game's
+            // terrain 2x2 Cube instead (a normal ground shape that turns): repeatActionWhenPressed (+0x105), cursorConfig
+            // (+0x16c: +0x10..+0x4c, pivot, rotation, actions), cursorVfx (+0x38c), defaultVerticalPlacementOffset (+0x3a0), voxelData.isBuildingVoxel
+            // (+0x440), voxelBlueprintConfig (+0x494). Its tags, name and the rest stay the Cube 1m's.
+            static uint8_t cube2_guid[16];
+            static const bool parsed = emf::parse_guid(FK_TERRAIN_CUBE_2M, cube2_guid);
+            const int64_t c2 = parsed ? find_key(im, fnv(cube2_guid, 16)) : -1;
+            const uint8_t* cube2 = c2 >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + c2 * 8) : nullptr;
+            if (cube2 && std::memcmp(cube2 + 4, cube2_guid, 16) == 0) {
+                it[0x105] = cube2[0x105];
+                std::memcpy(it + 0x16c + 0x10, cube2 + 0x16c + 0x10, 0x3c);  // its plain fields (no blob arrays)
+                std::memcpy(it + 0x38c, cube2 + 0x38c, 16);
+                std::memcpy(it + 0x3a0, cube2 + 0x3a0, 4);
+                it[0x440] = cube2[0x440];
+                std::memcpy(it + 0x494, cube2 + 0x494, 16);
+            } else {
+                say(fklog::kWarn, "%s: the game's terrain 2x2 Cube was not found: it places as the Cube 1m (no turning)", bs.debug_name);
+            }
+        }
         *reinterpret_cast<uint32_t*>(it + 0x0) = bs.id;
         std::memcpy(it + 0x4, bs.g, 16);
         static const uint8_t zero16[16] = {};
@@ -1002,7 +1025,8 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
             say(fklog::kWarn, "%s: its source has no %s row tag: not added", bs.debug_name, bs.row == kKeepRow ? "1M" : "4M or 2M");
             continue;
         }
-        std::memcpy(bs.smg, it + 0x104 + 0x354, 16);  // the 4 m shape's preview model (see the model getter)
+        // the source's preview model (see the model getter): voxelObject, or a ground shape's terrainVoxelObject
+        std::memcpy(bs.smg, it + (terrain_kind(bs.kind) ? 0x468 : 0x104 + 0x354), 16);
         if (!g_dedicated && g_preview_on.load() && !terrain_kind(bs.kind)) std::memcpy(it + 0x104 + 0x354, bs.mg, 16);  // (off, see BigShape::mg)
         // (owner 14:16 "the blue outline that shows the size of the block and how it will be placed doesn't resize")
         // equipment.placementAABB and snappingAABB (+0x104 + 0x2cc / 0x2e4, min and max float3, metres; the 4 m
@@ -2311,10 +2335,11 @@ uint8_t* make_model(const BigShape& bs) {
     *reinterpret_cast<uint32_t*>(m + 0x8) = c.sz;
     *reinterpret_cast<int32_t*>(m + 0xc) = 0xc;  // data: 0x18 (from the field at 0xc)
     *reinterpret_cast<uint32_t*>(m + 0x10) = n;
-    m[0x14] = 0;  // isTerrain
+    const bool terrain = terrain_kind(bs.kind);
+    m[0x14] = terrain ? 1 : 0;  // isTerrain
     for (uint32_t i = 0; i < n; ++i) {
         const bool on = (c.bits[i >> 3] >> (i & 7)) & 1;
-        m[0x18 + i] = on ? 0x12 : (bs.kind == kStair ? 0x01 : 0x00);
+        m[0x18 + i] = terrain ? (on ? 0xff : 0x00) : on ? 0x12 : (bs.kind == kStair ? 0x01 : 0x00);
     }
     return m;
 }
@@ -2332,8 +2357,9 @@ bool model_safe_check(const uint8_t* src, uint32_t sx, uint32_t sy, uint32_t sz)
 const uint32_t kSrcModelSize[kFirstRound][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {8, 8, 1}, {8, 1, 1}, {2, 8, 2}, {8, 1, 8},
                                                 {8, 8, 8}, {8, 8, 1}, {8, 8, 1}};
 const uint32_t* src_model_size(const BigShape& bs) {
-    static const uint32_t kWall2[3] = {4, 4, 1}, kWall4[3] = {8, 8, 1}, kColumn2[3] = {1, 4, 1};
+    static const uint32_t kWall2[3] = {4, 4, 1}, kWall4[3] = {8, 8, 1}, kColumn2[3] = {1, 4, 1}, kCube1[3] = {2, 2, 2};
     if (bs.kind < kFirstRound) return kSrcModelSize[bs.kind];
+    if (terrain_kind(bs.kind)) return kCube1;
     if (bs.kind == kThinColumn) return kColumn2;
     return bs.cells == 4 ? kWall2 : kWall4;
 }
@@ -2397,7 +2423,8 @@ void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
     const uint32_t menu = g_menu_item.load(std::memory_order_relaxed);
     const uint32_t sel = menu ? menu : g_cursor_item.load(std::memory_order_relaxed);
     for (BigShape& bs : kBig) {
-        if (sel != bs.id || terrain_kind(bs.kind) || std::memcmp(guid, bs.smg, 16) != 0) continue;
+        static const uint8_t zero16[16] = {};
+        if (sel != bs.id || std::memcmp(bs.smg, zero16, 16) == 0 || std::memcmp(guid, bs.smg, 16) != 0) continue;
         uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
         if (g_model_said.fetch_add(1) < 30) say(fklog::kInfo, "preview: model getter for %s: %p", bs.debug_name, model);
         if (!model) break;  // not loaded yet
