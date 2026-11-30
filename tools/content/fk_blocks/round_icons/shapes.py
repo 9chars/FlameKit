@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','HalfArch','RoundHalfArch']  # (20:26 the octagon taken out; 20:34 half arches) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','HalfArch','RoundHalfArch','ConeRoof','BarrelVault']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -69,6 +69,21 @@ def cells(kind,N):
         for x in range(N):
             for y in range(N):
                 if r<math.hypot(x+0.5,y+0.5)<=N: out.add((x,y,0))
+    elif kind=='ConeRoof':
+        # a quarter of a cone roof, a shell one cell thick: its point above the corner (0,0) N up, its edge N from it
+        sx,sy,sz=N,N,N
+        for x in range(N):
+            for z in range(N):
+                dmin=math.hypot(x,z); dmax=math.hypot(x+1,z+1)
+                if dmin>=N: continue
+                lo=N*(1-min(dmax,N)/N); hi=N*(1-dmin/N)
+                for y in range(int(math.floor(lo)),int(math.ceil(hi))):
+                    if 0<=y<N: out.add((x,y,z))
+    elif kind=='BarrelVault':
+        # a quarter of a tunnel's ceiling: the quarter curved wall's arc standing up (x, y), N long
+        sx,sy,sz=N,N,N
+        for (x,y) in ring(N,N,0,0,N):
+            for z in range(N): out.add((x,y,z))
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
