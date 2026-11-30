@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','Sphere','HalfSphere','QuarterSphere','Octagon']  # (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon)
+KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','Octagon']  # (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -55,10 +55,6 @@ def cells(kind,N):
     elif kind=='RoundFloor':
         sx,sy,sz=N,1,N
         for (x,z) in disc(N,N,N/2,N/2,N/2): out.add((x,0,z))
-    elif kind=='Sphere':
-        sx,sy,sz=N,N,N; out=shell(N,N,N,(N/2,N/2,N/2),N/2-0.5)
-    elif kind=='HalfSphere':
-        sx,sy,sz=N,N//2,N; out=shell(N,N//2,N,(N/2,0,N/2),N/2-0.5)
     elif kind=='QuarterSphere':
         sx,sy,sz=N,N//2,N//2; out=shell(N,N//2,N//2,(N/2,0,0),N/2-0.5)
     elif kind=='Octagon':
