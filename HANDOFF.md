@@ -2031,7 +2031,15 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
-   terrainVoxelObject / voxelBlueprintConfig). After #6.
+   terrainVoxelObject / voxelBlueprintConfig). After #6. DONE 2026-11-30 01:07 (see the New shapes entry above).
+8. **Building templates** (owner 2026-11-30 08:26 "how hard would it be to make full sized building templates in the
+   game? where you build a structure, the mod takes a snap shot of it and then lets you put down an exact copy of it
+   later?"): an idea for the list, not started. Big job. Parts: (a) read the building voxels (materials 128+) in a
+   picked box from the world's chunks: not researched yet; (b) save them per player (cells + material per cell, a file);
+   (c) place: the server writes them, many materials per copy (one placement = one material today), and the cost comes
+   out of the bag (or Free build); (d) a preview: possible now that the preview holder grows (a house is far more cells
+   than an 8m piece: check memory and speed); (e) turning in 90 degree steps. Furniture, chests and other placed
+   objects are separate world objects: a second step at best. A first version could be voxels only, no furniture.
 17:16 owner "#10 make it its own feature": 0.15.452 features/building.lua (the Building tab: Free build switch,
 Bigger altar areas, remembered spots, forget buttons; channel "build"; saved switches building.json, copied once from
 experimental.json; PvP through the new core/pvp_state.lua, set by experimental.lua's apply), all Free build code taken
