@@ -2045,6 +2045,12 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    **Ice Block on its own material 213, 2026-11-30 12:15 - 13:45 (WORKS: owner 13:21 "it looks like it works
    surprisingly", 13:32 "it gives me ice block back, texture looks good", 13:45 after a save and restart of both "ice
    looks like its still there"; local only, DLL 92222de9, git cb6deca).**
+   OPEN (owner 13:50 "that's not much really if you consider the developers might add more of their own in the
+   future ... I think this requires more research"): research the 256 material limit properly. So far only the type
+   information (keen::VoxelMaterialId 1 byte; materialGuids, voxelMaterialFeedbackIds StaticArray<..., 256>;
+   WorldCollision.materialIds BlobArray<uint8>). Not yet looked at: the voxel data itself (in memory: VoxelWorldLevel,
+   voxel chunks; in the save world0.ksd; the GPU format), the network messages that change voxels, whether any byte
+   next to the material is free (e.g. for variants of one material).
    - Owner: an ice building block (not ground) from the game's ice texture, his pick C = "coldheights ice1 base"
      (the Ice ground material 57 has ice2, ice3, ice1 base); recipe Ice x1 (Build_TerrainMaterial_T5_Ice 1e063ee2,
      the only ice item); 12:35 "I don't want to reuse an existing one" (a first build on the unused material 134
