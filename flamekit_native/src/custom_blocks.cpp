@@ -69,6 +69,7 @@ unsigned ZSTD_isError(size_t code);
 namespace {
 constexpr const char* kMod = "flamekit blocks";
 
+constexpr int kLastGameBuildingMaterial = 212;  // the game's building materials: 128-212 (2026-11-30)
 constexpr uint32_t kTypeItemInfo = 0xb5ce8765u, kTypeUiTexture = 0xf9e86997u, kTypeItemRegistry = 0x72ab39b6u,
                    kTypeUiBundle = 0xfef918b8u;
 
@@ -125,16 +126,6 @@ struct Block {
     uint32_t desc_id = 0;
     mutable std::atomic<uint32_t> src_desc_id{0};
 };
-// (12:35) the Ice Block, for when material 213 works
-#if 0
-    // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
-    // 12:17 "lets try just C first": coldheights ice1 base) a building block of the game's unused building material 134
-    // ("white", DEPRECATED, no item; GUID from VoxelWorldResource.materialGuids), a copy of the Granite block (T5, the
-    // same region); its look: ensure_ice_textures (the ice texture put on material 134 in memory, client only)
-    {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
-     "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
-     "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 134, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
-#endif
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
      "Block_T5_Stone_Granite_CityWall_FK", "Granite City Wall", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
@@ -206,8 +197,13 @@ Block kBlocks[] = {
     {"df5e9432-55a8-4cc8-bbf6-de04c7fa587f", "a7f4dbd8-c1ad-4e28-826e-6ddc6829562b", "f2577a88-ff8b-4b41-8887-c9bf6f3f6c0a",
      "Build_TerrainMaterial_Celesthium_FK", "Celesthium Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
      "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 2, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
-    // (owner 2026-11-30 12:35 "I don't want to reuse an existing one") the Ice Block waits for its own material number
-    // (213, past the game's 212; see ICE below): its entry is kept in kIceBlockLater until that works
+    // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
+    // 12:17 "lets try just C first": coldheights ice1 base; 12:35 "I don't want to reuse an existing one") a building
+    // block of its own material number 213 (the game's building materials end at 212; see "material 213" below): a copy
+    // of the Granite block (T5, the same region); its material definition (sounds, physics) is Granite's (6dbedd17)
+    {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
+     "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 213, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -1222,8 +1218,7 @@ void ensure_reach(const KMap& im) {
     if (changed) say(fklog::kInfo, "placement reach: %d build shapes and hammers now reach %.0f m", changed, kReach);
 }
 
-void ensure_ice_textures(const KMap& im);  // (below: the Ice Block's look)
-void ice_diag_base(const KMap& im);  // TEMPORARY (ice diag)
+void find_building_table(const KMap& im);  // (below: material 213)
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -1273,8 +1268,7 @@ void ensure_items(uint8_t* reg) {
     ensure_big_items(reg, im);
     ensure_blueprint_list(reg);
     ensure_reach(im);
-    // (12:35: not material 134 after all) ensure_ice_textures(im);
-    ice_diag_base(im);  // TEMPORARY (ice diag)
+    find_building_table(im);
 }
 
 // ---- recipes ----
@@ -1771,6 +1765,7 @@ void ensure_digging(uint8_t* reg) {
     {
         uint8_t* arr = const_cast<uint8_t*>(rel(data + 8));
         const uint32_t n = rel_n(data + 8);
+        std::vector<const Block*> added;
         for (const Block& b : kBlocks) {
             if (b.material < 128) {
                 // (2026-11-29) a ground material: terrainConfigs (184 B each, +32 its KnowledgeQueryData); Coal's,
@@ -1785,6 +1780,10 @@ void ensure_digging(uint8_t* reg) {
             uint8_t* cfg = nullptr;
             for (uint32_t i = 0; arr && i < n && i < 256; ++i)
                 if (arr[i * 180] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * 180;
+            if (!cfg && b.material > kLastGameBuildingMaterial) {
+                added.push_back(&b);  // a material of its own: an entry is added (below)
+                continue;
+            }
             static const uint8_t none[12] = {};
             const bool ok = cfg && emf::api()->write_memory && emf::api()->write_memory(cfg + 0x20, none, sizeof none);
             say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (material %u) %s", b.debug_name, b.material,
@@ -1799,6 +1798,38 @@ void ensure_digging(uint8_t* reg) {
                                    (emf::api()->write_memory && emf::api()->write_memory(cfg + 4, b.g, 16));
                 say(given ? fklog::kInfo : fklog::kWarn, "removing: %s (material %u) %s (it was item %s)", b.debug_name, b.material,
                     given ? "gives itself back" : "could NOT be changed: removing it gives another item", before.c_str());
+            }
+        }
+        // (2026-11-30 12:35, material 213) A material of FlameKit's own has no entry: the build menu would not show it
+        // (no entry, no knowledgeQuery to pass) and removing it would give nothing. The list (data +8, a rel field to 180 B
+        // entries) is copied next to the resource with one entry more per such material: Granite's (192: hardness,
+        // health points, rate) with its number, itself as materialItem and the empty query.
+        if (!added.empty() && arr && n > 0 && n < 256) {
+            const uint8_t* like = arr;
+            for (uint32_t i = 0; i < n; ++i)
+                if (arr[i * 180] == 192 - 128) like = arr + i * 180;
+            const uint32_t total = n + static_cast<uint32_t>(added.size());
+            uint8_t* grown = static_cast<uint8_t*>(alloc_near(data, total * 180 + 16));
+            const int64_t d = grown ? grown - (data + 8) : 0;
+            if (!grown || d < INT32_MIN || d > INT32_MAX) {
+                say(fklog::kWarn, "removing: no memory near the removal list: FlameKit's own materials are not in it");
+            } else {
+                std::memcpy(grown, arr, n * 180);
+                for (size_t k = 0; k < added.size(); ++k) {
+                    uint8_t* e = grown + (n + k) * 180;
+                    std::memcpy(e, like, 180);
+                    e[0] = static_cast<uint8_t>(added[k]->material - 128);
+                    std::memcpy(e + 4, added[k]->g, 16);
+                    std::memset(e + 0x20, 0, 12);
+                }
+                uint8_t field[8];
+                const int32_t r32 = static_cast<int32_t>(d);
+                std::memcpy(field, &r32, 4);
+                std::memcpy(field + 4, &total, 4);
+                const bool ok = emf::api()->write_memory && emf::api()->write_memory(data + 8, field, 8);
+                for (const Block* b : added)
+                    say(ok ? fklog::kInfo : fklog::kWarn, "removing / build menu: %s (material %u, its own) %s", b->debug_name, b->material,
+                        ok ? "has an entry now (as Granite's; gives itself back, shown to every player who has it)" : "could NOT get an entry");
             }
         }
     }
@@ -2323,50 +2354,80 @@ bool remap_key(const uint8_t* key, uint8_t* k) {
         }
     return false;
 }
-// (2026-11-30 12:40, TEMPORARY diagnostic for the Ice Block's own material 213) Which handle the resource system gives
-// the building and ground drawing tables, the voxel worlds and the digging settings, and what resolving a handle
-// (system +0x7e8, called by 0x1410806a0: out {pointer, ?, ?}) returns for them, and who asks.
+// ---- material 213 (2026-11-30 12:35, owner: the Ice Block's own material number, "I don't want to reuse an existing
+// one") ----
+// The game's resources are looked up by key (GUID + type: system +0x7d8, a handle) and then resolved (system +0x7e8,
+// called by 0x1410806a0: out {pointer, size (8 B), flags}). 12:58 log: on joining a world the game looks up and
+// resolves the building drawing table (BuildingMaterialBlendingResource 15506ca1, type bea8708a, 792524 B), the ground
+// one, the voxel world (VoxelWorldResource 509feadb, type 75f48072, twice) and the removal settings. A FlameKit block
+// of a material past the game's 212 needs: its number in the voxel world's materialGuids (+0x1c, 16 B per number; a
+// SolidVoxelMaterial: sounds, physics), written in place as the world is resolved; a drawing entry (the table, a
+// bigger copy given instead of the game's: build_ice_table); a removal entry (ensure_digging).
 struct Watched {
     std::atomic<uint32_t> type{0}, handle{0};
 };
-Watched g_watch[16];
-std::atomic<int> g_watch_n{0}, g_rd_said{0};
-bool watched_type(uint32_t t) { return t == 0xbea8708au || t == 0xdbfc162cu || t == 0x75f48072u || t == 0xc9ce5b84u; }
+Watched g_watch[32];
+std::atomic<int> g_watch_n{0};
+constexpr uint32_t kTypeVoxelWorld = 0x75f48072u;
+bool watched_type(uint32_t t) { return t == 0xbea8708au || t == kTypeVoxelWorld; }
+uint32_t watched_handle_type(uint32_t h) {
+    for (int i = 0; i < g_watch_n.load() && i < 32; ++i)
+        if (g_watch[i].handle.load() == h) return g_watch[i].type.load();
+    return 0;
+}
 using Resolve = void* (*)(void* out, void* system, uint32_t handle);
 Resolve g_resolve = nullptr;
-std::atomic<const uint8_t*> g_bld_mem{nullptr};  // the building drawing table in memory (ice_diag_base)
-std::atomic<uint64_t> g_resolves{0};
+std::atomic<const uint8_t*> g_bld_mem{nullptr};  // the game's building drawing table in memory (find_building_table)
+std::atomic<uint8_t*> g_bld_new{nullptr};        // FlameKit's bigger copy
+std::atomic<uint64_t> g_bld_new_size{0};
+std::mutex g_bld_mx;
+uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size);  // (below)
+void world_materials(uint8_t* w, uint64_t size) {
+    if (!w || size < 0x1c + 256 * 16) return;
+    static const uint8_t zero[16] = {};
+    for (const Block& bl : kBlocks) {
+        if (bl.material <= kLastGameBuildingMaterial) continue;
+        uint8_t* g = w + 0x1c + bl.material * 16;
+        if (std::memcmp(g, bl.mg, 16) == 0) continue;
+        if (std::memcmp(g, zero, 16) != 0) {
+            say(fklog::kWarn, "material %u: the voxel world already has a material there (%s): %s not added", bl.material,
+                emf::guid_to_text(g).c_str(), bl.debug_name);
+            continue;
+        }
+        const bool ok = emf::api()->write_memory && emf::api()->write_memory(g, bl.mg, 16);
+        say(ok ? fklog::kInfo : fklog::kWarn, "material %u: %s in the voxel world (%s)", bl.material, ok ? "added" : "could NOT be added",
+            bl.debug_name);
+    }
+}
 void* resolve_detour(void* out, void* system, uint32_t handle) {
     void* r = g_resolve(out, system, handle);
-    const uint64_t nres = g_resolves.fetch_add(1);
-    if (out) {
-        const uint64_t* o = static_cast<const uint64_t*>(out);
-        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        const uintptr_t ra = reinterpret_cast<uintptr_t>(_ReturnAddress());
-        if (nres < 6)
-            say(fklog::kInfo, "ice diag: resolve #%llu handle %08x -> %p, +8 %016llx, +0x10 %016llx (caller exe+0x%llx)",
-                static_cast<unsigned long long>(nres + 1), handle, reinterpret_cast<void*>(o[0]), static_cast<unsigned long long>(o[1]),
-                static_cast<unsigned long long>(o[2]), static_cast<unsigned long long>(ra - base));
-        const uint8_t* b = g_bld_mem.load();
-        if (b && reinterpret_cast<const uint8_t*>(o[0]) == b) {
-            static std::atomic<int> said{0};
-            if (said.fetch_add(1) < 20)
-                say(fklog::kInfo, "ice diag: the BUILDING TABLE resolved (handle %08x, +8 %016llx, +0x10 %016llx, caller exe+0x%llx, resolve #%llu)",
-                    handle, static_cast<unsigned long long>(o[1]), static_cast<unsigned long long>(o[2]),
-                    static_cast<unsigned long long>(ra - base), static_cast<unsigned long long>(nres + 1));
+    if (!out || !handle) return r;
+    uint64_t* o = static_cast<uint64_t*>(out);
+    uint8_t* p = reinterpret_cast<uint8_t*>(o[0]);
+    if (!p) return r;
+    const uint32_t t = watched_handle_type(handle);
+    if (t == kTypeVoxelWorld) world_materials(p, o[1]);
+    const uint8_t* bm = g_bld_mem.load();
+    if (bm && p == bm) {
+        uint8_t* nb = g_bld_new.load();
+        if (!nb) {
+            std::lock_guard<std::mutex> l(g_bld_mx);
+            nb = g_bld_new.load();
+            if (!nb) {
+                size_t ns = 0;
+                nb = build_ice_table(bm, static_cast<size_t>(o[1]), &ns);
+                if (nb) {
+                    g_bld_new_size = ns;
+                    g_bld_new = nb;
+                }
+            }
         }
-    }
-    if (handle && out && g_rd_said.load() < 60) {
-        for (int i = 0; i < g_watch_n.load() && i < 16; ++i) {
-            if (g_watch[i].handle.load() != handle) continue;
-            const uint64_t* o = static_cast<const uint64_t*>(out);
-            const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-            const uintptr_t ra = reinterpret_cast<uintptr_t>(_ReturnAddress());
-            if (g_rd_said.fetch_add(1) < 60)
-                say(fklog::kInfo, "ice diag: resolve type %08x handle %08x -> %p, +8 %016llx, +0x10 %016llx (caller exe+0x%llx)",
-                    g_watch[i].type.load(), handle, reinterpret_cast<void*>(o[0]), static_cast<unsigned long long>(o[1]),
-                    static_cast<unsigned long long>(o[2]), static_cast<unsigned long long>(ra - base));
-            break;
+        if (nb) {
+            o[0] = reinterpret_cast<uint64_t>(nb);
+            o[1] = g_bld_new_size.load();
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 5) say(fklog::kInfo, "material 213: the game gets FlameKit's building drawing table (%llu bytes)",
+                                           static_cast<unsigned long long>(o[1]));
         }
     }
     return r;
@@ -2375,16 +2436,15 @@ void* key_impl_detour(void* out, void* system, const uint8_t* key) {
     if (key && watched_type(*reinterpret_cast<const uint32_t*>(key + 16))) {
         void* r = g_key_impl(out, system, key);
         const uint32_t h = out ? *static_cast<const uint32_t*>(out) : 0, t = *reinterpret_cast<const uint32_t*>(key + 16);
+        static std::mutex mx;
+        std::lock_guard<std::mutex> l(mx);
         const int n = g_watch_n.load();
         bool seen = false;
-        for (int i = 0; i < n && i < 16; ++i) seen = seen || g_watch[i].handle.load() == h;
-        if (!seen && n < 16) {
+        for (int i = 0; i < n && i < 32; ++i) seen = seen || g_watch[i].handle.load() == h;
+        if (h && !seen && n < 32) {
             g_watch[n].type = t;
             g_watch[n].handle = h;
             g_watch_n = n + 1;
-            const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-            say(fklog::kInfo, "ice diag: lookup type %08x %s -> handle %08x (caller exe+0x%llx)", t, emf::guid_to_text(key).c_str(), h,
-                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(_ReturnAddress()) - base));
         }
         return r;
     }
@@ -2407,11 +2467,11 @@ void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
         const bool ok = impl && emf::hook_address("flamekit: resource system key lookup (blocks)", impl,
                                                   reinterpret_cast<void*>(&key_impl_detour), reinterpret_cast<void**>(&g_key_impl));
         say(ok ? fklog::kInfo : fklog::kWarn, "preview: the resource system's own key lookup %s", ok ? "hooked" : "NOT hooked");
-        if (!g_dedicated) {  // TEMPORARY (ice diag)
+        {  // (material 213) resolving a handle
             void* res = *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + 0x7e8);
-            const bool rok = res && emf::hook_address("flamekit: resource system resolve (ice diag)", res,
+            const bool rok = res && emf::hook_address("flamekit: resource system resolve (blocks)", res,
                                                       reinterpret_cast<void*>(&resolve_detour), reinterpret_cast<void**>(&g_resolve));
-            say(rok ? fklog::kInfo : fklog::kWarn, "ice diag: resolve %s", rok ? "hooked" : "NOT hooked");
+            say(rok ? fklog::kInfo : fklog::kWarn, "material 213: the resource system's resolve %s", rok ? "hooked" : "NOT hooked (no own materials)");
         }
         if (ok) return g_key_impl ? key_impl_detour(out, system, key) : g_key_lookup(out, system, key);
     }
@@ -3217,20 +3277,24 @@ void find_donor() {
 
 // The source items' data sizes, from the game's data index (enshrouded.kfc / enshrouded_server.kfc): a record's size
 // is the resource as the game holds it in memory.
-// (2026-11-30 12:17) The Ice Block's look. Building materials are drawn from BuildingMaterialBlendingResource (one in
-// the game, type 0xbea8708a): renderingDataBlock (+4: data 392 B per material 128 + layer, 6 texture sets of 60 B: side,
-// top, bottom, edge, edgeTop, noise; patchPoints of 16 B: type +0 (0 texture), offset +4, parameterIndex +0xc;
-// textures of 96 B: RenderStreamedTexture (width, height, levels, format, content, mipTailContent, mipChainContentRanges
-// +0x48 (Range32, 8 B), debugName +0x50, category +0x58)). The ground's ice is in WorldMaterialBlending2Resource (type
-// 0xdbfc162c, renderingTextureDataBlock +0x88): "PbrMaterial_env_coldheights_ice1_base_*". Material 134 ("white",
-// DEPRECATED, no item, its own 35 textures) gets them: its baseSide albedo, roughness, normal, height and ao entries
-// become the ice ones (the ranges written where the old ones were, the debug name in what is left of the old one; same
-// size, nothing moves) and all its sets point at the side's. Both resources are read from the data files at start; the
-// one in memory is found at the same place relative to an item (the game holds its resources as one image, a record's
-// place in enshrouded.kfc), checked byte for byte, then changed (client only).
+// (2026-11-30 12:17-13:05) The Ice Block's look (material 213). Building materials are drawn from
+// BuildingMaterialBlendingResource (one in the game, type 0xbea8708a): layerCount +0 (85: 128-212), renderingDataBlock +4
+// {debugName, typeSignatureHash, data +0xc (392 B per material 128 + layer, room for all 128), patchPoints +0x14 (16 B:
+// type +0 (0 texture, 1 texture feedback), offset +4, size +8, parameterIndex +0xc), textures +0x1c (96 B:
+// RenderStreamedTexture: width, height, levels, format, content, mipTailContent, mipChainContentRanges +0x48 (Range32,
+// 8 B), debugName +0x50, category +0x58), textureFeedbacks +0x24 (8 B: a list of texture indices)}. Its sets of 60 B per
+// material: side, top, bottom, edge, edgeTop, noise (albedo +0xc, metallic +0x10, roughness +0x14, reflectance +0x18,
+// normal +0x1c, height +0x20, ao +0x24, feedback +0x28). The ground's ice is in WorldMaterialBlending2Resource (type
+// 0xdbfc162c, renderingTextureDataBlock +0x88): "PbrMaterial_env_coldheights_ice1_base_*" (owner's pick C).
+// FlameKit's copy (build_ice_table): the game's table, then its patchPoints, textures and textureFeedbacks again with
+// more at their ends (the copied textures' and feedbacks' own fields made to point where they pointed before), the ice
+// textures (their ranges and names after them), material 213 = layer 85: the data of the unused "white" (134, a plain
+// building material) and its 40 patch points, its textures the ice ones (metallic and reflectance: white's), one
+// feedback for them; layerCount 86. The game is given the copy when it resolves the table (resolve_detour), so nothing
+// in the game's own memory changes. Both tables are read from the data files at start (client only).
 struct IceTex {
     bool ready = false;
-    uint32_t src_at = 0, bld_at = 0;  // kBlocks[0]'s source item's place, and the building materials'
+    uint32_t src_at = 0, bld_at = 0;  // kBlocks[0]'s source item's place, and the building table's
     std::vector<uint8_t> bld, gnd;    // the two resources as in the files
 };
 IceTex g_ice;
@@ -3251,96 +3315,154 @@ void read_ice_textures(Kfc& k) {
         }
     }
     g_ice.ready = got_b && got_g && got_s;
-    say(g_ice.ready ? fklog::kInfo : fklog::kWarn, "ice: the building and ground materials %s (%zu, %zu bytes)",
-        g_ice.ready ? "read" : "NOT read: the Ice Block looks white", g_ice.bld.size(), g_ice.gnd.size());
+    say(g_ice.ready ? fklog::kInfo : fklog::kWarn, "material 213: the building and ground drawing tables %s (%zu, %zu bytes)",
+        g_ice.ready ? "read" : "NOT read: the Ice Block will not show right", g_ice.bld.size(), g_ice.gnd.size());
 }
 // The resource's rel field at `f` (an i32 offset from the field, then a u32 count) as an offset in `r`, or -1.
-int64_t rel_at(const std::vector<uint8_t>& r, size_t f, uint32_t* n = nullptr) {
-    if (f + 8 > r.size()) return -1;
+int64_t rel_at(const uint8_t* r, size_t size, size_t f, uint32_t* n = nullptr) {
+    if (f + 8 > size) return -1;
     int32_t o;
-    std::memcpy(&o, &r[f], 4);
-    if (n) std::memcpy(n, &r[f + 4], 4);
+    std::memcpy(&o, r + f, 4);
+    if (n) std::memcpy(n, r + f + 4, 4);
     return o ? static_cast<int64_t>(f) + o : -1;
 }
-void set_rel_at(std::vector<uint8_t>& r, size_t f, size_t to, uint32_t n) {
+void set_rel_at(uint8_t* r, size_t f, size_t to, uint32_t n) {
     const int32_t o = static_cast<int32_t>(static_cast<int64_t>(to) - static_cast<int64_t>(f));
-    std::memcpy(&r[f], &o, 4);
-    std::memcpy(&r[f + 4], &n, 4);
+    std::memcpy(r + f, &o, 4);
+    std::memcpy(r + f + 4, &n, 4);
 }
 // The index of the texture called `name` in the block at `blk` (its textures +0x1c), or -1.
-int64_t tex_named(const std::vector<uint8_t>& r, size_t blk, const std::string& name, size_t* at = nullptr) {
+int64_t tex_named(const uint8_t* r, size_t size, size_t blk, const std::string& name, size_t* at = nullptr) {
     uint32_t n = 0;
-    const int64_t tp = rel_at(r, blk + 0x1c, &n);
-    if (tp < 0 || tp + static_cast<int64_t>(n) * 96 > static_cast<int64_t>(r.size())) return -1;
+    const int64_t tp = rel_at(r, size, blk + 0x1c, &n);
+    if (tp < 0 || tp + static_cast<int64_t>(n) * 96 > static_cast<int64_t>(size)) return -1;
     for (uint32_t i = 0; i < n; ++i) {
         uint32_t len = 0;
-        const int64_t np = rel_at(r, tp + i * 96 + 0x50, &len);
-        if (np >= 0 && len == name.size() && np + len <= static_cast<int64_t>(r.size()) && std::memcmp(&r[np], name.data(), len) == 0) {
+        const int64_t np = rel_at(r, size, tp + i * 96 + 0x50, &len);
+        if (np >= 0 && len == name.size() && np + len <= static_cast<int64_t>(size) && std::memcmp(r + np, name.data(), len) == 0) {
             if (at) *at = static_cast<size_t>(tp + i * 96);
             return i;
         }
     }
     return -1;
 }
-// The changed building materials resource (a copy), or an empty one.
-std::vector<uint8_t> ice_patched() {
-    std::vector<uint8_t> nb = g_ice.bld;
-    const std::vector<uint8_t>& gd = g_ice.gnd;
+uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
+    constexpr uint32_t kLayer = 213 - 128, kWhite = 134 - 128;
+    const uint8_t* g = g_ice.gnd.data();
+    const size_t gs = g_ice.gnd.size();
+    if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
+        say(fklog::kWarn, "material 213: the game's building drawing table is not the one in the data files: kept");
+        return nullptr;
+    }
+    uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
+    const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
+                  fp = rel_at(b, n, 4 + 0x24, &fn);
+    const uint32_t layers = *reinterpret_cast<const uint32_t*>(b);
+    if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kLayer || dn < (kLayer + 1) * 392) {
+        say(fklog::kWarn, "material 213: the building drawing table is not laid out as expected (%u materials, data %u B): kept", layers, dn);
+        return nullptr;
+    }
+    // the ice textures in the ground table, and the white material's metallic and reflectance
     const char* const kField[] = {"albedo", "roughness", "normal", "height", "ao"};
-    const std::string white = "Building__DEPRECATED_building_material_white_baseSide_", ice = "PbrMaterial_env_coldheights_ice1_base_";
-    uint32_t side[5] = {};
+    const std::string ice = "PbrMaterial_env_coldheights_ice1_base_", white = "Building__DEPRECATED_building_material_white_baseSide_";
+    size_t tg[5];
+    uint32_t extra = 0;  // bytes of the ice textures' ranges and names
     for (int f = 0; f < 5; ++f) {
-        size_t tw = 0, tg = 0;
-        const int64_t iw = tex_named(nb, 4, white + kField[f], &tw), ig = tex_named(gd, 0x88, ice + kField[f], &tg);
-        if (iw < 0 || ig < 0) {
-            say(fklog::kWarn, "ice: the texture %s%s or %s%s was not found", white.c_str(), kField[f], ice.c_str(), kField[f]);
-            return {};
+        if (tex_named(g, gs, 0x88, ice + kField[f], &tg[f]) < 0) {
+            say(fklog::kWarn, "material 213: the ice texture %s%s was not found", ice.c_str(), kField[f]);
+            return nullptr;
         }
-        uint32_t nw = 0, lw = 0, mg = 0, lg = 0;
-        const int64_t rw = rel_at(nb, tw + 0x48, &nw), sw = rel_at(nb, tw + 0x50, &lw), rg = rel_at(gd, tg + 0x48, &mg);
-        rel_at(gd, tg + 0x50, &lg);
-        // the old ranges and name one after the other: the room for the new ranges and what is left of the name
-        if (rw < 0 || sw != rw + static_cast<int64_t>(nw) * 8 || rg < 0 || mg * 8 + 8 > nw * 8 + lw) {
-            say(fklog::kWarn, "ice: no room for the %s texture (ranges %u -> %u, name %u)", kField[f], nw, mg, lw);
-            return {};
-        }
-        const uint32_t room = nw * 8 + lw;
-        std::memcpy(&nb[tw], &gd[tg], 96);
-        std::memcpy(&nb[rw], &gd[rg], mg * 8);
-        set_rel_at(nb, tw + 0x48, rw, mg);
-        set_rel_at(nb, tw + 0x50, rw + mg * 8, room - mg * 8);
-        side[f] = static_cast<uint32_t>(iw);
+        uint32_t m = 0, l = 0;
+        rel_at(g, gs, tg[f] + 0x48, &m);
+        rel_at(g, gs, tg[f] + 0x50, &l);
+        extra += m * 8 + l + 1 + 16;
     }
-    const int64_t metal = tex_named(nb, 4, white + "metallic"), refl = tex_named(nb, 4, white + "reflectance");
-    if (metal < 0 || refl < 0) return {};
-    // every texture of material 134's five sets: the side's (0x0c albedo, 0x10 metallic, 0x14 roughness, 0x18
-    // reflectance, 0x1c normal, 0x20 height, 0x24 ao)
-    uint32_t pn = 0;
-    const int64_t pp = rel_at(nb, 4 + 0x14, &pn);
-    if (pp < 0 || pp + static_cast<int64_t>(pn) * 16 > static_cast<int64_t>(nb.size())) return {};
-    const uint32_t lo = (134 - 128) * 392, hi = lo + 5 * 60;
-    int changed = 0;
+    const int64_t metal = tex_named(b, n, 4, white + "metallic"), refl = tex_named(b, n, 4, white + "reflectance");
+    if (metal < 0 || refl < 0) {
+        say(fklog::kWarn, "material 213: the white material's textures were not found");
+        return nullptr;
+    }
+    // the white material's patch points
+    std::vector<uint32_t> wp;
     for (uint32_t i = 0; i < pn; ++i) {
-        uint8_t* e = &nb[pp + i * 16];
         uint32_t off;
-        std::memcpy(&off, e + 4, 4);
-        if (e[0] != 0 || off < lo || off >= hi) continue;
-        int64_t to = -1;
-        switch ((off - lo) % 60) {
-        case 0x0c: to = side[0]; break;
-        case 0x10: to = metal; break;
-        case 0x14: to = side[1]; break;
-        case 0x18: to = refl; break;
-        case 0x1c: to = side[2]; break;
-        case 0x20: to = side[3]; break;
-        case 0x24: to = side[4]; break;
-        }
-        if (to < 0) continue;
-        const uint32_t v = static_cast<uint32_t>(to);
-        std::memcpy(e + 12, &v, 4);
-        ++changed;
+        std::memcpy(&off, b + pp + i * 16 + 4, 4);
+        if (off >= kWhite * 392 && off < (kWhite + 1) * 392) wp.push_back(i);
     }
-    say(fklog::kInfo, "ice: material 134's textures: 5 made ice, %d uses pointed at them", changed);
+    if (wp.empty() || wp.size() > 64) return nullptr;
+    auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
+    const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size()) * 16), at_f = up(at_t + (tn + 5) * 96),
+                 at_l = up(at_f + (fn + 1) * 8), at_x = up(at_l + 7 * 4), total = up(at_x + extra);
+    uint8_t* nb = static_cast<uint8_t*>(alloc(total));
+    if (!nb) return nullptr;
+    std::memcpy(nb, b, n);
+    // patchPoints: the game's, then material 213's (white's at its place: textures the ice ones, the feedback the new one)
+    std::memcpy(nb + at_p, b + pp, pn * 16);
+    for (size_t k = 0; k < wp.size(); ++k) {
+        uint8_t* e = nb + at_p + (pn + k) * 16;
+        std::memcpy(e, b + pp + wp[k] * 16, 16);
+        uint32_t off, idx;
+        std::memcpy(&off, e + 4, 4);
+        off += (kLayer - kWhite) * 392;
+        std::memcpy(e + 4, &off, 4);
+        if (e[0] == 1) {
+            idx = fn;
+        } else {
+            switch ((off - kLayer * 392) % 60) {
+            case 0x0c: idx = tn + 0; break;
+            case 0x14: idx = tn + 1; break;
+            case 0x1c: idx = tn + 2; break;
+            case 0x20: idx = tn + 3; break;
+            case 0x24: idx = tn + 4; break;
+            case 0x10: idx = static_cast<uint32_t>(metal); break;
+            default: idx = static_cast<uint32_t>(refl); break;
+            }
+        }
+        std::memcpy(e + 12, &idx, 4);
+    }
+    set_rel_at(nb, 4 + 0x14, at_p, pn + static_cast<uint32_t>(wp.size()));
+    // textures: the game's (their ranges and names still where they were), then the five ice ones
+    std::memcpy(nb + at_t, b + tp, tn * 96);
+    for (uint32_t i = 0; i < tn; ++i)
+        for (size_t f : {size_t(0x48), size_t(0x50)}) {
+            uint32_t c = 0;
+            const int64_t to = rel_at(b, n, tp + i * 96 + f, &c);
+            if (to >= 0) set_rel_at(nb, at_t + i * 96 + f, static_cast<size_t>(to), c);
+        }
+    size_t x = at_x;
+    for (int f = 0; f < 5; ++f) {
+        uint8_t* e = nb + at_t + (tn + f) * 96;
+        std::memcpy(e, g + tg[f], 96);
+        uint32_t m = 0, l = 0;
+        const int64_t rg = rel_at(g, gs, tg[f] + 0x48, &m), ng = rel_at(g, gs, tg[f] + 0x50, &l);
+        if (rg >= 0) std::memcpy(nb + x, g + rg, m * 8);
+        set_rel_at(nb, at_t + (tn + f) * 96 + 0x48, x, rg >= 0 ? m : 0);
+        if (rg < 0) std::memset(nb + at_t + (tn + f) * 96 + 0x48, 0, 8);
+        x = up(x + m * 8);
+        if (ng >= 0) std::memcpy(nb + x, g + ng, l);
+        nb[x + l] = 0;
+        set_rel_at(nb, at_t + (tn + f) * 96 + 0x50, x, ng >= 0 ? l : 0);
+        x = up(x + l + 1);
+    }
+    set_rel_at(nb, 4 + 0x1c, at_t, tn + 5);
+    // textureFeedbacks: the game's, then one for material 213's textures
+    std::memcpy(nb + at_f, b + fp, fn * 8);
+    for (uint32_t i = 0; i < fn; ++i) {
+        uint32_t c = 0;
+        const int64_t to = rel_at(b, n, fp + i * 8, &c);
+        if (to >= 0) set_rel_at(nb, at_f + i * 8, static_cast<size_t>(to), c);
+    }
+    const uint32_t list[7] = {tn, tn + 1, tn + 2, tn + 3, tn + 4, static_cast<uint32_t>(metal), static_cast<uint32_t>(refl)};
+    std::memcpy(nb + at_l, list, sizeof list);
+    set_rel_at(nb, at_f + fn * 8, at_l, 7);
+    set_rel_at(nb, 4 + 0x24, at_f, fn + 1);
+    // material 213's data: white's (texture indices are set from the patch points), and one more material
+    std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
+    const uint32_t layers2 = kLayer + 1;
+    std::memcpy(nb, &layers2, 4);
+    *out_size = total;
+    say(fklog::kInfo, "material 213: building drawing table copied (%zu -> %zu B): %zu patch points and 5 ice textures added, 86 materials",
+        n, total, wp.size());
     return nb;
 }
 bool readable(const uint8_t* p, size_t n) {
@@ -3351,36 +3473,10 @@ bool readable(const uint8_t* p, size_t n) {
     }
     return true;
 }
-void ensure_ice_textures(const KMap& im) {
-    static bool done = false;
-    if (done || g_dedicated || !g_ice.ready) return;
-    done = true;
-    const int64_t s = find_key(im, kBlocks[0].src_id);
-    const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
-    if (!src) return;
-    uint8_t* mem = const_cast<uint8_t*>(src) - g_ice.src_at + g_ice.bld_at;
-    const size_t n = g_ice.bld.size();
-    if (!readable(mem, n) || std::memcmp(mem, g_ice.bld.data(), n) != 0) {
-        say(fklog::kWarn, "ice: the building materials were not found in memory where expected: the Ice Block looks white");
-        return;
-    }
-    const std::vector<uint8_t> nb = ice_patched();
-    if (nb.size() != n) return;
-    int writes = 0;
-    bool ok = true;
-    for (size_t i = 0; i < n;) {
-        if (nb[i] == mem[i]) { ++i; continue; }
-        size_t j = i;
-        while (j < n && nb[j] != mem[j]) ++j;
-        ok = ok && emf::api()->write_memory && emf::api()->write_memory(mem + i, nb.data() + i, j - i);
-        ++writes;
-        i = j;
-    }
-    say(ok ? fklog::kInfo : fklog::kWarn, "ice: material 134 %s (%d pieces written)", ok ? "has the ice textures" : "could NOT be changed", writes);
-}
-
-// TEMPORARY (ice diag): where the building drawing table would be if the game holds its resources as one image
-void ice_diag_base(const KMap& im) {
+// Where the game's building drawing table is in memory: the game holds its resources as one image, each at its place in
+// the data file (12:51 log: found there, byte for byte), so it is the first block's source item's address minus that
+// item's place plus the table's place. resolve_detour gives FlameKit's copy when the game resolves exactly that.
+void find_building_table(const KMap& im) {
     static bool done = false;
     if (done || g_dedicated || !g_ice.ready) return;
     done = true;
@@ -3388,12 +3484,9 @@ void ice_diag_base(const KMap& im) {
     const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
     if (!src) return;
     const uint8_t* mem = src - g_ice.src_at + g_ice.bld_at;
-    const bool r = readable(mem, g_ice.bld.size());
-    if (r && std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0) g_bld_mem = mem;
-    say(fklog::kInfo, "ice diag: %llu resolves so far", static_cast<unsigned long long>(g_resolves.load()));
-    say(fklog::kInfo, "ice diag: item %p at %u in the file; the building table would be at %p: %s", static_cast<const void*>(src),
-        g_ice.src_at, static_cast<const void*>(mem),
-        !r ? "not readable" : std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0 ? "THERE (same bytes)" : "readable, other bytes");
+    const bool found = readable(mem, g_ice.bld.size()) && std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0;
+    if (found) g_bld_mem = mem;
+    say(found ? fklog::kInfo : fklog::kWarn, "material 213: the game's building drawing table %s", found ? "found" : "NOT found: the Ice Block will not show right");
 }
 
 void read_source_sizes() {
