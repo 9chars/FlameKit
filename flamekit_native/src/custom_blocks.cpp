@@ -1593,6 +1593,61 @@ bool all_items() {
         if (!b.item_ok.load()) return false;
     return true;
 }
+// (owner 2026-11-30 14:56, option 2) A building shape places only materials of its own list: the build menu keeps a
+// record of 64 per list a shape points to (0x1403cca80; 14:52 log: records only for BuildingDefaultMaterials and
+// BuildingRoofMaterials) and takes the material from there. FlameKit's building blocks are in a list of their own, so
+// while the player has one of them picked (MaterialSelection.blueprintMaterialDefaultItemId, read each world step by
+// flamekit_native.cpp) it is put at the end of the game's list (the game's 61 + that one); picking a game block puts
+// the game's list back as it was.
+uint8_t* g_pick_pool = nullptr;      // the game's list that holds the building sources (BuildingDefaultMaterials)
+uint8_t g_pick_orig[8] = {};          // its block list field (+0x8) as the game had it
+bool g_pick_saved = false;
+uint32_t* g_pick_list = nullptr;      // FlameKit's copy: the game's blocks and room for one
+uint32_t g_pick_game_n = 0, g_pick_now = 0;
+void pick_building_material(uint32_t id) {
+    if (g_dedicated || !g_pick_pool || id == g_pick_now) return;
+    const Block* fk = nullptr;
+    for (const Block& b : kBlocks)
+        if (b.material >= 128 && b.id == id && b.item_ok.load()) fk = &b;
+    uint8_t* field = g_pick_pool + 0x8;
+    if (!g_pick_saved) {
+        std::memcpy(g_pick_orig, field, 8);
+        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(field));
+        g_pick_game_n = rel_n(field);
+        if (!m || g_pick_game_n == 0 || g_pick_game_n >= kPoolMax) {
+            say(fklog::kWarn, "build menu: the game's building list is not as expected (%u blocks): FlameKit's blocks cannot be picked", g_pick_game_n);
+            g_pick_pool = nullptr;
+            return;
+        }
+        g_pick_list = static_cast<uint32_t*>(alloc_near(field, (g_pick_game_n + 1) * 4));
+        if (!g_pick_list) {
+            g_pick_pool = nullptr;
+            return;
+        }
+        std::memcpy(g_pick_list, m, g_pick_game_n * 4);
+        g_pick_saved = true;
+    }
+    g_pick_now = id;
+    uint8_t f[8];
+    if (fk) {
+        g_pick_list[g_pick_game_n] = id;
+        const int64_t off = reinterpret_cast<uint8_t*>(g_pick_list) - field;
+        if (off < INT32_MIN || off > INT32_MAX) return;
+        const int32_t off32 = static_cast<int32_t>(off);
+        const uint32_t n = g_pick_game_n + 1;
+        std::memcpy(f, &off32, 4);
+        std::memcpy(f + 4, &n, 4);
+    } else {
+        std::memcpy(f, g_pick_orig, 8);
+    }
+    if (std::memcmp(field, f, 8) == 0) return;
+    const bool ok = emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 40)
+        say(ok ? fklog::kInfo : fklog::kWarn, "build menu: building material picked: %s%s", fk ? fk->name : "a game block (the game's list as it was)",
+            ok ? "" : " (the list could NOT be changed)");
+}
+
 // One of FlameKit's own materials lists (a VoxelBlueprintMaterialPool, 24 B: equipmentSlot +0, poolId +4, materials +8
 // (a rel field to item ids), debugName +0x10) in the game's list of lists, at most kPoolMax items. The build menu's
 // material picker shows what the player has of every list of a slot (category), so FlameKit's blocks show beside the
@@ -1643,6 +1698,7 @@ void ensure_pools(uint8_t* reg) {
             if (!b.item_ok.load()) continue;
             if (std::find(list.begin(), list.end(), b.src_id) == list.end()) continue;
             const uint32_t slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's list
+            if (b.material >= 128 && !g_pick_pool) g_pick_pool = const_cast<uint8_t*>(pool);  // (option 2, below)
             if (b.material < 128) {
                 ground_slot = slot;
                 ground_seen = true;
@@ -3630,6 +3686,7 @@ bool parse_all() {
 // has done so far: items in the game's item list (of all), the icons (0 looking, 1 found, 2 none), and how many bytes
 // the game has read from its files (the game's own loading).
 void fk_blocks_set_cursor_item(unsigned int item_id) { g_cursor_item.store(item_id, std::memory_order_relaxed); }
+void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
 
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes) {
     int n = 0;

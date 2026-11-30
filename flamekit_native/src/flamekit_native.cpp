@@ -52,7 +52,8 @@ size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t co
 unsigned ZSTD_isError(size_t code);
 }
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);
-void fk_blocks_set_cursor_item(unsigned int item_id);  // custom_blocks.cpp: the selected building item (preview models)  // custom_blocks.cpp (the load screen)
+void fk_blocks_set_cursor_item(unsigned int item_id);  // custom_blocks.cpp: the selected building item (preview models)
+void fk_blocks_set_building_material(unsigned int item_id);  // custom_blocks.cpp: the picked building material (2026-11-30 option 2)  // custom_blocks.cpp (the load screen)
 
 namespace {
 constexpr const char* kMod = MOD_ID;
@@ -604,6 +605,9 @@ void on_world_tick(emf::World w) {
         if (!item)
             if (const auto* nc = w.get<gen::NetworkCursor>(emf::local_player())) item = nc->currentBuildingItemId.value;
         fk_blocks_set_cursor_item(item);
+        // (2026-11-30 14:56) the building material picked in the build menu (MaterialSelection): custom_blocks.cpp puts a
+        // FlameKit block into the game's building list while it is picked
+        if (const auto* ms = w.get<gen::MaterialSelection>(emf::local_player())) fk_blocks_set_building_material(ms->blueprintMaterialDefaultItemId.value);
     }
     const auto* t = w.get<gen::CurrentTransform>(emf::local_player());
     if (!t) return;
