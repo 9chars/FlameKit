@@ -19,7 +19,18 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor']  # (18:54 the pillar taken out)
+KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','Sphere','HalfSphere','QuarterSphere']  # (18:54 the pillar taken out; 18:59 hollow spheres)
+def shell(nx,ny,nz,c,r):
+    # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
+    out=set()
+    for x in range(nx):
+        for y in range(ny):
+            for z in range(nz):
+                lo=[max(a,min(p,a+1)) for a,p in zip((x,y,z),c)]
+                mn=math.dist(lo,c)
+                mx=math.dist([a if abs(a-p)>abs(a+1-p) else a+1 for a,p in zip((x,y,z),c)],c)
+                if mn<=r<=mx: out.add((x,y,z))
+    return out
 def cells(kind,N):
     """-> (sx,sy,sz, set of (x,y,z)); y up, walls 1 cell thick"""
     out=set()
@@ -44,6 +55,12 @@ def cells(kind,N):
     elif kind=='RoundFloor':
         sx,sy,sz=N,1,N
         for (x,z) in disc(N,N,N/2,N/2,N/2): out.add((x,0,z))
+    elif kind=='Sphere':
+        sx,sy,sz=N,N,N; out=shell(N,N,N,(N/2,N/2,N/2),N/2-0.5)
+    elif kind=='HalfSphere':
+        sx,sy,sz=N,N//2,N; out=shell(N,N//2,N,(N/2,0,N/2),N/2-0.5)
+    elif kind=='QuarterSphere':
+        sx,sy,sz=N,N//2,N//2; out=shell(N,N//2,N//2,(N/2,0,0),N/2-0.5)
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
