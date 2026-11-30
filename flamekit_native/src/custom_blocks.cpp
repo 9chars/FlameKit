@@ -85,6 +85,8 @@ const Input kLavaInputs[] = {{"dea7f8df-4d3c-4577-9744-2a22e34d1ced", 3},  // Ci
 const Input kCoalInputs[] = {{"75475b1e-e17c-449c-8aef-28df15ae5e76", 1}};      // Coal (Material_T5_Coal)
 const Input kObsidianInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 1}};  // Obsidian (Material_T5_Obsidian)
 const Input kAmberInputs[] = {{"25e6f60d-44a2-4a39-82d0-92391a2a995f", 1}};     // Amber (Material_T2_Amber)
+// (owner 2026-11-30 12:18 "the recipe to craft it will be just ice of course") the game's Ice (the ground item you dig)
+const Input kIceInputs[] = {{"1e063ee2-9707-4e5f-a919-6b50df247453", 1}};  // Ice (Build_TerrainMaterial_T5_Ice)
 // (owner 2026-11-29 10:53 "the recipes for each should just be 1 resource of the item to make 10 of the resource") the
 // item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount); 11:00 "lets
 // also add 3 stone to each of the new materials": and 3 Stone (Build_TerrainMaterial_T1_Stone)
@@ -194,6 +196,13 @@ Block kBlocks[] = {
     {"df5e9432-55a8-4cc8-bbf6-de04c7fa587f", "a7f4dbd8-c1ad-4e28-826e-6ddc6829562b", "f2577a88-ff8b-4b41-8887-c9bf6f3f6c0a",
      "Build_TerrainMaterial_Celesthium_FK", "Celesthium Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
      "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 2, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
+    // 12:17 "lets try just C first": coldheights ice1 base) a building block of the game's unused building material 134
+    // ("white", DEPRECATED, no item; GUID from VoxelWorldResource.materialGuids), a copy of the Granite block (T5, the
+    // same region); its look: ensure_ice_textures (the ice texture put on material 134 in memory, client only)
+    {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
+     "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 134, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -1208,6 +1217,7 @@ void ensure_reach(const KMap& im) {
     if (changed) say(fklog::kInfo, "placement reach: %d build shapes and hammers now reach %.0f m", changed, kReach);
 }
 
+void ensure_ice_textures(const KMap& im);  // (below: the Ice Block's look)
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -1257,6 +1267,7 @@ void ensure_items(uint8_t* reg) {
     ensure_big_items(reg, im);
     ensure_blueprint_list(reg);
     ensure_reach(im);
+    ensure_ice_textures(im);
 }
 
 // ---- recipes ----
@@ -2710,6 +2721,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kAquamarineIcon256, 0, sizeof kAquamarineIcon256},
                            {nullptr, kDiamondIcon256, 0, sizeof kDiamondIcon256},
                            {nullptr, kCelesthiumIcon256, 0, sizeof kCelesthiumIcon256},
+                           {nullptr, kIceIcon256, 0, sizeof kIceIcon256},  // 20: the Ice Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -2752,7 +2764,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 21;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -3128,6 +3140,168 @@ void find_donor() {
 
 // The source items' data sizes, from the game's data index (enshrouded.kfc / enshrouded_server.kfc): a record's size
 // is the resource as the game holds it in memory.
+// (2026-11-30 12:17) The Ice Block's look. Building materials are drawn from BuildingMaterialBlendingResource (one in
+// the game, type 0xbea8708a): renderingDataBlock (+4: data 392 B per material 128 + layer, 6 texture sets of 60 B: side,
+// top, bottom, edge, edgeTop, noise; patchPoints of 16 B: type +0 (0 texture), offset +4, parameterIndex +0xc;
+// textures of 96 B: RenderStreamedTexture (width, height, levels, format, content, mipTailContent, mipChainContentRanges
+// +0x48 (Range32, 8 B), debugName +0x50, category +0x58)). The ground's ice is in WorldMaterialBlending2Resource (type
+// 0xdbfc162c, renderingTextureDataBlock +0x88): "PbrMaterial_env_coldheights_ice1_base_*". Material 134 ("white",
+// DEPRECATED, no item, its own 35 textures) gets them: its baseSide albedo, roughness, normal, height and ao entries
+// become the ice ones (the ranges written where the old ones were, the debug name in what is left of the old one; same
+// size, nothing moves) and all its sets point at the side's. Both resources are read from the data files at start; the
+// one in memory is found at the same place relative to an item (the game holds its resources as one image, a record's
+// place in enshrouded.kfc), checked byte for byte, then changed (client only).
+struct IceTex {
+    bool ready = false;
+    uint32_t src_at = 0, bld_at = 0;  // kBlocks[0]'s source item's place, and the building materials'
+    std::vector<uint8_t> bld, gnd;    // the two resources as in the files
+};
+IceTex g_ice;
+constexpr uint32_t kTypeBuildingBlending = 0xbea8708au, kTypeGroundBlending = 0xdbfc162cu;
+void read_ice_textures(Kfc& k) {
+    bool got_b = false, got_g = false, got_s = false;
+    for (size_t i = 0; i < k.res_count && !(got_b && got_g && got_s); ++i) {
+        const uint8_t* key = k.key(i);
+        const uint32_t type = Kfc::u32(key + 16), at = Kfc::u32(&k.dir[k.res_values + i * 8]);
+        if (!got_b && type == kTypeBuildingBlending && Kfc::u32(key + 20) == 0) {
+            got_b = k.resource_at(i, g_ice.bld);
+            g_ice.bld_at = at;
+        } else if (!got_g && type == kTypeGroundBlending && Kfc::u32(key + 20) == 0) {
+            got_g = k.resource_at(i, g_ice.gnd);
+        } else if (!got_s && type == kTypeItemInfo && Kfc::u32(key + 20) == 0 && std::memcmp(key, kBlocks[0].sg, 16) == 0) {
+            g_ice.src_at = at;
+            got_s = true;
+        }
+    }
+    g_ice.ready = got_b && got_g && got_s;
+    say(g_ice.ready ? fklog::kInfo : fklog::kWarn, "ice: the building and ground materials %s (%zu, %zu bytes)",
+        g_ice.ready ? "read" : "NOT read: the Ice Block looks white", g_ice.bld.size(), g_ice.gnd.size());
+}
+// The resource's rel field at `f` (an i32 offset from the field, then a u32 count) as an offset in `r`, or -1.
+int64_t rel_at(const std::vector<uint8_t>& r, size_t f, uint32_t* n = nullptr) {
+    if (f + 8 > r.size()) return -1;
+    int32_t o;
+    std::memcpy(&o, &r[f], 4);
+    if (n) std::memcpy(n, &r[f + 4], 4);
+    return o ? static_cast<int64_t>(f) + o : -1;
+}
+void set_rel_at(std::vector<uint8_t>& r, size_t f, size_t to, uint32_t n) {
+    const int32_t o = static_cast<int32_t>(static_cast<int64_t>(to) - static_cast<int64_t>(f));
+    std::memcpy(&r[f], &o, 4);
+    std::memcpy(&r[f + 4], &n, 4);
+}
+// The index of the texture called `name` in the block at `blk` (its textures +0x1c), or -1.
+int64_t tex_named(const std::vector<uint8_t>& r, size_t blk, const std::string& name, size_t* at = nullptr) {
+    uint32_t n = 0;
+    const int64_t tp = rel_at(r, blk + 0x1c, &n);
+    if (tp < 0 || tp + static_cast<int64_t>(n) * 96 > static_cast<int64_t>(r.size())) return -1;
+    for (uint32_t i = 0; i < n; ++i) {
+        uint32_t len = 0;
+        const int64_t np = rel_at(r, tp + i * 96 + 0x50, &len);
+        if (np >= 0 && len == name.size() && np + len <= static_cast<int64_t>(r.size()) && std::memcmp(&r[np], name.data(), len) == 0) {
+            if (at) *at = static_cast<size_t>(tp + i * 96);
+            return i;
+        }
+    }
+    return -1;
+}
+// The changed building materials resource (a copy), or an empty one.
+std::vector<uint8_t> ice_patched() {
+    std::vector<uint8_t> nb = g_ice.bld;
+    const std::vector<uint8_t>& gd = g_ice.gnd;
+    const char* const kField[] = {"albedo", "roughness", "normal", "height", "ao"};
+    const std::string white = "Building__DEPRECATED_building_material_white_baseSide_", ice = "PbrMaterial_env_coldheights_ice1_base_";
+    uint32_t side[5] = {};
+    for (int f = 0; f < 5; ++f) {
+        size_t tw = 0, tg = 0;
+        const int64_t iw = tex_named(nb, 4, white + kField[f], &tw), ig = tex_named(gd, 0x88, ice + kField[f], &tg);
+        if (iw < 0 || ig < 0) {
+            say(fklog::kWarn, "ice: the texture %s%s or %s%s was not found", white.c_str(), kField[f], ice.c_str(), kField[f]);
+            return {};
+        }
+        uint32_t nw = 0, lw = 0, mg = 0, lg = 0;
+        const int64_t rw = rel_at(nb, tw + 0x48, &nw), sw = rel_at(nb, tw + 0x50, &lw), rg = rel_at(gd, tg + 0x48, &mg);
+        rel_at(gd, tg + 0x50, &lg);
+        // the old ranges and name one after the other: the room for the new ranges and what is left of the name
+        if (rw < 0 || sw != rw + static_cast<int64_t>(nw) * 8 || rg < 0 || mg * 8 + 8 > nw * 8 + lw) {
+            say(fklog::kWarn, "ice: no room for the %s texture (ranges %u -> %u, name %u)", kField[f], nw, mg, lw);
+            return {};
+        }
+        const uint32_t room = nw * 8 + lw;
+        std::memcpy(&nb[tw], &gd[tg], 96);
+        std::memcpy(&nb[rw], &gd[rg], mg * 8);
+        set_rel_at(nb, tw + 0x48, rw, mg);
+        set_rel_at(nb, tw + 0x50, rw + mg * 8, room - mg * 8);
+        side[f] = static_cast<uint32_t>(iw);
+    }
+    const int64_t metal = tex_named(nb, 4, white + "metallic"), refl = tex_named(nb, 4, white + "reflectance");
+    if (metal < 0 || refl < 0) return {};
+    // every texture of material 134's five sets: the side's (0x0c albedo, 0x10 metallic, 0x14 roughness, 0x18
+    // reflectance, 0x1c normal, 0x20 height, 0x24 ao)
+    uint32_t pn = 0;
+    const int64_t pp = rel_at(nb, 4 + 0x14, &pn);
+    if (pp < 0 || pp + static_cast<int64_t>(pn) * 16 > static_cast<int64_t>(nb.size())) return {};
+    const uint32_t lo = (134 - 128) * 392, hi = lo + 5 * 60;
+    int changed = 0;
+    for (uint32_t i = 0; i < pn; ++i) {
+        uint8_t* e = &nb[pp + i * 16];
+        uint32_t off;
+        std::memcpy(&off, e + 4, 4);
+        if (e[0] != 0 || off < lo || off >= hi) continue;
+        int64_t to = -1;
+        switch ((off - lo) % 60) {
+        case 0x0c: to = side[0]; break;
+        case 0x10: to = metal; break;
+        case 0x14: to = side[1]; break;
+        case 0x18: to = refl; break;
+        case 0x1c: to = side[2]; break;
+        case 0x20: to = side[3]; break;
+        case 0x24: to = side[4]; break;
+        }
+        if (to < 0) continue;
+        const uint32_t v = static_cast<uint32_t>(to);
+        std::memcpy(e + 12, &v, 4);
+        ++changed;
+    }
+    say(fklog::kInfo, "ice: material 134's textures: 5 made ice, %d uses pointed at them", changed);
+    return nb;
+}
+bool readable(const uint8_t* p, size_t n) {
+    for (const uint8_t* q = p; q < p + n;) {
+        MEMORY_BASIC_INFORMATION mi{};
+        if (!VirtualQuery(q, &mi, sizeof mi) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+        q = static_cast<const uint8_t*>(mi.BaseAddress) + mi.RegionSize;
+    }
+    return true;
+}
+void ensure_ice_textures(const KMap& im) {
+    static bool done = false;
+    if (done || g_dedicated || !g_ice.ready) return;
+    done = true;
+    const int64_t s = find_key(im, kBlocks[0].src_id);
+    const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
+    if (!src) return;
+    uint8_t* mem = const_cast<uint8_t*>(src) - g_ice.src_at + g_ice.bld_at;
+    const size_t n = g_ice.bld.size();
+    if (!readable(mem, n) || std::memcmp(mem, g_ice.bld.data(), n) != 0) {
+        say(fklog::kWarn, "ice: the building materials were not found in memory where expected: the Ice Block looks white");
+        return;
+    }
+    const std::vector<uint8_t> nb = ice_patched();
+    if (nb.size() != n) return;
+    int writes = 0;
+    bool ok = true;
+    for (size_t i = 0; i < n;) {
+        if (nb[i] == mem[i]) { ++i; continue; }
+        size_t j = i;
+        while (j < n && nb[j] != mem[j]) ++j;
+        ok = ok && emf::api()->write_memory && emf::api()->write_memory(mem + i, nb.data() + i, j - i);
+        ++writes;
+        i = j;
+    }
+    say(ok ? fklog::kInfo : fklog::kWarn, "ice: material 134 %s (%d pieces written)", ok ? "has the ice textures" : "could NOT be changed", writes);
+}
+
 void read_source_sizes() {
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -3167,6 +3341,7 @@ void read_source_sizes() {
             }
         }
     }
+    if (!g_dedicated) read_ice_textures(k);
 }
 
 bool parse_all() {
