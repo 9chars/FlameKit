@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','DiagonalWall','CornerWall','Chimney']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall']  # (21:40 the diagonal wall and chimney taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -88,18 +88,10 @@ def cells(kind,N):
                 if not (N/2<=d<N): continue
                 h=min(N,int(math.atan2(z+0.5,x+0.5)/(math.pi/2)*N)+1)
                 for y in range(max(0,h-2),h): out.add((x,y,z))
-    elif kind=='DiagonalWall':
-        # (21:19, the Extra row) a wall at 45 degrees across the square, N high (two cells per step: no gaps)
-        sx,sy,sz=N,N,N
-        out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if x==z or x==z+1}
     elif kind=='CornerWall':
         # two walls in an L, N long and N high
         sx,sy,sz=N,N,N
         out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if x==0 or z==0}
-    elif kind=='Chimney':
-        # a hollow square tube N high, N/2 across (at least 3 cells: a hole needs walls around it)
-        o=max(3,N//2); sx,sy,sz=o,N,o
-        out={(x,y,z) for x in range(o) for z in range(o) for y in range(N) if x in(0,o-1) or z in(0,o-1)}
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
