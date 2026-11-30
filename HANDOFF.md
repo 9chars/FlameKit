@@ -1998,6 +1998,36 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    restrictDistance, and the server checks it), client and server. DEAD ENDS: raising maxDistance alone changed
    nothing; ClientOnlyPlayerInput (buildingDistance) cannot be read through EMF (no entity has it), and FK_LOG writes
    to emf\mods\flamekit\logs, not emf_core.log. Possible follow-up: make the step count a setting.
+   **New shapes, rows, Red block, big previews, 2026-11-29 18:42 - 2026-11-30 01:07 (ALL WORK, owner 01:07 "everything
+   looks good"; local only, DLL fc9dc3d7, git 4e99e54).**
+   - Rows (build menu, after the game's 1M, 2M, 4M): "8m " (10 big shapes), "4m Round ", "8m Round " (10 round kinds
+     each), "Cubes " (Hollow Cube, Tunnel, Frame in 2/4/8 m), "Extras " (Corner Wall 2/4/8 m). kAddedRows = 5,
+     kAddedRowTag {1, 3, 5, 6, 7}, kRowLabelText. The 6m row and every 2m round piece are gone (owner: 2m round is too
+     coarse). Round kinds: Curved Wall (Quarter), Quarter Circle Wall, Half Circle Wall, Round Column, Round Floor,
+     Quarter Sphere (hollow), Round Half Arch, Cone Roof (Quarter), Barrel Vault (Quarter), Curved Stair (Quarter)
+     (round_cells in custom_blocks.cpp; names kRoundName/kRoundDesc; icons tools/content/fk_blocks/round_icons, shapes.py +
+     render.py, BC7 premultiplied, block_icons.h kBig10..23Icon256). Removed on the owner's word: spheres, half curved
+     wall, octagon, square half arch, full arches, diagonal wall, chimney, T wall, cross wall, pillar.
+   - Menu limit (owner: "you definitely broke something"): a row shows about 10 shapes; the game's horizontal scroll bar
+     appears only at about 18 or more, so a row of 11-17 runs off screen without scrolling. Hence own rows, max 10 each.
+   - Red Luminescent Block removal (owner 22:47 "it gives me back Luminous Growth", 00:08 then nothing): what removing
+     building material gives (server exe 1287369, 0x1402296f0): if the player's bit for the material is set
+     (0x140949d90: a bitmap of the building materials whose knowledgeQuery the player passes, built at 0x140a2fdc0), one
+     of the material's own item per voxel; otherwise the BuildingTerraformingConfig's materialItem (+4), one per +0x18
+     voxels (20 for the glow blocks; the Blue block's materialItem is Luminous Growth too). FlameKit clears the query of
+     its materials 175/187 (build menu for everyone), so the bit was never set. Fix: own_bit_detour returns 1 for
+     FlameKit's block materials (pattern "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3");
+     materialItem is also set to the block (fallback). Owner 00:29 "I did get it back".
+   - Big previews (owner 22:29 "a lot of these bigger pieces can't be previewed"): the builder (0x1401df330) worked; the
+     next step (client 0x140050480) puts the cells in a pooled holder (0x1400570e0, 0x8e8 B: list of u16 cells +0x20
+     ptr/+0x28 count/+0x30 room/+0x38 grow 0x14004f550/+0x40 allocator; bitmap +0x848 ptr/+0x850 bits/+0x858
+     allocator; room 1024 inline, no allocator) and refuses x*y*z > room: 16x16x16 failed every frame. Fix
+     (hook_preview_cells): the step sets the cell count, the holder gets FlameKit's allocator (g_fk_allocator) and room
+     for all cells, the bitmap a heap block; the grow function gives any list without an allocator FlameKit's (turning
+     the preview, 0x140057c60, copies through a 1024 stack list that would otherwise stop the game). The 8 MB preview
+     scratch (patch_preview_scratch) was a wrong guess, kept (harmless). Owner 00:42 "looks like it shows".
+   - Restart helper: write requests atomically (printf X > restart.request.tmp && mv ... restart.request); it once read
+     an empty file.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
