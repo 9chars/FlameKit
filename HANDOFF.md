@@ -2042,6 +2042,35 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    - Extras row (owner 09:39): Thin Column 4m first (the 2m row's Column, 490d3c99, 1 x 4 x 1, made 1 x 8 x 1;
      src_model_size {1,4,1}), then the corner walls.
    - Icons round_14..17 (kBig24..27Icon256); round_17 is drawn at the 4m Rectangle's scale (a separate step, README).
+   **Ice Block on its own material 213, 2026-11-30 12:15 - 13:45 (WORKS: owner 13:21 "it looks like it works
+   surprisingly", 13:32 "it gives me ice block back, texture looks good", 13:45 after a save and restart of both "ice
+   looks like its still there"; local only, DLL 92222de9, git cb6deca).**
+   - Owner: an ice building block (not ground) from the game's ice texture, his pick C = "coldheights ice1 base"
+     (the Ice ground material 57 has ice2, ice3, ice1 base); recipe Ice x1 (Build_TerrainMaterial_T5_Ice 1e063ee2,
+     the only ice item); 12:35 "I don't want to reuse an existing one" (a first build on the unused material 134
+     "white" was dropped untested).
+   - LIMITS (owner asked): material numbers are one byte per voxel in the save: 0-127 ground, 128-255 building. The
+     game's building materials are 128-212 (85; 9 without an item: 129 blue, 131 green, 134 white, 156 red (test
+     colours), 137, 139, 188-190 (probably in the game's own buildings)); 213-255 empty. Ground: 116 of 128 have entries,
+     ~37 without an item left. Separately, each build menu block list is copied into a fixed box of 64 when joining
+     (0x1403cca80): BuildingDefaultMaterials is now 61 game + Red + Granite City Wall + Ice = 64, FULL. Owner asked
+     about working around it: likely the same allocator trick as the bag lists (not done yet).
+   - How 213 works (custom_blocks.cpp, "material 213"): the game holds its resources as one image, each at its place
+     in the data file (kfc res_values at): an item's address minus its place = the image's start (12:51 log: the building
+     table found there byte for byte). Joining a world looks up and resolves (resource system +0x7d8 key -> handle,
+     +0x7e8 handle -> {pointer, size, flags}) the building drawing table (BuildingMaterialBlendingResource 15506ca1,
+     bea8708a; its data already has room for 128 materials, layerCount 85), the ground one and the voxel world
+     (VoxelWorldResource 509feadb, 75f48072, materialGuids +0x1c). resolve_detour (client): (1) the voxel world gets
+     materialGuids[213] = Granite's SolidVoxelMaterial (6dbedd17: sounds, physics), written in place; (2) the building
+     table is answered with build_ice_table's copy: patchPoints, textures and textureFeedbacks copied to the end with
+     material 213's added (white's 40 patch points moved to layer 85; textures: the five ice ones from the ground table,
+     their ranges and names after them; metallic/reflectance white's; one new feedback), layer 85's data = white's,
+     layerCount 86. ensure_digging (both): BuildingTerraformingConfigs copied near the resource with one 180 B entry
+     per own material (Granite's 192 values, materialItem = the block, empty knowledgeQuery: shown in the build menu,
+     gives itself back; own_bit_detour covers it). The server does not add 213 to its voxel world (its key lookup hooks
+     are client only) and placing, removing and saving work anyway (13:45).
+   - Icon: tools/content/fk_blocks/icons/ice_icon.py (the ice albedo, mip 2 read from enshrouded_033.dat at
+     0x11829000 + 5242880, on a cube), kIceIcon256, kIcons[20] (kShapeIconIndex 21 now).
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
