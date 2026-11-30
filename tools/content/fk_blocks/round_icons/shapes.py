@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','Sphere','HalfSphere','QuarterSphere']  # (18:54 the pillar taken out; 18:59 hollow spheres)
+KINDS=['CurveQuarter','CurveHalf','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','Sphere','HalfSphere','QuarterSphere','Octagon']  # (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -61,6 +61,13 @@ def cells(kind,N):
         sx,sy,sz=N,N//2,N; out=shell(N,N//2,N,(N/2,0,N/2),N/2-0.5)
     elif kind=='QuarterSphere':
         sx,sy,sz=N,N//2,N//2; out=shell(N,N//2,N//2,(N/2,0,0),N/2-0.5)
+    elif kind=='Octagon':
+        sx,sy,sz=N,N,N; a=N/2
+        inside=lambda x,z: x>=0 and z>=0 and x<N and z<N and abs(x+0.5-a)+abs(z+0.5-a)<=a*math.sqrt(2)
+        for x in range(N):
+            for z in range(N):
+                if inside(x,z) and any(not inside(x+dx,z+dz) for dx in (-1,0,1) for dz in (-1,0,1)):
+                    for y in range(N): out.add((x,y,z))
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:

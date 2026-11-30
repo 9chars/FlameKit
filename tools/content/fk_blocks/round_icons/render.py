@@ -43,7 +43,7 @@ bg=(22,38,58,255)
 P=Image.new('RGBA',(len(KINDS)*264+8,264+8+96),bg)
 for i,k in enumerate(KINDS):
     sx,sy,sz,c=cells(k,16)
-    view={'CurveQuarter':(20,-55),'CurveHalf':(200,-42),'RoundFloor':(-30,-30),'Sphere':(-30,-25),'HalfSphere':(-30,-25),'QuarterSphere':(200,-25)}.get(k,(-30,-24))
+    view={'CurveQuarter':(20,-55),'CurveHalf':(200,-42),'RoundFloor':(-30,-30),'Sphere':(-30,-25),'HalfSphere':(-30,-25),'QuarterSphere':(200,-25),'Octagon':(-20,-40)}.get(k,(-30,-24))
     im=render(c,yaw=view[0],pitch=view[1])
     im.save('src_%d.png'%i)
     x=256-bw-4; y=256-bh-4

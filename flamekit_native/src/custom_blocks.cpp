@@ -547,10 +547,11 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // the existing rows ("theres no room for more rows? they need to go at the end of the existing rows"): curved walls
 // (a quarter and a half circle), flat walls shaped like a quarter and a half circle, a round column, a round floor
 // (18:54: the square pillar with a base and a cap taken out again, "its not that useful"); 18:59 "a full sphere, a half
-// sphere and a quarter sphere", "they should be hollow, like a shell"
+// sphere and a quarter sphere", "they should be hollow, like a shell"; 19:02 "octagon shape might be useful too --
+// hollow shell" (an octagon tower wall)
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
                kCurveQuarter, kCurveHalf, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kSphere, kHalfSphere, kQuarterSphere,
-               kBigKinds };
+               kOctagon, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
@@ -610,6 +611,7 @@ BigShape kBig[] = {
     {"43410907-25b5-4353-a810-c22611ae4270", FK_WALL_2M, "Blueprint_Voxel_Round_Sphere_2m_FK", "2m", kSphere, 4, 2},
     {"777e8a29-36d3-45f8-9b41-14fb7a48f186", FK_WALL_2M, "Blueprint_Voxel_Round_Sphere_Half_2m_FK", "2m", kHalfSphere, 4, 2},
     {"6ee756f1-5581-46f3-865a-8606d3b6b773", FK_WALL_2M, "Blueprint_Voxel_Round_Sphere_Quarter_2m_FK", "2m", kQuarterSphere, 4, 2},
+    {"5304097b-cb53-496e-a17b-67566dcbbf82", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Octagon_2m_FK", "2m", kOctagon, 4, 2},
     {"637c7e98-d6cf-478b-80cd-3b051a863f79", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_4m_FK", "4m", kCurveQuarter, 8, 3},
     {"3f44df81-3da7-4810-b297-90b273ee0668", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_4m_FK", "4m", kCurveHalf, 8, 3},
     {"3712b9fa-3739-4d24-822b-7d15570cf49c", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_4m_FK", "4m", kFlatQuarter, 8, 3},
@@ -619,6 +621,7 @@ BigShape kBig[] = {
     {"37720321-0868-4025-b1f4-173a956e3de1", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_4m_FK", "4m", kSphere, 8, 3},
     {"d0a5d039-4fb4-4bcc-a083-3242359975a7", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Half_4m_FK", "4m", kHalfSphere, 8, 3},
     {"ef56aeaa-5d86-436e-aa44-3f79b225d6d3", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Quarter_4m_FK", "4m", kQuarterSphere, 8, 3},
+    {"b7b54188-c9da-4248-9a95-0d32c0b23474", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Octagon_4m_FK", "4m", kOctagon, 8, 3},
     {"57d51f3b-5e95-4760-b19a-6f4745726e3b", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_6m_FK", "6m", kCurveQuarter, 12, 4},
     {"883c5983-5226-46e2-a58c-7ec9335ca173", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_6m_FK", "6m", kCurveHalf, 12, 4},
     {"cf4648b0-bcf9-41ad-aa14-881409f8d412", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_6m_FK", "6m", kFlatQuarter, 12, 4},
@@ -628,6 +631,7 @@ BigShape kBig[] = {
     {"4e92ff37-213c-4897-b702-07d498e20d77", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_6m_FK", "6m", kSphere, 12, 4},
     {"2f73fcea-7fda-4ed7-8ba6-bf176a6b35ed", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Half_6m_FK", "6m", kHalfSphere, 12, 4},
     {"5de47aee-6812-4b5e-a0c7-7a3d7fa15758", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Quarter_6m_FK", "6m", kQuarterSphere, 12, 4},
+    {"bed459f2-d58b-4f3d-99b8-90d7fd7432bd", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Octagon_6m_FK", "6m", kOctagon, 12, 4},
     {"58ac7c81-bc04-4c6e-84e6-4b94ed4898f1", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_8m_FK", "8m", kCurveQuarter, 16, 5},
     {"9b649ee5-357e-488c-8739-eaf5a99eaf29", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_8m_FK", "8m", kCurveHalf, 16, 5},
     {"e9f233d1-d24e-45bc-9480-8faf301c902f", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_8m_FK", "8m", kFlatQuarter, 16, 5},
@@ -637,6 +641,7 @@ BigShape kBig[] = {
     {"faa58758-14a4-4c33-8d5d-1c7d8f256257", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_8m_FK", "8m", kSphere, 16, 5},
     {"d2d27a5d-ee31-474f-908d-902f3d4ff9da", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Half_8m_FK", "8m", kHalfSphere, 16, 5},
     {"935a8913-bc82-46f1-97ef-706145c0e9b4", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Quarter_8m_FK", "8m", kQuarterSphere, 16, 5},
+    {"b4e66312-3b94-49c9-b1b2-9767eb53d400", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Octagon_8m_FK", "8m", kOctagon, 16, 5},
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
@@ -777,6 +782,24 @@ void round_cells(Cells& c, BigKind kind, uint32_t N) {
     case kQuarterSphere:  // half of the dome: N across, N / 2 high and deep, open at the bottom and the back
         shell_cells(c, N, N / 2, N / 2, n / 2.0, 0, 0, n / 2.0 - 0.5);
         break;
+    case kOctagon: {  // an octagon tower wall: N across and N high, one cell thick (the octagon's cells next to an
+                      // outside cell, the corners too: no gaps), open at the top and the bottom
+        c.make(N, N, N);
+        const double a = n / 2.0, edge = a * std::sqrt(2.0);
+        auto inside = [&](int x, int z) {
+            return x >= 0 && z >= 0 && x < n && z < n && std::fabs(x + 0.5 - a) + std::fabs(z + 0.5 - a) <= edge;
+        };
+        for (int z = 0; z < n; ++z)
+            for (int x = 0; x < n; ++x) {
+                if (!inside(x, z)) continue;
+                bool rim = false;
+                for (int dz = -1; dz <= 1 && !rim; ++dz)
+                    for (int dx = -1; dx <= 1 && !rim; ++dx) rim = !inside(x + dx, z + dz);
+                if (rim)
+                    for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
+            }
+        break;
+    }
     default:
         break;
     }
@@ -2323,11 +2346,12 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         static const char* const kRoundName[kBigKinds - kFirstRound] = {"Curved Wall (Quarter)", "Curved Wall (Half)",
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
                                                                          "Round Floor", "Sphere", "Half Sphere",
-                                                                         "Quarter Sphere"};
+                                                                         "Quarter Sphere", "Octagon Wall"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.", "A wall that bends along a half circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
-            "A round floor.", "A hollow sphere.", "A hollow half sphere: a dome.", "A hollow quarter sphere: half of a dome."};
+            "A round floor.", "A hollow sphere.", "A hollow half sphere: a dome.", "A hollow quarter sphere: half of a dome.",
+            "An octagon tower wall, open at the top and the bottom."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2488,7 +2512,8 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256},
                            {nullptr, kBig16Icon256, 0, sizeof kBig16Icon256},
                            {nullptr, kBig17Icon256, 0, sizeof kBig17Icon256},
-                           {nullptr, kBig18Icon256, 0, sizeof kBig18Icon256}};
+                           {nullptr, kBig18Icon256, 0, sizeof kBig18Icon256},
+                           {nullptr, kBig19Icon256, 0, sizeof kBig19Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2512,7 +2537,7 @@ const char* donor_name(int i) {
                                                          "the curved wall (half)", "the quarter circle wall",
                                                          "the half circle wall", "the round column",
                                                          "the round floor", "the sphere", "the half sphere",
-                                                         "the quarter sphere"};
+                                                         "the quarter sphere", "the octagon wall"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
