@@ -2334,8 +2334,28 @@ std::atomic<int> g_watch_n{0}, g_rd_said{0};
 bool watched_type(uint32_t t) { return t == 0xbea8708au || t == 0xdbfc162cu || t == 0x75f48072u || t == 0xc9ce5b84u; }
 using Resolve = void* (*)(void* out, void* system, uint32_t handle);
 Resolve g_resolve = nullptr;
+std::atomic<const uint8_t*> g_bld_mem{nullptr};  // the building drawing table in memory (ice_diag_base)
+std::atomic<uint64_t> g_resolves{0};
 void* resolve_detour(void* out, void* system, uint32_t handle) {
     void* r = g_resolve(out, system, handle);
+    const uint64_t nres = g_resolves.fetch_add(1);
+    if (out) {
+        const uint64_t* o = static_cast<const uint64_t*>(out);
+        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const uintptr_t ra = reinterpret_cast<uintptr_t>(_ReturnAddress());
+        if (nres < 6)
+            say(fklog::kInfo, "ice diag: resolve #%llu handle %08x -> %p, +8 %016llx, +0x10 %016llx (caller exe+0x%llx)",
+                static_cast<unsigned long long>(nres + 1), handle, reinterpret_cast<void*>(o[0]), static_cast<unsigned long long>(o[1]),
+                static_cast<unsigned long long>(o[2]), static_cast<unsigned long long>(ra - base));
+        const uint8_t* b = g_bld_mem.load();
+        if (b && reinterpret_cast<const uint8_t*>(o[0]) == b) {
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 20)
+                say(fklog::kInfo, "ice diag: the BUILDING TABLE resolved (handle %08x, +8 %016llx, +0x10 %016llx, caller exe+0x%llx, resolve #%llu)",
+                    handle, static_cast<unsigned long long>(o[1]), static_cast<unsigned long long>(o[2]),
+                    static_cast<unsigned long long>(ra - base), static_cast<unsigned long long>(nres + 1));
+        }
+    }
     if (handle && out && g_rd_said.load() < 60) {
         for (int i = 0; i < g_watch_n.load() && i < 16; ++i) {
             if (g_watch[i].handle.load() != handle) continue;
@@ -3369,6 +3389,8 @@ void ice_diag_base(const KMap& im) {
     if (!src) return;
     const uint8_t* mem = src - g_ice.src_at + g_ice.bld_at;
     const bool r = readable(mem, g_ice.bld.size());
+    if (r && std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0) g_bld_mem = mem;
+    say(fklog::kInfo, "ice diag: %llu resolves so far", static_cast<unsigned long long>(g_resolves.load()));
     say(fklog::kInfo, "ice diag: item %p at %u in the file; the building table would be at %p: %s", static_cast<const void*>(src),
         g_ice.src_at, static_cast<const void*>(mem),
         !r ? "not readable" : std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0 ? "THERE (same bytes)" : "readable, other bytes");
