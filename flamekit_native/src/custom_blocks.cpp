@@ -125,6 +125,16 @@ struct Block {
     uint32_t desc_id = 0;
     mutable std::atomic<uint32_t> src_desc_id{0};
 };
+// (12:35) the Ice Block, for when material 213 works
+#if 0
+    // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
+    // 12:17 "lets try just C first": coldheights ice1 base) a building block of the game's unused building material 134
+    // ("white", DEPRECATED, no item; GUID from VoxelWorldResource.materialGuids), a copy of the Granite block (T5, the
+    // same region); its look: ensure_ice_textures (the ice texture put on material 134 in memory, client only)
+    {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
+     "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 134, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+#endif
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
      "Block_T5_Stone_Granite_CityWall_FK", "Granite City Wall", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
@@ -196,13 +206,8 @@ Block kBlocks[] = {
     {"df5e9432-55a8-4cc8-bbf6-de04c7fa587f", "a7f4dbd8-c1ad-4e28-826e-6ddc6829562b", "f2577a88-ff8b-4b41-8887-c9bf6f3f6c0a",
      "Build_TerrainMaterial_Celesthium_FK", "Celesthium Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
      "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 2, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
-    // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
-    // 12:17 "lets try just C first": coldheights ice1 base) a building block of the game's unused building material 134
-    // ("white", DEPRECATED, no item; GUID from VoxelWorldResource.materialGuids), a copy of the Granite block (T5, the
-    // same region); its look: ensure_ice_textures (the ice texture put on material 134 in memory, client only)
-    {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
-     "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
-     "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 134, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-30 12:35 "I don't want to reuse an existing one") the Ice Block waits for its own material number
+    // (213, past the game's 212; see ICE below): its entry is kept in kIceBlockLater until that works
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -1218,6 +1223,7 @@ void ensure_reach(const KMap& im) {
 }
 
 void ensure_ice_textures(const KMap& im);  // (below: the Ice Block's look)
+void ice_diag_base(const KMap& im);  // TEMPORARY (ice diag)
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -1267,7 +1273,8 @@ void ensure_items(uint8_t* reg) {
     ensure_big_items(reg, im);
     ensure_blueprint_list(reg);
     ensure_reach(im);
-    ensure_ice_textures(im);
+    // (12:35: not material 134 after all) ensure_ice_textures(im);
+    ice_diag_base(im);  // TEMPORARY (ice diag)
 }
 
 // ---- recipes ----
@@ -2316,7 +2323,51 @@ bool remap_key(const uint8_t* key, uint8_t* k) {
         }
     return false;
 }
+// (2026-11-30 12:40, TEMPORARY diagnostic for the Ice Block's own material 213) Which handle the resource system gives
+// the building and ground drawing tables, the voxel worlds and the digging settings, and what resolving a handle
+// (system +0x7e8, called by 0x1410806a0: out {pointer, ?, ?}) returns for them, and who asks.
+struct Watched {
+    std::atomic<uint32_t> type{0}, handle{0};
+};
+Watched g_watch[16];
+std::atomic<int> g_watch_n{0}, g_rd_said{0};
+bool watched_type(uint32_t t) { return t == 0xbea8708au || t == 0xdbfc162cu || t == 0x75f48072u || t == 0xc9ce5b84u; }
+using Resolve = void* (*)(void* out, void* system, uint32_t handle);
+Resolve g_resolve = nullptr;
+void* resolve_detour(void* out, void* system, uint32_t handle) {
+    void* r = g_resolve(out, system, handle);
+    if (handle && out && g_rd_said.load() < 60) {
+        for (int i = 0; i < g_watch_n.load() && i < 16; ++i) {
+            if (g_watch[i].handle.load() != handle) continue;
+            const uint64_t* o = static_cast<const uint64_t*>(out);
+            const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            const uintptr_t ra = reinterpret_cast<uintptr_t>(_ReturnAddress());
+            if (g_rd_said.fetch_add(1) < 60)
+                say(fklog::kInfo, "ice diag: resolve type %08x handle %08x -> %p, +8 %016llx, +0x10 %016llx (caller exe+0x%llx)",
+                    g_watch[i].type.load(), handle, reinterpret_cast<void*>(o[0]), static_cast<unsigned long long>(o[1]),
+                    static_cast<unsigned long long>(o[2]), static_cast<unsigned long long>(ra - base));
+            break;
+        }
+    }
+    return r;
+}
 void* key_impl_detour(void* out, void* system, const uint8_t* key) {
+    if (key && watched_type(*reinterpret_cast<const uint32_t*>(key + 16))) {
+        void* r = g_key_impl(out, system, key);
+        const uint32_t h = out ? *static_cast<const uint32_t*>(out) : 0, t = *reinterpret_cast<const uint32_t*>(key + 16);
+        const int n = g_watch_n.load();
+        bool seen = false;
+        for (int i = 0; i < n && i < 16; ++i) seen = seen || g_watch[i].handle.load() == h;
+        if (!seen && n < 16) {
+            g_watch[n].type = t;
+            g_watch[n].handle = h;
+            g_watch_n = n + 1;
+            const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            say(fklog::kInfo, "ice diag: lookup type %08x %s -> handle %08x (caller exe+0x%llx)", t, emf::guid_to_text(key).c_str(), h,
+                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(_ReturnAddress()) - base));
+        }
+        return r;
+    }
     // (15:35 investigation) every lookup of a preview model or preview object, whatever its GUID
     if (key) {
         const uint32_t type = *reinterpret_cast<const uint32_t*>(key + 16);
@@ -2336,6 +2387,12 @@ void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
         const bool ok = impl && emf::hook_address("flamekit: resource system key lookup (blocks)", impl,
                                                   reinterpret_cast<void*>(&key_impl_detour), reinterpret_cast<void**>(&g_key_impl));
         say(ok ? fklog::kInfo : fklog::kWarn, "preview: the resource system's own key lookup %s", ok ? "hooked" : "NOT hooked");
+        if (!g_dedicated) {  // TEMPORARY (ice diag)
+            void* res = *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + 0x7e8);
+            const bool rok = res && emf::hook_address("flamekit: resource system resolve (ice diag)", res,
+                                                      reinterpret_cast<void*>(&resolve_detour), reinterpret_cast<void**>(&g_resolve));
+            say(rok ? fklog::kInfo : fklog::kWarn, "ice diag: resolve %s", rok ? "hooked" : "NOT hooked");
+        }
         if (ok) return g_key_impl ? key_impl_detour(out, system, key) : g_key_lookup(out, system, key);
     }
     if (g_key_impl) return g_key_lookup(out, system, key);  // the thunk calls the hooked lookup
@@ -3300,6 +3357,21 @@ void ensure_ice_textures(const KMap& im) {
         i = j;
     }
     say(ok ? fklog::kInfo : fklog::kWarn, "ice: material 134 %s (%d pieces written)", ok ? "has the ice textures" : "could NOT be changed", writes);
+}
+
+// TEMPORARY (ice diag): where the building drawing table would be if the game holds its resources as one image
+void ice_diag_base(const KMap& im) {
+    static bool done = false;
+    if (done || g_dedicated || !g_ice.ready) return;
+    done = true;
+    const int64_t s = find_key(im, kBlocks[0].src_id);
+    const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
+    if (!src) return;
+    const uint8_t* mem = src - g_ice.src_at + g_ice.bld_at;
+    const bool r = readable(mem, g_ice.bld.size());
+    say(fklog::kInfo, "ice diag: item %p at %u in the file; the building table would be at %p: %s", static_cast<const void*>(src),
+        g_ice.src_at, static_cast<const void*>(mem),
+        !r ? "not readable" : std::memcmp(mem, g_ice.bld.data(), g_ice.bld.size()) == 0 ? "THERE (same bytes)" : "readable, other bytes");
 }
 
 void read_source_sizes() {
