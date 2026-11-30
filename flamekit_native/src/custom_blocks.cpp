@@ -2005,6 +2005,28 @@ bool patch_preview_steps() {
     return true;
 }
 
+// (2026-11-29, owner 22:29 "expanding the size the blue preview can handle, because a lot of these bigger pieces can't
+// be previewed") The aiming preview of a shape is built from its model (0x1401df330: the cells padded by 7, then meshed)
+// in a scratch block of 1 MB ("mov r8d, 0x100000" before 0x1400fdaf0): the cell grids, the vertex list (52 bytes each)
+// and the index list come out of it, the lists doubling as they fill. The bigger curved and hollow shapes need more
+// than 1 MB: the builder fails and the game asks again every frame (no preview; placing works). Raised here in memory.
+constexpr uint32_t kPreviewScratch = 0x800000;  // 8 MB
+bool patch_preview_scratch() {
+    const uintptr_t site = emf::find_pattern("4C 8B BD E0 05 00 00 8D 46 07 89 45 60 41 B8 00 00 10 00 41 8D 45 07 48 89 4D 58");
+    if (!site) {
+        say(fklog::kWarn, "preview size: the game's 1 MB preview scratch was not found (a game update?): left as it is");
+        return false;
+    }
+    uint8_t* imm = reinterpret_cast<uint8_t*>(site + 15);  // the 32-bit constant of mov r8d, 0x100000
+    DWORD old = 0;
+    if (!VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+    std::memcpy(imm, &kPreviewScratch, 4);
+    DWORD tmp = 0;
+    VirtualProtect(imm, 4, old, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), imm, 4);
+    return true;
+}
+
 bool patch_menu_rows() {
     // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
     const uintptr_t site = emf::find_pattern(
@@ -3111,6 +3133,8 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
+        if (patch_preview_scratch())
+            say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
