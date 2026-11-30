@@ -39,7 +39,9 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
 - FlameKit's BUILDING blocks are in the game's BuildingDefaultMaterials beside their source (61 + 3 = 64, FULL).
   TRIED AND FAILED 2026-11-30 14:05-14:20 (DLL 32ebe501): the same for building blocks, a list of their own
   "FlameKitBuildingMaterials" (slot 18): the Ice Block showed in the picker, but its preview was red, looked like wood
-  logs, and placing said "missing materials" (owner 14:16-14:20). Reverted 14:21 (DLL 4572f576, not tested yet). Reason NOT known yet;
+  logs, and placing said "missing materials" (owner 14:16-14:20). A revert (DLL 4572f576) was built 14:21 and NOT used:
+  owner 14:39 "I will not revert back to a previous version, you need to fix the problem". 14:42: the own list is back
+  with a diagnostic of the build menu's per-frame records (0x1403cca80, "menu diag", DLL 3b4788f3). Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
