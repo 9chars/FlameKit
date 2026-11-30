@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall','RoomWalls','Tunnel','Frame','Rect4','Rect8']  # (22:05 tunnel, frame) (21:40 the diagonal wall and chimney taken out; 21:44 T wall, cross wall, room; 21:58 T and cross taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall','RoomWalls','Tunnel','Frame','Rect4','Rect8','ThinColumn']  # (22:05 tunnel, frame) (21:40 the diagonal wall and chimney taken out; 21:44 T wall, cross wall, room; 21:58 T and cross taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -116,6 +116,10 @@ def cells(kind,N):
         L=8 if kind=='Rect4' else 16
         sx,sy,sz=L,2,2
         out={(x,y,z) for x in range(L) for y in range(2) for z in range(2)}
+    elif kind=='ThinColumn':
+        # (09:39) the 2m Column (1 x 4 x 1) 8 cells high
+        sx,sy,sz=1,8,1
+        out={(0,y,0) for y in range(8)}
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:

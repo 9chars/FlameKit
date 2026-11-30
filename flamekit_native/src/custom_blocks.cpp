@@ -568,9 +568,12 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // terrain "Cube 1m" (Blueprint_Terrain_Whitebox_1x1m_Cube), 1 x 1 m and 4 or 8 m long, in the game's 1M row after it
 // (kKeepRow: its own row tag stays, sort 5 and 6; the row has Block 0.5m 1, Roof 0.5m 2, Terrain 0.5m 3, Wall Blocks
 // 1m 4, Cube 1m 4)
+// (09:39 "in the 2m row, slot 6, there is a "column" piece. its one cube long, by 4 cubes high. we need to copy
+// this piece and put a new one into the "extras" row. the copy will be one cube long by 8 cubes high. this piece can go
+// in the very beginning of that row") kThinColumn: the game's Column 2m (1 x 4 x 1 cells) 8 cells high
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
                kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kTunnel, kFrame,
-               kRect4, kRect8, kBigKinds };
+               kRect4, kRect8, kThinColumn, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 constexpr int kKeepRow = -1;
 // a ground (terrain) shape: one byte per cell (0xff filled), the source's own ground material list, no preview model
@@ -604,6 +607,7 @@ struct BigShape {
 #define FK_STAIR_4M "f20cc07b-f140-491b-82be-ccd8a8672c4f"
 #define FK_WALLROOF_4M "78d0b023-701f-41e3-9e45-3fda1e0745a7"
 #define FK_WALLROOFINV_4M "22a185a9-4180-481a-8168-48091ec99aa6"
+#define FK_COLUMN_2M "490d3c99-87c1-490c-b376-2aaf0f8c1ffe"  // the 2M row's Column (Blueprint_Voxel_Block_Column_2m, 1 x 4 x 1)
 #define FK_CUBE_1M "c80d4694-ae85-4817-b333-5fb2cfeae263"  // the 1M row's terrain Cube 1m (Blueprint_Terrain_Whitebox_1x1m_Cube)
 BigShape kBig[] = {
     {"aab908ac-382a-4fea-9522-5874f8ca0b8f", FK_FOUNDATION_4M, "Blueprint_Voxel_Block_Foundation_8m_FK", "8m", kFoundation, 16, 1},
@@ -650,6 +654,8 @@ BigShape kBig[] = {
     {"0c3e9c7f-ff8c-42b4-92d6-d041ecebdd4a", FK_WALL_2M, "Blueprint_Voxel_Extra_Frame_2m_FK", "2m", kFrame, 4, 6},
     {"af4c7a39-17ce-4278-90b4-c4e4e3deda7b", FK_WALL_4M, "Blueprint_Voxel_Extra_Frame_4m_FK", "4m", kFrame, 8, 6},
     {"82202413-d332-412a-9861-d4211216ed68", FK_WALL_4M, "Blueprint_Voxel_Extra_Frame_8m_FK", "8m", kFrame, 16, 6},
+    // the Extras row, first: the 2m Column 4 m high (cells: the height)
+    {"e45d83d8-75e7-4de4-96be-5e2cb01d1ca3", FK_COLUMN_2M, "Blueprint_Voxel_Extra_Column_Thin_4m_FK", "4m", kThinColumn, 8, 7},
     // the 1M row (the game's): the terrain Cube 1m made 4 and 8 m long (cells: the length)
     {"cb714ad7-876d-43c2-894d-d3f013d28c41", FK_CUBE_1M, "Blueprint_Terrain_Whitebox_1x4m_Rectangle_FK", "4m", kRect4, 8, kKeepRow},
     {"1307b7d1-164d-4931-a706-09501cce6455", FK_CUBE_1M, "Blueprint_Terrain_Whitebox_1x8m_Rectangle_FK", "8m", kRect8, 16, kKeepRow},
@@ -908,6 +914,10 @@ Cells big_cells(BigKind kind, int n) {
         for (uint32_t z = 0; z < N; ++z)
             for (uint32_t y = 0; y < N; ++y) c.set(N - 1 - y, y, z);
         break;
+    case kThinColumn:  // the Column 2m (1 x 4 x 1) N cells high
+        c.make(1, N, 1);
+        for (uint32_t y = 0; y < N; ++y) c.set(0, y, 0);
+        break;
     case kRect4: case kRect8:  // the Cube 1m (2 x 2 x 2) N cells long
         c.make(N, 2, 2);
         for (uint32_t z = 0; z < 2; ++z)
@@ -977,7 +987,12 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
                     } else if (std::memcmp(tags + t * 24, kTag4m, 16) == 0 || std::memcmp(tags + t * 24, kTag2m, 16) == 0) {
                         std::memcpy(tags + t * 24, g_row_tag[bs.row], 16);
                         if (bs.kind >= kFirstRound) {  // by kind, then by size (the Extra row has three of each)
-                            const int32_t sort[2] = {(11 + (bs.kind - kFirstRound)) * 100 + bs.cells, 1};
+                            // (2026-11-30 09:25 "move all the "frame" types to the beginning of the row ... frame
+                            // cubes, hollow cubes, tunnel cubes") the Cubes row: Frame, Hollow Cube, Tunnel
+                            int order = bs.kind - kFirstRound;
+                            if (bs.kind == kFrame) order = kRoomWalls - kFirstRound - 1;
+                            if (bs.kind == kThinColumn) order = kCornerWall - kFirstRound - 1;  // the Extras row's first
+                            const int32_t sort[2] = {(11 + order) * 100 + bs.cells, 1};
                             std::memcpy(tags + t * 24 + 16, sort, 8);
                         }
                         tagged = true;
@@ -2317,8 +2332,9 @@ bool model_safe_check(const uint8_t* src, uint32_t sx, uint32_t sy, uint32_t sz)
 const uint32_t kSrcModelSize[kFirstRound][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {8, 8, 1}, {8, 1, 1}, {2, 8, 2}, {8, 1, 8},
                                                 {8, 8, 8}, {8, 8, 1}, {8, 8, 1}};
 const uint32_t* src_model_size(const BigShape& bs) {
-    static const uint32_t kWall2[3] = {4, 4, 1}, kWall4[3] = {8, 8, 1};
+    static const uint32_t kWall2[3] = {4, 4, 1}, kWall4[3] = {8, 8, 1}, kColumn2[3] = {1, 4, 1};
     if (bs.kind < kFirstRound) return kSrcModelSize[bs.kind];
+    if (bs.kind == kThinColumn) return kColumn2;
     return bs.cells == 4 ? kWall2 : kWall4;
 }
 using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
@@ -2517,7 +2533,8 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
                                                                          "Round Floor", "Quarter Sphere", "Round Half Arch", "Cone Roof (Quarter)",
                                                                          "Barrel Vault (Quarter)", "Curved Stair (Quarter)",
-                                                                         "Corner Wall", "Hollow Cube", "Tunnel", "Frame", "Rectangle", "Rectangle"};
+                                                                         "Corner Wall", "Hollow Cube", "Tunnel", "Frame", "Rectangle", "Rectangle",
+                                                                         "Thin Column"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
@@ -2527,7 +2544,8 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
             "A quarter of a tunnel ceiling (two make an arched ceiling).",
             "A quarter turn of stairs (four make a round stair).", "Two walls joined in a corner.",
             "A hollow cube: closed on all sides.", "A square tunnel, open at both ends.", "A cube's edges as beams.",
-            "A 1m x 1m block of ground, 4m long.", "A 1m x 1m block of ground, 8m long."};
+            "A 1m x 1m block of ground, 4m long.", "A 1m x 1m block of ground, 8m long.",
+            "A column half a metre thick, 4m high."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2695,7 +2713,8 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig22Icon256, 0, sizeof kBig22Icon256},
                            {nullptr, kBig23Icon256, 0, sizeof kBig23Icon256},
                            {nullptr, kBig24Icon256, 0, sizeof kBig24Icon256},
-                           {nullptr, kBig25Icon256, 0, sizeof kBig25Icon256}};
+                           {nullptr, kBig25Icon256, 0, sizeof kBig25Icon256},
+                           {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2723,7 +2742,7 @@ const char* donor_name(int i) {
                                                          "the cone roof (quarter)", "the barrel vault (quarter)",
                                                          "the curved stair (quarter)", "the corner wall",
                                                          "the hollow cube", "the tunnel", "the frame",
-                                                         "the 4m rectangle", "the 8m rectangle"};
+                                                         "the 4m rectangle", "the 8m rectangle", "the thin column"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
