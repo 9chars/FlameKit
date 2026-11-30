@@ -91,6 +91,8 @@ const Input kAmberInputs[] = {{"25e6f60d-44a2-4a39-82d0-92391a2a995f", 1}};     
 const Input kIceInputs[] = {{"1e063ee2-9707-4e5f-a919-6b50df247453", 1}};  // Ice (Build_TerrainMaterial_T5_Ice)
 // (owner 2026-11-30 17:12 "Amethyst Block -- x3 Amethyst makes 100 block": 100 is the Granite source recipe's amount)
 const Input kAmethystBlockInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 3}};  // Material_T5_Amethyst
+// (owner 2026-11-30 17:37 "1x Amethyst and 5x Obsidian")
+const Input kAmethystObsidianInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 1}, {"c6283555-6ee3-4e53-91ac-280c316968a5", 5}};  // Amethyst, Obsidian
 // (owner 2026-11-29 10:53 "the recipes for each should just be 1 resource of the item to make 10 of the resource") the
 // item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount); 11:00 "lets
 // also add 3 stone to each of the new materials": and 3 Stone (Build_TerrainMaterial_T1_Stone)
@@ -214,6 +216,12 @@ Block kBlocks[] = {
     {"3280d0d2-1771-4214-b356-5e5e19cfdb53", "c8970c52-bd5d-435e-bdfa-8d337b36468b", "da8c9f25-a7fc-4f68-aebd-08a7dc49bf8c",
      "Block_T5_Amethyst_FK", "Amethyst Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 214, kAmethystBlockInputs, 1, 21, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-30 17:37 "make the Ember Obsidian one, but make the "Ember" part colored like Amethyst... and call it
+    // Amethyst Obsidian Block -- 1x Amethyst and 5x Obsidian") material 215: black glass with glowing amethyst cracks,
+    // FlameKit's new textures (fk_textures.bin, "new textures"), drawn like the Red Luminescent Block (175, its glow)
+    {"0b6a5e7c-3f2d-4a8e-9c41-7d2e5f8a1b36", "5e1c9d42-8a7b-4f63-b2d0-91c4e7a3f528", "c7d4a2e9-6b1f-4e85-a3c7-2f9b8d6e4a10",
+     "Block_T5_Amethyst_Obsidian_FK", "Amethyst Obsidian Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 215, kAmethystObsidianInputs, 2, 22, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -3043,6 +3051,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kCelesthiumIcon256, 0, sizeof kCelesthiumIcon256},
                            {nullptr, kIceIcon256, 0, sizeof kIceIcon256},  // 20: the Ice Block
                            {nullptr, kAmethystBlockIcon256, 0, sizeof kAmethystBlockIcon256},  // 21: the Amethyst Block
+                           {nullptr, kAmethystObsidianIcon256, 0, sizeof kAmethystObsidianIcon256},  // 22: the Amethyst Obsidian Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3085,7 +3094,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 22;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 23;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -3193,6 +3202,24 @@ std::vector<Donor> g_tex_slots;
 std::vector<uint8_t> g_tex_blob;
 std::atomic<bool> g_tex_ready{false};
 std::atomic<uint32_t> g_tex_swapped{0};
+// (2026-11-30 17:45, owner 17:37 "make the Ember Obsidian one ... call it Amethyst Obsidian Block") NEW textures: the
+// borrowed slots above were the only free ones, so a further texture of FlameKit's own gets entries of its own in the
+// game's content index (content_table_detour) at places that do not exist in the files: past 3 GB in
+// enshrouded_000.dat (every .dat is under 1.1 GB). A read there is turned into a read of the file's start (a real
+// place, so Windows completes it) and gets FlameKit's bytes (read_detour). kVirtualBase marks those places.
+constexpr uint64_t kVirtualBase = 0xC0000000ull;
+struct NewContent {
+    uint8_t key[16];      // ContentHash: u32 size, 12 bytes
+    uint64_t location;    // as in the index: offset (48 bits) | file << 48
+};
+std::vector<NewContent> g_new_contents;
+// A building material drawn with new textures: the template material's drawing data and patch points, its textures
+// FlameKit's (content indices into g_new_contents: chain and tail of emissive, albedo, roughness, normal, height, ao).
+struct OwnMaterial {
+    uint32_t material, tmpl;
+    uint32_t content[12];
+};
+std::vector<OwnMaterial> g_own_materials;
 void load_texture_slots() {
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -3213,19 +3240,24 @@ void load_texture_slots() {
         fclose(f);
     }
     auto u = [&](size_t at) { uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
+    // version 2: "FKTX", 2, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
+    // materials {material, template, 12 content indices}, blob size, packed size, zstd blob (tools/content/fk_textures/encode.py)
     const uint32_t count = u(8);
-    if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 1 || count == 0 || count > 64 || d.size() < 12 + count * 16 + 8) {
-        say(fklog::kWarn, "texture slots: fk_textures.bin %s: the Amethyst Block shows the unused white material's look",
+    size_t p = 12 + static_cast<size_t>(count) * 16;
+    const uint32_t ncon = u(p), nmat = u(p + 4 + static_cast<size_t>(ncon) * 24);
+    const size_t at_con = p + 4, at_mat = at_con + ncon * 24 + 4, hdr = at_mat + nmat * 56;
+    if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 2 || count == 0 || count > 256 || ncon > 256 || nmat > 64 ||
+        d.size() < hdr + 8) {
+        say(fklog::kWarn, "texture slots: fk_textures.bin %s: FlameKit's own textures are missing (their blocks look like other blocks)",
             d.empty() ? "is missing" : "is not as expected");
         return;
     }
-    const size_t hdr = 12 + count * 16;
     const uint32_t full = u(hdr), packed = u(hdr + 4);
     if (full > (64u << 20) || hdr + 8 + packed > d.size()) return;
     g_tex_blob.resize(full);
     const size_t got = ZSTD_decompress(g_tex_blob.data(), full, &d[hdr + 8], packed);
     if (ZSTD_isError(got) || got != full) {
-        say(fklog::kWarn, "texture slots: fk_textures.bin could not be unpacked: the Amethyst Block shows the unused white material's look");
+        say(fklog::kWarn, "texture slots: fk_textures.bin could not be unpacked: FlameKit's own textures are missing");
         g_tex_blob.clear();
         return;
     }
@@ -3239,8 +3271,122 @@ void load_texture_slots() {
         s.bytes = g_tex_blob.data() + at;
         g_tex_slots.push_back(s);
     }
+    for (uint32_t i = 0; i < ncon; ++i) {
+        NewContent c{};
+        std::memcpy(c.key, &d[at_con + i * 24], 16);
+        c.location = static_cast<uint64_t>(u(at_con + i * 24 + 20)) | (static_cast<uint64_t>(u(at_con + i * 24 + 16)) << 48);
+        g_new_contents.push_back(c);
+    }
+    for (uint32_t i = 0; i < nmat; ++i) {
+        OwnMaterial m{};
+        m.material = u(at_mat + i * 56);
+        m.tmpl = u(at_mat + i * 56 + 4);
+        bool ok = m.material > kLastGameBuildingMaterial && m.material < 256 && m.tmpl >= 128 && m.tmpl <= kLastGameBuildingMaterial;
+        for (int k = 0; k < 12; ++k) {
+            m.content[k] = u(at_mat + i * 56 + 8 + k * 4);
+            ok = ok && m.content[k] < ncon;
+        }
+        if (ok) g_own_materials.push_back(m);
+    }
     g_tex_ready = !g_tex_slots.empty();
-    say(fklog::kInfo, "texture slots: %zu regions of FlameKit's textures ready (%u bytes): the Amethyst Block's", g_tex_slots.size(), full);
+    say(fklog::kInfo, "texture slots: %zu regions of FlameKit's textures ready (%u bytes), %zu new texture entries, %zu own materials",
+        g_tex_slots.size(), full, g_new_contents.size(), g_own_materials.size());
+}
+
+// The game's content index (where each piece of data is in the .dat files): kfc.content_table() (0x14125ddd0: the
+// kfc package's directory + 0x30) is read only by the content requests (0x141083210, "submit"): {rel buckets +0,
+// bucket count +4 (131072; bucket = key bytes 4..7 & (count - 1)), rel keys +8 (16 B, grouped by bucket), count +0xc,
+// rel values +0x10 (16 B: u64 offset | file << 48), count +0x14}; a bucket is {first key, key count}. FlameKit gives
+// the requests a copy with its new entries in their buckets (built once; nothing of the game's changes).
+using ContentTableFn = const uint8_t* (*)(void* kfc);
+ContentTableFn g_content_table = nullptr;
+std::atomic<const uint8_t*> g_ct_mine{nullptr};
+const uint8_t* g_ct_game = nullptr;
+std::mutex g_ct_mx;
+const uint8_t* build_content_table(const uint8_t* t) {
+    auto i32 = [](const uint8_t* q) { int32_t v; std::memcpy(&v, q, 4); return v; };
+    auto u32v = [](const uint8_t* q) { uint32_t v; std::memcpy(&v, q, 4); return v; };
+    const int32_t rb = i32(t), rk = i32(t + 8), rv = i32(t + 0x10);
+    const uint32_t nb = u32v(t + 4), nk = u32v(t + 0xc), nv = u32v(t + 0x14);
+    if (!rb || !rk || !rv || nk != nv || nb == 0 || (nb & (nb - 1)) || nb > (1u << 24) || nk > (1u << 24)) return nullptr;
+    const uint8_t* B = t + rb;
+    const uint8_t* K = t + 8 + rk;
+    const uint8_t* V = t + 0x10 + rv;
+    uint64_t sum = 0;
+    for (uint32_t b = 0; b < nb; ++b) sum += u32v(B + b * 8 + 4);
+    if (sum != nk) return nullptr;
+    std::vector<const NewContent*> add;
+    for (const NewContent& c : g_new_contents) {
+        const uint32_t b = u32v(c.key + 4) & (nb - 1), s = u32v(B + b * 8), n = u32v(B + b * 8 + 4);
+        bool have = false;
+        for (uint32_t i = s; i < s + n && !have; ++i) have = std::memcmp(K + static_cast<size_t>(i) * 16, c.key, 16) == 0;
+        if (!have) add.push_back(&c);
+    }
+    const uint32_t m = static_cast<uint32_t>(add.size()), total = nk + m;
+    const size_t at_b = 0x20, at_k = at_b + static_cast<size_t>(nb) * 8, at_v = at_k + static_cast<size_t>(total) * 16,
+                 size = at_v + static_cast<size_t>(total) * 16;
+    uint8_t* n = static_cast<uint8_t*>(alloc(size));
+    if (!n) return nullptr;
+    uint32_t cur = 0;
+    for (uint32_t b = 0; b < nb; ++b) {
+        const uint32_t s = u32v(B + b * 8), c = u32v(B + b * 8 + 4), start = cur;
+        std::memcpy(n + at_k + static_cast<size_t>(cur) * 16, K + static_cast<size_t>(s) * 16, static_cast<size_t>(c) * 16);
+        std::memcpy(n + at_v + static_cast<size_t>(cur) * 16, V + static_cast<size_t>(s) * 16, static_cast<size_t>(c) * 16);
+        cur += c;
+        for (const NewContent* a : add) {
+            if ((u32v(a->key + 4) & (nb - 1)) != b) continue;
+            std::memcpy(n + at_k + static_cast<size_t>(cur) * 16, a->key, 16);
+            std::memcpy(n + at_v + static_cast<size_t>(cur) * 16, &a->location, 8);
+            ++cur;
+        }
+        const uint32_t cnt = cur - start;
+        std::memcpy(n + at_b + b * 8, &start, 4);
+        std::memcpy(n + at_b + b * 8 + 4, &cnt, 4);
+    }
+    const int32_t ob = static_cast<int32_t>(at_b), ok = static_cast<int32_t>(at_k - 8), ov = static_cast<int32_t>(at_v - 0x10);
+    std::memcpy(n + 0, &ob, 4);
+    std::memcpy(n + 4, &nb, 4);
+    std::memcpy(n + 8, &ok, 4);
+    std::memcpy(n + 0xc, &total, 4);
+    std::memcpy(n + 0x10, &ov, 4);
+    std::memcpy(n + 0x14, &total, 4);
+    say(fklog::kInfo, "new textures: the content index copied with %u new entries (%u -> %u)", m, nk, total);
+    return n;
+}
+const uint8_t* build_content_table_guarded(const uint8_t* t) {
+    __try {
+        return build_content_table(t);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+const uint8_t* content_table_detour(void* kfc) {
+    const uint8_t* t = g_content_table(kfc);
+    if (!t || g_new_contents.empty()) return t;
+    if (const uint8_t* mine = g_ct_mine.load()) return t == g_ct_game ? mine : t;
+    std::lock_guard<std::mutex> l(g_ct_mx);
+    if (const uint8_t* mine = g_ct_mine.load()) return t == g_ct_game ? mine : t;
+    static bool tried = false;
+    if (tried) return t;
+    tried = true;
+    const uint8_t* mine = build_content_table_guarded(t);
+    if (!mine) {
+        say(fklog::kWarn, "new textures: the game's content index is not as expected: FlameKit's new textures are missing");
+        return t;
+    }
+    g_ct_game = t;
+    g_ct_mine = mine;
+    return mine;
+}
+bool hook_content_table() {
+    // the call to content_table() in the content requests (0x141083210 + 0x21)
+    const uintptr_t at = emf::find_pattern(
+        "48 89 54 24 10 53 57 41 54 41 56 41 57 48 81 EC A0 00 00 00 4C 8B 31 48 8B F9 48 8B DA 49 8B 4E 08 E8", 0x22, true);
+    uint8_t* target = reinterpret_cast<uint8_t*>(at);
+    static const uint8_t kBody[] = {0x48, 0x8B, 0x41, 0x60, 0x48, 0x83, 0xC0, 0x30, 0xC3};  // mov rax,[rcx+0x60]; add rax,0x30; ret
+    if (!target || std::memcmp(target, kBody, sizeof kBody) != 0) return false;
+    return emf::hook_address("flamekit: content index (new textures)", target, reinterpret_cast<void*>(&content_table_detour),
+                             reinterpret_cast<void**>(&g_content_table));
 }
 
 struct Pending {
@@ -3300,25 +3446,47 @@ int regions_of(HANDLE h, uint64_t off, uint64_t len, const Donor** d, const char
             }
     return n;
 }
+std::atomic<uint32_t> g_virtual_reads{0};
 BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPPED ov) {
-    const BOOL r = g_read(h, buf, len, got, ov);
-    if (r && !ov && got) g_bytes_read.fetch_add(*got, std::memory_order_relaxed);  // (an overlapped read: counted when it completes)
-    if ((g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed)) && ov && buf) {
-        const DWORD err = GetLastError();
-        const uint64_t off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
-        Pending p{ov, static_cast<uint8_t*>(buf), off, len, {}, {}, 0};
-        p.n = regions_of(h, off, len, p.d, p.who);
-        if (p.n > 0) {
-            if (r) {
-                for (int i = 0; i < p.n; ++i) swap_bytes(*p.d[i], p.who[i], p.buf, off, len);  // done already
-            } else if (err == ERROR_IO_PENDING) {
-                std::lock_guard<std::mutex> l(g_pend_mx);
-                g_pending.push_back(p);
-                g_pending_n = static_cast<int>(g_pending.size());
-            }
+    const bool watch = (g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed)) && ov && buf;
+    Pending p{ov, static_cast<uint8_t*>(buf), 0, len, {}, {}, 0};
+    bool virt = false;
+    DWORD old_lo = 0, old_hi = 0;
+    if (watch) {
+        p.off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
+        p.n = regions_of(h, p.off, len, p.d, p.who);
+        // a place of FlameKit's new textures (past the file's end): Windows reads the file's start instead (a real
+        // place, so the read completes as usual), and the bytes are FlameKit's (below). The game's OVERLAPPED gets its
+        // own offset back as soon as the read is issued.
+        virt = p.n > 0 && p.off >= kVirtualBase;
+        if (virt) {
+            old_lo = ov->Offset;
+            old_hi = ov->OffsetHigh;
+            const uint64_t real = (p.off - kVirtualBase) & 0x0fffffffull;
+            ov->Offset = static_cast<DWORD>(real);
+            ov->OffsetHigh = 0;
+            const uint32_t n = g_virtual_reads.fetch_add(1);
+            if (n < 6) say(fklog::kInfo, "new textures: the game reads FlameKit's new texture data (enshrouded_%03u.dat 0x%llx, %u bytes)",
+                           p.d[0]->file, static_cast<unsigned long long>(p.off), static_cast<unsigned>(len));
         }
-        SetLastError(err);
     }
+    const BOOL r = g_read(h, buf, len, got, ov);
+    const DWORD err = GetLastError();
+    if (virt) {
+        ov->Offset = old_lo;
+        ov->OffsetHigh = old_hi;
+    }
+    if (r && !ov && got) g_bytes_read.fetch_add(*got, std::memory_order_relaxed);  // (an overlapped read: counted when it completes)
+    if (watch && p.n > 0) {
+        if (r) {
+            for (int i = 0; i < p.n; ++i) swap_bytes(*p.d[i], p.who[i], p.buf, p.off, len);  // done already
+        } else if (err == ERROR_IO_PENDING) {
+            std::lock_guard<std::mutex> l(g_pend_mx);
+            g_pending.push_back(p);
+            g_pending_n = static_cast<int>(g_pending.size());
+        }
+    }
+    SetLastError(err);
     return r;
 }
 BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov, DWORD ms) {
@@ -3628,11 +3796,24 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         say(fklog::kWarn, "material 213: the game's building drawing table is not the one in the data files: kept");
         return nullptr;
     }
+    // (2026-11-30 17:45) materials with new textures (fk_textures.bin: material 215, the Amethyst Obsidian Block): each a
+    // layer after 214 (they must follow on), its template's data and patch points, six new texture records (emissive,
+    // albedo, roughness, normal, height, ao: the template's records with FlameKit's content keys and names; metallic and
+    // reflectance the template's own), one feedback for them
+    std::vector<const OwnMaterial*> own;
+    for (uint32_t want = 215; want < 256; ++want) {
+        const OwnMaterial* f = nullptr;
+        for (const OwnMaterial& m : g_own_materials)
+            if (m.material == want) f = &m;
+        if (!f) break;
+        own.push_back(f);
+    }
+    const uint32_t layers_new = kLayer2 + 1 + static_cast<uint32_t>(own.size());
     uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
     const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
                   fp = rel_at(b, n, 4 + 0x24, &fn);
     const uint32_t layers = *reinterpret_cast<const uint32_t*>(b);
-    if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kLayer || dn < (kLayer2 + 1) * 392) {
+    if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kLayer || dn < layers_new * 392) {
         say(fklog::kWarn, "material 213: the building drawing table is not laid out as expected (%u materials, data %u B): kept", layers, dn);
         return nullptr;
     }
@@ -3656,17 +3837,59 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         say(fklog::kWarn, "material 213: the white material's textures were not found");
         return nullptr;
     }
-    // the white material's patch points
-    std::vector<uint32_t> wp;
-    for (uint32_t i = 0; i < pn; ++i) {
-        uint32_t off;
-        std::memcpy(&off, b + pp + i * 16 + 4, 4);
-        if (off >= kWhite * 392 && off < (kWhite + 1) * 392) wp.push_back(i);
-    }
+    // the patch points of a material (by its layer)
+    auto points_of = [&](uint32_t layer) {
+        std::vector<uint32_t> v;
+        for (uint32_t i = 0; i < pn; ++i) {
+            uint32_t off;
+            std::memcpy(&off, b + pp + i * 16 + 4, 4);
+            if (off >= layer * 392 && off < (layer + 1) * 392) v.push_back(i);
+        }
+        return v;
+    };
+    const std::vector<uint32_t> wp = points_of(kWhite);
     if (wp.empty() || wp.size() > 64) return nullptr;
+    // the own materials' templates: their patch points and side-set texture per field (0 emissive, 0xc albedo, 0x14
+    // roughness, 0x1c normal, 0x20 height, 0x24 ao, 0x10 metallic, 0x18 reflectance)
+    static const uint32_t kOwnField[6] = {0x00, 0x0c, 0x14, 0x1c, 0x20, 0x24};
+    static const char* const kOwnName[6] = {"emissive", "albedo", "roughness", "normal", "height", "ao"};
+    struct OwnPlan {
+        std::vector<uint32_t> pts;
+        uint32_t tex[6], metal, refl;
+    };
+    std::vector<OwnPlan> plan;
+    size_t own_points = 0;
+    for (const OwnMaterial* m : own) {
+        OwnPlan op{};
+        const uint32_t tl = m->tmpl - 128;
+        op.pts = points_of(tl);
+        bool found[8] = {};
+        for (uint32_t i : op.pts) {
+            uint32_t off, idx;
+            std::memcpy(&off, b + pp + i * 16 + 4, 4);
+            std::memcpy(&idx, b + pp + i * 16 + 12, 4);
+            const uint32_t fo = off - tl * 392;
+            if (b[pp + i * 16] != 0 || fo >= 60) continue;  // the side set's textures
+            for (int k = 0; k < 6; ++k)
+                if (fo == kOwnField[k]) { op.tex[k] = idx; found[k] = true; }
+            if (fo == 0x10) { op.metal = idx; found[6] = true; }
+            if (fo == 0x18) { op.refl = idx; found[7] = true; }
+        }
+        bool all = !op.pts.empty() && op.pts.size() <= 64;
+        for (bool f : found) all = all && f;
+        for (int k = 0; k < 6 && all; ++k) all = op.tex[k] < tn;
+        if (!all) {
+            say(fklog::kWarn, "material %u: its template %u has not the textures expected (an emissive one is needed): not drawn", m->material, m->tmpl);
+            return nullptr;
+        }
+        own_points += op.pts.size();
+        plan.push_back(op);
+    }
+    const size_t own_tex = own.size() * 6;
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
-    const size_t at_p = up(n), at_t = up(at_p + (pn + 2 * wp.size()) * 16), at_f = up(at_t + (tn + 5) * 96),
-                 at_l = up(at_f + (fn + 1) * 8), at_x = up(at_l + 7 * 4), total = up(at_x + extra);
+    const size_t at_p = up(n), at_t = up(at_p + (pn + 2 * wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * 96),
+                 at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 8 * own.size()) * 4),
+                 total = up(at_x + extra + own_tex * 64);
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
     if (!nb) return nullptr;
     std::memcpy(nb, b, n);
@@ -3703,8 +3926,30 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         off += (kLayer2 - kWhite) * 392;
         std::memcpy(e + 4, &off, 4);
     }
-    set_rel_at(nb, 4 + 0x14, at_p, pn + 2 * static_cast<uint32_t>(wp.size()));
-    // textures: the game's (their ranges and names still where they were), then the five ice ones
+    // the own materials': the template's, moved to their places; textures FlameKit's new ones, the feedback their own
+    size_t pk = pn + 2 * wp.size();
+    for (size_t mi = 0; mi < own.size(); ++mi) {
+        const uint32_t tl = own[mi]->tmpl - 128, layer = own[mi]->material - 128;
+        for (uint32_t i : plan[mi].pts) {
+            uint8_t* e = nb + at_p + (pk++) * 16;
+            std::memcpy(e, b + pp + i * 16, 16);
+            uint32_t off, idx;
+            std::memcpy(&off, e + 4, 4);
+            std::memcpy(&idx, e + 12, 4);
+            const uint32_t fo = off - tl * 392;
+            off = layer * 392 + fo;
+            std::memcpy(e + 4, &off, 4);
+            if (e[0] == 1) {
+                idx = fn + 1 + static_cast<uint32_t>(mi);
+            } else if (fo < 360) {
+                for (int k = 0; k < 6; ++k)
+                    if (fo % 60 == kOwnField[k]) idx = tn + 5 + static_cast<uint32_t>(mi) * 6 + k;
+            }
+            std::memcpy(e + 12, &idx, 4);
+        }
+    }
+    set_rel_at(nb, 4 + 0x14, at_p, static_cast<uint32_t>(pk));
+    // textures: the game's (their ranges and names still where they were), then the five ice ones, then the own ones
     std::memcpy(nb + at_t, b + tp, tn * 96);
     for (uint32_t i = 0; i < tn; ++i)
         for (size_t f : {size_t(0x48), size_t(0x50)}) {
@@ -3727,8 +3972,24 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         set_rel_at(nb, at_t + (tn + f) * 96 + 0x50, x, ng >= 0 ? l : 0);
         x = up(x + l + 1);
     }
-    set_rel_at(nb, 4 + 0x1c, at_t, tn + 5);
-    // textureFeedbacks: the game's, then one for material 213's textures
+    for (size_t mi = 0; mi < own.size(); ++mi)
+        for (int k = 0; k < 6; ++k) {
+            const uint32_t src = plan[mi].tex[k], at = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+            uint8_t* e = nb + at_t + static_cast<size_t>(at) * 96;
+            std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
+            std::memcpy(e + 8, g_new_contents[own[mi]->content[k * 2]].key, 16);       // the content (all mips)
+            std::memcpy(e + 40, g_new_contents[own[mi]->content[k * 2 + 1]].key, 16);  // the mip tail
+            uint32_t c = 0;  // the template's mip ranges (the same size and format)
+            const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
+            if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
+            char name[64];
+            const int len = snprintf(name, sizeof name, "FlameKit_material%u_%s", own[mi]->material, kOwnName[k]);
+            std::memcpy(nb + x, name, static_cast<size_t>(len) + 1);
+            set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x50, x, static_cast<uint32_t>(len));
+            x = up(x + static_cast<size_t>(len) + 1);
+        }
+    set_rel_at(nb, 4 + 0x1c, at_t, static_cast<uint32_t>(tn + 5 + own_tex));
+    // textureFeedbacks: the game's, then one for material 213's textures, then one per own material
     std::memcpy(nb + at_f, b + fp, fn * 8);
     for (uint32_t i = 0; i < fn; ++i) {
         uint32_t c = 0;
@@ -3738,15 +3999,24 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     const uint32_t list[7] = {tn, tn + 1, tn + 2, tn + 3, tn + 4, static_cast<uint32_t>(metal), static_cast<uint32_t>(refl)};
     std::memcpy(nb + at_l, list, sizeof list);
     set_rel_at(nb, at_f + fn * 8, at_l, 7);
-    set_rel_at(nb, 4 + 0x24, at_f, fn + 1);
-    // material 213's data: white's (texture indices are set from the patch points), and one more material
+    for (size_t mi = 0; mi < own.size(); ++mi) {
+        uint32_t ol[8];
+        for (int k = 0; k < 6; ++k) ol[k] = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+        ol[6] = plan[mi].metal;
+        ol[7] = plan[mi].refl;
+        const size_t at = at_l + 7 * 4 + mi * 8 * 4;
+        std::memcpy(nb + at, ol, sizeof ol);
+        set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, 8);
+    }
+    set_rel_at(nb, 4 + 0x24, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
+    // materials 213 and 214: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
     std::memcpy(nb + dp + kLayer2 * 392, b + dp + kWhite * 392, 392);
-    const uint32_t layers2 = kLayer2 + 1;
-    std::memcpy(nb, &layers2, 4);
+    for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
+    std::memcpy(nb, &layers_new, 4);
     *out_size = total;
-    say(fklog::kInfo, "materials 213, 214: building drawing table copied (%zu -> %zu B): %zu patch points and 5 ice textures added, 87 materials",
-        n, total, 2 * wp.size());
+    say(fklog::kInfo, "materials 213-%u: building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
+        layers_new + 127, n, total, pk - pn, own_tex, layers_new);
     return nb;
 }
 bool readable(const uint8_t* p, size_t n) {
@@ -4012,6 +4282,10 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
         load_texture_slots();  // (2026-11-30) the Amethyst Block's texture: before the game reads any
+        if (!g_new_contents.empty()) {  // (2026-11-30 17:45) FlameKit's new textures: entries in the game's content index
+            const bool ct = hook_content_table();
+            say(ct ? fklog::kInfo : fklog::kWarn, "hooks (this game): content index %s", ct ? "on" : "OFF (FlameKit's new textures are missing)");
+        }
         const bool reads = (icons || g_tex_ready.load()) &&
                            hook_import("ReadFile", reinterpret_cast<void*>(&read_detour), reinterpret_cast<void**>(&g_read)) &&
                            hook_import("GetQueuedCompletionStatus", reinterpret_cast<void*>(&gqcs_detour), reinterpret_cast<void**>(&g_gqcs));

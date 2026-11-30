@@ -118,7 +118,27 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   - 17:33 owner: "it works and looks good" (Amethyst Block placed, removed). 17:30 server log: "the game's building
     list now has 65 blocks" and placing works: the server's list CAN pass 64 (the 64 cap is only the client's build menu).
   - OPEN: fk_textures.bin must ship with the DLL (FlameKit's updater / release package do not know it yet); remove the
-    TEMPORARY menu diag (menu_rec_detour) and the MaterialSelection pick log; research the 256 material limit. Reason NOT known yet;
+    TEMPORARY menu diag (menu_rec_detour) and the MaterialSelection pick log; research the 256 material limit.
+  NEW TEXTURES, THE GENERAL WAY (owner 17:37 "make the Ember Obsidian one, but make the "Ember" part colored like
+  Amethyst... call it Amethyst Obsidian Block -- 1x Amethyst and 5x Obsidian"; 17:39 the owner was confused why no
+  "process": explained: blocks = repeatable; a texture the game lacks needs a slot; the borrowed slots were the only
+  free ones; orphan check 17:40: every one of the 101492 content entries is referenced by some resource):
+  - The content index: content requests 0x141083210 ("submit") call kfc.content_table() = 0x14125ddd0 (mov rax,[rcx+0x60];
+    add rax,0x30; ret; called ONLY there): {rel buckets +0, count +4 (131072, bucket = key bytes 4..7 & (count-1)), rel
+    keys +8 (16 B), count +0xc, rel values +0x10 (16 B: u64 offset | file << 48), count +0x14}; bucket = {first, count}.
+    Not found: an error is logged (0x141dd0968) and the request fails. content_table_detour gives a copy with FlameKit's
+    entries in their buckets (built once). Hooked through the call in submit (pattern + 0x22, rel32).
+  - New entries' places: enshrouded_000.dat past 3 GB (kVirtualBase 0xC0000000; every .dat is < 1.1 GB). read_detour
+    turns such a read into one of the file's start (offset - base) and restores the OVERLAPPED's offset right after
+    ReadFile; the bytes are swapped as for the slots.
+  - fk_textures.bin version 2 (encode.py): regions, contents {key, dat, offset}, materials {material, template, 12
+    content indices: chain+tail of emissive, albedo, roughness, normal, height, ao}. Keys: u32 size + sha1(name)[:12].
+  - Material 215 = layer 87 (build_ice_table, generic for own materials 215+ in order): the template's (175, the Red
+    Luminescent Block: it has an emissive map, BC1 sRGB) data and patch points, 6 new texture records (the template's
+    side-set records with FlameKit's content + tail keys and names "FlameKit_material215_<field>"), the template's
+    metallic/reflectance, one feedback. Block_T5_Amethyst_Obsidian_FK "Amethyst Obsidian Block", icon kIcons[22]
+    (kShapeIconIndex 23). Textures: amethyst_obsidian.py (1024 px; BC1 emissive 34 dB, others 44-46 dB).
+  - 17:47 built (DLL see git log) + fk_textures.bin 77766b19 in both mod folders. NOT TESTED YET. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

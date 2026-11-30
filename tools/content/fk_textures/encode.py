@@ -1,4 +1,4 @@
-# (2026-11-30) Encodes the Amethyst Block's textures as the game stores them (full mip chains, largest first, levels
+# (2026-11-30) Encodes FlameKit's own textures as the game stores them (full mip chains, largest first, levels
 # under 4x4 as one 4x4 block): albedo BC7 (sRGB, 1024: 1398128 B), normal BC5 (1398128 B), roughness / height / ao BC4
 # (699064 B each), and writes fk_textures.bin for the DLL: "FKTX", u32 version 1, u32 count, then per region
 # {u32 dat, u32 offset, u32 size, u32 data offset in the decompressed blob}, u32 decompressed size, u32 compressed size,
@@ -50,28 +50,80 @@ def chain(img, levels, kind):
         else:
             data+=bc4(B[:,:,0]).tobytes()
     return data
+def bc1(B):  # N x 16 x 3 uint8 -> N x 8 bytes (4-colour mode: c0 > c1)
+    B=B.astype(np.float64); lo=B.min(1); hi=B.max(1)
+    def q565(c): return ((np.round(c[:,0]*31/255).astype(int)<<11)|(np.round(c[:,1]*63/255).astype(int)<<5)|np.round(c[:,2]*31/255).astype(int))
+    def e565(v): return np.stack([((v>>11)&31)*255/31,((v>>5)&63)*255/63,(v&31)*255/31],1)
+    c0=q565(hi); c1=q565(lo)
+    same=c0==c1; c0=np.where(same&(c0<0xffff),c0+1,c0); c1=np.where(same&(c0>=0xffff),c1-1,c1)
+    sw=c0<c1; c0,c1=np.where(sw,c1,c0),np.where(sw,c0,c1)
+    p0=e565(c0); p1=e565(c1)
+    pal=np.stack([p0,p1,(2*p0+p1)/3,(p0+2*p1)/3],1)
+    idx=((B[:,:,None,:]-pal[:,None,:,:])**2).sum(3).argmin(2).astype(np.uint32)
+    bits=np.zeros(len(B),np.uint32)
+    for k in range(16): bits|=idx[:,k]<<np.uint32(2*k)
+    out=np.zeros((len(B),8),np.uint8)
+    out[:,0]=c0&255; out[:,1]=c0>>8; out[:,2]=c1&255; out[:,3]=c1>>8
+    for k in range(4): out[:,4+k]=(bits>>np.uint32(8*k))&255
+    return out
+_chain_old=chain
+def chain(img, levels, kind):
+    if kind!='bc1': return _chain_old(img, levels, kind)
+    data=b''
+    for l in mips(img, levels): data+=bc1(blk(pad4(l))[:,:,:3]).tobytes()
+    return data
 L=11
-alb=np.array(Image.open('amethyst_albedo.png').convert('RGB'))
-nrm=np.array(Image.open('amethyst_normal.png').convert('RGB'))
-one=lambda n: np.array(Image.open(f'amethyst_{n}.png').convert('L'))[...,None]
-maps={'albedo':chain(alb,L,'bc7'),'normal':chain(nrm,L,'bc5'),'roughness':chain(one('roughness'),L,'bc4'),
-      'height':chain(one('height'),L,'bc4'),'ao':chain(one('ao'),L,'bc4')}
-for k,v in maps.items(): print(k,len(v))
-assert len(maps['albedo'])==1398128 and len(maps['normal'])==1398128 and all(len(maps[k])==699064 for k in ('roughness','height','ao'))
-# (dat, offset, size): full chain then its tail (the chain's last bytes)
-R=[('albedo',43,0x16e5a000,1398128),('albedo',53,0x3a06c000,1392),
-   ('normal',42,0x1cebe000,1398128),('normal',53,0x3aaf1000,1392),
-   ('roughness',42,0x1ce13000,699064),('roughness',53,0x3a505000,2744),
-   ('height',42,0x1d014000,699064),('height',53,0x3b9eb000,2744),
-   ('ao',42,0x1d0bf000,699064),('ao',53,0x399bd000,2744)]
-blob=b''; at={}
-for k in maps: at[k]=len(blob); blob+=maps[k]
+import hashlib
+def load(prefix, name):
+    im=Image.open(f'{prefix}_{name}.png')
+    return np.array(im.convert('RGB')) if name in ('albedo','normal','emissive') else np.array(im.convert('L'))[...,None]
+KIND={'albedo':'bc7','normal':'bc5','roughness':'bc4','height':'bc4','ao':'bc4','emissive':'bc1'}
+TAIL={'bc7':1392,'bc5':1392,'bc4':2744,'bc1':2744}
+blob=b''; regions=[]; contents=[]; materials=[]
+def put(data):
+    global blob
+    at=len(blob); blob+=data; return at
+# 1) the Amethyst Block (material 214): the unused white material's texture slots (real places in the game's files)
+SLOTS={'albedo':((43,0x16e5a000),(53,0x3a06c000)),'normal':((42,0x1cebe000),(53,0x3aaf1000)),
+       'roughness':((42,0x1ce13000),(53,0x3a505000)),'height':((42,0x1d014000),(53,0x3b9eb000)),'ao':((42,0x1d0bf000),(53,0x399bd000))}
+for f,((d,o),(td,to)) in SLOTS.items():
+    data=chain(load('amethyst',f),L,KIND[f]); at=put(data)
+    regions.append((d,o,len(data),at)); regions.append((td,to,TAIL[KIND[f]],at+len(data)-TAIL[KIND[f]]))
+# 2) new textures (own content entries in the game's content index, at places past the end of enshrouded_000.dat that
+#    FlameKit serves): (material, template material, file prefix)
+VBASE=0xC0000000; vnext=VBASE
+NEW=[(215,175,'amethyst_obsidian')]
+FIELDS=['emissive','albedo','roughness','normal','height','ao']   # the order of the materials section
+for mat,tmpl,prefix in NEW:
+    idx=[]
+    for f in FIELDS:
+        data=chain(load(prefix,f),L,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
+        for part,(size,dat_at) in (('chain',(len(data),at)),('tail',(tl,at+len(data)-tl))):
+            h=hashlib.sha1(f'FlameKit {prefix} {f} {part}'.encode()).digest()[:12]
+            key=struct.pack('<I',size)+h
+            regions.append((0,vnext,size,dat_at)); contents.append((key,0,vnext)); idx.append(len(contents)-1)
+            vnext=(vnext+size+0xfff)&~0xfff
+    materials.append((mat,tmpl,idx))
+# no new key may be one the game has
+sys.path.insert(0,'/tmp/kfc')
+try:
+    from kfc import D,con_keys,con_n
+    have=set(D[con_keys+i*16:con_keys+i*16+16] for i in range(con_n))
+    assert not any(k in have for k,_,_ in contents)
+except ImportError: pass
 Z=ctypes.CDLL('libzstd.so.1'); Z.ZSTD_compressBound.restype=ctypes.c_size_t; Z.ZSTD_compress.restype=ctypes.c_size_t
 Z.ZSTD_compress.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int]
 cap=Z.ZSTD_compressBound(ctypes.c_size_t(len(blob))); dst=ctypes.create_string_buffer(cap)
 cn=Z.ZSTD_compress(dst,cap,blob,len(blob),19)
-hdr=b'FKTX'+struct.pack('<II',1,len(R))
-for k,d,o,s in R: hdr+=struct.pack('<IIII',d,o,s,at[k]+len(maps[k])-s)
-hdr+=struct.pack('<II',len(blob),cn)
-open('fk_textures.bin','wb').write(hdr+dst.raw[:cn])
-print('fk_textures.bin',len(hdr)+cn,'bytes (blob',len(blob),')')
+# version 2: "FKTX", 2, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
+# materials {material, template material, 12 content indices: chain and tail of emissive, albedo, roughness, normal,
+# height, ao}, blob size, packed size, the zstd blob
+out=b'FKTX'+struct.pack('<II',2,len(regions))
+for r in regions: out+=struct.pack('<IIII',*r)
+out+=struct.pack('<I',len(contents))
+for k,d,o in contents: out+=k+struct.pack('<II',d,o)
+out+=struct.pack('<I',len(materials))
+for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<12I',*ix)
+out+=struct.pack('<II',len(blob),cn)+dst.raw[:cn]
+open('fk_textures.bin','wb').write(out)
+print('fk_textures.bin',len(out),'bytes: regions',len(regions),'new contents',len(contents),'materials',len(materials),'blob',len(blob))
