@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','HalfArch','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -57,12 +57,6 @@ def cells(kind,N):
         for (x,z) in disc(N,N,N/2,N/2,N/2): out.add((x,0,z))
     elif kind=='QuarterSphere':
         sx,sy,sz=N,N//2,N//2; out=shell(N,N//2,N//2,(N/2,0,0),N/2-0.5)
-    elif kind=='HalfArch':
-        # a wall with a quarter circle opening in its lower left corner (radius N - N/4): N/4 left above it and beside it
-        sx,sy,sz=N,N,1; r=N-N//4
-        for x in range(N):
-            for y in range(N):
-                if math.hypot(x+0.5,y+0.5)>r: out.add((x,y,0))
     elif kind=='RoundHalfArch':
         # the same, its outside round too: a quarter circle band N/4 wide
         sx,sy,sz=N,N,1; r=N-N//4
