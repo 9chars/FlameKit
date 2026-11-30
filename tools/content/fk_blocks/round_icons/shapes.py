@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall']  # (21:40 the diagonal wall and chimney taken out)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair','CornerWall','TWall','CrossWall','RoomWalls']  # (21:40 the diagonal wall and chimney taken out; 21:44 T wall, cross wall, room)  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair; 21:08 the square half arch taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -92,6 +92,13 @@ def cells(kind,N):
         # two walls in an L, N long and N high
         sx,sy,sz=N,N,N
         out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if x==0 or z==0}
+    elif kind in ('TWall','CrossWall','RoomWalls'):
+        # T: a wall along one side and one from its middle across; cross: two walls crossing in the middle; room: all
+        # four sides (N long, N high, one cell thick)
+        sx,sy,sz=N,N,N; m=N//2
+        on={'TWall':lambda x,z: z==0 or x==m,'CrossWall':lambda x,z: x==m or z==m,
+            'RoomWalls':lambda x,z: x in (0,N-1) or z in (0,N-1)}[kind]
+        out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if on(x,z)}
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
