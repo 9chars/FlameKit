@@ -1,6 +1,6 @@
 FlameKit round shape icons (owner 2026-11-29 18:42: curved wall quarter (half taken out 19:25), flat quarter/half circle walls, round
-column, round floor (the pillar taken out 18:54), hollow quarter sphere (18:59; the sphere and half sphere taken out 19:18), (octagon tower wall 19:02-20:26, taken out), round half arch (20:34; the square half arch taken out 21:08), cone roof and barrel vault quarters (20:45), curved stair quarter (20:48); "make sure to put the flame icon next to them").
+column, round floor (the pillar taken out 18:54), hollow quarter sphere (18:59; the sphere and half sphere taken out 19:18), (octagon tower wall 19:02-20:26, taken out), round half arch (20:34; the square half arch taken out 21:08), cone roof and barrel vault quarters (20:45), curved stair quarter (20:48); the Extra row 21:19: diagonal wall, corner wall, chimney (2m, 4m, 8m); "make sure to put the flame icon next to them").
 shapes.py: the shapes' cells (the same rules as custom_blocks.cpp round_cells); render.py draws each kind (8 m) in the
 game's icon colours and adds the FlameKit mark -> round_<kind>.png (straight alpha); preview.png.
-Then: python3 ../icons/bc7_encode.py round_N.png round_N.bc7 256 (premultiplies) -> block_icons.h kBig10..19Icon256.
+Then: python3 ../icons/bc7_encode.py round_N.png round_N.bc7 256 (premultiplies) -> block_icons.h kBig10..22Icon256.
 check_premul.png: the encoded icons decoded and drawn premultiplied over the owner's background.
