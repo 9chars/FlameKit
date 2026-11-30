@@ -89,6 +89,8 @@ const Input kObsidianInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 1}};  
 const Input kAmberInputs[] = {{"25e6f60d-44a2-4a39-82d0-92391a2a995f", 1}};     // Amber (Material_T2_Amber)
 // (owner 2026-11-30 12:18 "the recipe to craft it will be just ice of course") the game's Ice (the ground item you dig)
 const Input kIceInputs[] = {{"1e063ee2-9707-4e5f-a919-6b50df247453", 1}};  // Ice (Build_TerrainMaterial_T5_Ice)
+// (owner 2026-11-30 17:12 "Amethyst Block -- x3 Amethyst makes 100 block": 100 is the Granite source recipe's amount)
+const Input kAmethystBlockInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 3}};  // Material_T5_Amethyst
 // (owner 2026-11-29 10:53 "the recipes for each should just be 1 resource of the item to make 10 of the resource") the
 // item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount); 11:00 "lets
 // also add 3 stone to each of the new materials": and 3 Stone (Build_TerrainMaterial_T1_Stone)
@@ -205,6 +207,13 @@ Block kBlocks[] = {
     {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
      "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 213, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-30 16:51 "lets try the Amethyst Geode one", 17:12 "Amethyst Block -- x3 Amethyst makes 100 block")
+    // a building block of its own material number 214 with a texture FlameKit made (tools/content/fk_textures): see
+    // "material 214" and "texture slots" below. Like the Ice Block a copy of the Granite block (Granite's material
+    // definition: sounds, physics).
+    {"3280d0d2-1771-4214-b356-5e5e19cfdb53", "c8970c52-bd5d-435e-bdfa-8d337b36468b", "da8c9f25-a7fc-4f68-aebd-08a7dc49bf8c",
+     "Block_T5_Amethyst_FK", "Amethyst Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 214, kAmethystBlockInputs, 1, 21, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -3033,6 +3042,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kDiamondIcon256, 0, sizeof kDiamondIcon256},
                            {nullptr, kCelesthiumIcon256, 0, sizeof kCelesthiumIcon256},
                            {nullptr, kIceIcon256, 0, sizeof kIceIcon256},  // 20: the Ice Block
+                           {nullptr, kAmethystBlockIcon256, 0, sizeof kAmethystBlockIcon256},  // 21: the Amethyst Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3075,7 +3085,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 21;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 22;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -3169,11 +3179,77 @@ using ReadFileFn = BOOL(WINAPI*)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
 using GqcsFn = BOOL(WINAPI*)(HANDLE, LPDWORD, PULONG_PTR, LPOVERLAPPED*, DWORD);
 ReadFileFn g_read = nullptr;
 GqcsFn g_gqcs = nullptr;
+// ---- texture slots (2026-11-30 17:25, owner 16:51 "lets try the Amethyst Geode one": a texture FlameKit makes) ----
+// A texture of FlameKit's own reaches the game the way the icons above do: as the game reads an unused texture's bytes
+// from its files, they are swapped for FlameKit's. The unused "white" building material (134, no item) has its own albedo
+// (1024 px BC7) and shares its normal (BC5), roughness, height and ao (BC4, 1024 px) with the other unused colour
+// materials (blue 129, green 131, red 156) and nothing else: checked 2026-11-30 across every texture list in the data
+// files (the building and ground tables, every model material, the stand-alone textures). Material 214 (the Amethyst
+// Block) is drawn with white's textures (build_ice_table), so it shows FlameKit's; the unused colours would too. Each
+// texture's content (all its mips, largest first) and its separate mip tail (the same bytes as the content's end:
+// checked) are both swapped. The bytes are in fk_textures.bin next to the DLL (tools/content/fk_textures/encode.py:
+// "FKTX", version 1, count, {dat, offset, size, place in the blob} per region, blob size, packed size, zstd blob).
+std::vector<Donor> g_tex_slots;
+std::vector<uint8_t> g_tex_blob;
+std::atomic<bool> g_tex_ready{false};
+std::atomic<uint32_t> g_tex_swapped{0};
+void load_texture_slots() {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&load_texture_slots), &self);
+    wchar_t path[MAX_PATH * 2];
+    const DWORD pn = self ? GetModuleFileNameW(self, path, MAX_PATH * 2) : 0;
+    std::wstring file(path, pn);
+    file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"fk_textures.bin";
+    std::vector<uint8_t> d;
+    if (FILE* f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO)) {
+        fseek(f, 0, SEEK_END);
+        const long size = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (size > 0 && size < (64L << 20)) {
+            d.resize(static_cast<size_t>(size));
+            if (fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
+        }
+        fclose(f);
+    }
+    auto u = [&](size_t at) { uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
+    const uint32_t count = u(8);
+    if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 1 || count == 0 || count > 64 || d.size() < 12 + count * 16 + 8) {
+        say(fklog::kWarn, "texture slots: fk_textures.bin %s: the Amethyst Block shows the unused white material's look",
+            d.empty() ? "is missing" : "is not as expected");
+        return;
+    }
+    const size_t hdr = 12 + count * 16;
+    const uint32_t full = u(hdr), packed = u(hdr + 4);
+    if (full > (64u << 20) || hdr + 8 + packed > d.size()) return;
+    g_tex_blob.resize(full);
+    const size_t got = ZSTD_decompress(g_tex_blob.data(), full, &d[hdr + 8], packed);
+    if (ZSTD_isError(got) || got != full) {
+        say(fklog::kWarn, "texture slots: fk_textures.bin could not be unpacked: the Amethyst Block shows the unused white material's look");
+        g_tex_blob.clear();
+        return;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t dat = u(12 + i * 16), off = u(16 + i * 16), size = u(20 + i * 16), at = u(24 + i * 16);
+        if (size == 0 || static_cast<uint64_t>(at) + size > full) continue;
+        Donor s{};
+        s.file = dat;
+        s.offset = off;
+        s.size = size;
+        s.bytes = g_tex_blob.data() + at;
+        g_tex_slots.push_back(s);
+    }
+    g_tex_ready = !g_tex_slots.empty();
+    say(fklog::kInfo, "texture slots: %zu regions of FlameKit's textures ready (%u bytes): the Amethyst Block's", g_tex_slots.size(), full);
+}
+
 struct Pending {
-    int donor;
     OVERLAPPED* ov;
     uint8_t* buf;
     uint64_t off, len;
+    const Donor* d[4];
+    const char* who[4];
+    int n;
 };
 std::mutex g_pend_mx;
 std::vector<Pending> g_pending;
@@ -3194,30 +3270,50 @@ void swap_bytes(const Donor& d, const char* who, uint8_t* buf, uint64_t off, uin
     const uint64_t lo = std::max(off, d.offset), hi = std::min(off + len, d.offset + d.size);
     if (lo >= hi) return;
     std::memcpy(buf + (lo - off), d.bytes + (lo - d.offset), hi - lo);
-    const uint32_t n = g_swapped.fetch_add(1);
-    if (n < 8) say(fklog::kInfo, "icon: %s's picture swapped in (%llu bytes, read %u)", who, hi - lo, n + 1);
-}
-// The donor whose picture a read of the file range overlaps, or -1 (the file is checked only on an overlap: rare).
-int donor_of(HANDLE h, uint64_t off, uint64_t len) {
-    for (int i = 0; i < kDonorCount; ++i) {
-        const Donor& d = g_donors[i];
-        if (d.size && off < d.offset + d.size && off + len > d.offset && is_donor_file(h, d.file)) return i;
+    if (who) {
+        const uint32_t n = g_swapped.fetch_add(1);
+        if (n < 8) say(fklog::kInfo, "icon: %s's picture swapped in (%llu bytes, read %u)", who, hi - lo, n + 1);
+    } else {
+        const uint32_t n = g_tex_swapped.fetch_add(1);
+        if (n < 12)
+            say(fklog::kInfo, "texture slots: FlameKit's texture swapped in (enshrouded_%03u.dat 0x%llx: %llu bytes, read %u)", d.file,
+                static_cast<unsigned long long>(lo), static_cast<unsigned long long>(hi - lo), n + 1);
     }
-    return -1;
+}
+// The borrowed regions (icon slots once found, texture slots) a read of the file range overlaps (the file is checked
+// only on an overlap: rare). who: the icon's name, nullptr for a texture slot.
+int regions_of(HANDLE h, uint64_t off, uint64_t len, const Donor** d, const char** who) {
+    int n = 0;
+    if (g_donor_state.load(std::memory_order_relaxed) == 1)
+        for (int i = 0; i < kDonorCount && n < 4; ++i) {
+            const Donor& x = g_donors[i];
+            if (x.size && off < x.offset + x.size && off + len > x.offset && is_donor_file(h, x.file)) {
+                d[n] = &x;
+                who[n++] = donor_name(i);
+            }
+        }
+    if (g_tex_ready.load(std::memory_order_relaxed))
+        for (const Donor& x : g_tex_slots)
+            if (n < 4 && off < x.offset + x.size && off + len > x.offset && is_donor_file(h, x.file)) {
+                d[n] = &x;
+                who[n++] = nullptr;
+            }
+    return n;
 }
 BOOL WINAPI read_detour(HANDLE h, LPVOID buf, DWORD len, LPDWORD got, LPOVERLAPPED ov) {
     const BOOL r = g_read(h, buf, len, got, ov);
     if (r && !ov && got) g_bytes_read.fetch_add(*got, std::memory_order_relaxed);  // (an overlapped read: counted when it completes)
-    if (g_donor_state.load(std::memory_order_relaxed) == 1 && ov && buf) {
+    if ((g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed)) && ov && buf) {
         const DWORD err = GetLastError();
         const uint64_t off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
-        const int di = donor_of(h, off, len);
-        if (di >= 0) {
+        Pending p{ov, static_cast<uint8_t*>(buf), off, len, {}, {}, 0};
+        p.n = regions_of(h, off, len, p.d, p.who);
+        if (p.n > 0) {
             if (r) {
-                swap_bytes(g_donors[di], donor_name(di), static_cast<uint8_t*>(buf), off, len);  // done already
+                for (int i = 0; i < p.n; ++i) swap_bytes(*p.d[i], p.who[i], p.buf, off, len);  // done already
             } else if (err == ERROR_IO_PENDING) {
                 std::lock_guard<std::mutex> l(g_pend_mx);
-                g_pending.push_back({di, ov, static_cast<uint8_t*>(buf), off, len});
+                g_pending.push_back(p);
                 g_pending_n = static_cast<int>(g_pending.size());
             }
         }
@@ -3232,8 +3328,10 @@ BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov
         const DWORD err = GetLastError();
         std::lock_guard<std::mutex> l(g_pend_mx);
         for (size_t i = 0; i < g_pending.size(); ++i) {
-            if (g_pending[i].ov != *ov) continue;
-            if (r) swap_bytes(g_donors[g_pending[i].donor], donor_name(g_pending[i].donor), g_pending[i].buf, g_pending[i].off, g_pending[i].len);
+            const Pending& p = g_pending[i];
+            if (p.ov != *ov) continue;
+            if (r)
+                for (int k = 0; k < p.n; ++k) swap_bytes(*p.d[k], p.who[k], p.buf, p.off, p.len);
             g_pending.erase(g_pending.begin() + static_cast<std::ptrdiff_t>(i));
             g_pending_n = static_cast<int>(g_pending.size());
             break;
@@ -3521,7 +3619,9 @@ int64_t tex_named(const uint8_t* r, size_t size, size_t blk, const std::string& 
     return -1;
 }
 uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
-    constexpr uint32_t kLayer = 213 - 128, kWhite = 134 - 128;
+    // (2026-11-30 17:25) material 214 (the Amethyst Block) = layer 86: white's data, patch points and textures as they
+    // are (white's textures' bytes are FlameKit's amethyst ones: see "texture slots")
+    constexpr uint32_t kLayer = 213 - 128, kLayer2 = 214 - 128, kWhite = 134 - 128;
     const uint8_t* g = g_ice.gnd.data();
     const size_t gs = g_ice.gnd.size();
     if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
@@ -3532,7 +3632,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
                   fp = rel_at(b, n, 4 + 0x24, &fn);
     const uint32_t layers = *reinterpret_cast<const uint32_t*>(b);
-    if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kLayer || dn < (kLayer + 1) * 392) {
+    if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kLayer || dn < (kLayer2 + 1) * 392) {
         say(fklog::kWarn, "material 213: the building drawing table is not laid out as expected (%u materials, data %u B): kept", layers, dn);
         return nullptr;
     }
@@ -3565,7 +3665,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     }
     if (wp.empty() || wp.size() > 64) return nullptr;
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
-    const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size()) * 16), at_f = up(at_t + (tn + 5) * 96),
+    const size_t at_p = up(n), at_t = up(at_p + (pn + 2 * wp.size()) * 16), at_f = up(at_t + (tn + 5) * 96),
                  at_l = up(at_f + (fn + 1) * 8), at_x = up(at_l + 7 * 4), total = up(at_x + extra);
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
     if (!nb) return nullptr;
@@ -3594,7 +3694,16 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         }
         std::memcpy(e + 12, &idx, 4);
     }
-    set_rel_at(nb, 4 + 0x14, at_p, pn + static_cast<uint32_t>(wp.size()));
+    // material 214's: white's, moved to its place (textures and feedback white's own)
+    for (size_t k = 0; k < wp.size(); ++k) {
+        uint8_t* e = nb + at_p + (pn + wp.size() + k) * 16;
+        std::memcpy(e, b + pp + wp[k] * 16, 16);
+        uint32_t off;
+        std::memcpy(&off, e + 4, 4);
+        off += (kLayer2 - kWhite) * 392;
+        std::memcpy(e + 4, &off, 4);
+    }
+    set_rel_at(nb, 4 + 0x14, at_p, pn + 2 * static_cast<uint32_t>(wp.size()));
     // textures: the game's (their ranges and names still where they were), then the five ice ones
     std::memcpy(nb + at_t, b + tp, tn * 96);
     for (uint32_t i = 0; i < tn; ++i)
@@ -3632,11 +3741,12 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     set_rel_at(nb, 4 + 0x24, at_f, fn + 1);
     // material 213's data: white's (texture indices are set from the patch points), and one more material
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
-    const uint32_t layers2 = kLayer + 1;
+    std::memcpy(nb + dp + kLayer2 * 392, b + dp + kWhite * 392, 392);
+    const uint32_t layers2 = kLayer2 + 1;
     std::memcpy(nb, &layers2, 4);
     *out_size = total;
-    say(fklog::kInfo, "material 213: building drawing table copied (%zu -> %zu B): %zu patch points and 5 ice textures added, 86 materials",
-        n, total, wp.size());
+    say(fklog::kInfo, "materials 213, 214: building drawing table copied (%zu -> %zu B): %zu patch points and 5 ice textures added, 87 materials",
+        n, total, 2 * wp.size());
     return nb;
 }
 bool readable(const uint8_t* p, size_t n) {
@@ -3901,11 +4011,14 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool icons = emf::hook_pattern("flamekit: item icons (blocks)",
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
-        const bool reads = icons && hook_import("ReadFile", reinterpret_cast<void*>(&read_detour), reinterpret_cast<void**>(&g_read)) &&
+        load_texture_slots();  // (2026-11-30) the Amethyst Block's texture: before the game reads any
+        const bool reads = (icons || g_tex_ready.load()) &&
+                           hook_import("ReadFile", reinterpret_cast<void*>(&read_detour), reinterpret_cast<void**>(&g_read)) &&
                            hook_import("GetQueuedCompletionStatus", reinterpret_cast<void*>(&gqcs_detour), reinterpret_cast<void**>(&g_gqcs));
         say(fklog::kInfo, "hooks (this game): names %s, icons %s, picture reads %s", names ? "on" : "OFF", icons ? "on" : "OFF", reads ? "on" : "OFF");
-        if (reads) std::thread([] { fklog::guarded("blocks icon", find_donor); }).detach();
+        if (reads && icons) std::thread([] { fklog::guarded("blocks icon", find_donor); }).detach();
         else g_donor_state = 2;
+        if (!reads) g_tex_ready = false;
     }
     g_ok = true;
     return true;

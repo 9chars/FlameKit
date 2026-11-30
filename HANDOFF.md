@@ -91,7 +91,28 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   by name, option --disable-ioring) or ReadFile/ReadFileEx + IOCP. Plan: a new texture = new texture records whose
   content hash maps to a location that does not exist, and the read of it is served from memory. 16:56 (DLL see git
   log): TEMPORARY io_diag.cpp logs the game's .dat reads (I/O ring and ReadFile*, first 120, every read of the Ice
-  albedo at enshrouded_033.dat 0x11829000) with the calling code, to find the content lookup and the read path. Reason NOT known yet;
+  albedo at enshrouded_033.dat 0x11829000) with the calling code, to find the content lookup and the read path.
+  17:03 io_diag result: on the owner's PC no I/O rings (BuildIoRingReadFile not in his Windows); every .dat read is an
+  overlapped ReadFile from one loader thread (0x140f3b3a8), 4 KB pages into a page cache (KfcResourceContent worker
+  0x14107b240 copies pages into the request's buffer). ALREADY KNOWN AND SHOULD HAVE BEEN CHECKED FIRST: FlameKit's icon
+  "donors" (custom_blocks.cpp "icons"): hook_import ReadFile + GetQueuedCompletionStatus, bytes swapped in for a file
+  range as it is read. io_diag.cpp removed again (17:30).
+  ContentHash = {u32 content size, 12 bytes}. A texture record (96 B in the building table) has content (+8, all mips
+  largest first) and mipTail (+40, the small mips again: = the content's last bytes, checked for 3 textures).
+  AMETHYST BLOCK (owner 17:12 "Amethyst Block -- x3 Amethyst makes 100 block"; 100 = the Granite source recipe's
+  amount), material 214, built 17:22 (DLL 69e0a49f) + fk_textures.bin (a67f600d) NEXT TO THE DLL in both mod folders:
+  - texture slots: the unused white material's (134) albedo (enshrouded_043.dat 0x16e5a000, 1398128 B, tail dat 53
+    0x3a06c000) and the normal / roughness / height / ao shared ONLY by the 4 unused colour materials 129/131/134/156
+    (dat 42 0x1cebe000 / 0x1ce13000 / 0x1d014000 / 0x1d0bf000; tails dat 53 0x3aaf1000 / 0x3a505000 / 0x3b9eb000 /
+    0x399bd000): checked against every texture list in the data files. Their bytes are swapped for FlameKit's
+    (load_texture_slots, regions_of; a read can touch two slots: all overlapping are swapped).
+  - material 214 = layer 86 in build_ice_table: white's 392 B data and its 40 patch points (texture indices white's own),
+    87 materials. Block entry: Block_T5_Amethyst_FK, copy of Granite, icon kIcons[21] (kShapeIconIndex now 22).
+  - tools/content/fk_textures/: amethyst.py (the 1024 px maps), encode.py (BC7/BC5/BC4 chains -> fk_textures.bin),
+    check.py (decode back: 44-50 dB), cube_icon.py (ISOMETRIC block icons; owner 17:20: the old ice_icon.py cube was
+    skewed, "it needs to be isometric": the Ice icon was redone with it too), samples.py (the 8 samples).
+  - OPEN: fk_textures.bin must ship with the DLL (FlameKit's updater / release package do not know it yet); the server
+    building list is now 65 (61 + 4): the past-64 test. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
