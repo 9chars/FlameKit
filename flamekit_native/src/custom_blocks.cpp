@@ -1679,6 +1679,17 @@ void ensure_digging(uint8_t* reg) {
             const bool ok = cfg && emf::api()->write_memory && emf::api()->write_memory(cfg + 0x20, none, sizeof none);
             say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (material %u) %s", b.debug_name, b.material,
                 ok ? "shown to every player who has it (no discovery needed)" : "could NOT be changed: it needs its material's discovery");
+            // (owner 2026-11-29 22:47-22:49 "when I remove the red block, it gives me a different material", "it gives me
+            // back Luminous Growth"; other players saw it too) BuildingTerraformingConfig.materialItem (+4, an item GUID) is
+            // what removing a block of this material gives: still the game's own for these unused materials. It becomes
+            // FlameKit's block.
+            if (cfg) {
+                const std::string before = emf::guid_to_text(cfg + 4);
+                const bool given = std::memcmp(cfg + 4, b.g, 16) == 0 ||
+                                   (emf::api()->write_memory && emf::api()->write_memory(cfg + 4, b.g, 16));
+                say(given ? fklog::kInfo : fklog::kWarn, "removing: %s (material %u) %s (it was item %s)", b.debug_name, b.material,
+                    given ? "gives itself back" : "could NOT be changed: removing it gives another item", before.c_str());
+            }
         }
     }
     const Block* lava = nullptr;
@@ -2025,6 +2036,63 @@ bool patch_preview_scratch() {
     VirtualProtect(imm, 4, old, &tmp);
     FlushInstructionCache(GetCurrentProcess(), imm, 4);
     return true;
+}
+
+// (22:39 "so that didn't work": TEMPORARY diagnostic) which step of the preview builder fails for the big shapes: the
+// builder (0x1401df330: the model's size in, a handle out, 0 = failed), its mesher (0x1401dd990), the mesh check
+// (0x1401e4b40, false = failed), the mesh upload (0x140113b20, its result's first byte set = failed) and the second step
+// (0x140050480, 0 = failed). Each call's result is logged (at most 120 lines each).
+using Fn10 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+Fn10 g_pv_build = nullptr, g_pv_mesh = nullptr, g_pv_check = nullptr, g_pv_upload = nullptr, g_pv_second = nullptr;
+std::atomic<int> g_pv_said[5];
+thread_local int t_in_builder = 0;  // the inner steps run for the world's own meshes too: logged only inside the builder
+uint32_t safe_u32(const uint8_t* p);  // (below)
+uint32_t pv_u32(uint64_t p, int off) { return p > 0x10000 ? safe_u32(reinterpret_cast<const uint8_t*>(p) + off) : 0; }
+uint64_t pv_build_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
+    ++t_in_builder;
+    const uint64_t r = g_pv_build(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+    --t_in_builder;
+    if (g_pv_said[0].fetch_add(1) < 40)
+        say(fklog::kInfo, "preview diag: builder #%d size %u x %u x %u (flag %u, menu item 0x%08x) -> %u", g_pv_said[0].load(), pv_u32(a3, 0),
+            pv_u32(a3, 4), pv_u32(a3, 8), unsigned(a4 & 0xff), g_menu_item.load(), unsigned(r));
+    return r;
+}
+uint64_t pv_mesh_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
+    const uint64_t r = g_pv_mesh(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+    if (t_in_builder && g_pv_said[1].fetch_add(1) < 40) say(fklog::kInfo, "preview diag: mesher #%d -> 0x%llx", g_pv_said[1].load(), static_cast<unsigned long long>(r));
+    return r;
+}
+uint64_t pv_check_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
+    const uint64_t r = g_pv_check(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+    if (t_in_builder && g_pv_said[2].fetch_add(1) < 40) say(fklog::kInfo, "preview diag: mesh check #%d -> %u", g_pv_said[2].load(), unsigned(r & 0xff));
+    return r;
+}
+uint64_t pv_upload_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
+    const uint64_t r = g_pv_upload(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+    if (t_in_builder && g_pv_said[3].fetch_add(1) < 40)
+        say(fklog::kInfo, "preview diag: mesh upload #%d -> failed %u, value %u", g_pv_said[3].load(), pv_u32(a1, 0) & 0xff, pv_u32(a1, 8));
+    return r;
+}
+uint64_t pv_second_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10) {
+    const uint64_t r = g_pv_second(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+    if (g_pv_said[4].fetch_add(1) < 40)
+        say(fklog::kInfo, "preview diag: second step #%d size %u x %u x %u -> %u", g_pv_said[4].load(), pv_u32(a3, 0), pv_u32(a3, 4),
+            pv_u32(a3, 8), unsigned(r & 0xffff));
+    return r;
+}
+void hook_preview_diag() {
+    int n = 0;
+    n += emf::hook_pattern("flamekit: preview diag builder", "48 8B C4 48 89 50 10 48 89 48 08 55 53 48 8D A8 28 FA FF FF",
+                           reinterpret_cast<void*>(&pv_build_d), reinterpret_cast<void**>(&g_pv_build)) ? 1 : 0;
+    n += emf::hook_pattern("flamekit: preview diag mesher", "44 89 4C 24 20 4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 57 41",
+                           reinterpret_cast<void*>(&pv_mesh_d), reinterpret_cast<void**>(&g_pv_mesh)) ? 1 : 0;
+    n += emf::hook_pattern("flamekit: preview diag check", "48 8B C4 55 53 57 41 55 48 8D 6C 24 98 48 81 EC",
+                           reinterpret_cast<void*>(&pv_check_d), reinterpret_cast<void**>(&g_pv_check)) ? 1 : 0;
+    n += emf::hook_pattern("flamekit: preview diag upload", "48 89 5C 24 18 48 89 74 24 20 55 57 41 55 41 56 41 57 48 8D 6C 24 C9 48 81 EC A0 00",
+                           reinterpret_cast<void*>(&pv_upload_d), reinterpret_cast<void**>(&g_pv_upload)) ? 1 : 0;
+    n += emf::hook_pattern("flamekit: preview diag second step", "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83",
+                           reinterpret_cast<void*>(&pv_second_d), reinterpret_cast<void**>(&g_pv_second)) ? 1 : 0;
+    say(fklog::kInfo, "preview diag: %d of 5 hooks on", n);
 }
 
 bool patch_menu_rows() {
@@ -3133,6 +3201,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
+        hook_preview_diag();  // TEMPORARY (22:39)
         if (patch_preview_scratch())
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
