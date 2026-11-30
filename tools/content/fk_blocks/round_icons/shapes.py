@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','HalfArch','RoundHalfArch','ConeRoof','BarrelVault']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','HalfArch','RoundHalfArch','ConeRoof','BarrelVault','CurvedStair']  # (20:26 the octagon taken out; 20:34 half arches; 20:45 cone roof, barrel vault; 20:48 curved stair) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -84,6 +84,16 @@ def cells(kind,N):
         sx,sy,sz=N,N,N
         for (x,y) in ring(N,N,0,0,N):
             for z in range(N): out.add((x,y,z))
+    elif kind=='CurvedStair':
+        # a quarter turn of stairs around the corner (0,0), from N/2 to N out: N steps of one cell, each on a slab two
+        # cells thick; the first step at the x axis, the last at the z axis
+        sx,sy,sz=N,N,N
+        for x in range(N):
+            for z in range(N):
+                d=math.hypot(x+0.5,z+0.5)
+                if not (N/2<=d<N): continue
+                h=min(N,int(math.atan2(z+0.5,x+0.5)/(math.pi/2)*N)+1)
+                for y in range(max(0,h-2),h): out.add((x,y,z))
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
