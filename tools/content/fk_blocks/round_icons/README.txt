@@ -4,3 +4,4 @@ shapes.py: the shapes' cells (the same rules as custom_blocks.cpp round_cells); 
 game's icon colours and adds the FlameKit mark -> round_<kind>.png (straight alpha); preview.png.
 Then: python3 ../icons/bc7_encode.py round_N.png round_N.bc7 256 (premultiplies) -> block_icons.h kBig10..23Icon256.
 check_premul.png: the encoded icons decoded and drawn premultiplied over the owner's background.
+The hollow cube's icon (round_11.png) is drawn with a quarter of its top cut away so it reads as hollow (see the 22:07 step in the history); render.py draws it closed.

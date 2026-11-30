@@ -559,7 +559,8 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // 21:40 the diagonal wall and the chimney taken out ("the only piece that looked right and made sense was the corner");
 // 21:44 a T wall, a cross wall and a room (four walls) added, all in the Extra row ("put it all on one row for now");
 // 21:58 the T and cross walls taken out ("keep the corner wall shape and the room cubes"); 22:05 "lets add the tunnel
-// piece and the frame cube edge pieces"
+// piece and the frame cube edge pieces"; 22:07 the room becomes a hollow cube ("all sides have a wall, but the inside
+// is hollow")
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
                kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kTunnel, kFrame,
                kBigKinds };
@@ -811,16 +812,20 @@ void round_cells(Cells& c, BigKind kind, uint32_t N) {
                     if (kind == kTunnel ? (e(y) || e(z)) : (e(x) + e(y) + e(z) >= 2)) c.set(x, y, z);
         break;
     }
-    case kCornerWall:  // two walls in an L, N long and N high; the room: all four sides
-    case kRoomWalls: {
+    case kCornerWall: {  // two walls in an L, N long and N high
         c.make(N, N, N);
         for (int z = 0; z < n; ++z)
-            for (int x = 0; x < n; ++x) {
-                bool on = x == 0 || z == 0;
-                if (kind == kRoomWalls) on = on || x == n - 1 || z == n - 1;
-                if (on)
+            for (int x = 0; x < n; ++x)
+                if (x == 0 || z == 0)
                     for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
-            }
+        break;
+    }
+    case kRoomWalls: {  // a hollow cube: all six sides one cell thick, hollow inside (22:07; was four walls)
+        c.make(N, N, N);
+        for (int z = 0; z < n; ++z)
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    if (x == 0 || y == 0 || z == 0 || x == n - 1 || y == n - 1 || z == n - 1) c.set(x, y, z);
         break;
     }
     case kCurvedStair:  // a quarter turn of stairs around the corner, from N / 2 to N out: N steps of one cell (the
@@ -2337,7 +2342,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
                                                                          "Round Floor", "Quarter Sphere", "Round Half Arch", "Cone Roof (Quarter)",
                                                                          "Barrel Vault (Quarter)", "Curved Stair (Quarter)",
-                                                                         "Corner Wall", "Room", "Tunnel", "Frame"};
+                                                                         "Corner Wall", "Hollow Cube", "Tunnel", "Frame"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
@@ -2346,7 +2351,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
             "A quarter of a cone roof (four make a round tower roof).",
             "A quarter of a tunnel ceiling (two make an arched ceiling).",
             "A quarter turn of stairs (four make a round stair).", "Two walls joined in a corner.",
-            "Four walls around a room.", "A square tunnel, open at both ends.", "A cube's edges as beams."};
+            "A hollow cube: closed on all sides.", "A square tunnel, open at both ends.", "A cube's edges as beams."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2539,7 +2544,7 @@ const char* donor_name(int i) {
                                                          "the round half arch",
                                                          "the cone roof (quarter)", "the barrel vault (quarter)",
                                                          "the curved stair (quarter)", "the corner wall",
-                                                         "the room", "the tunnel", "the frame"};
+                                                         "the hollow cube", "the tunnel", "the frame"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;

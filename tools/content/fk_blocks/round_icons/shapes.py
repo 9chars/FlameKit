@@ -97,8 +97,11 @@ def cells(kind,N):
         # four sides (N long, N high, one cell thick)
         sx,sy,sz=N,N,N; m=N//2
         on={'TWall':lambda x,z: z==0 or x==m,'CrossWall':lambda x,z: x==m or z==m,
-            'RoomWalls':lambda x,z: x in (0,N-1) or z in (0,N-1)}[kind]
-        out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if on(x,z)}
+            'RoomWalls':None}[kind]
+        if kind=='RoomWalls':   # (22:07) a hollow cube: all six sides
+            out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if 0 in (x,y,z) or N-1 in (x,y,z)}
+        else:
+            out={(x,y,z) for x in range(N) for z in range(N) for y in range(N) if on(x,z)}
     elif kind=='Tunnel':
         # a square tube along x: floor, ceiling and two walls, open at both ends (N long, wide and high)
         sx,sy,sz=N,N,N
