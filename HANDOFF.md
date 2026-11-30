@@ -1988,6 +1988,16 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    taking players: after a server restart wait for it, and before a game-only restart check the server log is live
    (world saved every 30 s) first. A game stuck at "Execute #0" ~7 s in is the connection, NOT the build: do not
    restart again and again or swap builds; tell the owner and check the server.
+   **Build preview distance, 2026-11-29 17:05-18:17 (WORKS, owner 18:17 "that definitely worked"; local only, DLL
+   ac2e8257, git 4b0d46d).** Owner 17:05: big pieces sit "FAR too close to the camera"; Q + mouse wheel pushes the
+   preview out but "its range is limited", "extend this range". The limit is NOT the items' maxDistance: the game's
+   input handler caps the wheel steps at 3 ("mov r12d, 3" after adding the clicks to the player's building distance
+   byte, handler data +0x5bf; pattern "41 BC 03 00 00 00 0F B6 C8 41 3A CC 44 0F 42 E1", exe+0x248197 in this build).
+   patch_preview_steps() (custom_blocks.cpp, client) writes kPreviewSteps = 16 into that constant in memory. Also kept (ensure_reach): every build shape and
+   both Quickbuilder hammers get maxDistance / maxHorizontalDistance 24 m (was 8; the cursor is clamped to it with
+   restrictDistance, and the server checks it), client and server. DEAD ENDS: raising maxDistance alone changed
+   nothing; ClientOnlyPlayerInput (buildingDistance) cannot be read through EMF (no entity has it), and FK_LOG writes
+   to emf\mods\flamekit\logs, not emf_core.log. Possible follow-up: make the step count a setting.
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /

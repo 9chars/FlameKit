@@ -1747,6 +1747,28 @@ void* alloc_exec_near(const void* near_addr, size_t n) {
     if (p && !VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) return nullptr;
     return p;
 }
+// (2026-11-29, owner 17:05 "extend this range so you can push the piece out further") Q + mouse wheel pushes the build
+// preview away one step per wheel click, and the game's input handler caps the steps at 3: "mov r12d, 3" right after
+// it adds the clicks to the player's building distance byte (ClientOnlyPlayerInput +0x1b; +0x5bf of the handler's data).
+// Raised here in memory to kPreviewSteps (the counter is one byte: at most 255).
+constexpr uint8_t kPreviewSteps = 16;
+bool patch_preview_steps() {
+    const uintptr_t site = emf::find_pattern("41 BC 03 00 00 00 0F B6 C8 41 3A CC 44 0F 42 E1");
+    if (!site) {
+        say(fklog::kWarn, "build preview distance: the game's 3-step cap was not found (a game update?): left at 3");
+        return false;
+    }
+    uint8_t* imm = reinterpret_cast<uint8_t*>(site + 2);  // the 32-bit constant of mov r12d, 3
+    DWORD old = 0;
+    if (!VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const uint32_t steps = kPreviewSteps;
+    std::memcpy(imm, &steps, 4);
+    DWORD tmp = 0;
+    VirtualProtect(imm, 4, old, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), imm, 4);
+    return true;
+}
+
 bool patch_menu_rows() {
     // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
     const uintptr_t site = emf::find_pattern(
@@ -2797,6 +2819,8 @@ bool fk_custom_blocks_load(bool dedicated) {
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
+        if (patch_preview_steps())
+            say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
             "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
