@@ -69,7 +69,12 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   SlotSelection (MaterialSelection as fallback), so the client's pick swap runs (client-only change).
   15:59 owner "seems fine": client log "building material picked: Ice Block" (the pick swap runs). WORKING SETUP: server =
   FlameKit's building blocks in the game's building list; client = own list FlameKitBuildingMaterials + the picked
-  FlameKit block appended to the game's list while picked. Still to do: remove the TEMPORARY menu diag and pick log. Reason NOT known yet;
+  FlameKit block appended to the game's list while picked. Still to do: remove the TEMPORARY menu diag and pick log.
+  The server's game building list = 61 game + 3 FlameKit (Granite City Wall, Red Glow Dirt, Ice) = 64. The 64-entry cap
+  is in the build menu's per-frame records function (client 0x1403cca80, called from 0x1402bae70). The server exe has the
+  same function (0x140170850, same bytes) but NOTHING calls it: no call/jmp/lea to it in /tmp/srv.asm, no absolute
+  pointer to it in s.exe. So the server list can pass 64 - NOT yet tested in the game (the 4th FlameKit building block
+  will be the first test: check the server log and that placing works). Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
