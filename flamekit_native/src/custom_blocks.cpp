@@ -550,10 +550,10 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // sphere and a quarter sphere", "they should be hollow, like a shell"; 19:02 "octagon shape might be useful too --
 // hollow shell" (an octagon tower wall); 19:18 the sphere and the half sphere taken out ("you can easily build a full
 // sphere with the quarter sphere"); 19:25 "we don't need the Curved wall (half) piece. the Octagon Wall could be
-// reduced down to just a Quarter size" (a quarter of the octagon, as the quarter curved wall: four make the octagon)
+// reduced down to just a Quarter size" (a quarter of the octagon, as the quarter curved wall: four make the octagon);
+// 20:26 the octagon taken out again ("remove 14 and 21")
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
-               kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kOctagonQuarter,
-               kBigKinds };
+               kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
@@ -600,14 +600,12 @@ BigShape kBig[] = {
     {"155953fa-bffb-4162-b274-4d03e4335ec1", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_4m_FK", "4m", kRoundColumn, 8, 3},
     {"0290c902-f1f2-4203-871e-5818f0895d3d", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_4m_FK", "4m", kRoundFloor, 8, 3},
     {"ef56aeaa-5d86-436e-aa44-3f79b225d6d3", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Quarter_4m_FK", "4m", kQuarterSphere, 8, 3},
-    {"efefcb84-7c7b-4228-aa21-4f2a8843a922", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Octagon_Quarter_4m_FK", "4m", kOctagonQuarter, 8, 3},
     {"58ac7c81-bc04-4c6e-84e6-4b94ed4898f1", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_8m_FK", "8m", kCurveQuarter, 16, 5},
     {"e9f233d1-d24e-45bc-9480-8faf301c902f", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_8m_FK", "8m", kFlatQuarter, 16, 5},
     {"c774edb5-f192-435a-8132-b3264c50dcbd", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_8m_FK", "8m", kFlatHalf, 16, 5},
     {"ef6ffb0e-2b40-463b-b1d7-07869d2a055f", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_8m_FK", "8m", kRoundColumn, 16, 5},
     {"e51f6f81-3856-4889-bfb5-f6e82fd7e0e7", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_8m_FK", "8m", kRoundFloor, 16, 5},
     {"935a8913-bc82-46f1-97ef-706145c0e9b4", FK_WALL_4M, "Blueprint_Voxel_Round_Sphere_Quarter_8m_FK", "8m", kQuarterSphere, 16, 5},
-    {"ab417e13-c14b-4d6b-814a-3ef10320cfc4", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Octagon_Quarter_8m_FK", "8m", kOctagonQuarter, 16, 5},
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
@@ -739,26 +737,6 @@ void round_cells(Cells& c, BigKind kind, uint32_t N) {
     case kQuarterSphere:  // half of the dome: N across, N / 2 high and deep, open at the bottom and the back
         shell_cells(c, N, N / 2, N / 2, n / 2.0, 0, 0, n / 2.0 - 0.5);
         break;
-    case kOctagonQuarter: {  // a quarter of an octagon tower wall around the corner, N from it and N high, one cell
-                             // thick (the octagon's cells next to an outside cell, the corners too: no gaps)
-        c.make(N, N, N);
-        const double edge = n * std::sqrt(2.0);
-        auto inside = [&](int x, int z) {
-            if (x >= n || z >= n) return false;
-            if (x < 0 || z < 0) return true;  // the other quarters
-            return (x + 0.5) + (z + 0.5) <= edge;
-        };
-        for (int z = 0; z < n; ++z)
-            for (int x = 0; x < n; ++x) {
-                if (!inside(x, z)) continue;
-                bool rim = false;
-                for (int dz = -1; dz <= 1 && !rim; ++dz)
-                    for (int dx = -1; dx <= 1 && !rim; ++dx) rim = !inside(x + dx, z + dz);
-                if (rim)
-                    for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
-            }
-        break;
-    }
     default:
         break;
     }
@@ -2260,12 +2238,11 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         const BigShape& bs = kBig[(slot - kBigTextBase) / 2];
         static const char* const kRoundName[kBigKinds - kFirstRound] = {"Curved Wall (Quarter)",
                                                                          "Quarter Circle Wall", "Half Circle Wall", "Round Column",
-                                                                         "Round Floor", "Quarter Sphere", "Octagon Wall (Quarter)"};
+                                                                         "Round Floor", "Quarter Sphere"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
-            "A round floor.", "A hollow quarter sphere (four make a sphere).",
-            "A quarter of an octagon tower wall (four make the octagon)."};
+            "A round floor.", "A hollow quarter sphere (four make a sphere)."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2423,8 +2400,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig12Icon256, 0, sizeof kBig12Icon256},
                            {nullptr, kBig13Icon256, 0, sizeof kBig13Icon256},
                            {nullptr, kBig14Icon256, 0, sizeof kBig14Icon256},
-                           {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256},
-                           {nullptr, kBig16Icon256, 0, sizeof kBig16Icon256}};
+                           {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2447,8 +2423,7 @@ const char* donor_name(int i) {
                                                          "the 6m/8m Wall Roof Inverted", "the curved wall (quarter)",
                                                          "the quarter circle wall",
                                                          "the half circle wall", "the round column",
-                                                         "the round floor", "the quarter sphere",
-                                                         "the octagon wall (quarter)"};
+                                                         "the round floor", "the quarter sphere"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;

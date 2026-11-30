@@ -19,7 +19,7 @@ def ring(nx,nz,cx,cz,r):
     return fix4(s,(cx,cz))
 def disc(nx,nz,cx,cz,r):
     return {(x,z) for x in range(nx) for z in range(nz) if math.hypot(x+0.5-cx,z+0.5-cz)<=r}
-KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere','OctagonQuarter']  # (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
+KINDS=['CurveQuarter','FlatQuarter','FlatHalf','RoundColumn','RoundFloor','QuarterSphere']  # (20:26 the octagon taken out) (18:54 the pillar taken out; 18:59 hollow spheres; 19:02 octagon; 19:18 sphere and half sphere taken out; 19:25 the half curved wall taken out, the octagon a quarter)
 def shell(nx,ny,nz,c,r):
     # the cells the sphere surface (centre c, radius r, in cells) passes through: one cell thick, no holes
     out=set()
@@ -57,17 +57,6 @@ def cells(kind,N):
         for (x,z) in disc(N,N,N/2,N/2,N/2): out.add((x,0,z))
     elif kind=='QuarterSphere':
         sx,sy,sz=N,N//2,N//2; out=shell(N,N//2,N//2,(N/2,0,0),N/2-0.5)
-    elif kind=='OctagonQuarter':
-        # a quarter of an octagon tower wall around the corner (0,0), N from it (as the quarter curved wall)
-        sx,sy,sz=N,N,N
-        def inside(x,z):
-            if x>=N or z>=N: return False
-            if x<0 or z<0: return True   # the octagon goes on there (the other quarters)
-            return (x+0.5)+(z+0.5)<=N*math.sqrt(2)
-        for x in range(N):
-            for z in range(N):
-                if inside(x,z) and any(not inside(x+dx,z+dz) for dx in (-1,0,1) for dz in (-1,0,1)):
-                    for y in range(N): out.add((x,y,z))
     return sx,sy,sz,out
 if __name__=='__main__':
     for k in KINDS:
