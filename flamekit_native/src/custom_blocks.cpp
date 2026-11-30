@@ -211,8 +211,9 @@ Block kBlocks[] = {
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 213, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     // (owner 2026-11-30 16:51 "lets try the Amethyst Geode one", 17:12 "Amethyst Block -- x3 Amethyst makes 100 block")
     // a building block of its own material number 214 with a texture FlameKit made (tools/content/fk_textures): see
-    // "material 214" and "texture slots" below. Like the Ice Block a copy of the Granite block (Granite's material
-    // definition: sounds, physics).
+    // "FlameKit's own textures" below (new entries in the game's content index; drawn like the unused white material,
+    // 134, a plain building material). Like the Ice Block a copy of the Granite block (Granite's material definition:
+    // sounds, physics).
     {"3280d0d2-1771-4214-b356-5e5e19cfdb53", "c8970c52-bd5d-435e-bdfa-8d337b36468b", "da8c9f25-a7fc-4f68-aebd-08a7dc49bf8c",
      "Block_T5_Amethyst_FK", "Amethyst Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 214, kAmethystBlockInputs, 1, 21, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
@@ -3188,16 +3189,14 @@ using ReadFileFn = BOOL(WINAPI*)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
 using GqcsFn = BOOL(WINAPI*)(HANDLE, LPDWORD, PULONG_PTR, LPOVERLAPPED*, DWORD);
 ReadFileFn g_read = nullptr;
 GqcsFn g_gqcs = nullptr;
-// ---- texture slots (2026-11-30 17:25, owner 16:51 "lets try the Amethyst Geode one": a texture FlameKit makes) ----
-// A texture of FlameKit's own reaches the game the way the icons above do: as the game reads an unused texture's bytes
-// from its files, they are swapped for FlameKit's. The unused "white" building material (134, no item) has its own albedo
-// (1024 px BC7) and shares its normal (BC5), roughness, height and ao (BC4, 1024 px) with the other unused colour
-// materials (blue 129, green 131, red 156) and nothing else: checked 2026-11-30 across every texture list in the data
-// files (the building and ground tables, every model material, the stand-alone textures). Material 214 (the Amethyst
-// Block) is drawn with white's textures (build_ice_table), so it shows FlameKit's; the unused colours would too. Each
-// texture's content (all its mips, largest first) and its separate mip tail (the same bytes as the content's end:
-// checked) are both swapped. The bytes are in fk_textures.bin next to the DLL (tools/content/fk_textures/encode.py:
-// "FKTX", version 1, count, {dat, offset, size, place in the blob} per region, blob size, packed size, zstd blob).
+// ---- FlameKit's own textures (2026-11-30, owner 16:51 "lets try the Amethyst Geode one", 17:37 the Amethyst Obsidian
+// Block; 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS") ----
+// A texture FlameKit makes gets entries of its own in the game's content index (content_table_detour below), at
+// places that do not exist in the files; when the game reads there, read_detour hands it FlameKit's bytes (the same
+// swap as the icons'). Each texture is its content (all mips, largest first) and its mip tail (the content's last bytes:
+// checked 2026-11-30 against the game's own textures): two entries. The bytes are in fk_textures.bin next to the DLL
+// (tools/content/fk_textures/encode.py). (17:25-17:50 the Amethyst Block had borrowed the unused white material's
+// texture data instead: the owner does not want that; nothing is borrowed now.)
 std::vector<Donor> g_tex_slots;
 std::vector<uint8_t> g_tex_blob;
 std::atomic<bool> g_tex_ready{false};
@@ -3284,12 +3283,12 @@ void load_texture_slots() {
         bool ok = m.material > kLastGameBuildingMaterial && m.material < 256 && m.tmpl >= 128 && m.tmpl <= kLastGameBuildingMaterial;
         for (int k = 0; k < 12; ++k) {
             m.content[k] = u(at_mat + i * 56 + 8 + k * 4);
-            ok = ok && m.content[k] < ncon;
+            ok = ok && (m.content[k] < ncon || m.content[k] == 0xffffffffu);  // 0xffffffff: none (the template's own)
         }
         if (ok) g_own_materials.push_back(m);
     }
     g_tex_ready = !g_tex_slots.empty();
-    say(fklog::kInfo, "texture slots: %zu regions of FlameKit's textures ready (%u bytes), %zu new texture entries, %zu own materials",
+    say(fklog::kInfo, "own textures: %zu regions of FlameKit's textures ready (%u bytes), %zu new texture entries, %zu own materials",
         g_tex_slots.size(), full, g_new_contents.size(), g_own_materials.size());
 }
 
@@ -3787,28 +3786,27 @@ int64_t tex_named(const uint8_t* r, size_t size, size_t blk, const std::string& 
     return -1;
 }
 uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
-    // (2026-11-30 17:25) material 214 (the Amethyst Block) = layer 86: white's data, patch points and textures as they
-    // are (white's textures' bytes are FlameKit's amethyst ones: see "texture slots")
-    constexpr uint32_t kLayer = 213 - 128, kLayer2 = 214 - 128, kWhite = 134 - 128;
+    constexpr uint32_t kLayer = 213 - 128, kWhite = 134 - 128;
     const uint8_t* g = g_ice.gnd.data();
     const size_t gs = g_ice.gnd.size();
     if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
         say(fklog::kWarn, "material 213: the game's building drawing table is not the one in the data files: kept");
         return nullptr;
     }
-    // (2026-11-30 17:45) materials with new textures (fk_textures.bin: material 215, the Amethyst Obsidian Block): each a
-    // layer after 214 (they must follow on), its template's data and patch points, six new texture records (emissive,
-    // albedo, roughness, normal, height, ao: the template's records with FlameKit's content keys and names; metallic and
-    // reflectance the template's own), one feedback for them
+    // (2026-11-30 17:45; 17:55 owner "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": the Amethyst Block too)
+    // materials with new textures (fk_textures.bin: 214 the Amethyst Block, 215 the Amethyst Obsidian Block): each a
+    // layer after 213 (they must follow on), its template's data and patch points, a new texture record per texture it
+    // has (emissive, albedo, roughness, normal, height, ao: the template's records with FlameKit's content keys and names;
+    // a field FlameKit gives none of, and metallic and reflectance, keep the template's), one feedback for them
     std::vector<const OwnMaterial*> own;
-    for (uint32_t want = 215; want < 256; ++want) {
+    for (uint32_t want = 214; want < 256; ++want) {
         const OwnMaterial* f = nullptr;
         for (const OwnMaterial& m : g_own_materials)
             if (m.material == want) f = &m;
         if (!f) break;
         own.push_back(f);
     }
-    const uint32_t layers_new = kLayer2 + 1 + static_cast<uint32_t>(own.size());
+    const uint32_t layers_new = kLayer + 1 + static_cast<uint32_t>(own.size());
     uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
     const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
                   fp = rel_at(b, n, 4 + 0x24, &fn);
@@ -3875,11 +3873,14 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             if (fo == 0x10) { op.metal = idx; found[6] = true; }
             if (fo == 0x18) { op.refl = idx; found[7] = true; }
         }
-        bool all = !op.pts.empty() && op.pts.size() <= 64;
-        for (bool f : found) all = all && f;
-        for (int k = 0; k < 6 && all; ++k) all = op.tex[k] < tn;
+        bool all = !op.pts.empty() && op.pts.size() <= 64 && found[6] && found[7];
+        for (int k = 0; k < 6 && all; ++k) {
+            const bool mine = m->content[k * 2] != 0xffffffffu;
+            all = (!mine || found[k]) && (!found[k] || op.tex[k] < tn);  // FlameKit's texture needs the template's place for it
+            if (!found[k]) op.tex[k] = 0xffffffffu;
+        }
         if (!all) {
-            say(fklog::kWarn, "material %u: its template %u has not the textures expected (an emissive one is needed): not drawn", m->material, m->tmpl);
+            say(fklog::kWarn, "material %u: its template %u has not the textures expected: not drawn", m->material, m->tmpl);
             return nullptr;
         }
         own_points += op.pts.size();
@@ -3887,7 +3888,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     }
     const size_t own_tex = own.size() * 6;
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
-    const size_t at_p = up(n), at_t = up(at_p + (pn + 2 * wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * 96),
+    const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * 96),
                  at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 8 * own.size()) * 4),
                  total = up(at_x + extra + own_tex * 64);
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
@@ -3917,17 +3918,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         }
         std::memcpy(e + 12, &idx, 4);
     }
-    // material 214's: white's, moved to its place (textures and feedback white's own)
-    for (size_t k = 0; k < wp.size(); ++k) {
-        uint8_t* e = nb + at_p + (pn + wp.size() + k) * 16;
-        std::memcpy(e, b + pp + wp[k] * 16, 16);
-        uint32_t off;
-        std::memcpy(&off, e + 4, 4);
-        off += (kLayer2 - kWhite) * 392;
-        std::memcpy(e + 4, &off, 4);
-    }
     // the own materials': the template's, moved to their places; textures FlameKit's new ones, the feedback their own
-    size_t pk = pn + 2 * wp.size();
+    size_t pk = pn + wp.size();
     for (size_t mi = 0; mi < own.size(); ++mi) {
         const uint32_t tl = own[mi]->tmpl - 128, layer = own[mi]->material - 128;
         for (uint32_t i : plan[mi].pts) {
@@ -3943,7 +3935,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
                 idx = fn + 1 + static_cast<uint32_t>(mi);
             } else if (fo < 360) {
                 for (int k = 0; k < 6; ++k)
-                    if (fo % 60 == kOwnField[k]) idx = tn + 5 + static_cast<uint32_t>(mi) * 6 + k;
+                    if (fo % 60 == kOwnField[k] && own[mi]->content[k * 2] != 0xffffffffu) idx = tn + 5 + static_cast<uint32_t>(mi) * 6 + k;
             }
             std::memcpy(e + 12, &idx, 4);
         }
@@ -3974,8 +3966,19 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     }
     for (size_t mi = 0; mi < own.size(); ++mi)
         for (int k = 0; k < 6; ++k) {
-            const uint32_t src = plan[mi].tex[k], at = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+            const uint32_t at = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+            uint32_t src = plan[mi].tex[k];
             uint8_t* e = nb + at_t + static_cast<size_t>(at) * 96;
+            if (own[mi]->content[k * 2] == 0xffffffffu) {  // none of FlameKit's: an unused copy of the albedo record
+                src = plan[mi].tex[1];
+                std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
+                uint32_t c = 0;
+                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
+                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
+                const int64_t nm = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x50, &c);
+                if (nm >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x50, static_cast<size_t>(nm), c);
+                continue;
+            }
             std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
             std::memcpy(e + 8, g_new_contents[own[mi]->content[k * 2]].key, 16);       // the content (all mips)
             std::memcpy(e + 40, g_new_contents[own[mi]->content[k * 2 + 1]].key, 16);  // the mip tail
@@ -4001,7 +4004,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     set_rel_at(nb, at_f + fn * 8, at_l, 7);
     for (size_t mi = 0; mi < own.size(); ++mi) {
         uint32_t ol[8];
-        for (int k = 0; k < 6; ++k) ol[k] = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+        for (int k = 0; k < 6; ++k)
+            ol[k] = own[mi]->content[k * 2] != 0xffffffffu ? static_cast<uint32_t>(tn + 5 + mi * 6 + k) : plan[mi].tex[k == 0 ? 1 : k];
         ol[6] = plan[mi].metal;
         ol[7] = plan[mi].refl;
         const size_t at = at_l + 7 * 4 + mi * 8 * 4;
@@ -4009,9 +4013,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, 8);
     }
     set_rel_at(nb, 4 + 0x24, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
-    // materials 213 and 214: white's data (texture indices are set from the patch points); the own ones: their template's
+    // material 213: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
-    std::memcpy(nb + dp + kLayer2 * 392, b + dp + kWhite * 392, 392);
     for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
     std::memcpy(nb, &layers_new, 4);
     *out_size = total;
@@ -4281,7 +4284,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool icons = emf::hook_pattern("flamekit: item icons (blocks)",
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
-        load_texture_slots();  // (2026-11-30) the Amethyst Block's texture: before the game reads any
+        load_texture_slots();  // (2026-11-30) FlameKit's own textures: before the game reads any
         if (!g_new_contents.empty()) {  // (2026-11-30 17:45) FlameKit's new textures: entries in the game's content index
             const bool ct = hook_content_table();
             say(ct ? fklog::kInfo : fklog::kWarn, "hooks (this game): content index %s", ct ? "on" : "OFF (FlameKit's new textures are missing)");

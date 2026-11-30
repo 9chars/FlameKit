@@ -73,7 +73,7 @@ def chain(img, levels, kind):
     for l in mips(img, levels): data+=bc1(blk(pad4(l))[:,:,:3]).tobytes()
     return data
 L=11
-import hashlib
+import hashlib, os
 def load(prefix, name):
     im=Image.open(f'{prefix}_{name}.png')
     return np.array(im.convert('RGB')) if name in ('albedo','normal','emissive') else np.array(im.convert('L'))[...,None]
@@ -83,20 +83,16 @@ blob=b''; regions=[]; contents=[]; materials=[]
 def put(data):
     global blob
     at=len(blob); blob+=data; return at
-# 1) the Amethyst Block (material 214): the unused white material's texture slots (real places in the game's files)
-SLOTS={'albedo':((43,0x16e5a000),(53,0x3a06c000)),'normal':((42,0x1cebe000),(53,0x3aaf1000)),
-       'roughness':((42,0x1ce13000),(53,0x3a505000)),'height':((42,0x1d014000),(53,0x3b9eb000)),'ao':((42,0x1d0bf000),(53,0x399bd000))}
-for f,((d,o),(td,to)) in SLOTS.items():
-    data=chain(load('amethyst',f),L,KIND[f]); at=put(data)
-    regions.append((d,o,len(data),at)); regions.append((td,to,TAIL[KIND[f]],at+len(data)-TAIL[KIND[f]]))
-# 2) new textures (own content entries in the game's content index, at places past the end of enshrouded_000.dat that
+# new textures (own content entries in the game's content index, at places past the end of enshrouded_000.dat that
 #    FlameKit serves): (material, template material, file prefix)
 VBASE=0xC0000000; vnext=VBASE
-NEW=[(215,175,'amethyst_obsidian')]
+# (owner 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": every texture of FlameKit's is a new entry)
+NEW=[(214,134,'amethyst'),(215,175,'amethyst_obsidian')]
 FIELDS=['emissive','albedo','roughness','normal','height','ao']   # the order of the materials section
 for mat,tmpl,prefix in NEW:
     idx=[]
     for f in FIELDS:
+        if not os.path.exists(f'{prefix}_{f}.png'): idx+=[0xffffffff,0xffffffff]; continue  # none (the template's own)
         data=chain(load(prefix,f),L,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
         for part,(size,dat_at) in (('chain',(len(data),at)),('tail',(tl,at+len(data)-tl))):
             h=hashlib.sha1(f'FlameKit {prefix} {f} {part}'.encode()).digest()[:12]

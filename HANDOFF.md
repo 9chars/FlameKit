@@ -100,7 +100,7 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   ContentHash = {u32 content size, 12 bytes}. A texture record (96 B in the building table) has content (+8, all mips
   largest first) and mipTail (+40, the small mips again: = the content's last bytes, checked for 3 textures).
   AMETHYST BLOCK (owner 17:12 "Amethyst Block -- x3 Amethyst makes 100 block"; 100 = the Granite source recipe's
-  amount), material 214, built 17:22 (DLL 69e0a49f; icons 17:28 DLL 8663273c) + fk_textures.bin (a67f600d) NEXT TO THE DLL in both mod folders:
+  amount), material 214 [HISTORY: the slot borrowing below was replaced at 17:51, owner rule 17:49], built 17:22 (DLL 69e0a49f; icons 17:28 DLL 8663273c) + fk_textures.bin (a67f600d) NEXT TO THE DLL in both mod folders:
   - texture slots: the unused white material's (134) albedo (enshrouded_043.dat 0x16e5a000, 1398128 B, tail dat 53
     0x3a06c000) and the normal / roughness / height / ao shared ONLY by the 4 unused colour materials 129/131/134/156
     (dat 42 0x1cebe000 / 0x1ce13000 / 0x1d014000 / 0x1d0bf000; tails dat 53 0x3aaf1000 / 0x3a505000 / 0x3b9eb000 /
@@ -138,7 +138,13 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
     side-set records with FlameKit's content + tail keys and names "FlameKit_material215_<field>"), the template's
     metallic/reflectance, one feedback. Block_T5_Amethyst_Obsidian_FK "Amethyst Obsidian Block", icon kIcons[22]
     (kShapeIconIndex 23). Textures: amethyst_obsidian.py (1024 px; BC1 emissive 34 dB, others 44-46 dB).
-  - 17:47 built (DLL see git log) + fk_textures.bin 77766b19 in both mod folders. NOT TESTED YET. Reason NOT known yet;
+  - 17:47 built (DLL see git log) + fk_textures.bin 77766b19 in both mod folders. NOT TESTED YET.
+  **OWNER RULE (17:49): "I DO NOT WANT YOU TO "BORROW" ANY EXISTING TEXTURE SLOTS."** (17:50 "you need to redo the
+  Amethyst Block"). So every texture of FlameKit's is a NEW content entry (the content index way above); never swap the
+  bytes of an existing game texture. 17:51 (DLL 2a77bc08, fk_textures.bin 3fe4b056): the Amethyst Block (214) is an own
+  material like 215 (template 134 white: its data / patch points only; 5 new textures, no emissive; a field without
+  FlameKit's texture keeps the template's), the white slots are no longer touched. OPEN: the ICONS still borrow unused
+  items' icon slots (custom_blocks.cpp "icons": find_donor, g_donors) - told the owner, his answer pending. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
