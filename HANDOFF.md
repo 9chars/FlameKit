@@ -33,14 +33,20 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   then a crash (2026-11-29 11:15). The record size 0x610 is in at least 8 places (0x1403cbeba, 0x1403cc1e3/1ea,
   0x1403cc70e, 0x1403cc943, 0x1403cd45e, 0x140842c3b, 0x140d290b6) and the copy uses a 64-slot stack buffer. It is NOT
   a growable list: the allocator trick of D does not apply (checked 2026-11-30 13:53; I had wrongly said it would).
-- So FlameKit never adds to the game's lists. It makes its OWN lists, one per category: "FlameKitTerrainMaterials"
-  (33b3b5cc..., since 2026-11-29 12:09) and "FlameKitBuildingMaterials" (20f3ead2..., last byte XOR slot; since
-  2026-11-30 14:05, owner's option 1; built 14:01, DLL 32ebe501, NOT TESTED YET: check that Red, Granite City Wall
-  and Ice still show in the picker from the bag AND from a base magic chest). Each holds at most 64; past that a further
-  list of the same slot is needed.
+- FlameKit's GROUND items are in FlameKit's own list "FlameKitTerrainMaterials" (33b3b5cc..., since 2026-11-29 12:09),
+  not in TerrainMaterials; they show in the picker AND place with the game's own ground shapes (owner 2026-11-30 14:19:
+  "the lava block preview looks correct").
+- FlameKit's BUILDING blocks are in the game's BuildingDefaultMaterials beside their source (61 + 3 = 64, FULL).
+  TRIED AND FAILED 2026-11-30 14:05-14:20 (DLL 32ebe501): the same for building blocks, a list of their own
+  "FlameKitBuildingMaterials" (slot 18): the Ice Block showed in the picker, but its preview was red, looked like wood
+  logs, and placing said "missing materials" (owner 14:16-14:20). Reverted 14:21 (DLL 4572f576, not tested yet). Reason NOT known yet;
+  likely the building placement takes the material from the shape's own list (an index into it), which the ground
+  placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
+  placement path has to be researched first (OPEN).
 - The build menu's material picker does NOT take its materials from the shape's list: it shows what the player has on
-  hand of every list of that category (2026-11-29 12:35 test). So no shape copies and no extra rows are needed for an
-  extra list (kShapeCopies = false since then; I wrongly described copies and second rows as needed on 2026-11-30 13:54).
+  hand of every list of that category (2026-11-29 12:35 test). That is enough for ground; for building blocks the
+  PLACEMENT still needs them in the shape's list (above). (2026-11-30 13:54 I said shape copies and second rows were
+  needed, 14:05 that nothing was needed: both were guesses; this paragraph is what was seen.)
 
 **D. Materials on hand (bag + base magic chests), per category:** a BaseDynamicArray (24 B entries, 64 inline, grow
 function, NO allocator: the 65th kind crashed, 2026-11-29 12:51 and 13:03). FIXED: FlameKit gives such a list its own

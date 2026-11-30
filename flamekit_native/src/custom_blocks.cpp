@@ -1626,39 +1626,70 @@ void ensure_pools(uint8_t* reg) {
     int changed = 0;
     uint32_t ground_slot = 0;
     bool ground_seen = false;
-    std::map<uint32_t, std::vector<uint32_t>> building;  // slot -> FlameKit's building blocks whose sources are in a list of it
     for (uint64_t s = 0; s < pm.cap(); ++s) {
         if (!pm.used(s)) continue;
-        const uint8_t* pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
+        uint8_t*& pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
         const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(pool + 0x8));
         const uint32_t n = rel_n(pool + 0x8);
         if (!m || n == 0 || n > 4096) continue;
-        const std::vector<uint32_t> list(m, m + n);
+        std::vector<uint32_t> list(m, m + n);
+        bool add = false;
         // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a record of 64 slots
         // when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64"): a list never
-        // gets more than kPoolMax entries. (owner 2026-11-30 13:59, option 1) None of FlameKit's blocks go into the game's
-        // own lists any more: ground ones into FlameKit's ground list, building ones into FlameKit's building list of
-        // the same slot (after this loop). The game's lists keep their own entries only.
+        // gets more than kPoolMax entries (the FlameKit blocks past that are left out, logged). FlameKit's ground
+        // materials (below 128) go into FlameKit's own ground list (after this loop); its building blocks go into the
+        // game's list beside their source. (2026-11-30 14:05-14:19: building blocks in a FlameKit list of their own
+        // showed in the picker but their preview was red with another material and they could not be placed; the
+        // ground ones in their own list work: owner 14:19 "the lava block preview looks correct". Back to the game's
+        // list until the reason is known: HANDOFF "MATERIAL LISTS".)
+        std::string left_out;
         for (Block& b : kBlocks) {
             if (!b.item_ok.load()) continue;
-            if (std::find(list.begin(), list.end(), b.src_id) == list.end()) continue;
-            const uint32_t slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's list
+            auto src = std::find(list.begin(), list.end(), b.src_id);
+            if (src == list.end() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
             if (b.material < 128) {
-                ground_slot = slot;
+                ground_slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's ground list
                 ground_seen = true;
-            } else if (std::find(building[slot].begin(), building[slot].end(), b.id) == building[slot].end()) {
-                building[slot].push_back(b.id);
+                continue;
             }
+            if (list.size() >= kPoolMax) {
+                left_out += left_out.empty() ? "" : ", ";
+                left_out += b.name;
+                continue;
+            }
+            list.insert(src + 1, b.id);
+            add = true;
         }
-    }
-    for (const auto& [slot, ids] : building) {
-        uint8_t g[16];
-        std::memcpy(g, g_building_pool, 16);
-        g[15] ^= static_cast<uint8_t>(slot);
-        add_fk_pool(pm, slot, fnv(g, 16), kBuildingPoolName, ids, "building materials");
+        if (!left_out.empty())
+            say(fklog::kWarn, "build menu: a block list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
+        if (!add) continue;
+        // (owner 2026-11-28 20:41) The pool itself is changed in place: its block list field (+0x8) points to a new list
+        // near it (a copy in the map was not seen by the base storage's list).
+        const uint8_t* dn = rel(pool + 0x10);
+        const uint32_t dn_n = rel_n(pool + 0x10) < 256 ? rel_n(pool + 0x10) : 0;
+        char name[260] = {};
+        if (dn && dn_n) std::memcpy(name, dn, dn_n);
+        uint32_t* arr = static_cast<uint32_t*>(alloc_near(pool + 0x8, list.size() * 4));
+        if (!arr) {
+            say(fklog::kWarn, "build menu: no memory near block list \"%s\": FlameKit's blocks are not in it", name);
+            continue;
+        }
+        std::memcpy(arr, list.data(), list.size() * 4);
+        const int64_t off = reinterpret_cast<uint8_t*>(arr) - (pool + 0x8);
+        if (off < INT32_MIN || off > INT32_MAX) continue;
+        uint8_t f[8];
+        const int32_t off32 = static_cast<int32_t>(off);
+        const uint32_t count = static_cast<uint32_t>(list.size());
+        std::memcpy(f, &off32, 4);
+        std::memcpy(f + 4, &count, 4);
+        if (!emf::api()->write_memory || !emf::api()->write_memory(pool + 0x8, f, 8)) {
+            say(fklog::kWarn, "build menu: block list \"%s\" could NOT be changed", name);
+            continue;
+        }
         ++changed;
+        say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added, in the game's own list)", name, list.size());
     }
-    if (!changed) say(fklog::kWarn, "build menu: no block list holds the building sources: FlameKit's building materials list is not made");
+    if (!changed) say(fklog::kWarn, "build menu: no block list holds the source blocks: FlameKit's blocks are not in the build menu");
     if (ground_seen) {
         std::vector<uint32_t> ids;
         for (const Block& b : kBlocks)
