@@ -566,20 +566,23 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // terrain block and we need to make it a longer rectangle 1 row of block high by 4 blocks long, that would go in slot
 // 6 and then in slot 7, we need the same thing, but make it 8 blocks long") kRect4, kRect8: copies of the game's
 // terrain "Cube 1m" (Blueprint_Terrain_Whitebox_1x1m_Cube), 1 x 1 m and 4 or 8 m long, in the game's 1M row after it
-// (kKeepRow: its own row tag stays, sort 5 and 6; the row has Block 0.5m 1, Roof 0.5m 2, Terrain 0.5m 3, Wall Blocks
+// (kKeepRow: its own row tag stays, sort 6 and 7 (09:59); the row has Block 0.5m 1, Roof 0.5m 2, Terrain 0.5m 3, Wall Blocks
 // 1m 4, Cube 1m 4)
 // (09:39 "in the 2m row, slot 6, there is a "column" piece. its one cube long, by 4 cubes high. we need to copy
 // this piece and put a new one into the "extras" row. the copy will be one cube long by 8 cubes high. this piece can go
 // in the very beginning of that row") kThinColumn: the game's Column 2m (1 x 4 x 1 cells) 8 cells high
+// (09:59 "add a 0.5 sized block that's 4m long. this block can be put in front of the 2 new blocks ... in front of the
+// "Rectangle 4m" block. needs to be able to have preview and rotate") kRectThin: a ground shape 1 x 1 x 8 cells, as the
+// Rectangles (sort 5; the Rectangles 6 and 7)
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
                kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kTunnel, kFrame,
-               kRect4, kRect8, kThinColumn, kBigKinds };
+               kRect4, kRect8, kThinColumn, kRectThin, kBigKinds };
 constexpr int kFirstRound = kCurveQuarter;
 constexpr int kKeepRow = -1;
 // a ground (terrain) shape: one byte per cell (0xff filled), the source's own ground material list; its preview is its
 // equipment.terrainVoxelObject (+0x468, a VoxelModelResource, isTerrain 1, 0xff per filled cell; the Cube 1m's 2 x 2 x
 // 2): (owner 09:48 "they only show the preview as one cube") the model getter gives FlameKit's, as for the big shapes)
-constexpr bool terrain_kind(int kind) { return kind == kRect4 || kind == kRect8; }
+constexpr bool terrain_kind(int kind) { return kind == kRect4 || kind == kRect8 || kind == kRectThin; }
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
     BigKind kind;
@@ -659,6 +662,7 @@ BigShape kBig[] = {
     // the Extras row, first: the 2m Column 4 m high (cells: the height)
     {"e45d83d8-75e7-4de4-96be-5e2cb01d1ca3", FK_COLUMN_2M, "Blueprint_Voxel_Extra_Column_Thin_4m_FK", "4m", kThinColumn, 8, 7},
     // the 1M row (the game's): the terrain Cube 1m made 4 and 8 m long (cells: the length)
+    {"8e72d76f-8761-4f0f-957f-099defa1cf6e", FK_CUBE_1M, "Blueprint_Terrain_Whitebox_05x4m_Rectangle_FK", "4m", kRectThin, 8, kKeepRow},
     {"cb714ad7-876d-43c2-894d-d3f013d28c41", FK_CUBE_1M, "Blueprint_Terrain_Whitebox_1x4m_Rectangle_FK", "4m", kRect4, 8, kKeepRow},
     {"1307b7d1-164d-4931-a706-09501cce6455", FK_CUBE_1M, "Blueprint_Terrain_Whitebox_1x8m_Rectangle_FK", "8m", kRect8, 16, kKeepRow},
 };
@@ -687,7 +691,7 @@ const uint8_t kTag2m[16] = {0x45, 0xd6, 0x92, 0x8e, 0x00, 0x6a, 0xd1, 0x45, 0x9d
 
 // the game's 1M row tag (9106f01c-48a2-4cb5-9509-77e94668f456) and the Rectangles' places in it (after the Cube 1m, 4)
 const uint8_t kTag1m[16] = {0x1c, 0xf0, 0x06, 0x91, 0xa2, 0x48, 0xb5, 0x4c, 0x95, 0x09, 0x77, 0xe9, 0x46, 0x68, 0xf4, 0x56};
-constexpr int32_t kRectSort[2] = {5, 6};  // kRect4, kRect8
+constexpr int32_t kRectSort[3] = {5, 6, 7};  // kRectThin, kRect4, kRect8
 constexpr uint32_t kLabel4mId = 0x25c0ee1cu;
 // the game's BuildingDefaultMaterials reference (the block shapes' +0x4a4; menu GUID 0x141d8a7d8)
 const uint8_t kBuildingPoolRef[16] = {0x52, 0x84, 0xb2, 0x81, 0xd2, 0x7d, 0x55, 0x4c, 0xbd, 0xf1, 0xe1, 0xb8, 0x07, 0x02, 0x6e, 0x2e};
@@ -920,6 +924,10 @@ Cells big_cells(BigKind kind, int n) {
         c.make(1, N, 1);
         for (uint32_t y = 0; y < N; ++y) c.set(0, y, 0);
         break;
+    case kRectThin:  // 0.5 m thick, N cells long
+        c.make(N, 1, 1);
+        for (uint32_t x = 0; x < N; ++x) c.set(x, 0, 0);
+        break;
     case kRect4: case kRect8:  // the Cube 1m (2 x 2 x 2) N cells long
         c.make(N, 2, 2);
         for (uint32_t z = 0; z < 2; ++z)
@@ -1003,7 +1011,7 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
                 for (uint32_t t = 0; t < tn; ++t)
                     if (bs.row == kKeepRow) {  // its source's row, after it
                         if (std::memcmp(tags + t * 24, kTag1m, 16) == 0) {
-                            const int32_t sort[2] = {kRectSort[bs.kind == kRect8 ? 1 : 0], 1};
+                            const int32_t sort[2] = {kRectSort[bs.kind == kRectThin ? 0 : bs.kind == kRect4 ? 1 : 2], 1};
                             std::memcpy(tags + t * 24 + 16, sort, 8);
                             tagged = true;
                         }
@@ -2561,7 +2569,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
                                                                          "Round Floor", "Quarter Sphere", "Round Half Arch", "Cone Roof (Quarter)",
                                                                          "Barrel Vault (Quarter)", "Curved Stair (Quarter)",
                                                                          "Corner Wall", "Hollow Cube", "Tunnel", "Frame", "Rectangle", "Rectangle",
-                                                                         "Thin Column"};
+                                                                         "Thin Column", "Thin Rectangle"};
         static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
             "A wall that bends along a quarter circle.",
             "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
@@ -2572,7 +2580,7 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
             "A quarter turn of stairs (four make a round stair).", "Two walls joined in a corner.",
             "A hollow cube: closed on all sides.", "A square tunnel, open at both ends.", "A cube's edges as beams.",
             "A 1m x 1m block of ground, 4m long.", "A 1m x 1m block of ground, 8m long.",
-            "A column half a metre thick, 4m high."};
+            "A column half a metre thick, 4m high.", "A 0.5m x 0.5m block of ground, 4m long."};
         if (bs.kind >= kFirstRound) {
             if ((slot - kBigTextBase) % 2 == 0) {
                 text = kRoundName[bs.kind - kFirstRound];
@@ -2741,7 +2749,8 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig23Icon256, 0, sizeof kBig23Icon256},
                            {nullptr, kBig24Icon256, 0, sizeof kBig24Icon256},
                            {nullptr, kBig25Icon256, 0, sizeof kBig25Icon256},
-                           {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256}};
+                           {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
+                           {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2769,7 +2778,8 @@ const char* donor_name(int i) {
                                                          "the cone roof (quarter)", "the barrel vault (quarter)",
                                                          "the curved stair (quarter)", "the corner wall",
                                                          "the hollow cube", "the tunnel", "the frame",
-                                                         "the 4m rectangle", "the 8m rectangle", "the thin column"};
+                                                         "the 4m rectangle", "the 8m rectangle", "the thin column",
+                                                         "the thin rectangle"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
