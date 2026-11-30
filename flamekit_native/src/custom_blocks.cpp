@@ -1637,6 +1637,7 @@ void ensure_shapes(uint8_t* reg) {
 constexpr uint8_t kLavaMaterial = 34, kBasaltMaterial = 109;
 std::mutex g_dig_mx;
 std::unordered_set<const void*> g_dig_done;  // resources already changed
+uint8_t* g_dig_reg = nullptr;  // TEMPORARY (removal diag): the registry (+0x50: a bitmap of the building materials)
 uint8_t* terrain_config(uint8_t* data, uint8_t material) {
     uint8_t* arr = const_cast<uint8_t*>(rel(data));
     const uint32_t n = rel_n(data);
@@ -1645,6 +1646,7 @@ uint8_t* terrain_config(uint8_t* data, uint8_t material) {
     return nullptr;
 }
 void ensure_digging(uint8_t* reg) {
+    g_dig_reg = reg;  // TEMPORARY (removal diag)
     uint8_t* data = *reinterpret_cast<uint8_t**>(reg + 0x38);
     if (!data) return;
     {
@@ -1684,6 +1686,22 @@ void ensure_digging(uint8_t* reg) {
             // what removing a block of this material gives: still the game's own for these unused materials. It becomes
             // FlameKit's block.
             if (cfg) {
+                {  // TEMPORARY (removal diag): this material's entry and the Blue Luminescent Block's (material 167)
+                    const uint8_t* blue = nullptr;
+                    for (uint32_t i = 0; arr && i < n && i < 256; ++i)
+                        if (arr[i * 180] == 167 - 128) blue = arr + i * 180;
+                    for (const uint8_t* e : {static_cast<const uint8_t*>(cfg), blue}) {
+                        if (!e) continue;
+                        std::string hex;
+                        for (int k = 0; k < 0x40; ++k) {
+                            char t[4];
+                            std::snprintf(t, sizeof t, "%02x", e[k]);
+                            hex += t;
+                            if (k % 4 == 3) hex += ' ';
+                        }
+                        say(fklog::kInfo, "removal diag: entry of material %u: %s", unsigned(e[0]) + 128, hex.c_str());
+                    }
+                }
                 const std::string before = emf::guid_to_text(cfg + 4);
                 const bool given = std::memcmp(cfg + 4, b.g, 16) == 0 ||
                                    (emf::api()->write_memory && emf::api()->write_memory(cfg + 4, b.g, 16));
@@ -2093,6 +2111,64 @@ void hook_preview_diag() {
     n += emf::hook_pattern("flamekit: preview diag second step", "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83",
                            reinterpret_cast<void*>(&pv_second_d), reinterpret_cast<void**>(&g_pv_second)) ? 1 : 0;
     say(fklog::kInfo, "preview diag: %d of 5 hooks on", n);
+}
+
+// (2026-11-30 00:08 "it stays the same, the block is never returned, when I remove another block it gives it back":
+// TEMPORARY server diagnostic) The two server functions that turn removed voxels into items (server exe 1287369:
+// 0x1402296f0 and 0x14022a0b0; rcx = the list of items to give, entries of 24 B: +0x10 item id, +0x14 count; r8 = the
+// removed amounts per material, floats from material 1 on) are logged after each call: every building material
+// (128 and up) removed, and every item added to the list (at most 80 calls).
+using Fn4 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
+Fn4 g_rm_a = nullptr, g_rm_b = nullptr;
+std::atomic<int> g_rm_said{0};
+uint64_t rm_u64(uint64_t p, int off) { return p > 0x10000 ? (uint64_t(safe_u32(reinterpret_cast<const uint8_t*>(p) + off + 4)) << 32) | safe_u32(reinterpret_cast<const uint8_t*>(p) + off) : 0; }
+void rm_log(const char* which, uint64_t list, uint64_t amounts, uint64_t before) {
+    if (g_rm_said.fetch_add(1) >= 80) return;
+    std::string mats;
+    const uint64_t ap = rm_u64(amounts, 0), an = rm_u64(amounts, 8);
+    for (uint64_t m = 128; ap && m < an && m < 256; ++m) {
+        const uint32_t bits = safe_u32(reinterpret_cast<const uint8_t*>(ap) + m * 4);
+        float f;
+        std::memcpy(&f, &bits, 4);
+        if (f != 0.0f) {
+            char t[64];
+            uint32_t bit = 0;
+            if (g_dig_reg) bit = (safe_u32(g_dig_reg + 0x50 + ((m - 128) / 32) * 4) >> ((m - 128) % 32)) & 1;
+            std::snprintf(t, sizeof t, " %u:%.2f(bit %u)", unsigned(m), f, bit);
+            mats += t;
+        }
+    }
+    std::string got;
+    const uint64_t lp = rm_u64(list, 0), ln = rm_u64(list, 8);
+    for (uint64_t i = before; lp && i < ln && i < before + 16; ++i) {
+        char t[64];
+        std::snprintf(t, sizeof t, " 0x%08x x%u", safe_u32(reinterpret_cast<const uint8_t*>(lp) + i * 24 + 0x10),
+                      safe_u32(reinterpret_cast<const uint8_t*>(lp) + i * 24 + 0x14));
+        got += t;
+    }
+    if (mats.empty() && got.empty()) { g_rm_said.fetch_sub(1); return; }
+    say(fklog::kInfo, "removal diag %s #%d: building materials removed:%s | items given:%s", which, g_rm_said.load(),
+        mats.empty() ? " none" : mats.c_str(), got.empty() ? " none" : got.c_str());
+}
+uint64_t rm_a_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
+    const uint64_t before = rm_u64(a1, 8);
+    const uint64_t r = g_rm_a(a1, a2, a3, a4);
+    rm_log("A", a1, a3, before);
+    return r;
+}
+uint64_t rm_b_d(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
+    const uint64_t before = rm_u64(a1, 8);
+    const uint64_t r = g_rm_b(a1, a2, a3, a4);
+    rm_log("B", a1, a3, before);
+    return r;
+}
+void hook_removal_diag() {
+    int n = 0;
+    n += emf::hook_pattern("flamekit: removal diag A", "48 8B C4 48 89 48 08 55 56 57 41 55 41 56 41 57 48 8D 68 A1 48 81 EC E8 00 00 00 4D 8B 78 08",
+                           reinterpret_cast<void*>(&rm_a_d), reinterpret_cast<void**>(&g_rm_a)) ? 1 : 0;
+    n += emf::hook_pattern("flamekit: removal diag B", "4C 8B DC 49 89 4B 08 56 57 41 54 41 55 48 81 EC A8 00 00 00 49 8B 40 08 33 FF BE 01 00 00 00",
+                           reinterpret_cast<void*>(&rm_b_d), reinterpret_cast<void**>(&g_rm_b)) ? 1 : 0;
+    say(fklog::kInfo, "removal diag: %d of 2 hooks on", n);
 }
 
 bool patch_menu_rows() {
@@ -3152,6 +3228,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         reinterpret_cast<void*>(&dig_update_detour), reinterpret_cast<void**>(&g_dig_update));
     say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
         shapes ? "on" : "OFF", dig ? "on" : "OFF");
+    if (dedicated) hook_removal_diag();  // TEMPORARY (2026-11-30 00:08)
     if (!dedicated) {
         const bool names = emf::hook_pattern("flamekit: item names (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "
