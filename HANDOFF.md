@@ -115,8 +115,10 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
     front facing corner down a bit so it looks like a SQUARE cube"): ALWAYS the game's own icon cube (make_icon.py /
     ice_icon.py face corners) with ONLY the front top corner lowered, y 112 -> 140 (cube_icon.py default). Never a
     different projection. Ice and Amethyst icons use it (17:28, DLL 8663273c).
-  - OPEN: fk_textures.bin must ship with the DLL (FlameKit's updater / release package do not know it yet); the server
-    building list is now 65 (61 + 4): the past-64 test. Reason NOT known yet;
+  - 17:33 owner: "it works and looks good" (Amethyst Block placed, removed). 17:30 server log: "the game's building
+    list now has 65 blocks" and placing works: the server's list CAN pass 64 (the 64 cap is only the client's build menu).
+  - OPEN: fk_textures.bin must ship with the DLL (FlameKit's updater / release package do not know it yet); remove the
+    TEMPORARY menu diag (menu_rec_detour) and the MaterialSelection pick log; research the 256 material limit. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
