@@ -66,7 +66,10 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   15:37 owner: the Ice Block can be picked, placed and removed; the preview looks like ice but is RED (no error shown).
   So the SERVER's list decides placement. The client never logged a pick: the local player has NO MaterialSelection
   component; the pick is in SlotSelection.materialSelection (+200, same 4 ids). 15:39 (DLL 6945b597): read from
-  SlotSelection (MaterialSelection as fallback), so the client's pick swap runs (client-only change). Reason NOT known yet;
+  SlotSelection (MaterialSelection as fallback), so the client's pick swap runs (client-only change).
+  15:59 owner "seems fine": client log "building material picked: Ice Block" (the pick swap runs). WORKING SETUP: server =
+  FlameKit's building blocks in the game's building list; client = own list FlameKitBuildingMaterials + the picked
+  FlameKit block appended to the game's list while picked. Still to do: remove the TEMPORARY menu diag and pick log. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
