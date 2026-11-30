@@ -43,6 +43,7 @@
 #include <intrin.h>
 
 #include <algorithm>
+#include <map>
 #include <array>
 #include <utility>
 #include <atomic>
@@ -265,7 +266,12 @@ uint8_t g_ground_pool[16];
 uint32_t g_ground_pool_id = 0;
 uint8_t g_terrain_pool_ref[16];          // the game's TerrainMaterials reference (the source shapes' +0x4a4)
 std::atomic<bool> g_terrain_pool_known{false};
-constexpr size_t kPoolMax = 64;  // the game's box per shape (see ensure_pools)
+constexpr size_t kPoolMax = 64;  // the game's box per material list (see ensure_pools and HANDOFF "MATERIAL LISTS")
+// (owner 2026-11-30 13:59, option 1) FlameKit's building materials list(s), like the ground one: one per equipment slot
+// (category) of the game's lists that hold the sources; the GUID is this one with its last byte XOR the slot.
+const char* const kBuildingPoolGuid = "20f3ead2-8a70-4997-9670-39720fba72eb";
+constexpr const char* kBuildingPoolName = "FlameKitBuildingMaterials";
+uint8_t g_building_pool[16];
 std::atomic<bool> g_preview_on{false};  // the key lookup and preview model getter hooks are on (the player's game)
 // (15:40) the building item the player has selected (NetworkCursor.currentBuildingItemId, read on each world step by
 // flamekit_native.cpp): the model getter gives a big shape's own preview model while it is selected
@@ -1587,36 +1593,29 @@ bool all_items() {
         if (!b.item_ok.load()) return false;
     return true;
 }
-// FlameKit's own ground materials list (a VoxelBlueprintMaterialPool, 24 B: equipmentSlot, poolId, materials,
-// debugName) with all of FlameKit's ground items, at most kPoolMax; FlameKit's ground shapes point to it.
-void add_ground_pool(const KMap& pm, uint32_t slot) {
-    if (find_key(pm, g_ground_pool_id) >= 0) return;
-    std::vector<uint32_t> ids;
-    std::string left_out;
-    for (const Block& b : kBlocks) {
-        if (b.material >= 128 || !b.item_ok.load()) continue;
-        if (ids.size() >= kPoolMax) {
-            left_out += left_out.empty() ? "" : ", ";
-            left_out += b.name;
-            continue;
-        }
-        ids.push_back(b.id);
-    }
-    if (!left_out.empty())
-        say(fklog::kWarn, "build menu: FlameKit's ground materials list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
-    const size_t name_len = std::strlen(kGroundPoolName);
+// One of FlameKit's own materials lists (a VoxelBlueprintMaterialPool, 24 B: equipmentSlot +0, poolId +4, materials +8
+// (a rel field to item ids), debugName +0x10) in the game's list of lists, at most kPoolMax items. The build menu's
+// material picker shows what the player has of every list of a slot (category), so FlameKit's blocks show beside the
+// game's (HANDOFF "MATERIAL LISTS").
+void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* name, const std::vector<uint32_t>& all, const char* what) {
+    if (find_key(pm, pool_id) >= 0 || all.empty()) return;
+    std::vector<uint32_t> ids(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(std::min(all.size(), kPoolMax)));
+    if (all.size() > kPoolMax)
+        say(fklog::kWarn, "build menu: FlameKit's %s list is full (the game allows %zu): %zu left out (a further list is needed)", what,
+            kPoolMax, all.size() - kPoolMax);
+    const size_t name_len = std::strlen(name);
     uint8_t* p = static_cast<uint8_t*>(alloc(32 + ids.size() * 4 + name_len + 16));
-    if (!p || ids.empty()) return;
+    if (!p) return;
     *reinterpret_cast<uint32_t*>(p + 0) = slot;
-    *reinterpret_cast<uint32_t*>(p + 4) = g_ground_pool_id;
+    *reinterpret_cast<uint32_t*>(p + 4) = pool_id;
     uint8_t* mats = p + 32;
     std::memcpy(mats, ids.data(), ids.size() * 4);
     uint8_t* nm = mats + ids.size() * 4;
-    std::memcpy(nm, kGroundPoolName, name_len + 1);
+    std::memcpy(nm, name, name_len + 1);
     set_rel(p + 8, mats, static_cast<uint32_t>(ids.size()));
     set_rel(p + 16, nm, static_cast<uint32_t>(name_len));
-    const bool ok = insert_key(pm, g_ground_pool_id, &p, 8);
-    say(ok ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's ground materials list (slot %u) %s with %zu ground materials", slot,
+    const bool ok = insert_key(pm, pool_id, &p, 8);
+    say(ok ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's %s list \"%s\" (slot %u) %s with %zu blocks", what, name, slot,
         ok ? "added" : "could NOT be added", ids.size());
 }
 
@@ -1627,71 +1626,47 @@ void ensure_pools(uint8_t* reg) {
     int changed = 0;
     uint32_t ground_slot = 0;
     bool ground_seen = false;
+    std::map<uint32_t, std::vector<uint32_t>> building;  // slot -> FlameKit's building blocks whose sources are in a list of it
     for (uint64_t s = 0; s < pm.cap(); ++s) {
         if (!pm.used(s)) continue;
-        uint8_t*& pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
+        const uint8_t* pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
         const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(pool + 0x8));
         const uint32_t n = rel_n(pool + 0x8);
         if (!m || n == 0 || n > 4096) continue;
-        std::vector<uint32_t> list(m, m + n);
-        bool add = false;
-        // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a fixed array of 64
-        // entries when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64", then an
-        // access violation). TerrainMaterials has 56 of the game's own; 18 FlameKit ground items made it 74. A list never
-        // gets more than kPoolMax entries: the FlameKit blocks past that are left out (logged). FlameKit's ground
-        // materials (below 128) are not put in the game's lists at all: they have their own list (after this loop).
-        std::string left_out;
+        const std::vector<uint32_t> list(m, m + n);
+        // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a record of 64 slots
+        // when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64"): a list never
+        // gets more than kPoolMax entries. (owner 2026-11-30 13:59, option 1) None of FlameKit's blocks go into the game's
+        // own lists any more: ground ones into FlameKit's ground list, building ones into FlameKit's building list of
+        // the same slot (after this loop). The game's lists keep their own entries only.
         for (Block& b : kBlocks) {
             if (!b.item_ok.load()) continue;
-            auto src = std::find(list.begin(), list.end(), b.src_id);
-            if (src == list.end() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
+            if (std::find(list.begin(), list.end(), b.src_id) == list.end()) continue;
+            const uint32_t slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's list
             if (b.material < 128) {
-                ground_slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's ground list
+                ground_slot = slot;
                 ground_seen = true;
-                continue;
+            } else if (std::find(building[slot].begin(), building[slot].end(), b.id) == building[slot].end()) {
+                building[slot].push_back(b.id);
             }
-            if (list.size() >= kPoolMax) {
-                left_out += left_out.empty() ? "" : ", ";
-                left_out += b.name;
-                continue;
-            }
-            list.insert(src + 1, b.id);
-            add = true;
         }
-        if (!left_out.empty())
-            say(fklog::kWarn, "build menu: a block list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
-        if (!add) continue;
-        // (owner 2026-11-28 20:41 "the red block and the granite city wall block in my bag" not in the build menu while
-        // the base's magic chests are listed) The pool itself is changed in place: its block list field (+0x8) points to a
-        // new list near it. A copy put into this map (as before) was only seen by the build menu's own list; the base
-        // storage's list reads the game's pool, so FlameKit's blocks were missing whenever the base's storage was used.
-        const uint8_t* dn = rel(pool + 0x10);
-        const uint32_t dn_n = rel_n(pool + 0x10) < 256 ? rel_n(pool + 0x10) : 0;
-        char name[260] = {};
-        if (dn && dn_n) std::memcpy(name, dn, dn_n);
-        uint32_t* arr = static_cast<uint32_t*>(alloc_near(pool + 0x8, list.size() * 4));
-        if (!arr) {
-            say(fklog::kWarn, "build menu: no memory near block list \"%s\": FlameKit's blocks are not in it", name);
-            continue;
-        }
-        std::memcpy(arr, list.data(), list.size() * 4);
-        const int64_t off = reinterpret_cast<uint8_t*>(arr) - (pool + 0x8);
-        if (off < INT32_MIN || off > INT32_MAX) continue;
-        uint8_t f[8];
-        const int32_t off32 = static_cast<int32_t>(off);
-        const uint32_t count = static_cast<uint32_t>(list.size());
-        std::memcpy(f, &off32, 4);
-        std::memcpy(f + 4, &count, 4);
-        if (!emf::api()->write_memory || !emf::api()->write_memory(pool + 0x8, f, 8)) {
-            say(fklog::kWarn, "build menu: block list \"%s\" could NOT be changed", name);
-            continue;
-        }
-        ++changed;
-        say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added, in the game's own list)", name, list.size());
     }
-    if (!changed) say(fklog::kWarn, "build menu: no block list holds the source blocks: FlameKit's blocks are not in the build menu");
-    if (ground_seen) add_ground_pool(pm, ground_slot);
-    else say(fklog::kWarn, "build menu: no block list holds the ground sources: FlameKit's ground materials list is not made");
+    for (const auto& [slot, ids] : building) {
+        uint8_t g[16];
+        std::memcpy(g, g_building_pool, 16);
+        g[15] ^= static_cast<uint8_t>(slot);
+        add_fk_pool(pm, slot, fnv(g, 16), kBuildingPoolName, ids, "building materials");
+        ++changed;
+    }
+    if (!changed) say(fklog::kWarn, "build menu: no block list holds the building sources: FlameKit's building materials list is not made");
+    if (ground_seen) {
+        std::vector<uint32_t> ids;
+        for (const Block& b : kBlocks)
+            if (b.material < 128 && b.item_ok.load()) ids.push_back(b.id);
+        add_fk_pool(pm, ground_slot, g_ground_pool_id, kGroundPoolName, ids, "ground materials");
+    } else {
+        say(fklog::kWarn, "build menu: no block list holds the ground sources: FlameKit's ground materials list is not made");
+    }
     mark_done(reg, 1);
 }
 
@@ -3573,7 +3548,7 @@ bool parse_all() {
         sc.dg[15] ^= 0x3c;
         sc.desc_id = fnv(sc.dg, 16);
     }
-    if (!emf::parse_guid(kGroundPoolGuid, g_ground_pool)) return false;
+    if (!emf::parse_guid(kGroundPoolGuid, g_ground_pool) || !emf::parse_guid(kBuildingPoolGuid, g_building_pool)) return false;
     for (BigShape& bs : kBig) {
         if (!emf::parse_guid(bs.guid, bs.g) || !emf::parse_guid(bs.clone_of, bs.sg)) return false;
         bs.id = fnv(bs.g, 16);

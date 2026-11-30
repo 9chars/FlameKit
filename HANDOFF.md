@@ -2,6 +2,54 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
+## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
+
+Written 2026-11-30 14:05 after the owner's "I'm extremely concerned you haven't documented this properly since you had to
+correct yourself twice on this". Each fact says how it is known. Older entries further down that say otherwise are
+superseded by this section.
+
+**A. Material numbers (one byte: 0-255).** Every voxel's material is a keen::VoxelMaterialId, 1 byte (game type info;
+also VoxelWorldResource.materialGuids StaticArray<Guid,256>, Game38SharedResources.voxelMaterialFeedbackIds
+StaticArray<..,256>, WorldCollision.materialIds BlobArray<uint8>). 0-127 ground, 128-255 building. NOT yet checked
+directly: the voxel data in memory, in the save (world0.ksd), on the GPU, in network messages (owner 13:50/13:51: "we do
+need to find more answers on the 256 byte limitation": OPEN research, see the Ice Block entry in to do #7).
+- Building numbers with a drawing entry: 128-212 (BuildingMaterialBlendingResource layerCount 85; its data has room for
+  128). Without a game item: 129 blue, 131 green, 134 white, 156 red (test colours), 137, 139, 188, 189, 190 (probably
+  used by the game's own buildings). FlameKit uses 175 (Red), 187 (Granite City Wall), 213 (Ice, its own number).
+- 213-255: free. A block on one of them needs the three pieces made for 213 (custom_blocks.cpp "material 213"):
+  materialGuids entry, drawing entry (a bigger copy of the table given on resolve), removal/menu entry
+  (BuildingTerraformingConfigs). Proven 2026-11-30 13:21-13:45 (place, look, remove, save + restart).
+- Ground numbers: 116 of 128 have entries (0 and 117-127 empty); ~37 without an item are still unused by FlameKit.
+
+**B. A building material shows in the build menu only if** it has a BuildingTerraformingConfigs entry whose
+knowledgeQuery the player passes (FlameKit's: an empty query) and it is in a materials list (below) of the right
+category. Removing a block gives back: the material's own item per voxel if the player's bit (0x140949d90) is set,
+otherwise the entry's materialItem per +0x18 voxels; FlameKit forces the bit for its own blocks (own_bit_detour).
+
+**C. Materials lists (VoxelBlueprintMaterialPool, 24 B: equipmentSlot, poolId, item ids, debugName).** The game's:
+BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth lists. The slot is the category.
+- LIMIT 64 PER LIST, FIXED: when the player joins, 0x1403cca80 copies each list into a 0x610-byte record (64 slots of
+  24 B, a 1-byte count at +0x600) in a cache; the 65th entry: "SmallDynamicArray is out of elements 64" (cmp sil,0x40),
+  then a crash (2026-11-29 11:15). The record size 0x610 is in at least 8 places (0x1403cbeba, 0x1403cc1e3/1ea,
+  0x1403cc70e, 0x1403cc943, 0x1403cd45e, 0x140842c3b, 0x140d290b6) and the copy uses a 64-slot stack buffer. It is NOT
+  a growable list: the allocator trick of D does not apply (checked 2026-11-30 13:53; I had wrongly said it would).
+- So FlameKit never adds to the game's lists. It makes its OWN lists, one per category: "FlameKitTerrainMaterials"
+  (33b3b5cc..., since 2026-11-29 12:09) and "FlameKitBuildingMaterials" (20f3ead2..., last byte XOR slot; since
+  2026-11-30 14:05, owner's option 1; built 14:01, DLL 32ebe501, NOT TESTED YET: check that Red, Granite City Wall
+  and Ice still show in the picker from the bag AND from a base magic chest). Each holds at most 64; past that a further
+  list of the same slot is needed.
+- The build menu's material picker does NOT take its materials from the shape's list: it shows what the player has on
+  hand of every list of that category (2026-11-29 12:35 test). So no shape copies and no extra rows are needed for an
+  extra list (kShapeCopies = false since then; I wrongly described copies and second rows as needed on 2026-11-30 13:54).
+
+**D. Materials on hand (bag + base magic chests), per category:** a BaseDynamicArray (24 B entries, 64 inline, grow
+function, NO allocator: the 65th kind crashed, 2026-11-29 12:51 and 13:03). FIXED: FlameKit gives such a list its own
+allocator when it has to grow (mat_add_detour at 0x14040c010, and the 10 grow functions found by their bytes,
+kGrow24x64). No limit; owner's test 2026-11-29 13:18: 74 kinds shown, no crash.
+
+**E. Build menu rows:** a row shows about 10 shapes; the scroll bar appears only at about 18, so rows of 11-17 run off
+screen (2026-11-29). FlameKit's shapes are in rows of their own, at most 10 each.
+
 ## OPEN: UNRESOLVED ISSUES AND TESTS STILL TO DO (owner 2026-11-24 10:18 "just note the unresolved issues / tests some place for future reference")
 
 Keep this list current: strike an item only with the test or the owner's word that settles it (date it).
@@ -2059,8 +2107,9 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
      game's building materials are 128-212 (85; 9 without an item: 129 blue, 131 green, 134 white, 156 red (test
      colours), 137, 139, 188-190 (probably in the game's own buildings)); 213-255 empty. Ground: 116 of 128 have entries,
      ~37 without an item left. Separately, each build menu block list is copied into a fixed box of 64 when joining
-     (0x1403cca80): BuildingDefaultMaterials is now 61 game + Red + Granite City Wall + Ice = 64, FULL. Owner asked
-     about working around it: likely the same allocator trick as the bag lists (not done yet).
+     (0x1403cca80): BuildingDefaultMaterials was 61 game + Red + Granite City Wall + Ice = 64, FULL. [CORRECTED
+     13:53: the allocator trick does NOT apply to that box (a fixed 64-slot record); 14:05 FlameKit's building blocks
+     moved to their own list "FlameKitBuildingMaterials" instead: see "MATERIAL LISTS ..." at the top.]
    - How 213 works (custom_blocks.cpp, "material 213"): the game holds its resources as one image, each at its place
      in the data file (kfc res_values at): an item's address minus its place = the image's start (12:51 log: the building
      table found there byte for byte). Joining a world looks up and resolves (resource system +0x7d8 key -> handle,
