@@ -48,7 +48,14 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   its material from the record of the shape's own list; a list no shape points to gets no record, so FlameKit's own
   building list is invisible to placement (hence the fallback material and "missing materials"). Ground placement
   does not use these records (Lava from FlameKit's own list works). (The diagnostic's entry dump read the wrong
-  bytes; the keys and counts are right.) Reason NOT known yet;
+  bytes; the keys and counts are right.)
+  14:56 owner chose option 2 (no duplicate shapes). 14:58 (DLL 66374237): while MaterialSelection.blueprintMaterialDefaultItemId
+  (read each world step) is a FlameKit block, the CLIENT's game building list gets it at its end (61 + 1). 15:14 owner
+  "same problem": the client never saw the Ice Block as the picked material (no log line), i.e. the pick never reached
+  MaterialSelection. Likely the SERVER decides the pick (MaterialSelection replicated; BuildingStockCycleAction has the
+  same four item ids) and rejects a material not in the shape's list on the server. 15:16 (DLL see git log): on the
+  server FlameKit's building blocks go back into the game's building list (no 64-slot records there as far as known);
+  on the client they stay in their own list + the pick swap; every change of the picked material is logged. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

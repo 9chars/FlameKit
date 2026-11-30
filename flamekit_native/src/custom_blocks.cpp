@@ -1605,6 +1605,17 @@ bool g_pick_saved = false;
 uint32_t* g_pick_list = nullptr;      // FlameKit's copy: the game's blocks and room for one
 uint32_t g_pick_game_n = 0, g_pick_now = 0;
 void pick_building_material(uint32_t id) {
+    {  // TEMPORARY (15:14): every change of the picked building material
+        static uint32_t last = 0;
+        static std::atomic<int> said{0};
+        if (id != last && said.fetch_add(1) < 30) {
+            const char* nm = "a game block";
+            for (const Block& b : kBlocks)
+                if (b.id == id) nm = b.name;
+            say(fklog::kInfo, "build menu diag: MaterialSelection building material -> 0x%08x (%s)", id, nm);
+        }
+        last = id;
+    }
     if (g_dedicated || !g_pick_pool || id == g_pick_now) return;
     const Block* fk = nullptr;
     for (const Block& b : kBlocks)
@@ -1715,6 +1726,35 @@ void ensure_pools(uint8_t* reg) {
         ++changed;
     }
     if (!changed) say(fklog::kWarn, "build menu: no block list holds the building sources: FlameKit's building materials list is not made");
+    // (2026-11-30 15:14, option 2 again "same problem"; the client never saw the Ice Block as the picked material) The
+    // SERVER decides the picked material (MaterialSelection is the server's; BuildingStockCycleAction asks for it) and
+    // checks it against the shape's own list: on the server FlameKit's building blocks go into the game's building list
+    // beside their sources, as before 14:05. The 64-slot records are the client's build menu (0x1403cca80); the server
+    // has no such limit as far as known (it had 74 ground entries on 2026-11-29 without trouble).
+    if (g_dedicated && g_pick_pool) {
+        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(g_pick_pool + 0x8));
+        const uint32_t n = rel_n(g_pick_pool + 0x8);
+        std::vector<uint32_t> list(m, m + (m ? n : 0));
+        for (const Block& b : kBlocks) {
+            if (b.material < 128 || !b.item_ok.load() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
+            auto src = std::find(list.begin(), list.end(), b.src_id);
+            if (src != list.end()) list.insert(src + 1, b.id);
+        }
+        uint32_t* arr = list.size() > n ? static_cast<uint32_t*>(alloc_near(g_pick_pool + 0x8, list.size() * 4)) : nullptr;
+        const int64_t off = arr ? reinterpret_cast<uint8_t*>(arr) - (g_pick_pool + 0x8) : 0;
+        bool ok = false;
+        if (arr && off >= INT32_MIN && off <= INT32_MAX) {
+            std::memcpy(arr, list.data(), list.size() * 4);
+            uint8_t f[8];
+            const int32_t off32 = static_cast<int32_t>(off);
+            const uint32_t count = static_cast<uint32_t>(list.size());
+            std::memcpy(f, &off32, 4);
+            std::memcpy(f + 4, &count, 4);
+            ok = emf::api()->write_memory && emf::api()->write_memory(g_pick_pool + 0x8, f, 8);
+        }
+        say(ok ? fklog::kInfo : fklog::kWarn, "build menu (server): the game's building list %s %zu blocks (FlameKit's building blocks in it)",
+            ok ? "now has" : "could NOT be changed to", list.size());
+    }
     if (ground_seen) {
         std::vector<uint32_t> ids;
         for (const Block& b : kBlocks)
