@@ -2028,6 +2028,20 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
      scratch (patch_preview_scratch) was a wrong guess, kept (harmless). Owner 00:42 "looks like it shows".
    - Restart helper: write requests atomically (printf X > restart.request.tmp && mv ... restart.request); it once read
      an empty file.
+   **More shapes, 2026-11-30 08:49 - 11:53 (ALL WORK, owner 11:53 "looks good"; local only, DLL 34518137, git 8af51ad).**
+   - 1M row (the game's; its tag 9106f01c-48a2-4cb5-9509-77e94668f456 stays, kKeepRow, sort kRectSort 5/6/7 after the
+     game's Block 0.5m 1, Roof 0.5m 2, Terrain 0.5m 3, Wall Blocks 1m 4, Cube 1m 4): Thin Rectangle 4m (1 x 1 x 8 cells),
+     Rectangle 4m (8 x 2 x 2), Rectangle 8m (16 x 2 x 2). Ground shapes (terrain_kind): copies of the terrain "Cube 1m"
+     (Blueprint_Terrain_Whitebox_1x1m_Cube, c80d4694): shape entry one byte per cell (0xff), not compressed; the source's
+     ground material list. Preview: a ground shape's preview model is equipment.terrainVoxelObject (+0x468, isTerrain 1,
+     0xff cells), not voxelObject: the model getter gives FlameKit's (as for the big shapes; owner 09:48 "only show the
+     preview as one cube"). Turning (owner 09:49): the Cube 1m is a brush (repeats while held, isBuildingVoxel 1, no
+     voxelBlueprintConfig, its own cursor); the Rectangles take from the terrain 2x2 Cube (b8d67307) +0x105, cursorConfig
+     +0x17c..+0x1b8 (plain fields only: the config has blob arrays), +0x38c, +0x3a0, +0x440, +0x494.
+   - Cubes row order (owner 09:25): Frame, Hollow Cube, Tunnel (the sort's kind order, kFrame moved first).
+   - Extras row (owner 09:39): Thin Column 4m first (the 2m row's Column, 490d3c99, 1 x 4 x 1, made 1 x 8 x 1;
+     src_model_size {1,4,1}), then the corner walls.
+   - Icons round_14..17 (kBig24..27Icon256); round_17 is drawn at the 4m Rectangle's scale (a separate step, README).
 7. **New shapes** (owner 2026-11-29 11:27 "add that to the list for things to do. I'd like to add bigger blocks and
    different shapes such as round pieces and arches, etc"): our own shape types beyond the game's (bigger blocks, round
    pieces, arches). Needs research: how the game stores a shape's geometry (EquipmentSetup voxelObject /
