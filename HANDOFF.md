@@ -2040,6 +2040,7 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    out of the bag (or Free build); (d) a preview: possible now that the preview holder grows (a house is far more cells
    than an 8m piece: check memory and speed); (e) turning in 90 degree steps. Furniture, chests and other placed
    objects are separate world objects: a second step at best. A first version could be voxels only, no furniture.
+   Owner 08:28: "yeah it would just be the blocks and material types probably": blocks and their materials only.
 17:16 owner "#10 make it its own feature": 0.15.452 features/building.lua (the Building tab: Free build switch,
 Bigger altar areas, remembered spots, forget buttons; channel "build"; saved switches building.json, copied once from
 experimental.json; PvP through the new core/pvp_state.lua, set by experimental.lua's apply), all Free build code taken
