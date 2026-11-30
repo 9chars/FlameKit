@@ -1730,6 +1730,21 @@ void ensure_digging(uint8_t* reg) {
         kLavaMaterial, ok ? "can be dug now" : "could NOT be changed", v[0x14], *reinterpret_cast<int32_t*>(v + 0x1c));
 }
 
+// (2026-11-30 00:19, removal diag: one Red voxel removed, nothing given) What removing building material gives (server
+// exe 1287369, 0x1402296f0): if the player's bit for the material is set (0x140949d90: a bitmap of the building
+// materials whose knowledgeQuery the player passes), one of the material's own item per voxel (the game's material ->
+// item map, where FlameKit's blocks are); otherwise the entry's materialItem, one per entry +0x18 voxels (20 for the
+// glow blocks: Luminous Growth). FlameKit's block materials have no knowledgeQuery (so the build menu shows them to
+// everyone), so the bit was never set: here it is, for those materials.
+using OwnItemBit = uint64_t (*)(void*, uint64_t);
+OwnItemBit g_own_bit = nullptr;
+uint64_t own_bit_detour(void* reg, uint64_t idx) {
+    const uint8_t m = static_cast<uint8_t>(idx);
+    for (const Block& b : kBlocks)
+        if (b.material >= 128 && m == static_cast<uint8_t>(b.material - 128)) return 1;
+    return g_own_bit(reg, idx);
+}
+
 // ---- hooks on the four registry updates ----
 using Update = void (*)(void*);
 Update g_item_update = nullptr, g_recipe_update = nullptr, g_pool_update = nullptr, g_shape_update = nullptr;
@@ -3229,6 +3244,10 @@ bool fk_custom_blocks_load(bool dedicated) {
     say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
         shapes ? "on" : "OFF", dig ? "on" : "OFF");
     if (dedicated) hook_removal_diag();  // TEMPORARY (2026-11-30 00:08)
+    const bool own = emf::hook_pattern("flamekit: removing gives the block itself (blocks)",
+        "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3",
+        reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
+    say(own ? fklog::kInfo : fklog::kWarn, "removing: FlameKit's building blocks %s", own ? "give themselves back, one per voxel" : "could NOT be changed (a game update?): 20 voxels give one");
     if (!dedicated) {
         const bool names = emf::hook_pattern("flamekit: item names (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "
