@@ -560,7 +560,8 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // 21:44 a T wall, a cross wall and a room (four walls) added, all in the Extra row ("put it all on one row for now");
 // 21:58 the T and cross walls taken out ("keep the corner wall shape and the room cubes"); 22:05 "lets add the tunnel
 // piece and the frame cube edge pieces"; 22:07 the room becomes a hollow cube ("all sides have a wall, but the inside
-// is hollow")
+// is hollow"); 22:20 "rename "EXTRA" to "CUBES" and move the corner wall piece to a new row -- call the new row
+// "EXTRAS"" (tag 7)
 enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
                kCurveQuarter, kFlatQuarter, kFlatHalf, kRoundColumn, kRoundFloor, kQuarterSphere, kRoundHalfArch, kConeRoof, kBarrelVault, kCurvedStair, kCornerWall, kRoomWalls, kTunnel, kFrame,
                kBigKinds };
@@ -569,7 +570,7 @@ struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
     BigKind kind;
     int cells;  // the size in cells (12 = 6 m, 16 = 8 m)
-    int row;    // its tag (kRowTagGuid): 1 the 8m row; 3, 5 the round shapes of 4m, 8m; 6 the Extra row
+    int row;    // its tag (kRowTagGuid): 1 the 8m row; 3, 5 the round shapes of 4m, 8m; 6 the Cubes row; 7 the Extras row
     uint8_t g[16], sg[16], ng[16], dg[16];
     uint32_t id, src_id, src_size, name_id, desc_id;
     std::atomic<uint32_t> src_name_id{0}, src_desc_id{0};
@@ -625,9 +626,9 @@ BigShape kBig[] = {
     {"59a7b72f-4a9c-4061-b68f-f744aabe6d19", FK_WALL_4M, "Blueprint_Voxel_Round_Vault_Barrel_Quarter_8m_FK", "8m", kBarrelVault, 16, 5},
     {"2c4d48b5-4708-401f-be1a-cc4a8f06b8f7", FK_WALL_4M, "Blueprint_Voxel_Round_Stair_Curved_Quarter_8m_FK", "8m", kCurvedStair, 16, 5},
     // the Extra row (tag 6): by kind, each in 2m, 4m, 8m
-    {"ce7c12a5-ffd4-44b4-beee-45b43f91b315", FK_WALL_2M, "Blueprint_Voxel_Extra_Wall_Corner_2m_FK", "2m", kCornerWall, 4, 6},
-    {"94fba7fa-0246-4614-99fa-21db126ff9ff", FK_WALL_4M, "Blueprint_Voxel_Extra_Wall_Corner_4m_FK", "4m", kCornerWall, 8, 6},
-    {"e8cccc79-debb-47bc-83a4-0be584504ec5", FK_WALL_4M, "Blueprint_Voxel_Extra_Wall_Corner_8m_FK", "8m", kCornerWall, 16, 6},
+    {"ce7c12a5-ffd4-44b4-beee-45b43f91b315", FK_WALL_2M, "Blueprint_Voxel_Extra_Wall_Corner_2m_FK", "2m", kCornerWall, 4, 7},
+    {"94fba7fa-0246-4614-99fa-21db126ff9ff", FK_WALL_4M, "Blueprint_Voxel_Extra_Wall_Corner_4m_FK", "4m", kCornerWall, 8, 7},
+    {"e8cccc79-debb-47bc-83a4-0be584504ec5", FK_WALL_4M, "Blueprint_Voxel_Extra_Wall_Corner_8m_FK", "8m", kCornerWall, 16, 7},
     {"a6fcabbe-c502-4149-b605-fc150aa50a10", FK_WALL_2M, "Blueprint_Voxel_Extra_Walls_Room_2m_FK", "2m", kRoomWalls, 4, 6},
     {"40670474-ac34-4264-80eb-bc165740b000", FK_WALL_4M, "Blueprint_Voxel_Extra_Walls_Room_4m_FK", "4m", kRoomWalls, 8, 6},
     {"9e5846d5-c935-47ef-a8e7-7f5156ada7f9", FK_WALL_4M, "Blueprint_Voxel_Extra_Walls_Room_8m_FK", "8m", kRoomWalls, 16, 6},
@@ -641,19 +642,19 @@ BigShape kBig[] = {
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
 // 2..5: the round shapes of 2m, 4m, 6m, 8m (19:47: in rows of their own; 0 and 4 are no longer used)
-constexpr int kRowTags = 7;
+constexpr int kRowTags = 8;
 const char* const kRowTagGuid[kRowTags] = {"27fe9be0-9c3c-4b40-83d5-188578861091", "4c9c12a2-3c5b-4815-8923-2d82434a94cb",
                                            "58abf87a-5cb5-408d-8f91-66e1c3f0c2f4", "9ea013e1-a6cc-4af3-9354-70e7a690e880", "ac146d62-c96d-46a2-8931-b796c6781ccf", "1c7d93d8-03f2-42db-9c8a-c8eb3224d54b",
-                                           "2adae02a-7c97-4264-b73d-23407cafebfe"};
+                                           "2adae02a-7c97-4264-b73d-23407cafebfe", "e0cb8b5d-dace-4526-8337-c75fe9622b22"};
 // (owner 19:47 "lets completely get rid of the 6m size row, and add the new curved pieces to their own rows": a row
 // longer than about 18 shapes is drawn past the menu's edge without scrolling, and the new pieces at a row's end were
 // out of sight) The rows FlameKit adds after the 4M row: 8M, then the round shapes of 2m, 4m and 8m. Their tag (by
 // kRowTagGuid index; 0, the 6m row's, and 4, the round 6m shapes', are no longer used) and label.
 // (19:52 "completely get rid of any 2m sized pieces cause the resolution is so bad on them": no 2m round row)
-constexpr int kAddedRows = 4;
-const int kAddedRowTag[kAddedRows] = {1, 3, 5, 6};  // 6: the Extra row (21:19)
-const char* const kRowLabelGuid[kAddedRows] = {"efae71a1-ab8b-4877-933d-51b3b68d7cd2", "6759a904-8871-41e6-b270-f261176ca57b", "06702de7-068a-41e2-ba26-027936b453c9", "1930a322-4742-4aef-93f7-5280a6c47d61"};
-const char* const kRowLabelText[kAddedRows] = {"8m ", "4m Round ", "8m Round ", "Extra "};  // as the game's "4m "
+constexpr int kAddedRows = 5;
+const int kAddedRowTag[kAddedRows] = {1, 3, 5, 6, 7};  // 6: the Cubes row (the Extra row of 21:19), 7: the Extras row
+const char* const kRowLabelGuid[kAddedRows] = {"efae71a1-ab8b-4877-933d-51b3b68d7cd2", "6759a904-8871-41e6-b270-f261176ca57b", "06702de7-068a-41e2-ba26-027936b453c9", "1930a322-4742-4aef-93f7-5280a6c47d61", "d692c594-3a20-4d0e-9b57-419874c1d883"};
+const char* const kRowLabelText[kAddedRows] = {"8m ", "4m Round ", "8m Round ", "Cubes ", "Extras "};  // as the game's "4m "
 uint8_t g_row_tag[kRowTags][16], g_row_label[kAddedRows][16];
 uint32_t g_row_label_id[kAddedRows] = {};
 // the game's 4M row tag (its items' tag; menu GUID 0x141d8a9b8) and the 4M label's text id ("4m ")
@@ -1927,9 +1928,10 @@ void add_rows_inner(uint8_t* rbp) {
         if (g_row_lists[r].count) ++add;
     }
     if (first)
-        say(fklog::kInfo, "build menu rows: 4M row is row %lld; the row filler found %llu (8m), %llu (4m round), %llu (8m round) and %llu (extra) shapes",
+        say(fklog::kInfo, "build menu rows: 4M row is row %lld; the row filler found %llu (8m), %llu (4m round), %llu (8m round), %llu (cubes) and %llu (extras) shapes",
             at, static_cast<unsigned long long>(g_row_lists[0].count), static_cast<unsigned long long>(g_row_lists[1].count),
-            static_cast<unsigned long long>(g_row_lists[2].count), static_cast<unsigned long long>(g_row_lists[3].count));
+            static_cast<unsigned long long>(g_row_lists[2].count), static_cast<unsigned long long>(g_row_lists[3].count),
+            static_cast<unsigned long long>(g_row_lists[4].count));
     if (!add) return;
     const uint64_t need = count + static_cast<uint64_t>(add);
     if (need > cap) {
@@ -1957,7 +1959,7 @@ void add_rows_inner(uint8_t* rbp) {
     fix_row_state(g_row_state, need);
     read_menu_selection(data, count);
     if (first)
-        say(fklog::kInfo, "build menu: %d rows added after the 4M row (8M, 4m Round, 8m Round, Extra)", add);
+        say(fklog::kInfo, "build menu: %d rows added after the 4M row (8M, 4m Round, 8m Round, Cubes, Extras)", add);
 }
 void fk_add_rows(uint8_t* rbp, uint8_t* row_state) {
     g_row_state = row_state;
