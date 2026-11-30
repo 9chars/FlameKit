@@ -1626,70 +1626,39 @@ void ensure_pools(uint8_t* reg) {
     int changed = 0;
     uint32_t ground_slot = 0;
     bool ground_seen = false;
+    std::map<uint32_t, std::vector<uint32_t>> building;  // slot -> FlameKit's building blocks whose sources are in a list of it
     for (uint64_t s = 0; s < pm.cap(); ++s) {
         if (!pm.used(s)) continue;
-        uint8_t*& pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
+        const uint8_t* pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
         const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(pool + 0x8));
         const uint32_t n = rel_n(pool + 0x8);
         if (!m || n == 0 || n > 4096) continue;
-        std::vector<uint32_t> list(m, m + n);
-        bool add = false;
+        const std::vector<uint32_t> list(m, m + n);
         // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a record of 64 slots
         // when the player joins (enshrouded.exe 0x1403cca80, "SmallDynamicArray is out of elements 64"): a list never
-        // gets more than kPoolMax entries (the FlameKit blocks past that are left out, logged). FlameKit's ground
-        // materials (below 128) go into FlameKit's own ground list (after this loop); its building blocks go into the
-        // game's list beside their source. (2026-11-30 14:05-14:19: building blocks in a FlameKit list of their own
-        // showed in the picker but their preview was red with another material and they could not be placed; the
-        // ground ones in their own list work: owner 14:19 "the lava block preview looks correct". Back to the game's
-        // list until the reason is known: HANDOFF "MATERIAL LISTS".)
-        std::string left_out;
+        // gets more than kPoolMax entries. (owner 2026-11-30 13:59, option 1) None of FlameKit's blocks go into the game's
+        // own lists any more: ground ones into FlameKit's ground list, building ones into FlameKit's building list of
+        // the same slot (after this loop). The game's lists keep their own entries only.
         for (Block& b : kBlocks) {
             if (!b.item_ok.load()) continue;
-            auto src = std::find(list.begin(), list.end(), b.src_id);
-            if (src == list.end() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
+            if (std::find(list.begin(), list.end(), b.src_id) == list.end()) continue;
+            const uint32_t slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's list
             if (b.material < 128) {
-                ground_slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's ground list
+                ground_slot = slot;
                 ground_seen = true;
-                continue;
+            } else if (std::find(building[slot].begin(), building[slot].end(), b.id) == building[slot].end()) {
+                building[slot].push_back(b.id);
             }
-            if (list.size() >= kPoolMax) {
-                left_out += left_out.empty() ? "" : ", ";
-                left_out += b.name;
-                continue;
-            }
-            list.insert(src + 1, b.id);
-            add = true;
         }
-        if (!left_out.empty())
-            say(fklog::kWarn, "build menu: a block list is full (the game allows %zu): left out %s", kPoolMax, left_out.c_str());
-        if (!add) continue;
-        // (owner 2026-11-28 20:41) The pool itself is changed in place: its block list field (+0x8) points to a new list
-        // near it (a copy in the map was not seen by the base storage's list).
-        const uint8_t* dn = rel(pool + 0x10);
-        const uint32_t dn_n = rel_n(pool + 0x10) < 256 ? rel_n(pool + 0x10) : 0;
-        char name[260] = {};
-        if (dn && dn_n) std::memcpy(name, dn, dn_n);
-        uint32_t* arr = static_cast<uint32_t*>(alloc_near(pool + 0x8, list.size() * 4));
-        if (!arr) {
-            say(fklog::kWarn, "build menu: no memory near block list \"%s\": FlameKit's blocks are not in it", name);
-            continue;
-        }
-        std::memcpy(arr, list.data(), list.size() * 4);
-        const int64_t off = reinterpret_cast<uint8_t*>(arr) - (pool + 0x8);
-        if (off < INT32_MIN || off > INT32_MAX) continue;
-        uint8_t f[8];
-        const int32_t off32 = static_cast<int32_t>(off);
-        const uint32_t count = static_cast<uint32_t>(list.size());
-        std::memcpy(f, &off32, 4);
-        std::memcpy(f + 4, &count, 4);
-        if (!emf::api()->write_memory || !emf::api()->write_memory(pool + 0x8, f, 8)) {
-            say(fklog::kWarn, "build menu: block list \"%s\" could NOT be changed", name);
-            continue;
-        }
-        ++changed;
-        say(fklog::kInfo, "build menu: block list \"%s\" now has %zu blocks (FlameKit's added, in the game's own list)", name, list.size());
     }
-    if (!changed) say(fklog::kWarn, "build menu: no block list holds the source blocks: FlameKit's blocks are not in the build menu");
+    for (const auto& [slot, ids] : building) {
+        uint8_t g[16];
+        std::memcpy(g, g_building_pool, 16);
+        g[15] ^= static_cast<uint8_t>(slot);
+        add_fk_pool(pm, slot, fnv(g, 16), kBuildingPoolName, ids, "building materials");
+        ++changed;
+    }
+    if (!changed) say(fklog::kWarn, "build menu: no block list holds the building sources: FlameKit's building materials list is not made");
     if (ground_seen) {
         std::vector<uint32_t> ids;
         for (const Block& b : kBlocks)
@@ -2278,6 +2247,53 @@ bool hook_preview_cells() {
                                            reinterpret_cast<void*>(&cells_step_detour), reinterpret_cast<void**>(&g_cells_step));
     say(s2 ? fklog::kInfo : fklog::kWarn, "preview cells: %s", s2 ? "big pieces get room for all their cells" : "a hook could NOT be set: previews stay at 1024 cells");
     return s2;
+}
+
+// (2026-11-30 14:45, TEMPORARY diagnostic: owner 14:16-14:20, the Ice Block from FlameKit's own building list: red
+// preview like wood logs, "missing materials") The build menu's per-frame records (0x1403cca80 fills the cache at game
+// +0x1f50: a map of u32 key -> 0x610-byte record, 64 entries of 24 B and a count byte at +0x600; map: used bits +0x8,
+// capacity +0x10, keys +0x28, values +0x40, count +0x54). Logged whenever its content changes (at most 8 times): each
+// key, its count and the entries' first u32 (an item id?), FlameKit's blocks marked.
+using MenuRecFn = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+MenuRecFn g_menu_rec = nullptr;
+std::atomic<int> g_menu_rec_said{0};
+uint64_t g_menu_rec_last = 0;
+uint64_t menu_rec_detour(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8) {
+    const uint64_t r = g_menu_rec(a1, a2, a3, a4, a5, a6, a7, a8);
+    if (g_menu_rec_said.load() >= 8 || a1 < 0x10000) return r;
+    const uint8_t* m = reinterpret_cast<const uint8_t*>(a1);
+    const uint64_t* used = *reinterpret_cast<const uint64_t* const*>(m + 0x8);
+    const uint64_t cap = *reinterpret_cast<const uint64_t*>(m + 0x10);
+    const uint32_t* keys = *reinterpret_cast<const uint32_t* const*>(m + 0x28);
+    const uint8_t* vals = *reinterpret_cast<const uint8_t* const*>(m + 0x40);
+    if (!used || !keys || !vals || cap == 0 || cap > 4096) return r;
+    std::string out;
+    uint64_t h = 1469598103934665603ull;
+    for (uint64_t i = 0; i < cap; ++i) {
+        if (!((used[i >> 6] >> (i & 63)) & 1)) continue;
+        const uint8_t* rec = vals + i * 0x610;
+        const uint32_t n = rec[0x600];
+        char t[64];
+        std::snprintf(t, sizeof t, "\n  key %08x: %u:", keys[i], n);
+        out += t;
+        h = (h ^ keys[i]) * 1099511628211ull;
+        for (uint32_t k = 0; k < n && k < 64; ++k) {
+            const uint32_t id = *reinterpret_cast<const uint32_t*>(rec + k * 24);
+            const uint32_t b = *reinterpret_cast<const uint32_t*>(rec + k * 24 + 4);
+            h = (h ^ id) * 1099511628211ull;
+            const char* fk = "";
+            for (const Block& bl : kBlocks)
+                if (bl.id == id) fk = bl.name;
+            std::snprintf(t, sizeof t, " %08x/%08x%s%s", id, b, *fk ? "=" : "", fk);
+            out += t;
+        }
+    }
+    if (h != g_menu_rec_last) {
+        g_menu_rec_last = h;
+        g_menu_rec_said.fetch_add(1);
+        say(fklog::kInfo, "menu diag: the build menu's records (%llu slots):%s", static_cast<unsigned long long>(cap), out.c_str());
+    }
+    return r;
 }
 
 bool patch_menu_rows() {
@@ -3717,6 +3733,12 @@ bool fk_custom_blocks_load(bool dedicated) {
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
         hook_preview_cells();
+        {  // TEMPORARY (menu diag, 14:45)
+            const bool md = emf::hook_pattern("flamekit: build menu records (menu diag)",
+                "48 89 4C 24 08 55 53 56 57 41 56 48 8D AC 24 E0 F6 FF FF 48 81 EC 20 0A 00 00 83 79 54 00",
+                reinterpret_cast<void*>(&menu_rec_detour), reinterpret_cast<void**>(&g_menu_rec));
+            say(md ? fklog::kInfo : fklog::kWarn, "menu diag: %s", md ? "on" : "NOT on");
+        }
         if (patch_preview_scratch())
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
