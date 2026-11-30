@@ -1,0 +1,6 @@
+FlameKit round shape icons (owner 2026-11-29 18:42: curved walls quarter/half, flat quarter/half circle walls, round
+column, pillar, round floor; "make sure to put the flame icon next to them").
+shapes.py: the shapes' cells (the same rules as custom_blocks.cpp round_cells); render.py draws each kind (8 m) in the
+game's icon colours and adds the FlameKit mark -> round_<kind>.png (straight alpha); preview.png.
+Then: python3 ../icons/bc7_encode.py round_N.png round_N.bc7 256 (premultiplies) -> block_icons.h kBig10..16Icon256.
+check_premul.png: the encoded icons decoded and drawn premultiplied over the owner's background.

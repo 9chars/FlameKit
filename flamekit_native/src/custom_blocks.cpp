@@ -46,6 +46,7 @@
 #include <array>
 #include <utility>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -542,12 +543,18 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
 // of its kind (its item, with its own id, GUID, name, description and row tag) with its own cells, made here. The build
 // menu shows them in two rows of their own, "6m" and "8m" (see the menu rows below), which pick shapes by the row tag.
 // THE GUIDs BELOW ARE FIXED FOREVER.
-enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv, kBigKinds };
+// (owner 2026-11-29 13:25 / 18:42) the round shapes after the game's kinds, in all sizes (2m, 4m, 6m, 8m), at the end of
+// the existing rows ("theres no room for more rows? they need to go at the end of the existing rows"): curved walls
+// (a quarter and a half circle), flat walls shaped like a quarter and a half circle, a round column, a square pillar
+// with a base and a cap, a round floor
+enum BigKind { kFoundation, kWall, kWindow, kDoor, kBeam, kColumn, kCeiling, kStair, kWallRoof, kWallRoofInv,
+               kCurveQuarter, kCurveHalf, kFlatQuarter, kFlatHalf, kRoundColumn, kPillar, kRoundFloor, kBigKinds };
+constexpr int kFirstRound = kCurveQuarter;
 struct BigShape {
     const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
     BigKind kind;
     int cells;  // the size in cells (12 = 6 m, 16 = 8 m)
-    int row;    // 0: the 6m row, 1: the 8m row
+    int row;    // its tag: 0 the 6m row, 1 the 8m row; 2..5 the round shapes of 2m, 4m, 6m, 8m (at the end of those rows)
     uint8_t g[16], sg[16], ng[16], dg[16];
     uint32_t id, src_id, src_size, name_id, desc_id;
     std::atomic<uint32_t> src_name_id{0}, src_desc_id{0};
@@ -561,6 +568,7 @@ struct BigShape {
 // the game's 4 m shapes (the 4M row of the build menu)
 #define FK_FOUNDATION_4M "64360778-339e-40bd-a9d6-d1cc847dd524"
 #define FK_WALL_4M "fa3f5fc2-ab7a-45bc-b5db-36dcb2fa91f6"
+#define FK_WALL_2M "f0bde458-423e-45f7-9695-0aa404e7aadf"  // the 2M row's wall (the round 2m shapes' source)
 #define FK_WINDOW_4M "1bd991dc-c7d4-4a55-b653-67fbd9ba0d0a"
 #define FK_DOOR_4M "74cf7092-c244-49a4-87bf-7e95641037ba"
 #define FK_BEAM_4M "d7db7f93-37cd-477f-acba-c763b23306bd"
@@ -590,16 +598,52 @@ BigShape kBig[] = {
     {"f968d8b7-0bd2-43ab-8ae7-b29e84d8e3de", FK_STAIR_4M, "Blueprint_Voxel_Block_Stair_Straight_8m_FK", "8m", kStair, 16, 1},
     {"652198e1-d736-4ad4-afce-8cd94284ae3b", FK_WALLROOF_4M, "Blueprint_Voxel_Block_Wall_Roof_8m_FK", "8m", kWallRoof, 16, 1},
     {"dcea4f15-7f87-4460-9869-cea55fe75363", FK_WALLROOFINV_4M, "Blueprint_Voxel_Block_Wall_Roof_Inverted_8m_FK", "8m", kWallRoofInv, 16, 1},
+    // the round shapes (copies of the game's 2 m wall for 2m, of its 4 m wall for the others), by size
+    {"b5df6fd5-c1bd-4978-b4aa-2f8e8cc64c17", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_2m_FK", "2m", kCurveQuarter, 4, 2},
+    {"6b48b6c6-788a-4b8b-8261-d02f06f87c25", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Curved_Half_2m_FK", "2m", kCurveHalf, 4, 2},
+    {"eb71f674-c76c-466f-acfb-a83a1a2ff85c", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_2m_FK", "2m", kFlatQuarter, 4, 2},
+    {"cf047a98-875b-4c43-ac41-af47b2a2999b", FK_WALL_2M, "Blueprint_Voxel_Round_Wall_Half_Circle_2m_FK", "2m", kFlatHalf, 4, 2},
+    {"0b659853-21a1-4c85-b430-077263ffe9fc", FK_WALL_2M, "Blueprint_Voxel_Round_Column_Round_2m_FK", "2m", kRoundColumn, 4, 2},
+    {"aee67ab7-5c52-40e9-bfa6-23497b08257f", FK_WALL_2M, "Blueprint_Voxel_Round_Pillar_2m_FK", "2m", kPillar, 4, 2},
+    {"b140b65d-cd32-4f07-b34f-e5470e2e21da", FK_WALL_2M, "Blueprint_Voxel_Round_Floor_Round_2m_FK", "2m", kRoundFloor, 4, 2},
+    {"637c7e98-d6cf-478b-80cd-3b051a863f79", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_4m_FK", "4m", kCurveQuarter, 8, 3},
+    {"3f44df81-3da7-4810-b297-90b273ee0668", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_4m_FK", "4m", kCurveHalf, 8, 3},
+    {"3712b9fa-3739-4d24-822b-7d15570cf49c", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_4m_FK", "4m", kFlatQuarter, 8, 3},
+    {"c13fe6cc-f295-44f6-9dcd-3142b9bf86f2", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_4m_FK", "4m", kFlatHalf, 8, 3},
+    {"155953fa-bffb-4162-b274-4d03e4335ec1", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_4m_FK", "4m", kRoundColumn, 8, 3},
+    {"deecd57d-747d-43d7-9b1b-1281e307fbed", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_4m_FK", "4m", kPillar, 8, 3},
+    {"0290c902-f1f2-4203-871e-5818f0895d3d", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_4m_FK", "4m", kRoundFloor, 8, 3},
+    {"57d51f3b-5e95-4760-b19a-6f4745726e3b", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_6m_FK", "6m", kCurveQuarter, 12, 4},
+    {"883c5983-5226-46e2-a58c-7ec9335ca173", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_6m_FK", "6m", kCurveHalf, 12, 4},
+    {"cf4648b0-bcf9-41ad-aa14-881409f8d412", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_6m_FK", "6m", kFlatQuarter, 12, 4},
+    {"4924c3c3-e824-469b-8c80-3af90aa2cf82", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_6m_FK", "6m", kFlatHalf, 12, 4},
+    {"470c7fc6-13d8-406c-aeb9-1eadad1b57da", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_6m_FK", "6m", kRoundColumn, 12, 4},
+    {"fbf89b72-3dd7-43d1-8de5-414293c2904d", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_6m_FK", "6m", kPillar, 12, 4},
+    {"a564cadc-0d8a-4484-8a2c-10399acead48", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_6m_FK", "6m", kRoundFloor, 12, 4},
+    {"58ac7c81-bc04-4c6e-84e6-4b94ed4898f1", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Quarter_8m_FK", "8m", kCurveQuarter, 16, 5},
+    {"9b649ee5-357e-488c-8739-eaf5a99eaf29", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Curved_Half_8m_FK", "8m", kCurveHalf, 16, 5},
+    {"e9f233d1-d24e-45bc-9480-8faf301c902f", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Quarter_Circle_8m_FK", "8m", kFlatQuarter, 16, 5},
+    {"c774edb5-f192-435a-8132-b3264c50dcbd", FK_WALL_4M, "Blueprint_Voxel_Round_Wall_Half_Circle_8m_FK", "8m", kFlatHalf, 16, 5},
+    {"ef6ffb0e-2b40-463b-b1d7-07869d2a055f", FK_WALL_4M, "Blueprint_Voxel_Round_Column_Round_8m_FK", "8m", kRoundColumn, 16, 5},
+    {"388dd85c-967b-4ea8-816d-d370278f68e4", FK_WALL_4M, "Blueprint_Voxel_Round_Pillar_8m_FK", "8m", kPillar, 16, 5},
+    {"e51f6f81-3856-4889-bfb5-f6e82fd7e0e7", FK_WALL_4M, "Blueprint_Voxel_Round_Floor_Round_8m_FK", "8m", kRoundFloor, 16, 5},
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
-const char* const kRowTagGuid[2] = {"27fe9be0-9c3c-4b40-83d5-188578861091", "4c9c12a2-3c5b-4815-8923-2d82434a94cb"};
+// 2..5: the round shapes of 2m, 4m, 6m, 8m (their own tags: the game's 2M and 4M rows hold at most 16 shapes, so they are
+// added to those rows by FlameKit, see add_rows_inner, not by the game's row filler)
+constexpr int kRowTags = 6;
+const char* const kRowTagGuid[kRowTags] = {"27fe9be0-9c3c-4b40-83d5-188578861091", "4c9c12a2-3c5b-4815-8923-2d82434a94cb",
+                                           "58abf87a-5cb5-408d-8f91-66e1c3f0c2f4", "9ea013e1-a6cc-4af3-9354-70e7a690e880", "ac146d62-c96d-46a2-8931-b796c6781ccf", "1c7d93d8-03f2-42db-9c8a-c8eb3224d54b"};
 const char* const kRowLabelGuid[2] = {"d9732a24-6b22-4832-a9b1-58fad7e66aa7", "efae71a1-ab8b-4877-933d-51b3b68d7cd2"};
 const char* const kRowLabelText[2] = {"6m ", "8m "};  // as the game's "4m "
-uint8_t g_row_tag[2][16], g_row_label[2][16];
+uint8_t g_row_tag[kRowTags][16], g_row_label[2][16];
 uint32_t g_row_label_id[2] = {};
 // the game's 4M row tag (its items' tag; menu GUID 0x141d8a9b8) and the 4M label's text id ("4m ")
 const uint8_t kTag4m[16] = {0x6c, 0x67, 0x3c, 0x9a, 0x8e, 0x00, 0xa4, 0x4a, 0xac, 0xde, 0xaf, 0x2a, 0x9a, 0x98, 0x6b, 0x75};
+// the game's 2M row tag (8e92d645-6a00-45d1-9d7c-8dbcd1ea5c4c) and its 2 m wall's item id (finds the 2M row in the menu)
+const uint8_t kTag2m[16] = {0x45, 0xd6, 0x92, 0x8e, 0x00, 0x6a, 0xd1, 0x45, 0x9d, 0x7c, 0x8d, 0xbc, 0xd1, 0xea, 0x5c, 0x4c};
+constexpr uint32_t kWall2mId = 0x8464a37du;
 constexpr uint32_t kLabel4mId = 0x25c0ee1cu;
 // the game's BuildingDefaultMaterials reference (the block shapes' +0x4a4; menu GUID 0x141d8a7d8)
 const uint8_t kBuildingPoolRef[16] = {0x52, 0x84, 0xb2, 0x81, 0xd2, 0x7d, 0x55, 0x4c, 0xbd, 0xf1, 0xe1, 0xb8, 0x07, 0x02, 0x6e, 0x2e};
@@ -618,6 +662,98 @@ struct Cells {
         bits[i >> 3] |= static_cast<uint8_t>(1u << (i & 7));
     }
 };
+// The round shapes' cells (walls one cell thick, as the game's; curves are stepped, as the whole game is). The same
+// rules as tools/content/fk_blocks/round_icons/shapes.py (their icons).
+// A ring one cell thick (an nx x nz grid, centre cx, cz and outer radius r in cells): the cells whose centre is between
+// r - 1 and r; where two cells touch only at a corner, the farther of the two cells between them is added (no gaps).
+std::vector<uint8_t> ring_cells(int nx, int nz, double cx, double cz, double r) {
+    std::vector<uint8_t> on(static_cast<size_t>(nx) * nz, 0);
+    auto dist = [&](int x, int z) { return std::hypot(x + 0.5 - cx, z + 0.5 - cz); };
+    for (int z = 0; z < nz; ++z)
+        for (int x = 0; x < nx; ++x) {
+            const double d = dist(x, z);
+            if (d >= r - 1 && d < r) on[x + z * nx] = 1;
+        }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int z = 0; z < nz; ++z)
+            for (int x = 0; x < nx; ++x) {
+                if (!on[x + z * nx]) continue;
+                for (int dz : {-1, 1})
+                    for (int dx : {-1, 1}) {
+                        const int x2 = x + dx, z2 = z + dz;
+                        if (x2 < 0 || z2 < 0 || x2 >= nx || z2 >= nz || !on[x2 + z2 * nx] || on[x2 + z * nx] || on[x + z2 * nx]) continue;
+                        if (dist(x2, z) >= dist(x, z2)) on[x2 + z * nx] = 1;
+                        else on[x + z2 * nx] = 1;
+                        changed = true;
+                    }
+            }
+    }
+    return on;
+}
+bool in_disc(int x, int z, double cx, double cz, double r) { return std::hypot(x + 0.5 - cx, z + 0.5 - cz) <= r; }
+void round_cells(Cells& c, BigKind kind, uint32_t N) {
+    const int n = static_cast<int>(N);
+    switch (kind) {
+    case kCurveQuarter: {  // a quarter circle around the corner, radius N, N high
+        c.make(N, N, N);
+        const std::vector<uint8_t> on = ring_cells(n, n, 0, 0, n);
+        for (int z = 0; z < n; ++z)
+            for (int x = 0; x < n; ++x)
+                if (on[x + z * n])
+                    for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
+        break;
+    }
+    case kCurveHalf: {  // a half circle N across (N / 2 deep), N high
+        c.make(N, N, N / 2);
+        const std::vector<uint8_t> on = ring_cells(n, n / 2, n / 2.0, 0, n / 2.0);
+        for (int z = 0; z < n / 2; ++z)
+            for (int x = 0; x < n; ++x)
+                if (on[x + z * n])
+                    for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
+        break;
+    }
+    case kFlatQuarter:  // a flat wall: a quarter circle of radius N from its lower left corner
+        c.make(N, N, 1);
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x)
+                if (in_disc(x, y, 0, 0, n)) c.set(x, y, 0);
+        break;
+    case kFlatHalf:  // a flat wall: a half circle N across, N / 2 high
+        c.make(N, N / 2, 1);
+        for (int y = 0; y < n / 2; ++y)
+            for (int x = 0; x < n; ++x)
+                if (in_disc(x, y, n / 2.0, 0, n / 2.0)) c.set(x, y, 0);
+        break;
+    case kRoundColumn: {  // N high, N / 2 across (at least 2 m: a 1 m column cannot be round)
+        const int d = std::max(4, n / 2);
+        c.make(d, N, d);
+        for (int z = 0; z < d; ++z)
+            for (int x = 0; x < d; ++x)
+                if (in_disc(x, z, d / 2.0, d / 2.0, d / 2.0))
+                    for (uint32_t y = 0; y < N; ++y) c.set(x, y, z);
+        break;
+    }
+    case kPillar: {  // a square shaft N / 4 thick (at least 1 m), a base and a cap one cell wider on each side
+        const int sh = std::max(2, n / 4), b = sh + 2, h = std::max(1, n / 8);
+        c.make(b, N, b);
+        for (int y = 0; y < n; ++y) {
+            const int w = (y < h || y >= n - h) ? b : sh, o = (b - w) / 2;
+            for (int z = o; z < o + w; ++z)
+                for (int x = o; x < o + w; ++x) c.set(x, y, z);
+        }
+        break;
+    }
+    case kRoundFloor:  // a round floor N across, one cell thick (as the ceiling)
+        c.make(N, 1, N);
+        for (int z = 0; z < n; ++z)
+            for (int x = 0; x < n; ++x)
+                if (in_disc(x, z, n / 2.0, n / 2.0, n / 2.0)) c.set(x, 0, z);
+        break;
+    default:
+        break;
+    }
+}
 Cells big_cells(BigKind kind, int n) {
     Cells c;
     const uint32_t N = static_cast<uint32_t>(n);
@@ -665,6 +801,7 @@ Cells big_cells(BigKind kind, int n) {
             for (uint32_t y = 0; y < N; ++y) c.set(N - 1 - y, y, z);
         break;
     default:
+        round_cells(c, kind, N);
         break;
     }
     return c;
@@ -706,19 +843,24 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         bs.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
         std::memcpy(it + 0x48, bs.ng, 16);
         std::memcpy(it + 0x68, bs.dg, 16);
-        // the row: its 4M tag becomes the 6m or 8m row's (the sort value stays: the same order as the 4M row)
+        // the row: its 4M (or 2M) tag becomes its own row tag (the sort value stays: the same order as the 4M row; the
+        // round shapes after the game's ten, in their kind's order)
         bool tagged = false;
         if (uint8_t* tags = const_cast<uint8_t*>(rel(it + 0x5e0))) {
             const uint32_t tn = rel_n(it + 0x5e0);
             if (tags >= it && tags + tn * 24 <= it + size && tn < 32)
                 for (uint32_t t = 0; t < tn; ++t)
-                    if (std::memcmp(tags + t * 24, kTag4m, 16) == 0) {
+                    if (std::memcmp(tags + t * 24, kTag4m, 16) == 0 || std::memcmp(tags + t * 24, kTag2m, 16) == 0) {
                         std::memcpy(tags + t * 24, g_row_tag[bs.row], 16);
+                        if (bs.kind >= kFirstRound) {
+                            const int32_t sort[2] = {11 + (bs.kind - kFirstRound), 1};
+                            std::memcpy(tags + t * 24 + 16, sort, 8);
+                        }
                         tagged = true;
                     }
         }
         if (!tagged) {
-            say(fklog::kWarn, "%s: its source has no 4M row tag: not added", bs.debug_name);
+            say(fklog::kWarn, "%s: its source has no 4M or 2M row tag: not added", bs.debug_name);
             continue;
         }
         std::memcpy(bs.smg, it + 0x104 + 0x354, 16);  // the 4 m shape's preview model (see the model getter)
@@ -1619,6 +1761,20 @@ struct RowList {
 constexpr size_t kRowEntry = 72, kRowCap = 256, kMenuRow = 0x68;
 alignas(16) uint8_t g_row_data[2][kRowCap * kRowEntry];
 RowList g_row_lists[2];
+// (owner 18:42 "they need to go at the end of the existing rows") the game's 2M and 4M rows with FlameKit's round shapes
+// after the game's (the game's own lists hold 16 shapes and cannot grow: kept as they are, FlameKit's rows point here)
+alignas(16) uint8_t g_ext_data[2][kRowCap * kRowEntry];
+alignas(16) uint8_t g_tmp_data[kRowCap * kRowEntry];
+// The shapes with the round tag `tag` (the row filler into a list of its own), added after the `have` shapes in `dst`
+// (room for kRowCap); the new count.
+uint64_t append_round(uint8_t* dst, uint64_t have, const uint8_t* tag) {
+    RowList tmp{g_tmp_data, 0, kRowCap, nullptr, 0};
+    g_row_fill(&tmp, kBuildingPoolRef, tag);
+    if (tmp.data != g_tmp_data || tmp.count > kRowCap) return have;  // (never: the list cannot grow)
+    const uint64_t add = std::min<uint64_t>(tmp.count, kRowCap - have);
+    std::memcpy(dst + have * kRowEntry, g_tmp_data, add * kRowEntry);
+    return have + add;
+}
 using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
 std::atomic<bool> g_rows_broken{false};
 std::atomic<unsigned long> g_rows_crash{0};
@@ -1687,10 +1843,43 @@ void add_rows_inner(uint8_t* rbp) {
         }
         return;
     }
+    // the game's 2M row (the one with its 2 m wall) and 4M row: FlameKit's round 2m / 4m shapes after the game's
+    int64_t at2 = -1;
+    for (uint64_t i = 0; i < count && at2 < 0; ++i) {
+        const uint8_t* sh = *reinterpret_cast<uint8_t* const*>(data + i * kMenuRow + 0x10);
+        const uint64_t n = *reinterpret_cast<const uint64_t*>(data + i * kMenuRow + 0x18);
+        for (uint64_t j = 0; sh && j < n && j < kRowCap; ++j)
+            if (*reinterpret_cast<const uint32_t*>(sh + j * kRowEntry + 8) == kWall2mId) {
+                at2 = static_cast<int64_t>(i);
+                break;
+            }
+    }
+    const int64_t game_rows[2] = {at2, at};
+    uint64_t round_added[2] = {};
+    for (int k = 0; k < 2; ++k) {
+        if (game_rows[k] < 0) continue;
+        uint8_t* row = data + game_rows[k] * kMenuRow;
+        uint8_t*& sh = *reinterpret_cast<uint8_t**>(row + 0x10);
+        uint64_t& n = *reinterpret_cast<uint64_t*>(row + 0x18);
+        if (!sh || sh == g_ext_data[k] || n > kRowCap) continue;
+        std::memcpy(g_ext_data[k], sh, n * kRowEntry);
+        const uint64_t total = append_round(g_ext_data[k], n, g_row_tag[2 + k]);
+        round_added[k] = total - n;
+        if (total > n) {
+            sh = g_ext_data[k];
+            n = total;
+        }
+    }
+    if (first)
+        say(fklog::kInfo, "build menu rows: 2M row is row %lld (+%llu round shapes), 4M row +%llu round shapes", at2,
+            static_cast<unsigned long long>(round_added[0]), static_cast<unsigned long long>(round_added[1]));
     int add = 0;
     for (int r = 0; r < 2; ++r) {
         g_row_lists[r] = {g_row_data[r], 0, kRowCap, nullptr, 0};
         g_row_fill(&g_row_lists[r], kBuildingPoolRef, g_row_tag[r]);
+        // and the round 6m / 8m shapes after them
+        if (g_row_lists[r].data == g_row_data[r] && g_row_lists[r].count <= kRowCap)
+            g_row_lists[r].count = append_round(g_row_data[r], g_row_lists[r].count, g_row_tag[4 + r]);
         if (g_row_lists[r].count) ++add;
     }
     if (first) say(fklog::kInfo, "build menu rows: 4M row is row %lld; the row filler found %llu (6m) and %llu (8m) shapes", at,
@@ -1903,9 +2092,15 @@ bool model_safe_check(const uint8_t* src, uint32_t sx, uint32_t sy, uint32_t sz)
         return false;
     }
 }
-// the 4 m model's size, by kind (its VoxelModelResource as in the game's data)
-const uint32_t kSrcModelSize[kBigKinds][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {8, 8, 1}, {8, 1, 1}, {2, 8, 2}, {8, 1, 8},
-                                              {8, 8, 8}, {8, 8, 1}, {8, 8, 1}};
+// the 4 m model's size, by kind (its VoxelModelResource as in the game's data); the round shapes' sources are the 2 m
+// wall (4 x 4 x 1) and the 4 m wall (8 x 8 x 1)
+const uint32_t kSrcModelSize[kFirstRound][3] = {{8, 4, 8}, {8, 8, 1}, {8, 8, 1}, {8, 8, 1}, {8, 1, 1}, {2, 8, 2}, {8, 1, 8},
+                                                {8, 8, 8}, {8, 8, 1}, {8, 8, 1}};
+const uint32_t* src_model_size(const BigShape& bs) {
+    static const uint32_t kWall2[3] = {4, 4, 1}, kWall4[3] = {8, 8, 1};
+    if (bs.kind < kFirstRound) return kSrcModelSize[bs.kind];
+    return bs.cells == 4 ? kWall2 : kWall4;
+}
 using ModelGet = void* (*)(uint8_t* out, void* system, const uint8_t* guid);
 ModelGet g_model_get1 = nullptr;
 std::atomic<int> g_model_said{0};
@@ -1970,7 +2165,7 @@ void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
         uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
         if (g_model_said.fetch_add(1) < 30) say(fklog::kInfo, "preview: model getter for %s: %p", bs.debug_name, model);
         if (!model) break;  // not loaded yet
-        const uint32_t* sz = kSrcModelSize[bs.kind];
+        const uint32_t* sz = src_model_size(bs);
         if (!model_safe_check(model, sz[0], sz[1], sz[2])) {
             if (g_model_said.fetch_add(1) < 3) say(fklog::kWarn, "preview model: the 4 m model of %s is not laid out as expected: kept", bs.debug_name);
             break;
@@ -2098,7 +2293,24 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
         text = kRowLabelText[slot - kRowTextBase];
     } else if (slot >= kBigTextBase) {
         const BigShape& bs = kBig[(slot - kBigTextBase) / 2];
-        if ((slot - kBigTextBase) % 2 == 0) {
+        static const char* const kRoundName[kBigKinds - kFirstRound] = {"Curved Wall (Quarter)", "Curved Wall (Half)",
+                                                                         "Quarter Circle Wall", "Half Circle Wall", "Round Column",
+                                                                         "Pillar", "Round Floor"};
+        static const char* const kRoundDesc[kBigKinds - kFirstRound] = {
+            "A wall that bends along a quarter circle.", "A wall that bends along a half circle.",
+            "A flat wall shaped like a quarter circle.", "A flat wall shaped like a half circle.", "A round column.",
+            "A square pillar with a base and a cap.", "A round floor."};
+        if (bs.kind >= kFirstRound) {
+            if ((slot - kBigTextBase) % 2 == 0) {
+                text = kRoundName[bs.kind - kFirstRound];
+                text += " ";
+                text += bs.label;
+            } else {
+                text = kRoundDesc[bs.kind - kFirstRound];
+                text += "\n\n";
+                text += kDescriptionEnd;
+            }
+        } else if ((slot - kBigTextBase) % 2 == 0) {
             const uint8_t* ignore = nullptr;
             text = game_text(via, pool, bs.src_name_id.load(), &ignore);
             if (text.empty()) text = "Shape";
@@ -2238,7 +2450,15 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig6Icon256, 0, sizeof kBig6Icon256},
                            {nullptr, kBig7Icon256, 0, sizeof kBig7Icon256},
                            {nullptr, kBig8Icon256, 0, sizeof kBig8Icon256},
-                           {nullptr, kBig9Icon256, 0, sizeof kBig9Icon256}};
+                           {nullptr, kBig9Icon256, 0, sizeof kBig9Icon256},
+                           // the round shapes, one per kind (all sizes show the same)
+                           {nullptr, kBig10Icon256, 0, sizeof kBig10Icon256},
+                           {nullptr, kBig11Icon256, 0, sizeof kBig11Icon256},
+                           {nullptr, kBig12Icon256, 0, sizeof kBig12Icon256},
+                           {nullptr, kBig13Icon256, 0, sizeof kBig13Icon256},
+                           {nullptr, kBig14Icon256, 0, sizeof kBig14Icon256},
+                           {nullptr, kBig15Icon256, 0, sizeof kBig15Icon256},
+                           {nullptr, kBig16Icon256, 0, sizeof kBig16Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
 constexpr int kShapeIconIndex = 20;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
@@ -2258,7 +2478,10 @@ const char* donor_name(int i) {
     static const char* const kBigKindNames[kBigKinds] = {"the 6m/8m Foundation", "the 6m/8m Wall", "the 6m/8m Wall Window",
                                                          "the 6m/8m Wall Doorframe", "the 6m/8m beam", "the 6m/8m Column",
                                                          "the 6m/8m Ceiling", "the 6m/8m Stair", "the 6m/8m Wall Roof",
-                                                         "the 6m/8m Wall Roof Inverted"};
+                                                         "the 6m/8m Wall Roof Inverted", "the curved wall (quarter)",
+                                                         "the curved wall (half)", "the quarter circle wall",
+                                                         "the half circle wall", "the round column", "the pillar",
+                                                         "the round floor"};
     if (i >= kBigDonor) return kBigKindNames[i - kBigDonor];
     if (i >= kShapeDonor) return kShapes[i - kShapeDonor].debug_name;
     return kBlocks[i].name;
@@ -2707,8 +2930,10 @@ bool parse_all() {
         bs.mg[0] ^= 0x77;
         bs.mg[15] ^= 0x11;
     }
+    for (int r = 0; r < kRowTags; ++r)
+        if (!emf::parse_guid(kRowTagGuid[r], g_row_tag[r])) return false;
     for (int r = 0; r < 2; ++r) {
-        if (!emf::parse_guid(kRowTagGuid[r], g_row_tag[r]) || !emf::parse_guid(kRowLabelGuid[r], g_row_label[r])) return false;
+        if (!emf::parse_guid(kRowLabelGuid[r], g_row_label[r])) return false;
         g_row_label_id[r] = fnv(g_row_label[r], 16);
     }
     g_ground_pool_id = fnv(g_ground_pool, 16);
