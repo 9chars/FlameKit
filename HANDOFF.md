@@ -41,7 +41,14 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   "FlameKitBuildingMaterials" (slot 18): the Ice Block showed in the picker, but its preview was red, looked like wood
   logs, and placing said "missing materials" (owner 14:16-14:20). A revert (DLL 4572f576) was built 14:21 and NOT used:
   owner 14:39 "I will not revert back to a previous version, you need to fix the problem". 14:42: the own list is back
-  with a diagnostic of the build menu's per-frame records (0x1403cca80, "menu diag", DLL 3b4788f3). Reason NOT known yet;
+  with a diagnostic of the build menu's per-frame records (0x1403cca80, "menu diag", DLL 3b4788f3).
+  RESULT 14:52 (owner picked a wall with Ice, then Lava with a ground shape): the per-frame cache has records ONLY
+  for the game's two building lists (counts 14 = BuildingRoofMaterials and 61 = BuildingDefaultMaterials; keys
+  3abe2900, 63dbdc00), none for FlameKitBuildingMaterials and none for any ground list. So: building placement takes
+  its material from the record of the shape's own list; a list no shape points to gets no record, so FlameKit's own
+  building list is invisible to placement (hence the fallback material and "missing materials"). Ground placement
+  does not use these records (Lava from FlameKit's own list works). (The diagnostic's entry dump read the wrong
+  bytes; the keys and counts are right.) Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
