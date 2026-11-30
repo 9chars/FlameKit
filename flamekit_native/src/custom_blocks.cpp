@@ -314,29 +314,85 @@ uint32_t fnv(const uint8_t* p, size_t n) {
 
 void* alloc(size_t n) { return VirtualAlloc(nullptr, (n + 0xfff) & ~size_t(0xfff), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); }
 
-// Memory within +-1.5 GB of `near` (a self-relative 32-bit offset in the game's data must reach it).
-void* alloc_near(const void* near_addr, size_t n) {
+// Memory that a self-relative 32-bit offset in the game's data at `near` can reach.
+// (2026-11-30 15:26) On some server runs there was no free space within 1.5 GB of the game's data (removal list,
+// shapes list and the building list all failed after a 2 s search; 13:41 and 14:12 runs were fine, same code): the
+// search now uses the whole reach of the offset (2 GB less a margin), and every request is carved out of one shared
+// 1 MB block once a block is found, so later requests need no new free space. When nothing is found the memory
+// around `near` is logged once (closest free space each way).
+namespace {
+struct NearBlock { uintptr_t base, size, used; };
+std::vector<NearBlock> g_near_blocks;
+std::mutex g_near_mx;
+constexpr uintptr_t kNearReach = uintptr_t(0x7f000000);  // 2 GB less 16 MB
+constexpr uintptr_t kNearBlock = uintptr_t(1) << 20;
+}  // namespace
+
+static void* find_near_hole(uintptr_t at, uintptr_t size, int64_t& below_mb, int64_t& above_mb, unsigned& looked) {
     SYSTEM_INFO si;
     GetSystemInfo(&si);
-    const uintptr_t gran = si.dwAllocationGranularity, size = (n + 0xfff) & ~uintptr_t(0xfff);
-    const uintptr_t at = reinterpret_cast<uintptr_t>(near_addr), span = uintptr_t(1536) << 20;
-    const uintptr_t lo = at > span ? at - span : gran, hi = at + span;
+    const uintptr_t gran = si.dwAllocationGranularity;
+    const uintptr_t lo = at > kNearReach ? at - kNearReach : gran, hi = at + kNearReach;
     for (int dir = 0; dir < 2; ++dir) {
-        uintptr_t p = dir == 0 ? (at & ~(gran - 1)) + gran * 16 : (at & ~(gran - 1)) - gran * 16;
-        while (p > lo && p < hi) {
+        uintptr_t p = dir == 0 ? (at & ~(gran - 1)) + gran : (at & ~(gran - 1)) - gran;
+        for (;;) {
             MEMORY_BASIC_INFORMATION mi;
             if (!VirtualQuery(reinterpret_cast<void*>(p), &mi, sizeof mi)) break;
+            ++looked;
+            const uintptr_t rb = reinterpret_cast<uintptr_t>(mi.BaseAddress), re = rb + mi.RegionSize;
             if (mi.State == MEM_FREE) {
-                const uintptr_t start = (reinterpret_cast<uintptr_t>(mi.BaseAddress) + gran - 1) & ~(gran - 1);
-                if (start + size <= reinterpret_cast<uintptr_t>(mi.BaseAddress) + mi.RegionSize) {
-                    if (void* r = VirtualAlloc(reinterpret_cast<void*>(start), size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) return r;
+                const uintptr_t start = (rb + gran - 1) & ~(gran - 1);
+                if (start + size <= re) {
+                    const int64_t mb = static_cast<int64_t>(dir == 0 ? (start - at) >> 20 : (at - start) >> 20);
+                    int64_t& closest = dir == 0 ? above_mb : below_mb;
+                    if (closest < 0) closest = mb;
+                    // inside the reach: take it (going down, use the top of the free space, the closest part)
+                    uintptr_t take = dir == 0 ? start : ((re - size) & ~(gran - 1));
+                    if (take < start) take = start;
+                    if (take >= lo && take + size <= hi) {
+                        if (void* r = VirtualAlloc(reinterpret_cast<void*>(take), size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) return r;
+                    }
                 }
             }
-            p = dir == 0 ? reinterpret_cast<uintptr_t>(mi.BaseAddress) + mi.RegionSize
-                         : reinterpret_cast<uintptr_t>(mi.BaseAddress) - gran;
-            p = (p + gran - 1) & ~(gran - 1);
+            if (dir == 0) {
+                if (re >= hi + (uintptr_t(1) << 32) || re <= p) break;  // looked 4 GB past the reach: enough for the log
+                p = re;
+            } else {
+                if (rb <= gran || rb + kNearReach + (uintptr_t(1) << 32) < at) break;
+                p = rb - 1;
+            }
+            if ((dir == 0 && p >= hi && above_mb >= 0) || (dir == 1 && p < lo && below_mb >= 0)) break;
         }
     }
+    return nullptr;
+}
+
+void* alloc_near(const void* near_addr, size_t n) {
+    const uintptr_t at = reinterpret_cast<uintptr_t>(near_addr);
+    const uintptr_t need = (static_cast<uintptr_t>(n) + 15) & ~uintptr_t(15);
+    std::lock_guard<std::mutex> l(g_near_mx);
+    for (NearBlock& b : g_near_blocks) {
+        const uintptr_t p = b.base + b.used;
+        if (b.used + need <= b.size && p + need <= at + kNearReach && (at < kNearReach || p >= at - kNearReach)) {
+            b.used += need;
+            return reinterpret_cast<void*>(p);
+        }
+    }
+    int64_t below = -1, above = -1;
+    unsigned looked = 0;
+    for (const uintptr_t size : {std::max(kNearBlock, (need + 0xffff) & ~uintptr_t(0xffff)), (need + 0xfff) & ~uintptr_t(0xfff)}) {
+        if (void* r = find_near_hole(at, size, below, above, looked)) {
+            g_near_blocks.push_back({reinterpret_cast<uintptr_t>(r), size, need});
+            return r;
+        }
+    }
+    MEMORY_BASIC_INFORMATION mi{};
+    VirtualQuery(near_addr, &mi, sizeof mi);
+    say(fklog::kWarn,
+        "near memory: none free within 2 GB of the game's data at %p (%u memory regions looked at; closest free space %lld MB below, "
+        "%lld MB above, -1 = none seen; the data is in a block at %p of %llu MB, state 0x%lx type 0x%lx)",
+        near_addr, looked, static_cast<long long>(below), static_cast<long long>(above), mi.AllocationBase,
+        static_cast<unsigned long long>(mi.RegionSize >> 20), static_cast<unsigned long>(mi.State), static_cast<unsigned long>(mi.Type));
     return nullptr;
 }
 

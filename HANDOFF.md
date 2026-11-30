@@ -55,7 +55,13 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   MaterialSelection. Likely the SERVER decides the pick (MaterialSelection replicated; BuildingStockCycleAction has the
   same four item ids) and rejects a material not in the shape's list on the server. 15:16 (DLL see git log): on the
   server FlameKit's building blocks go back into the game's building list (no 64-slot records there as far as known);
-  on the client they stay in their own list + the pick swap; every change of the picked material is logged. Reason NOT known yet;
+  on the client they stay in their own list + the pick swap; every change of the picked material is logged.
+  15:26 server: "the game's building list could NOT be changed" - alloc_near found no free memory within 1.5 GB of the
+  game's data (2 s search). The SAME failure hit "removing: no memory near the removal list" and "shapes: no memory near
+  the game's list of shapes" in the 14:50 and 15:26 server runs but not 13:41/14:12 (no server code change between
+  14:12 and 14:50): it depends on the run's memory layout. Fix 15:31: alloc_near searches the whole reach of the 32-bit
+  offset (2 GB less 16 MB), carves every request out of one shared 1 MB block, and logs "near memory: none free ..."
+  (closest free space each way, the data's block) if it still fails. CHECK EVERY SERVER LOG FOR "no memory near". Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
