@@ -1989,7 +1989,7 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    (world saved every 30 s) first. A game stuck at "Execute #0" ~7 s in is the connection, NOT the build: do not
    restart again and again or swap builds; tell the owner and check the server.
    **Build preview distance, 2026-11-29 17:05-18:17 (WORKS, owner 18:17 "that definitely worked"; local only, DLL
-   ac2e8257, git 4b0d46d).** Owner 17:05: big pieces sit "FAR too close to the camera"; Q + mouse wheel pushes the
+   ac2e8257, git 0936d6b).** Owner 17:05: big pieces sit "FAR too close to the camera"; Q + mouse wheel pushes the
    preview out but "its range is limited", "extend this range". The limit is NOT the items' maxDistance: the game's
    input handler caps the wheel steps at 3 ("mov r12d, 3" after adding the clicks to the player's building distance
    byte, handler data +0x5bf; pattern "41 BC 03 00 00 00 0F B6 C8 41 3A CC 44 0F 42 E1", exe+0x248197 in this build).
