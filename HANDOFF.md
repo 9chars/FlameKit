@@ -4005,6 +4005,13 @@ complexity into the solution with trying to directly write into the list memory"
   g_world_guids_ok: the table with 100+ used entries holding every own-number block's GUID; logs "safety: FlameKit's
   material GUIDs are in the world's table"). Clients are not stopped (a joining client does not save).
 - Not covered: a CLIENT hosting a world (single player / host) would not be stopped (not tested at all yet).
-- Also recommended (not built): a backup of the world before running a new game version.
-- DLL 61daf96a, both mod folders (old .old_0755a). NOT TESTED YET (the normal path: the server starts and logs the
-  safety line; the stop path is not tested).
+- WORLD BACKUP BEFORE A NEW GAME VERSION (owner 08:04 "lets build in the world backup before new versions load for
+  sure"), built 08:06 (DLL f75c4a15, both mod folders, old .old_0806a): backup_world_if_new_game_version, first thing
+  in fk_custom_blocks_load on a DEDICATED server (before the world loads): build = server exe TimeDateStamp-SizeOfImage;
+  last seen in fk_last_game_version.txt next to FlameKit's DLL; new or unknown -> every FILE of the save folder
+  (enshrouded_server.json saveDirectory, default ./savegame; not its subfolders) copied to
+  <save folder>_flamekit_backups\<yyyy-mm-dd_hhmm>_game_<build>\, then the build recorded. A failed copy = SAFETY STOP
+  (exit 4), tried again next start. Logs "world backup: ...". Old backups are never deleted (each ~21 MB). The first
+  start with it backs up (no version file yet). Not covered: a client hosting its own world.
+- Safety check DLL 61daf96a (08:06 f75c4a15 adds the backup). NOT TESTED YET (the normal path: the server starts
+  and logs the safety line and the backup; the stop paths are not tested).

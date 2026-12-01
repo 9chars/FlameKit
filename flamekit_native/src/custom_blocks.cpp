@@ -4763,8 +4763,113 @@ void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* by
     if (bytes) *bytes = g_bytes_read.load(std::memory_order_relaxed);
 }
 
+// ---- world backup before a new game version (2026-12-01 08:04, owner: "lets build in the world backup before new
+// versions load for sure") ----
+// On a dedicated server, at start (before the world loads): the game's build (the server exe's link time stamp and
+// image size) is compared with the one FlameKit saw last (fk_last_game_version.txt next to this DLL). If it is new or
+// unknown, every file of the save folder (enshrouded_server.json "saveDirectory", default ./savegame; files only, not
+// its subfolders) is copied to <save folder>_flamekit_backups\<date time>_game_<build>\, and only then the build is
+// recorded. If the copy fails the server is stopped (the world is not loaded unprotected); it is tried again next start.
+std::string utf8_of(const std::wstring& w) {
+    if (w.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string s(static_cast<size_t>(n > 0 ? n : 0), '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), &s[0], n, nullptr, nullptr);
+    return s;
+}
+void backup_world_if_new_game_version() {
+    const uint8_t* exe = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(exe + reinterpret_cast<const IMAGE_DOS_HEADER*>(exe)->e_lfanew);
+    char ver[40];
+    snprintf(ver, sizeof ver, "%08lx-%08lx", static_cast<unsigned long>(nt->FileHeader.TimeDateStamp),
+             static_cast<unsigned long>(nt->OptionalHeader.SizeOfImage));
+    auto dir_of = [](HMODULE m) {
+        wchar_t p[MAX_PATH * 2];
+        const DWORD n = GetModuleFileNameW(m, p, MAX_PATH * 2);
+        std::wstring s(p, n);
+        return s.substr(0, s.find_last_of(L"\\/") + 1);
+    };
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&backup_world_if_new_game_version), &self);
+    const std::wstring game_dir = dir_of(nullptr), seen_file = dir_of(self) + L"fk_last_game_version.txt";
+    std::string seen;
+    if (FILE* f = _wfsopen(seen_file.c_str(), L"r", _SH_DENYNO)) {
+        char line[64] = {};
+        if (fgets(line, sizeof line, f)) seen = line;
+        fclose(f);
+        while (!seen.empty() && (seen.back() == '\n' || seen.back() == '\r' || seen.back() == ' ')) seen.pop_back();
+    }
+    if (seen == ver) {
+        say(fklog::kInfo, "world backup: game build %s as last time: no backup needed", ver);
+        return;
+    }
+    // the save folder
+    std::wstring save = game_dir + L"savegame";
+    if (FILE* f = _wfsopen((game_dir + L"enshrouded_server.json").c_str(), L"rb", _SH_DENYNO)) {
+        std::string j;
+        char buf[4096];
+        size_t r;
+        while ((r = fread(buf, 1, sizeof buf, f)) > 0 && j.size() < (1u << 20)) j.append(buf, r);
+        fclose(f);
+        const size_t k = j.find("\"saveDirectory\"");
+        const size_t q1 = k == std::string::npos ? k : j.find('"', j.find(':', k) + 1);
+        const size_t q2 = q1 == std::string::npos ? q1 : j.find('"', q1 + 1);
+        if (q2 != std::string::npos) {
+            std::string v = j.substr(q1 + 1, q2 - q1 - 1);
+            const int n = MultiByteToWideChar(CP_UTF8, 0, v.c_str(), static_cast<int>(v.size()), nullptr, 0);
+            std::wstring w(static_cast<size_t>(n > 0 ? n : 0), L'\0');
+            if (n > 0) MultiByteToWideChar(CP_UTF8, 0, v.c_str(), static_cast<int>(v.size()), &w[0], n);
+            for (wchar_t& c : w)
+                if (c == L'/') c = L'\\';
+            while (w.size() >= 2 && w[0] == L'.' && w[1] == L'\\') w.erase(0, 2);
+            if (!w.empty()) save = (w.size() > 1 && (w[1] == L':' || (w[0] == L'\\' && w[1] == L'\\'))) ? w : game_dir + w;
+        }
+    }
+    while (!save.empty() && (save.back() == L'\\' || save.back() == L'/')) save.pop_back();
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t stamp[96];
+    swprintf(stamp, 96, L"%04u-%02u-%02u_%02u%02u_game_%hs", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, ver);
+    const std::wstring root = save + L"_flamekit_backups", dest = root + L"\\" + stamp;
+    int files = 0;
+    unsigned long long bytes = 0;
+    bool ok = true;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((save + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        CreateDirectoryW(root.c_str(), nullptr);
+        ok = CreateDirectoryW(dest.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
+        do {
+            if (!ok || (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (CopyFileW((save + L"\\" + fd.cFileName).c_str(), (dest + L"\\" + fd.cFileName).c_str(), TRUE)) {
+                ++files;
+                bytes += (static_cast<unsigned long long>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
+            } else {
+                ok = false;
+                say(fklog::kError, "world backup: %s could NOT be copied (error %lu)", utf8_of(fd.cFileName).c_str(), GetLastError());
+            }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    if (!ok) {
+        say(fklog::kError, "SAFETY STOP: the game is a new build (%s, last seen %s) and the world backup to %s FAILED. The server is "
+            "stopped so the world does not load unprotected; it is tried again at the next start.", ver, seen.empty() ? "none" : seen.c_str(),
+            utf8_of(dest).c_str());
+        TerminateProcess(GetCurrentProcess(), 4);
+        for (;;) Sleep(1000);
+    }
+    if (FILE* f = _wfsopen(seen_file.c_str(), L"w", _SH_DENYNO)) {
+        fprintf(f, "%s\n", ver);
+        fclose(f);
+    }
+    say(fklog::kInfo, "world backup: the game is a new build (%s, last seen %s): %d world files (%.1f MB) copied to %s", ver,
+        seen.empty() ? "none" : seen.c_str(), files, bytes / 1048576.0, files ? utf8_of(dest).c_str() : "(no world files yet)");
+}
+
 bool fk_custom_blocks_load(bool dedicated) {
     g_dedicated = dedicated;
+    if (dedicated) backup_world_if_new_game_version();
     if (!parse_all()) {
         say(fklog::kError, "the block GUIDs did not parse: FlameKit's blocks are off");
         return false;
