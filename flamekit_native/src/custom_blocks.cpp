@@ -1369,6 +1369,20 @@ void ensure_reach(const KMap& im) {
     if (changed) say(fklog::kInfo, "placement reach: %d build shapes and hammers now reach %.0f m", changed, kReach);
 }
 
+// (2026-12-01 07:53, owner: "I think the check is the better idea") SAFETY: saves name FlameKit's blocks by their own
+// material GUIDs; if a server loads a save without them in its world table, the game's loader empties those voxels
+// and the next save makes it permanent. So a dedicated server that cannot confirm FlameKit's GUIDs are in the world's
+// table is STOPPED before the world loads (fail_safe_stop): at start if the key lookup hook is not found, and when the
+// item list is in (always after the world table, always before "world loaded" in the 2026-11-30 logs) if the table
+// does not have them.
+std::atomic<bool> g_world_guids_ok{false};
+[[noreturn]] void fail_safe_stop(const char* why) {
+    say(fklog::kError, "SAFETY STOP: FlameKit could not register its materials (%s). The server is stopped to protect the world: "
+        "loading it now would empty every FlameKit block of its own material, for good at the next save. Fix FlameKit for this "
+        "game version (or start the server without FlameKit only with a backup of the world).", why);
+    TerminateProcess(GetCurrentProcess(), 3);
+    for (;;) Sleep(1000);
+}
 void find_building_table(const KMap& im);  // (below: material 213)
 void patch_material_tables(const KMap& im);  // (below: material audit, sounds and lighting)
 void ensure_items(uint8_t* reg) {
@@ -1422,7 +1436,13 @@ void ensure_items(uint8_t* reg) {
     ensure_blueprint_list(reg);
     ensure_reach(im);
     find_building_table(im);
-    patch_material_tables(im);  // (2026-11-30 23:29) sounds and lighting for FlameKit's numbers
+    patch_material_tables(im);
+    if (g_dedicated && !g_world_guids_ok.load()) {
+        bool any = false;  // (only if FlameKit has materials of its own this time)
+        for (const Block& b : kBlocks)
+            if (b.has_omg && b.material) any = true;
+        if (any) fail_safe_stop("its material GUIDs are not in the world's table when the item list came in");
+    }  // (2026-11-30 23:29) sounds and lighting for FlameKit's numbers
 }
 
 // ---- recipes ----
@@ -2678,6 +2698,16 @@ void world_materials(uint8_t* w, uint64_t size) {
         say(ok ? fklog::kInfo : fklog::kWarn, "material %u: %s in the voxel world (%s, material GUID %s)", bl.material,
             ok ? "added" : "could NOT be added", bl.debug_name, emf::guid_to_text(mine).c_str());
     }
+    // the real world (it holds the game's materials; the game's small model worlds hold next to none): all of
+    // FlameKit's GUIDs in? (the safety check reads this)
+    int used = 0;
+    for (int n = 0; n < 256; ++n)
+        if (std::memcmp(w + 0x1c + n * 16, zero, 16) != 0) ++used;
+    if (used < 100) return;
+    bool all = true;
+    for (const Block& bl : kBlocks)
+        if (bl.has_omg && bl.material && std::memcmp(w + 0x1c + bl.material * 16, bl.omg, 16) != 0) all = false;
+    if (all && !g_world_guids_ok.exchange(true)) say(fklog::kInfo, "safety: FlameKit's material GUIDs are in the world's table");
 }
 void* resolve_detour(void* out, void* system, uint32_t handle) {
     void* r = g_resolve(out, system, handle);
@@ -4782,7 +4812,8 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool keys = emf::hook_pattern("flamekit: resource key lookup (blocks)",
             "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 D8 07 00 00 FF D0",
             reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
-        say(keys ? fklog::kInfo : fklog::kWarn, "hooks (this server): resource key lookup %s", keys ? "on (own material GUIDs in the world table)" : "OFF (saves name FlameKit's voxels by number only)");
+        say(keys ? fklog::kInfo : fklog::kWarn, "hooks (this server): resource key lookup %s", keys ? "on (own material GUIDs in the world table)" : "OFF");
+        if (!keys) fail_safe_stop("the game's resource key lookup was not found: its code changed");
     }
     if (!dedicated) {
         const bool names = emf::hook_pattern("flamekit: item names (blocks)",

@@ -3992,3 +3992,19 @@ owner 23:51 "it looks correct":
   tone. fk_textures.bin 50ab3dd8 in both mod folders (old .old_0001); icon unchanged. Client restart 23:57; owner
   00:03 "it could be better, but good enough for now". Possible later: less repetition still (e.g. a bigger texture
   scale on the block, or more varied fine detail).
+
+## SAFETY STOP (2026-12-01 07:55, owner 07:53 "I think the check is the better idea.. you're just adding unnecessary
+complexity into the solution with trying to directly write into the list memory")
+- Why: since stage 1 saves name FlameKit's blocks by their own material GUIDs. A server whose world table lacks them
+  (FlameKit's resource key lookup hook broken by a game update) would have the game's loader empty those voxels, made
+  permanent by the next save. (Before stage 1 such a failure left them as bare numbers.)
+- What: a DEDICATED server stops itself (fail_safe_stop: an ERROR line "SAFETY STOP: ..." in the FlameKit server log,
+  then TerminateProcess, before the world loads) when (a) the resource key lookup is not found at start, or (b) when
+  the item list comes in (ensure_items; in every 2026-11-30 server log the world table was written 0.4-33 s before it
+  and "world loaded" came after it) FlameKit's GUIDs are not all in the real world's table (world_materials sets
+  g_world_guids_ok: the table with 100+ used entries holding every own-number block's GUID; logs "safety: FlameKit's
+  material GUIDs are in the world's table"). Clients are not stopped (a joining client does not save).
+- Not covered: a CLIENT hosting a world (single player / host) would not be stopped (not tested at all yet).
+- Also recommended (not built): a backup of the world before running a new game version.
+- DLL 61daf96a, both mod folders (old .old_0755a). NOT TESTED YET (the normal path: the server starts and logs the
+  safety line; the stop path is not tested).
