@@ -36,6 +36,7 @@
 
 #include "fk_log.hpp"
 #include "game_layout.hpp"
+#include "fk_switch.hpp"
 #include "item_icons.hpp"
 #include "web_update.hpp"
 #include <shellapi.h>  // ShellExecuteW: the Debug section's "Open log folder" (0.15.106)
@@ -7989,9 +7990,10 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     fklog::open(g_flamekit_dir);  // FlameKit's own log (fk_log.hpp): first, so everything after is in it
     if (dedicated_server_process()) {
         if (!emf::init(api)) return false;
-        const bool ok = fk_companions_load();
-        const bool news = fk_loot_news_load();
-        fk_build_anywhere_load(true);  // (0.15.413) the server's cursor check
+        // (2026-12-01) each can be switched off in fk_switches.txt (fk_switch.hpp)
+        const bool ok = !fksw::off("companions") && fk_companions_load();
+        const bool news = !fksw::off("loot_news") && fk_loot_news_load();
+        if (!fksw::off("build_anywhere")) fk_build_anywhere_load(true);  // (0.15.413) the server's cursor check
         fk_custom_blocks_load(true);   // (0.15.563) the block items, before the world loads
         FK_LOG(news ? fklog::kInfo : fklog::kWarn, "start: loot news %s", news ? "on" : "NOT on");
         FK_LOG(ok ? fklog::kInfo : fklog::kWarn, "start: on a dedicated server: only the companion part runs (%s)", ok ? "loaded" : "NOT loaded");
@@ -8069,10 +8071,10 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     std::thread(ui_thread).detach();
     std::thread(monitor_thread).detach();
     // (0.15.364) the companion system's server part: it acts only on a world this game hosts
-    fk_loot_news_load();  // (0.15.399) a game that hosts: its server world
-    fk_build_anywhere_load(false);  // (0.15.413) the cursor check in this game (and a hosted server world)
+    if (!fksw::off("loot_news")) fk_loot_news_load();  // (0.15.399) a game that hosts: its server world
+    if (!fksw::off("build_anywhere")) fk_build_anywhere_load(false);  // (0.15.413) the cursor check in this game (and a hosted server world)
     fk_custom_blocks_load(false);   // (0.15.563) the block items, names, icons and menus, before a world loads
-    const bool companions = fk_companions_load();
+    const bool companions = !fksw::off("companions") && fk_companions_load();
     FK_LOG(companions ? fklog::kInfo : fklog::kWarn, "start: the companion part %s", companions ? "loaded" : "NOT loaded");
     FK_LOG(fklog::kInfo, "start: loaded (the native part of FlameKit)");
     return true;

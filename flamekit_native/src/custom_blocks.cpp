@@ -64,6 +64,7 @@
 #include "game_layout.hpp"
 #include "fk_sig.hpp"
 #include "engine_offsets.hpp"
+#include "fk_switch.hpp"
 
 extern "C" {
 size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
@@ -1450,7 +1451,7 @@ void ensure_items(uint8_t* reg) {
         b.item_ok = true;
         // the material -> item map: which item a placed block of this material is (only if no item has it)
         bool mat = false;
-        if (mm.sane()) {
+        if (mm.sane() && !fksw::off("blocks.matmap")) {
             // check the hash on the source's own material first: its entry is an item placing that material
             const int64_t ss = find_key(mm, src[LY.eq_place_mat_id], true);
             const uint8_t* other = ss >= 0 ? *reinterpret_cast<uint8_t**>(mm.vals() + ss * 8) : nullptr;
@@ -1461,12 +1462,13 @@ void ensure_items(uint8_t* reg) {
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items), material %u -> item %s", b.debug_name, b.id, im.count(),
             b.material, mat ? "added" : "NOT added (the map is not as expected or has it)");
     }
-    ensure_shape_items(reg, im);
-    ensure_big_items(reg, im);
-    ensure_blueprint_list(reg);
-    ensure_reach(im);
+    // (2026-12-01) each can be switched off in fk_switches.txt (fk_switch.hpp)
+    if (!fksw::off("blocks.groundshapes")) ensure_shape_items(reg, im);
+    if (!fksw::off("blocks.big")) ensure_big_items(reg, im);
+    if (!fksw::off("blocks.blueprints")) ensure_blueprint_list(reg);
+    if (!fksw::off("blocks.reach")) ensure_reach(im);
     find_building_table(im);
-    patch_material_tables(im);
+    if (!fksw::off("blocks.tables")) patch_material_tables(im);
     if (g_dedicated && !g_world_guids_ok.load()) {
         bool any = false;  // (only if FlameKit has materials of its own this time)
         for (const Block& b : kBlocks)
@@ -2162,21 +2164,21 @@ void item_update_detour(void* reg) {
 }
 void recipe_update_detour(void* reg) {
     g_recipe_update(reg);
-    run_step("recipes", ensure_recipes, static_cast<uint8_t*>(reg));
+    if (!fksw::off("blocks.recipes")) run_step("recipes", ensure_recipes, static_cast<uint8_t*>(reg));
 }
 void pool_update_detour(void* reg) {
     g_pool_update(reg);
-    run_step("build menu", ensure_pools, static_cast<uint8_t*>(reg));
+    if (!fksw::off("blocks.pools")) run_step("build menu", ensure_pools, static_cast<uint8_t*>(reg));
 }
 using Update2 = void (*)(void*, void*);
 Update2 g_dig_update = nullptr;
 void dig_update_detour(void* reg, void* a2) {
     g_dig_update(reg, a2);
-    run_step("digging", ensure_digging, static_cast<uint8_t*>(reg));
+    if (!fksw::off("blocks.digging")) run_step("digging", ensure_digging, static_cast<uint8_t*>(reg));
 }
 void shape_update_detour(void* reg) {
     g_shape_update(reg);
-    run_step("shapes", ensure_shapes, static_cast<uint8_t*>(reg));
+    if (!fksw::off("blocks.shapes")) run_step("shapes", ensure_shapes, static_cast<uint8_t*>(reg));
 }
 
 // ---- the build menu's shape rows (the player's game) ----
@@ -4936,7 +4938,7 @@ void write_game_report() {
              E.reg_shapes, E.reg_dig, E.km_bits, E.km_cap, E.km_keys, E.km_vals, E.km_count, E.rs ? "ok" : "NOT known", E.rs_request, E.rs_get,
              E.icons ? "ok" : "NOT known", E.ui_icons, E.ui_icons_state, E.ui_icon_entries, E.renderer ? "ok" : "NOT known", E.rnd_map,
              E.rows ? "ok" : "NOT known", E.menu_row, E.menu_count_at, E.holder ? "ok" : "NOT known", E.holder_list, E.holder_bits);
-    const std::string text = std::string(head) + "== places in the game's code (game_sigs.inc)\n" + sig::report() + "\n" + eng +
+    const std::string text = std::string(head) + "switched off (fk_switches.txt): " + fksw::list() + "\n\n== places in the game's code (game_sigs.inc)\n" + sig::report() + "\n" + eng +
                              "== game data fields by name (game_layout)\n" + gl::report();
     const std::wstring path = dir + L"game_report.txt";
     std::string old;
@@ -4976,6 +4978,7 @@ bool fk_custom_blocks_load(bool dedicated) {
     if (dedicated) backup_world_if_new_game_version();
     // (2026-12-01) the game data fields by name, from the game's own type data (game_layout.hpp). A server without its
     // item or world fields would load the world without FlameKit's blocks (and lose them at the next save): stopped.
+    say(fksw::list() == "none" ? fklog::kInfo : fklog::kWarn, "switches (fk_switches.txt): off: %s", fksw::list().c_str());
     gl::init(dedicated);
     sig::set_server(dedicated);
     {  // (2026-12-01, plan A) the engine's offsets from the game's code
@@ -5029,7 +5032,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         reinterpret_cast<void*>(&dig_update_detour), reinterpret_cast<void**>(&g_dig_update));
     say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
         shapes ? "on" : "OFF", dig ? "on" : "OFF");
-    const bool own = sig::hook(sig::kOwnBit,
+    const bool own = !fksw::off("blocks.ownbit") && sig::hook(sig::kOwnBit,
         reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
     say(own ? fklog::kInfo : fklog::kWarn, "removing: FlameKit's building blocks %s", own ? "give themselves back, one per voxel" : "could NOT be changed (a game update?): 20 voxels give one");
     if (dedicated) {
