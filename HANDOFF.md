@@ -4019,3 +4019,18 @@ complexity into the solution with trying to directly write into the list memory"
   fk_last_game_version.txt = 6aeb143e-01dde000, then "safety: FlameKit's material GUIDs are in the world's table";
   world loaded, no crash. The stop paths are not tested. Owner 08:16: hosting from the game client is not a concern
   for now.
+
+## GAME UPDATE 2026-12-01 (found 08:25: owner "the server join message says The player who has invited you has an older version")
+- Steam updated the CLIENT this morning (enshrouded.exe written 04:38 local, PE stamp 0x6b0e8475, "Game Version (SVN):
+  1313305"); the local SERVER is still the 2026-11-04 build (0x6aeb143e, SVN 1287369). The client cannot join the older
+  server. Not FlameKit.
+- FlameKit on the new client (08:17 run): no crash; failed safe in places: EMF "game build 0 (not known to EMF)":
+  FlameKit's own memory reads OFF; build menu rows and the 6m/8m rows OFF (patch places not found); every FlameKit
+  shape "its source shape is not laid out as expected (size 2622)": not added; the 1M whitebox rows not added; every
+  item "added to an item list" but "material -> item NOT added (the map is not as expected)". Worked: material numbers
+  (the game's building materials NOW END AT 213: one new material; FlameKit's 251-254 still free, none moved), sounds
+  (both lists), lighting (count 86 -> 127), all 52 icons. The world table / drawing table / safety were not reached
+  (no world joined).
+- Next: update the local server to the new build (its first start makes the FlameKit backup and runs the safety
+  check for real); then re-verify FlameKit on build 1313305 (EMF update?, shape layout, material->item map, menu row
+  patterns, the material audit again: a new material 213).
