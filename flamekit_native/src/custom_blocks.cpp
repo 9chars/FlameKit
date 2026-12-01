@@ -118,6 +118,7 @@ const Input kAquamarineInputs[] = {{"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}, 
 const Input kDiamondInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
+struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
 struct Block {
     const char *guid, *name_guid, *recipe_guid, *debug_name, *name, *clone_of, *material_guid;
     uint8_t material;
@@ -146,6 +147,8 @@ struct Block {
     // (2026-11-30 22:32, stage 2) the number in kBlocks is only the one it would like (and the one fk_textures.bin
     // names it by); `material` is the one picked at start (pick_material_numbers)
     uint8_t default_material = 0;
+    const OwnMaterialGuid* own = nullptr;  // its row in kOwnMaterialGuids
+    uint32_t sound_id = 0;                 // (F1) the material feedback id it gets (from its sound material, at start)
 };
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
@@ -256,15 +259,37 @@ constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // carry a number -> GUID table, and its loader (server 0x140830e30) maps a saved number to the current number of its
 // GUID (an unknown GUID -> Empty, a zero GUID -> the same number); until 22:02 FlameKit wrote Granite's GUID here on
 // the client only (the server's table had zeros), which a hosting client would have saved as Granite.
+// (2026-11-30 23:29, material audit, owner "do the fixes") also per material: sound, the game material whose sounds
+// and hit effects it gets (by that material's GUID in the world table: its number is found at start); gi, its global
+// illumination colours (linear: the average of its albedo texture; emissive only for the glowing one).
 struct OwnMaterialGuid {
-    const char *debug_name, *guid;
+    const char *debug_name, *guid, *sound;
+    float albedo[3], emissive[3];
 };
 const OwnMaterialGuid kOwnMaterialGuids[] = {
-    {"Block_T5_Ice_FK", "f1a3c7e2-5b04-4d8e-9a61-2c7b3e90d4f1"},
-    {"Block_T5_Amethyst_FK", "a7d2e915-3c48-4f06-b8e2-6d1f0a4c9b37"},
-    {"Block_T5_Amethyst_Obsidian_FK", "c4e8b2a6-9f13-4d57-8a0c-1e6d5b3f7a92"},
-    {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14"},
+    {"Block_T5_Ice_FK", "f1a3c7e2-5b04-4d8e-9a61-2c7b3e90d4f1", "14b0e422-df69-4494-9ceb-eac821898fad",  // ice (terrain 57)
+     {0.162f, 0.275f, 0.349f}, {0, 0, 0}},
+    {"Block_T5_Amethyst_FK", "a7d2e915-3c48-4f06-b8e2-6d1f0a4c9b37", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196)
+     {0.114f, 0.031f, 0.290f}, {0, 0, 0}},
+    {"Block_T5_Amethyst_Obsidian_FK", "c4e8b2a6-9f13-4d57-8a0c-1e6d5b3f7a92", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196)
+     {0.025f, 0.014f, 0.046f}, {0.035f, 0.015f, 0.070f}},
+    {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
+     {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
 };
+// (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
+// was made): found by GUID at start, in case an update renumbers the game's own materials
+struct TemplateMaterial {
+    uint32_t file_number;
+    const char* guid;
+    uint32_t now;
+};
+TemplateMaterial kTemplates[] = {{134, "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 134},   // the unused white building material
+                                 {175, "7a195af2-7b5b-4700-8d91-68b97b56307a", 175}};  // the Red Luminescent Block's
+uint32_t template_now(uint32_t file_number) {
+    for (const TemplateMaterial& t : kTemplates)
+        if (t.file_number == file_number) return t.now;
+    return file_number;
+}
 // the Ice Block's number this time (picked at start: pick_material_numbers), 0 if it has none
 uint32_t ice_material() {
     for (const Block& b : kBlocks)
@@ -1345,6 +1370,7 @@ void ensure_reach(const KMap& im) {
 }
 
 void find_building_table(const KMap& im);  // (below: material 213)
+void patch_material_tables(const KMap& im);  // (below: material audit, sounds and lighting)
 void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
@@ -1396,6 +1422,7 @@ void ensure_items(uint8_t* reg) {
     ensure_blueprint_list(reg);
     ensure_reach(im);
     find_building_table(im);
+    patch_material_tables(im);  // (2026-11-30 23:29) sounds and lighting for FlameKit's numbers
 }
 
 // ---- recipes ----
@@ -2013,6 +2040,7 @@ void ensure_digging(uint8_t* reg) {
                     e[0] = static_cast<uint8_t>(added[k]->material - 128);
                     std::memcpy(e + 4, added[k]->g, 16);
                     std::memset(e + 0x20, 0, 12);
+                    if (added[k]->sound_id) std::memcpy(e + 76, &added[k]->sound_id, 4);  // (F1) materialFeedbackId: its sounds
                 }
                 uint8_t field[8];
                 const int32_t r32 = static_cast<int32_t>(d);
@@ -3344,7 +3372,7 @@ void load_texture_slots() {
     for (uint32_t i = 0; i < nmat; ++i) {
         OwnMaterial m{};
         m.material = u(at_mat + i * 56);
-        m.tmpl = u(at_mat + i * 56 + 4);
+        m.tmpl = template_now(u(at_mat + i * 56 + 4));  // (F3) the template's number in this game version
         // (2026-11-30 22:32, stage 2) the file names a material by its block's wished-for number (kBlocks): it is drawn
         // on the number picked at start
         bool named = false;
@@ -4088,7 +4116,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         say(fklog::kWarn, "material 213: the Ice Block has no material number this time: FlameKit's drawing table not made");
         return nullptr;
     }
-    const uint32_t kGameLayers = static_cast<uint32_t>(g_last_game) + 1 - 128, kLayer = ice_num - 128, kWhite = 134 - 128;
+    const uint32_t kGameLayers = static_cast<uint32_t>(g_last_game) + 1 - 128, kLayer = ice_num - 128, kWhite = template_now(134) - 128;
     const uint8_t* g = g_ice.gnd.data();
     const size_t gs = g_ice.gnd.size();
     if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
@@ -4388,6 +4416,17 @@ void find_building_table(const KMap& im) {
 // the game's own (the game's voxel world table read from the data files: a zero GUID is free; never 255, the game's
 // marker, and never 0-2). Server and client read the same table and pick the same. The game's save loader then puts the
 // blocks saved under a GUID wherever that GUID is now (server 0x140830e30).
+// (2026-11-30 23:29, material audit) game tables patched in memory for FlameKit's numbers (patch_material_tables):
+// the material sound lists (Game38ClientResources / Game38ServerResources: shared.voxelMaterialFeedbackIds[256] at
+// +0x290) and the global illumination table (GiVoxelBuildingMaterialResource: data 128 x 180 B, count at +44). Found in
+// memory like the drawing table: the game holds its resources as one image at their places in the data file.
+struct MemTable {
+    uint32_t type;
+    uint64_t at = 0;
+    std::vector<uint8_t> file;
+};
+MemTable g_mem_fb[2] = {{0xcfa6f845u}, {0xe835be71u}}, g_mem_gi{0x33ce35abu};
+uint64_t g_anchor_at = 0;  // kBlocks[0]'s source item's place
 bool pick_material_numbers(Kfc& k) {
     static const uint8_t kWorld[16] = {0xdb, 0xea, 0x9f, 0x50, 0x60, 0x4c, 0x5f, 0x42, 0x9c, 0x7c, 0xde, 0xee, 0xfd, 0x9b, 0x69, 0x20};  // 509feadb-4c60-425f-9c7c-deeefd9b6920
     std::vector<uint8_t> w;
@@ -4459,7 +4498,103 @@ bool pick_material_numbers(Kfc& k) {
     for (const Block& b : kBlocks)
         if (b.has_omg) list += std::string(list.empty() ? "" : ", ") + b.name + " " + std::to_string(b.material);
     say(fklog::kInfo, "material numbers: %s (game's highest %d, %d moved, %d left out)", list.c_str(), last, moved, lost);
+    // the places of the tables patched in memory, and each material's sound id (F1)
+    for (size_t i = 0; i < k.res_count; ++i) {
+        const uint8_t* key = k.key(i);
+        if (Kfc::u32(key + 20) != 0) continue;
+        const uint32_t type = Kfc::u32(key + 16), at = Kfc::u32(&k.dir[k.res_values + i * 8]);
+        if (type == kTypeItemInfo && std::memcmp(key, kBlocks[0].sg, 16) == 0) g_anchor_at = at;
+        for (MemTable* m : {&g_mem_fb[0], &g_mem_fb[1], &g_mem_gi})
+            if (type == m->type && m->file.empty()) {
+                m->at = at;
+                if (!k.resource_at(i, m->file)) m->file.clear();
+            }
+    }
+    const std::vector<uint8_t>& fb = g_mem_fb[0].file.size() >= 0x290 + 1024 ? g_mem_fb[0].file : g_mem_fb[1].file;
+    for (Block& b : kBlocks) {
+        if (!b.own || !b.material) continue;
+        uint8_t sg[16];
+        if (!emf::parse_guid(b.own->sound, sg)) continue;
+        for (int n = 0; n < 255; ++n)
+            if (std::memcmp(t + n * 16, sg, 16) == 0) {
+                if (fb.size() >= 0x290 + 1024) std::memcpy(&b.sound_id, fb.data() + 0x290 + n * 4, 4);
+                say(fklog::kInfo, "sounds: %s sounds like game material %d (feedback id %08x)", b.debug_name, n, b.sound_id);
+                break;
+            }
+    }
+    // (F3) the template materials by GUID
+    for (TemplateMaterial& tm : kTemplates) {
+        uint8_t g[16];
+        if (!emf::parse_guid(tm.guid, g)) continue;
+        for (int n = 128; n < 255; ++n)
+            if (std::memcmp(t + n * 16, g, 16) == 0) {
+                if (static_cast<uint32_t>(n) != tm.now)
+                    say(fklog::kWarn, "material numbers: template material %u is number %d in this game version", tm.file_number, n);
+                tm.now = static_cast<uint32_t>(n);
+                break;
+            }
+    }
     return true;
+}
+// Writes FlameKit's entries into the sound lists and the global illumination table (once, when the item list is in:
+// the source item gives where the game's resource image is).
+void patch_material_tables(const KMap& im) {
+    static bool done = false;
+    if (done || !g_anchor_at) return;
+    const int64_t si = find_key(im, kBlocks[0].src_id);
+    const uint8_t* src = si >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + si * 8) : nullptr;
+    if (!src) return;
+    done = true;
+    const uint8_t* base = src - g_anchor_at;
+    // (F1) sounds: the material feedback id of each FlameKit number
+    for (MemTable& m : g_mem_fb) {
+        if (m.file.size() < 0x290 + 1024) continue;
+        uint8_t* mem = const_cast<uint8_t*>(base + m.at);
+        if (!readable(mem, m.file.size()) || std::memcmp(mem + 0x290, m.file.data() + 0x290, 1024) != 0) {
+            say(fklog::kWarn, "sounds: the game's material sound list (%08x) was not found in memory: FlameKit's blocks keep no sounds", m.type);
+            continue;
+        }
+        int n = 0;
+        for (const Block& b : kBlocks)
+            if (b.own && b.material && b.sound_id) {
+                uint8_t* slot = mem + 0x290 + b.material * 4;
+                if (emf::api()->write_memory && emf::api()->write_memory(slot, &b.sound_id, 4)) ++n;
+            }
+        say(fklog::kInfo, "sounds: %d FlameKit materials have their sounds (list %08x)", n, m.type);
+    }
+    // (F2) global illumination (the client's renderer): each FlameKit layer a copy of its template's entry with its
+    // own colours, the count raised to cover them
+    if (g_mem_gi.file.size() >= 72) {
+        uint8_t* mem = const_cast<uint8_t*>(base + g_mem_gi.at);
+        const size_t fs = g_mem_gi.file.size();
+        if (!readable(mem, fs) || std::memcmp(mem, g_mem_gi.file.data(), fs) != 0) {
+            say(fklog::kWarn, "lighting: the game's global illumination table was not found in memory: FlameKit's blocks stay black to it");
+        } else {
+            const uint32_t d0 = 12 + Kfc::u32(mem + 12), slots = Kfc::u32(mem + 16) / 180, count = Kfc::u32(mem + 44);
+            uint32_t top = count;
+            int n = 0;
+            for (const Block& b : kBlocks) {
+                if (!b.own || !b.material) continue;
+                const uint32_t layer = b.material - 128u;
+                const bool glows = b.own->emissive[0] + b.own->emissive[1] + b.own->emissive[2] > 0;
+                const uint32_t tl = template_now(glows ? 175 : 134) - 128u;
+                if (layer >= slots || tl >= slots || d0 + slots * 180 > fs) continue;
+                uint8_t e[180];
+                std::memcpy(e, mem + d0 + tl * 180, 180);
+                for (int f = 0; f < 3; ++f) {  // top, side, bottom: albedo +0, emissive +16
+                    std::memcpy(e + f * 60, b.own->albedo, 12);
+                    if (glows) std::memcpy(e + f * 60 + 16, b.own->emissive, 12);
+                }
+                if (emf::api()->write_memory && emf::api()->write_memory(mem + d0 + layer * 180, e, 180)) {
+                    ++n;
+                    top = std::max(top, layer + 1);
+                }
+            }
+            const bool cok = top == count || (emf::api()->write_memory && emf::api()->write_memory(mem + 44, &top, 4));
+            say(fklog::kInfo, "lighting: %d FlameKit materials in the global illumination table (count %u -> %u%s)", n, count, top,
+                cok ? "" : ", NOT raised");
+        }
+    }
 }
 void read_source_sizes() {
     wchar_t exe[MAX_PATH];
@@ -4520,7 +4655,10 @@ bool parse_all() {
         b.like_id = b.src_id;
         b.default_material = b.material;
         for (const OwnMaterialGuid& o : kOwnMaterialGuids)
-            if (std::strcmp(o.debug_name, b.debug_name) == 0) b.has_omg = emf::parse_guid(o.guid, b.omg);
+            if (std::strcmp(o.debug_name, b.debug_name) == 0) {
+                b.has_omg = emf::parse_guid(o.guid, b.omg);
+                b.own = &o;
+            }
         if (b.recipe_like) {
             uint8_t lg[16];
             if (!emf::parse_guid(b.recipe_like, lg)) return false;

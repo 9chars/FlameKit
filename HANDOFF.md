@@ -3938,7 +3938,8 @@ checked for FlameKit's own numbers (251-254) against Granite (192, whose sounds/
 Sound ids of fitting game materials (feedback list): Granite block 192 0x01a9151f; Hallow Halls marble 179 and white
 134 0x23afaf27; polished Obsidian 196 and Moonstone 212 0x47702f07; terrain Ice 57 0x6b304a6d; granite roof 194
 0xbff59721.
-PROPOSED FIXES (not built; owner reviews first):
+FIXES (owner 23:29 "I guess do the fixes. I just don't want to add anything complicated"; Amethyst sound: polished
+obsidian, my pick, one word to change). BUILT 23:34 (DLL 48330450, both mod folders, old .old_2334a), NOT TESTED YET:
 - F1: feedback ids for FlameKit's numbers in the client's and server's lists (and the removal entry's
   materialFeedbackId): Jade Marble <- marble 0x23afaf27, Amethyst Obsidian <- polished obsidian 0x47702f07, Ice <-
   terrain ice 0x6b304a6d, Amethyst <- (owner's choice: polished obsidian or granite).
@@ -3947,3 +3948,36 @@ PROPOSED FIXES (not built; owner reviews first):
   surroundings; materialCount raised to cover them.
 - F3: template numbers found by GUID at start (the white and Red Luminescent materials' GUIDs from the world table),
   not fixed.
+- How they are built: kOwnMaterialGuids has per material its sound material's GUID and its GI colours;
+  pick_material_numbers finds the sound material's number by GUID in the world table and takes its feedback id from
+  the data file's Game38 list (b.sound_id), records the places of the Game38 lists, the GI table and kBlocks[0]'s
+  source item, and finds the templates (kTemplates: 134 white 97c414c7..., 175 Red Luminescent 7a195af2...) by GUID.
+  patch_material_tables (from ensure_items, once) finds those tables in memory (source item address - its place +
+  the table's place, checked byte for byte against the file) and writes: the feedback id at list +0x290 + number*4
+  (client and server lists); the GI entry (template's 180 B, albedo/emissive per face replaced) and count +44 raised.
+  The removal entry gets the same feedback id at +76. Log lines: "sounds:", "lighting:".
+
+## ADDING A NEW FLAMEKIT MATERIAL (a block with its own textures) - checklist (owner 23:29: document it)
+1. Textures: tools/content/fk_textures/<name>.py writes <name>_{albedo,normal,roughness,height,ao[,emissive]}.png
+   (2048 px, tileable). encode.py NEW: add (wished number, template, '<name>'): wished number = the next free one
+   counting DOWN from 254 (now 254 Amethyst, 253 Amethyst Obsidian, 252 Ice, 251 Jade Marble: next 250), never 255;
+   template 134 (plain) or 175 (glowing, has emissive). check.py: add the name to its list. Run encode.py and
+   check.py; fk_textures.bin to BOTH mod folders (over 25 MB: send in parts and join on the PC).
+2. Icon: cube_icon.py <name>_albedo.png <name>_block_icon.png (game cube, front corner 140); bleed.py; bc7_encode.py
+   ... 256; the bytes as k<Name>Icon256 in block_icons.h; a kIcons row; kShapeIconIndex + 1.
+3. Recipe items: find each item's GUID by its English name (loca_en.bin records 24 B from 0x20 {key, rel, len}; an
+   ItemInfo's name key = FNV-1a of its 16 bytes at +72). Ask the owner for the recipe and amount.
+4. custom_blocks.cpp: an Input array; a kBlocks row (3 new GUIDs; debug name Block_T5_<Name>_FK; name; clone_of
+   Granite 896ab2d5-...; material_guid Granite 6dbedd17-... (only its resources); the wished number; inputs; icon);
+   a kOwnMaterialGuids row: a NEW PERMANENT material GUID (never change or reuse one: saves name the blocks by it),
+   its sound material's GUID (from the world table: e.g. marble 9c68004a, polished obsidian 8c90138f, terrain ice
+   14b0e422, granite 6dbedd17) and its GI colours (linear average of the albedo texture; emissive only if it glows).
+5. Automatic from there: number picked at start, world table (server and client), item, recipe, removal entry,
+   build menu, icons in the UI list, sounds, global illumination, textures on the picked number, saves by GUID.
+6. Build; DLL (and fk_textures.bin) to both mod folders; ASK before restarting both; check the logs for "material
+   numbers:", "added in the voxel world", "sounds:", "lighting:", "registered with the renderer", the item and
+   recipe lines, and no crash dump. Then the owner looks in game.
+7. Never borrow a game texture or icon slot; never use 255; never change an existing material GUID.
+8. After a game update: re-run the audit (the type sweep over ctypes.json for material ids, 256-entry tables and
+   material GUIDs; the data sweep of each table's entries for FlameKit's numbers vs Granite's) in case the game
+   added a per-material table.
