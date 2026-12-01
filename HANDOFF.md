@@ -4034,3 +4034,22 @@ complexity into the solution with trying to directly write into the list memory"
 - Next: update the local server to the new build (its first start makes the FlameKit backup and runs the safety
   check for real); then re-verify FlameKit on build 1313305 (EMF update?, shape layout, material->item map, menu row
   patterns, the material audit again: a new material 213).
+- 08:28 local server and client stopped (serverstop; world saved first) for the update. The owner updates the server
+  in Steam (Library > Tools > Enshrouded Dedicated Server). EMF: the owner has a 7-day-old EMF but does NOT want it
+  (08:33: "they keep adding things into EMF that are going to start conflicting ... slowly start moving away from EMF
+  and just start finding all the memory offsets ourselves"). Plan agreed in principle: (1) list FlameKit's EMF calls,
+  (2) own toolkit behind the same names, (3) own game knowledge piece by piece, (4) own loader. Stay on EMF 0.6.19.
+- FLAMEKIT'S OWN TYPE READER: tools/gamedata/exe_types.py (written 2026-12-01 from the documented descriptor layout
+  in EMF's re_reflection.md, MIT; no EMF code): reads the game's reflection data straight from the exe (about 1 s) into
+  the ctypes.json form. Checked: on the old client exe it reproduces ctypes.json exactly (12,658 types, every size and
+  field offset). New client 1313305: 12,715 types (82 new, 189 changed or removed).
+- WHAT THE UPDATE CHANGED FOR FLAMEKIT: keen::EquipmentSetup grew 4 bytes (new cursorConfig.normalOffset at +0x18c,
+  attachAngleConfig.overrideRotationAxis/rotationAxisOverride): EVERY ItemInfo field from equipment.cursorConfig
+  (+0x18c) to armorSetup moved +4 (placeVoxelMaterial 0x444 -> 0x448, placeVoxelMaterialId 0x454 -> 0x458,
+  voxelBlueprintConfig 0x494 -> 0x498, voxelBlueprintMaterialPool 0x4a4 -> 0x4a8, iconImage 0x56c -> 0x570, ...);
+  ItemInfo's size is still 2088 (commerceLink added in padding). Fields before +0x18c (name +72 ...) did not move.
+  That explains the shapes "not laid out as expected" and the material -> item map ("lea rdx,[rdi+0x454]" in the
+  pattern). Also: BuildingTerraformingConfig / TerrainTerraformingConfig: knowledgeQuery replaced by
+  worldKnowledgeQueryData (same size); VoxelMaterialList grew 32 -> 64. Code patterns: 40 of FlameKit's 44 still match
+  once in the new client; missing: patch_menu_rows (6m/8m rows), g_find_mat (material map insert: has +0x454), the
+  recipe unlocked check 3, the TEMPORARY menu diag.
