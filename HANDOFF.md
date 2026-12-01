@@ -49,6 +49,16 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   before testing; long replies (owner: "I need shorter responses").
 - NEXT: find where the CLIENT builds a base from the received savegame and why bases over 11 chunks per side go wrong;
   then patch it in memory (client), keep the server as is.
+- (17:40-18:10, owner "keep going") CODE MAP, server exe 1313305: getBuildzoneSize(level) = 0x140944e80 (balancing
+  [ctx+0x20], level < count @0x1cc, table @0x1c8 float3); its callers: 0x140096504 (TriggerShape.range = size*0.5, the
+  per-second reset) and 0x1400a04f0 (a level-1 box). World load "[save2]" state machine around 0x1407cb12c: per base
+  "terraforming data" -> 0x14083c4e0 -> chunk reader 0x14083b380 (version byte 2-6, 0x1000-byte material table, cells
+  with 0xC0 tags, XXH3 0x140802030 per chunk, store 0x140848f80) at absolute chunk positions: no size limit seen.
+  Ruled out: "[client] Received save game after receiving the final savegame" (in EVERY client session, good ones
+  too); savegame size; client size-list timing (fast watcher at 0 ms); no new StaticArray / type fields / strings.
+  LEAD: the server streams voxel updates to clients; if it treats part of an enlarged base as plain terrain it would
+  overwrite the client's view (server keeps it intact). Next: hook the server's voxel replication and log which
+  chunks of an enlarged base it sends.
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
