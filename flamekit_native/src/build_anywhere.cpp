@@ -87,6 +87,7 @@
 #include <vector>
 
 #include "fk_sig.hpp"
+#include "fk_switch.hpp"
 
 #include "emf/generated/components.hpp"
 #include "emf/emf.hpp"
@@ -1691,12 +1692,14 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    const bool al = sig::hook(sig::kAddZone,
+    // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
+    // ba.protect, ba.tick
+    const bool al = !fksw::off("ba.addzone") && sig::hook(sig::kAddZone,
                                       reinterpret_cast<void*>(&add_zone_detour), reinterpret_cast<void**>(&g_add_zone));
     EMF_LOG(kMod, "free build and bigger altar areas (up to x%.1f, the world's option): hook on addZone %s", kMaxFactor,
             al ? "installed" : "NOT installed");
     {  // (0.15.563) the game's zone diff (see g_zone_diff)
-        const bool zd = sig::hook(sig::kZoneDiff,
+        const bool zd = !fksw::off("ba.zones") && sig::hook(sig::kZoneDiff,
             reinterpret_cast<void*>(&zone_diff_detour), reinterpret_cast<void**>(&g_zone_diff));
         if (!zd) g_zone_diff = nullptr;
         const bool ga = zd && sig::hook(sig::kGather,
@@ -1710,19 +1713,19 @@ bool fk_build_anywhere_load(bool dedicated) {
                                                                  : "NOT installed (the moving areas are not kept out of the gatherings)");
     }
     if (dedicated) {  // (0.15.537) the animal hold's hooks (see g_raid_hold)
-        const bool c = sig::hook(sig::kPathCreate, reinterpret_cast<void*>(&path_create_detour),
+        const bool c = !fksw::off("ba.paths") && sig::hook(sig::kPathCreate, reinterpret_cast<void*>(&path_create_detour),
                                          reinterpret_cast<void**>(&g_path_create));
         const bool u = c && sig::hook(sig::kPathUpdate, reinterpret_cast<void*>(&path_update_detour),
                                               reinterpret_cast<void**>(&g_path_update));
         EMF_LOG(kMod, "animal hold: hooks on path create %s, update %s", c ? "installed" : "NOT installed", u ? "installed" : "NOT installed");
     }
     if (dedicated && sampler_file_on()) {  // (0.15.469) the chunk counter: test servers only
-        const bool u = sig::hook(sig::kUnpack, reinterpret_cast<void*>(&unpack_detour),
+        const bool u = !fksw::off("ba.unpack") && sig::hook(sig::kUnpack, reinterpret_cast<void*>(&unpack_detour),
                                          reinterpret_cast<void**>(&g_unpack));
         if (!u) g_unpack = nullptr;
         EMF_LOG(kMod, "server speed: the terrain chunk counter is %s", u ? "on" : "NOT on (the game's function was not found)");
     }
-    if (emf::api()->hook_program) {  // (0.15.460) FlameKit's zones right after the game empties its zone list
+    if (emf::api()->hook_program && !fksw::off("ba.programs")) {  // (0.15.460) FlameKit's zones right after the game empties its zone list
         const bool a = emf::api()->hook_program("clear_buildzones", nullptr, probe_clear_server, nullptr);
         const bool b = emf::api()->hook_program("clear_buildzones_client", nullptr, probe_clear_client, nullptr);
         g_clear_path = a && b;  // (0.15.460) both needed, else the old way
@@ -1740,9 +1743,9 @@ bool fk_build_anywhere_load(bool dedicated) {
     EMF_LOG(kMod, "free build: FlameKit's zones are added %s", g_clear_path.load() ? "right after the game empties its zone list (no altar needed)"
                                                                                   : "with the first altar of each rebuild (the old way: an altar is needed)");
     write_way();  // (0.15.461)
-    g_protect_hook = emf::api()->on_hit_before && emf::api()->on_hit_before(protect_hit, nullptr);  // (0.15.486)
+    g_protect_hook = !fksw::off("ba.protect") && emf::api()->on_hit_before && emf::api()->on_hit_before(protect_hit, nullptr);  // (0.15.486)
     EMF_LOG(kMod, "raid protection: placed objects hook %s", g_protect_hook ? "on" : "NOT on (EMF's on_hit_before is not available)");
-    emf::on_tick([](emf::World w) {  // the lists of players and the factor, every 15 steps of each world
+    if (!fksw::off("ba.tick")) emf::on_tick([](emf::World w) {  // the lists of players and the factor, every 15 steps of each world
         g_steps.fetch_add(1);  // the player boxes: once per step
         static uint32_t steps_server = 0, steps_client = 0;
         // (0.15.453, #7) the positions of the players Free build is on for, every step, here on the world's own thread
