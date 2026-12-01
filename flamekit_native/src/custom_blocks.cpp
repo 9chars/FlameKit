@@ -3138,12 +3138,13 @@ std::atomic<int> g_donor_state{0};  // 0 searching, 1 done (see each donor's siz
 
 using TexLookup = void* (*)(void* mgr, const uint8_t* key, uint32_t flag);
 TexLookup g_tex = nullptr;
+bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32);  // (below: FlameKit's own icons)
 void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
     if (g_ok.load() && key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeUiTexture) {
         if (std::memcmp(key, g_tab_icon, 16) == 0) {  // the FlameKit tab's icon: its slot, or the Blocks tab's icon
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
-            const bool own = g_donor_state.load() == 1 && g_donors[kTabDonor].size;
+            const bool own = g_donor_state.load() == 1 && g_donors[kTabDonor].size && ensure_icon_entry(mgr, kTabDonor, k);
             std::memcpy(k, own ? g_donors[kTabDonor].guid : kBlocksTabIcon, 16);
             return g_tex(mgr, k, flag);
         }
@@ -3152,7 +3153,7 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             if (std::memcmp(key, b.g, 16) != 0) continue;
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
-            const bool own = b.icon >= 0 && g_donor_state.load() == 1 && g_donors[i].size;
+            const bool own = b.icon >= 0 && g_donor_state.load() == 1 && g_donors[i].size && ensure_icon_entry(mgr, i, k);
             std::memcpy(k, own ? g_donors[i].guid : b.sg, 16);
             return g_tex(mgr, k, flag);
         }
@@ -3165,7 +3166,7 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
             const Donor& dn = g_donors[kShapeDonor + i];
-            const bool own = g_donor_state.load() == 1 && dn.size;
+            const bool own = g_donor_state.load() == 1 && dn.size && ensure_icon_entry(mgr, kShapeDonor + i, k);
             std::memcpy(k, own ? dn.guid : sc.sg, 16);
             return g_tex(mgr, k, flag);
         }
@@ -3175,7 +3176,7 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             alignas(16) uint8_t k[32];
             std::memcpy(k, key, 32);
             const Donor& dn = g_donors[kBigDonor + bs.kind];
-            const bool own = g_donor_state.load() == 1 && dn.size;
+            const bool own = g_donor_state.load() == 1 && dn.size && ensure_icon_entry(mgr, kBigDonor + bs.kind, k);
             std::memcpy(k, own ? dn.guid : bs.sg, 16);
             return g_tex(mgr, k, flag);
         }
@@ -3184,7 +3185,8 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
 }
 
 // File reads: the game reads its data files with overlapped ReadFile and waits with GetQueuedCompletionStatus (its IO
-// thread). A read that covers the borrowed picture gets our bytes once it has completed.
+// thread). A read of a place of FlameKit's own (its new texture and icon entries) gets FlameKit's bytes once it has
+// completed.
 using ReadFileFn = BOOL(WINAPI*)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
 using GqcsFn = BOOL(WINAPI*)(HANDLE, LPDWORD, PULONG_PTR, LPOVERLAPPED*, DWORD);
 ReadFileFn g_read = nullptr;
@@ -3359,22 +3361,27 @@ const uint8_t* build_content_table_guarded(const uint8_t* t) {
         return nullptr;
     }
 }
+std::atomic<uint32_t> g_ct_version{1}, g_ct_built{0};  // g_new_contents' version (icons add theirs later), the copy's
 const uint8_t* content_table_detour(void* kfc) {
     const uint8_t* t = g_content_table(kfc);
-    if (!t || g_new_contents.empty()) return t;
-    if (const uint8_t* mine = g_ct_mine.load()) return t == g_ct_game ? mine : t;
+    if (!t) return t;
+    const uint32_t want = g_ct_version.load();
+    if (const uint8_t* mine = g_ct_mine.load(); mine && g_ct_built.load() == want) return t == g_ct_game ? mine : t;
     std::lock_guard<std::mutex> l(g_ct_mx);
-    if (const uint8_t* mine = g_ct_mine.load()) return t == g_ct_game ? mine : t;
-    static bool tried = false;
-    if (tried) return t;
-    tried = true;
-    const uint8_t* mine = build_content_table_guarded(t);
+    if (g_new_contents.empty()) return t;
+    if (const uint8_t* mine = g_ct_mine.load(); mine && g_ct_built.load() == want) return t == g_ct_game ? mine : t;
+    if (g_ct_game && t != g_ct_game) return t;
+    static int failed = 0;
+    if (failed > 2) return g_ct_mine.load() && t == g_ct_game ? g_ct_mine.load() : t;
+    const uint8_t* mine = build_content_table_guarded(t);  // (the old copy stays: a request may still hold it)
     if (!mine) {
+        ++failed;
         say(fklog::kWarn, "new textures: the game's content index is not as expected: FlameKit's new textures are missing");
-        return t;
+        return g_ct_mine.load() && t == g_ct_game ? g_ct_mine.load() : t;
     }
     g_ct_game = t;
     g_ct_mine = mine;
+    g_ct_built = want;
     return mine;
 }
 bool hook_content_table() {
@@ -3621,6 +3628,15 @@ struct GuidLess {
     bool operator()(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) const { return a < b; }
 };
 
+// (2026-11-30 18:05, owner 17:57 "move everything NO BORROWED GRAPHIC SLOTS NO BORROW ICON SLOTS NOTHING") FlameKit's
+// icons are its own: each gets its own UI texture key (a GUID of its own), its own UiTextureResource (56 B: content
+// reference +0 {key, category, bundle, sort key}, debugName +0x20, size +0x28, type +0x30, format +0x31, levels +0x32,
+// tiled +0x33: a game icon's record of the same size as the pattern, with FlameKit's content key and no name) and its own
+// content entry (new textures, a place past 3 GB in enshrouded_000.dat with the icon's bytes). The game's UI texture
+// list gets the key when it is first asked for (ensure_icon_entry). Until then a block shows its source's icon.
+// (Before 18:05 the icons were put into the icon slots of items the game no longer lists: the owner does not want that.)
+uint8_t g_icon_res[kDonorCount][56];
+std::atomic<uint32_t> g_icon_virtual_next{0};
 void find_donor() {
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -3632,86 +3648,131 @@ void find_donor() {
         say(fklog::kWarn, "icon: the game's data index could not be read: the blocks show their sources' icons");
         return;
     }
-    // the items the game lists (ItemRegistryResource.itemRefs) and every item record
-    std::vector<uint8_t> rec;
-    std::unordered_set<std::string> listed;
-    std::vector<size_t> items, textures;
+    // a game icon record of each size, as the pattern (BC7 sRGB 0x91, 10 levels at 512, 9 at 256), and every UI texture
+    // key the game has (FlameKit's must be new)
+    std::vector<uint8_t> rec, pat512, pat256;
+    std::unordered_set<std::string> keys;
     for (size_t i = 0; i < k.res_count; ++i) {
-        const uint32_t type = Kfc::u32(k.key(i) + 16);
-        if (Kfc::u32(k.key(i) + 20) != 0) continue;
-        if (type == kTypeItemInfo) items.push_back(i);
-        else if (type == kTypeUiTexture) textures.push_back(i);
-        else if (type == kTypeItemRegistry && listed.empty() && k.resource_at(i, rec) && rec.size() >= 8) {
-            const int32_t off = static_cast<int32_t>(Kfc::u32(&rec[0]));
-            const uint32_t cnt = Kfc::u32(&rec[4]);
-            if (off > 0 && static_cast<uint64_t>(off) + cnt * 16ull <= rec.size())
-                for (uint32_t j = 0; j < cnt; ++j) listed.insert(std::string(reinterpret_cast<const char*>(&rec[off + j * 16]), 16));
-        }
+        if (Kfc::u32(k.key(i) + 16) != kTypeUiTexture) continue;
+        keys.insert(std::string(reinterpret_cast<const char*>(k.key(i)), 16));
+        if (Kfc::u32(k.key(i) + 20) != 0 || (!pat512.empty() && !pat256.empty())) continue;
+        if (!k.resource_at(i, rec) || rec.size() != 56 || rec[0x31] != 0x91) continue;
+        const uint32_t w = Kfc::u32(&rec[0x28]), h = Kfc::u32(&rec[0x2c]);
+        if (w == 512 && h == 512 && rec[0x32] == 10 && pat512.empty()) pat512 = rec;
+        if (w == 256 && h == 256 && rec[0x32] == 9 && pat256.empty()) pat256 = rec;
     }
-    if (listed.size() < 1000) {
+    if (pat256.empty()) {
         g_donor_state = 2;
-        say(fklog::kWarn, "icon: the game's item list was not read (%zu items): the blocks show their sources' icons", listed.size());
+        say(fklog::kWarn, "icon: no game icon record to follow: the blocks show their sources' icons");
         return;
     }
-    // every picture's record, in file order (each chunk unpacked once): its content hash, how many records share it
-    std::sort(textures.begin(), textures.end(), [&](size_t a, size_t b) { return Kfc::u32(&k.dir[k.res_values + a * 8]) < Kfc::u32(&k.dir[k.res_values + b * 8]); });
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> tex;  // GUID -> record
-    std::unordered_map<std::string, int> uses;                       // content hash -> records
-    for (size_t i : textures) {
-        if (!k.resource_at(i, rec) || rec.size() < 0x34) continue;
-        uses[std::string(reinterpret_cast<const char*>(rec.data()), 16)]++;
-        tex.emplace_back(std::string(reinterpret_cast<const char*>(k.key(i)), 16), rec);
-    }
-    std::unordered_map<std::string, size_t> tex_of;
-    for (size_t i = 0; i < tex.size(); ++i) tex_of[tex[i].first] = i;
-    std::vector<std::string> unlisted;
-    for (size_t i : items) {
-        std::string g(reinterpret_cast<const char*>(k.key(i)), 16);
-        if (!listed.count(g)) unlisted.push_back(g);
-    }
-    std::sort(unlisted.begin(), unlisted.end());
-    std::unordered_set<std::string> taken;
-    int found = 0, wanted = 0;
+    int made = 0;
+    std::vector<NewContent> add;
     for (int bi = 0; bi < kDonorCount; ++bi) {
         if (donor_icon(bi) < 0 || (bi >= kShapeDonor && bi < kBigDonor && !kShapeCopies)) continue;
         const char* const name = donor_name(bi);
-        ++wanted;
         const IconData& ic = kIcons[donor_icon(bi)];
-        bool done = false;
-        for (int want : {512, 256}) {
-            const size_t bytes = want == 512 ? ic.n512 : ic.n256;
-            for (const std::string& g : unlisted) {
-                if (done) break;
-                if (taken.count(g)) continue;
-                auto t = tex_of.find(g);
-                if (t == tex_of.end()) continue;
-                const std::vector<uint8_t>& r = tex[t->second].second;
-                if (Kfc::u32(&r[0x28]) != static_cast<uint32_t>(want) || Kfc::u32(&r[0x2c]) != static_cast<uint32_t>(want) || r[0x31] != 0x91 ||
-                    r[0x32] != (want == 512 ? 10 : 9) || Kfc::u32(&r[0]) != bytes)
-                    continue;
-                if (uses[std::string(reinterpret_cast<const char*>(r.data()), 16)] != 1) continue;  // its picture is someone else's too
-                size_t c = k.con_count;
-                for (size_t i = 0; i < k.con_count && c == k.con_count; ++i)
-                    if (std::memcmp(&k.dir[k.con_keys + i * 16], r.data(), 16) == 0) c = i;
-                if (c == k.con_count) continue;
-                const uint8_t* v = &k.dir[k.con_values + c * 16];
-                Donor& dn = g_donors[bi];
-                std::memcpy(dn.guid, g.data(), 16);
-                dn.offset = Kfc::u32(v);
-                dn.file = v[6] | (v[7] << 8);
-                dn.bytes = want == 512 ? ic.b512 : ic.b256;
-                dn.size = bytes;
-                taken.insert(g);
-                done = true;
-                ++found;
-                say(fklog::kInfo, "icon: %s uses the icon slot of unused item %s (%dx%d, enshrouded_%03u.dat at 0x%llx, %zu bytes)", name,
-                    emf::guid_to_text(dn.guid).c_str(), want, want, dn.file, dn.offset, bytes);
+        const bool big = ic.b512 && !pat512.empty();
+        const size_t bytes = big ? ic.n512 : ic.n256;
+        // its own GUID and content key, from its name (FNV-1a, four ways); never one the game has
+        uint8_t g[16], ck[16];
+        for (uint32_t salt = 0;; ++salt) {
+            for (int w = 0; w < 4; ++w) {
+                char tmp[160];
+                const int len = snprintf(tmp, sizeof tmp, "FlameKit icon %s %d %u", name, w, salt);
+                const uint32_t h = fnv(reinterpret_cast<const uint8_t*>(tmp), static_cast<size_t>(len));
+                std::memcpy(g + w * 4, &h, 4);
+                const uint32_t h2 = fnv(reinterpret_cast<const uint8_t*>(tmp), static_cast<size_t>(len)) * 0x9E3779B1u + 0x7F4A7C15u * (w + 1);
+                std::memcpy(ck + w * 4, &h2, 4);
             }
+            if (!keys.count(std::string(reinterpret_cast<const char*>(g), 16))) break;
         }
-        if (!done) say(fklog::kWarn, "icon: no unused item icon slot left for %s: it shows its source's icon", name);
+        const uint32_t sz = static_cast<uint32_t>(bytes);
+        std::memcpy(ck, &sz, 4);  // a content key starts with the content's size
+        uint8_t* r = g_icon_res[bi];
+        std::memcpy(r, big ? pat512.data() : pat256.data(), 56);
+        std::memcpy(r, ck, 16);
+        std::memset(r + 0x20, 0, 8);  // no name
+        Donor& dn = g_donors[bi];
+        std::memcpy(dn.guid, g, 16);
+        dn.file = 0;
+        dn.offset = kVirtualBase + 0x10000000ull + static_cast<uint64_t>(g_icon_virtual_next.fetch_add(1)) * 0x80000ull;
+        dn.bytes = big ? ic.b512 : ic.b256;
+        dn.size = bytes;
+        NewContent c{};
+        std::memcpy(c.key, ck, 16);
+        c.location = dn.offset;  // file 0
+        add.push_back(c);
+        ++made;
     }
-    g_donor_state = found ? 1 : 2;
-    if (!found) say(fklog::kWarn, "icon: no unused item icon slots (%zu unlisted items, %d wanted)", unlisted.size(), wanted);
+    {
+        std::lock_guard<std::mutex> l(g_ct_mx);
+        g_new_contents.insert(g_new_contents.end(), add.begin(), add.end());
+    }
+    g_ct_version.fetch_add(1);
+    g_donor_state = made ? 1 : 2;
+    say(made ? fklog::kInfo : fklog::kWarn, "icon: %d icons of FlameKit's own (own keys, own texture entries, nothing borrowed)", made);
+}
+
+// The game's UI texture list (the manager +0x3548: a map {bits +8, capacity +0x10, keys +0x28 (32 B), values +0x40 (an
+// entry index), count +0x54}; entries +0x3538, 80 B: resource handle +0x2c, its data {pointer, size, flags} +0x30).
+// It is filled once from the game's own keys (0x140a56180): find_slot(map, key) (0x140189020), then a new entry
+// (0x140a423b0, from a pool with 128 spare). FlameKit's icon keys go in the same way, their entry's data given at once
+// (the manager then never resolves a resource for them: 0x140a562e0 uses +0x30 when it is set).
+using FindSlotFn = uint64_t (*)(void* map, const void* key);
+using NewEntryFn = uint32_t (*)(void* mgr);
+FindSlotFn g_find_slot = nullptr;
+NewEntryFn g_new_entry = nullptr;
+void* g_icons_mgr = nullptr;
+bool g_icon_in[kDonorCount] = {};
+std::mutex g_icon_mx;
+bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
+    std::lock_guard<std::mutex> l(g_icon_mx);
+    if (mgr != g_icons_mgr) {  // (a new manager: nothing of FlameKit's in it yet)
+        g_icons_mgr = mgr;
+        std::memset(g_icon_in, 0, sizeof g_icon_in);
+    }
+    if (g_icon_in[bi]) return true;
+    if (!g_find_slot || !g_new_entry) return false;
+    uint8_t* m = static_cast<uint8_t*>(mgr);
+    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1) return false;  // its own keys not in yet
+    uint8_t* map = m + 0x3548;
+    alignas(16) uint8_t k[32] = {};
+    std::memcpy(k, key32, 24);
+    std::memcpy(k, g_donors[bi].guid, 16);
+    const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
+    const uint64_t slot = g_find_slot(map, k);
+    if (slot >= cap) {
+        say(fklog::kWarn, "icon: the game's UI texture list has no room: %s shows its source's icon", donor_name(bi));
+        return false;
+    }
+    uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
+    uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
+    uint32_t* vals = *reinterpret_cast<uint32_t**>(map + 0x40);
+    if (!((bits[slot >> 6] >> (slot & 63)) & 1)) {
+        bits[slot >> 6] |= 1ull << (slot & 63);
+        ++*reinterpret_cast<uint32_t*>(map + 0x54);
+        std::memcpy(keys + slot * 32, k, 32);
+        vals[slot] = g_new_entry(mgr);
+    }
+    uint8_t* e = *reinterpret_cast<uint8_t**>(m + 0x3538) + static_cast<size_t>(vals[slot]) * 80;
+    *reinterpret_cast<const uint8_t**>(e + 0x30) = g_icon_res[bi];
+    *reinterpret_cast<uint32_t*>(e + 0x38) = 56;
+    *reinterpret_cast<uint32_t*>(e + 0x3c) = 0;
+    g_icon_in[bi] = true;
+    say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entry %u)", donor_name(bi), vals[slot]);
+    return true;
+}
+bool find_icon_list_functions() {
+    // the game's own filling of the list (0x140a56180): its find_slot call and its new-entry call
+    static const char kFill[] =
+        "48 8D BD 48 35 00 00 66 90 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8B C0 48 3B 47 10 0F 83 ?? ?? ?? ?? 48 8B 4F 40 4C 8B C8 "
+        "48 8B D0 41 83 E1 3F 48 C1 EA 06 4C 8D 34 81 48 8B 4F 08 4C 8D 14 D1 41 8B C9 49 8B 12 48 8B C2 48 D3 E8 A8 01 75 28 4C 0F "
+        "AB CA 49 89 12 FF 47 54 48 8B 47 28 0F 10 03 49 C1 E0 05 0F 10 4B 10 42 0F 11 04 00 42 0F 11 4C 00 10 B0 01 EB 02 32 C0 4D "
+        "85 F6 74 3D 84 C0 74 0B 48 8B CD E8";
+    g_find_slot = reinterpret_cast<FindSlotFn>(emf::find_pattern(kFill, 0x10, true));
+    g_new_entry = reinterpret_cast<NewEntryFn>(emf::find_pattern(kFill, 0x86, true));
+    return g_find_slot && g_new_entry;
 }
 
 // The source items' data sizes, from the game's data index (enshrouded.kfc / enshrouded_server.kfc): a record's size
@@ -4285,15 +4346,17 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
         load_texture_slots();  // (2026-11-30) FlameKit's own textures: before the game reads any
-        if (!g_new_contents.empty()) {  // (2026-11-30 17:45) FlameKit's new textures: entries in the game's content index
-            const bool ct = hook_content_table();
-            say(ct ? fklog::kInfo : fklog::kWarn, "hooks (this game): content index %s", ct ? "on" : "OFF (FlameKit's new textures are missing)");
-        }
-        const bool reads = (icons || g_tex_ready.load()) &&
+        // (2026-11-30 17:45) FlameKit's new textures and (18:05) its own icons: entries in the game's content index
+        const bool hook_ok_content_table = hook_content_table();
+        say(hook_ok_content_table ? fklog::kInfo : fklog::kWarn, "hooks (this game): content index %s",
+            hook_ok_content_table ? "on" : "OFF (FlameKit's own textures and icons are missing)");
+        const bool reads = (icons || g_tex_ready.load()) && hook_ok_content_table &&
                            hook_import("ReadFile", reinterpret_cast<void*>(&read_detour), reinterpret_cast<void**>(&g_read)) &&
                            hook_import("GetQueuedCompletionStatus", reinterpret_cast<void*>(&gqcs_detour), reinterpret_cast<void**>(&g_gqcs));
         say(fklog::kInfo, "hooks (this game): names %s, icons %s, picture reads %s", names ? "on" : "OFF", icons ? "on" : "OFF", reads ? "on" : "OFF");
-        if (reads && icons) std::thread([] { fklog::guarded("blocks icon", find_donor); }).detach();
+        const bool lists = icons && find_icon_list_functions();
+        if (icons && !lists) say(fklog::kWarn, "hooks (this game): the UI texture list's functions were not found: the blocks show their sources' icons");
+        if (reads && lists && hook_ok_content_table) std::thread([] { fklog::guarded("blocks icon", find_donor); }).detach();
         else g_donor_state = 2;
         if (!reads) g_tex_ready = false;
     }

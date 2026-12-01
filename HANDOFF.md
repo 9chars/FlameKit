@@ -143,8 +143,19 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   Amethyst Block"). So every texture of FlameKit's is a NEW content entry (the content index way above); never swap the
   bytes of an existing game texture. 17:51 (DLL 2a77bc08, fk_textures.bin 3fe4b056): the Amethyst Block (214) is an own
   material like 215 (template 134 white: its data / patch points only; 5 new textures, no emissive; a field without
-  FlameKit's texture keeps the template's), the white slots are no longer touched. OPEN: the ICONS still borrow unused
-  items' icon slots (custom_blocks.cpp "icons": find_donor, g_donors) - told the owner, his answer pending. Reason NOT known yet;
+  FlameKit's texture keeps the template's), the white slots are no longer touched.
+  **OWNER 17:57: "move them. move everything NO BORROWED GRAPHIC SLOTS NO BORROW ICON SLOTS NOTHING DO NOT DO THAT SHIT. I
+  have been SUPER CLEAR".** ICONS, 18:02 (DLL see git log): every FlameKit icon (blocks, tab, shapes, big kinds) has its
+  OWN UI texture key (GUID from FNV of "FlameKit icon <name>", checked against every UiTexture key), its OWN
+  UiTextureResource (56 B, a game icon record of the same size as the pattern: content key replaced, no name) and its
+  OWN content entry (place kVirtualBase + 0x10000000 + i*0x80000 in enshrouded_000.dat; bytes = block_icons.h). The
+  content index copy is rebuilt when entries are added (g_ct_version). The game's UI texture manager (tex lookup
+  0x140a4e6d0, rcx = manager): map at +0x3548 {bits +8, cap +0x10, keys +0x28 (32 B), values +0x40 (entry index u32),
+  count +0x54}, entries +0x3538 (80 B: handle +0x2c, data {ptr, size, flags} +0x30, used by 0x140a562e0 without
+  resolving when set), filled at start by 0x140a56180 (find_slot 0x140189020, new entry 0x140a423b0; pool has 128
+  spare; +0x36c0 = 1 when filled). ensure_icon_entry() inserts FlameKit's key the same way and sets +0x30 to its own
+  record, on the first lookup of that icon. The unused items' icon slots are NOT used any more (find_donor now makes the
+  own icons; the name stayed). NOT TESTED YET. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
