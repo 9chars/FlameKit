@@ -71,6 +71,7 @@ namespace {
 constexpr const char* kMod = "flamekit blocks";
 
 constexpr int kLastGameBuildingMaterial = 212;  // the game's building materials: 128-212 (2026-11-30)
+constexpr uint32_t kIceMaterial = 252;  // (19:05) the Ice Block's own number (255 is not usable: see build_ice_table)
 constexpr uint32_t kTypeItemInfo = 0xb5ce8765u, kTypeUiTexture = 0xf9e86997u, kTypeItemRegistry = 0x72ab39b6u,
                    kTypeUiBundle = 0xfef918b8u;
 
@@ -202,16 +203,17 @@ Block kBlocks[] = {
     {"df5e9432-55a8-4cc8-bbf6-de04c7fa587f", "a7f4dbd8-c1ad-4e28-826e-6ddc6829562b", "f2577a88-ff8b-4b41-8887-c9bf6f3f6c0a",
      "Build_TerrainMaterial_Celesthium_FK", "Celesthium Rock", "62e33c3d-041f-4435-b58f-de8c58184cbd",
      "4dbf4255-4ca6-409d-9cbc-1c9b3a1ade3e", 115, kCelesthiumInputs, 2, 19, "5eb0a2b8-b0e6-4b0b-b7c9-8c4642bf6f67", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
-    // (2026-11-30 18:47, owner "move them to the end": FlameKit's own material numbers count down from 255 so the game's
-    // new ones, which grow up from 212, reach them last: the Ice Block 255, the Amethyst Block 254, the Amethyst
-    // Obsidian Block 253; they were 213, 214, 215 before)
+    // (2026-11-30 18:47, owner "move them to the end": FlameKit's own material numbers are at the top so the game's new
+    // ones, which grow up from 212, reach them last: the Amethyst Block 254, the Amethyst Obsidian Block 253, the Ice
+    // Block 252 (it was on 255 at 18:47-19:03: no texture, "the graphics are tweaking out": 255 is never a material);
+    // they were 213, 214, 215 before)
     // (owner 2026-11-30 12:15 "I would like to add an ice block (not terrain) based off the ice texture in the game",
     // 12:17 "lets try just C first": coldheights ice1 base; 12:35 "I don't want to reuse an existing one") a building
     // block of its own material number 213 (the game's building materials end at 212; see "material 213" below): a copy
     // of the Granite block (T5, the same region); its material definition (sounds, physics) is Granite's (6dbedd17)
     {"c205282b-1500-456c-aedd-cb7d8121dabb", "b652b352-e702-48f7-a5f7-4902ad2738ab", "b684cd25-59a7-4a22-bf1f-f5b6b67ccb9a",
      "Block_T5_Ice_FK", "Ice Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
-     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 255, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", kIceMaterial, kIceInputs, 1, 20, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     // (owner 2026-11-30 16:51 "lets try the Amethyst Geode one", 17:12 "Amethyst Block -- x3 Amethyst makes 100 block")
     // a building block of its own material number 214 with a texture FlameKit made (tools/content/fk_textures): see
     // "FlameKit's own textures" below (new entries in the game's content index; drawn like the unused white material,
@@ -3959,10 +3961,12 @@ int64_t tex_named(const uint8_t* r, size_t size, size_t blk, const std::string& 
     return -1;
 }
 uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
-    // (2026-11-30 18:47, owner: "move them to the end") FlameKit's own materials count down from 255 (the Ice Block 255,
-    // the Amethyst Block 254, the Amethyst Obsidian Block 253): the game's own grow up from 212, so it reaches them
-    // last. The table then has 128 materials (the ones between are empty).
-    constexpr uint32_t kGameLayers = kLastGameBuildingMaterial + 1 - 128, kLayer = 255 - 128, kWhite = 134 - 128;
+    // (2026-11-30 18:47, owner: "move them to the end") FlameKit's own materials are at the top (the game's own grow up
+    // from 212, so it reaches them last): the Amethyst Block 254, the Amethyst Obsidian Block 253, the Ice Block 252.
+    // (19:03 owner: the Ice Block on 255 had no texture and "the graphics are tweaking out", 254 and 253 fine: 255 is
+    // the game's own marker, never a material. Ice moved to 252.) The table gets materials up to the highest (the ones
+    // between are empty).
+    constexpr uint32_t kGameLayers = kLastGameBuildingMaterial + 1 - 128, kLayer = kIceMaterial - 128, kWhite = 134 - 128;
     const uint8_t* g = g_ice.gnd.data();
     const size_t gs = g_ice.gnd.size();
     if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
@@ -3975,9 +3979,13 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     // has (emissive, albedo, roughness, normal, height, ao: the template's records with FlameKit's content keys and names;
     // a field FlameKit gives none of, and metallic and reflectance, keep the template's), one feedback for them
     std::vector<const OwnMaterial*> own;
+    uint32_t top = kLayer;
     for (const OwnMaterial& m : g_own_materials)
-        if (m.material > kLastGameBuildingMaterial && m.material < 255) own.push_back(&m);
-    const uint32_t layers_new = kLayer + 1;
+        if (m.material > kLastGameBuildingMaterial && m.material < 255 && m.material != kIceMaterial) {
+            own.push_back(&m);
+            top = std::max(top, m.material - 128);
+        }
+    const uint32_t layers_new = top + 1;
     uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
     const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
                   fp = rel_at(b, n, 4 + 0x24, &fn);
@@ -4189,7 +4197,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
     std::memcpy(nb, &layers_new, 4);
     *out_size = total;
-    say(fklog::kInfo, "own materials (Ice 255 and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
+    say(fklog::kInfo, "own materials (Ice 252 and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
         own.size(), n, total, pk - pn, own_tex, layers_new);
     return nb;
 }
