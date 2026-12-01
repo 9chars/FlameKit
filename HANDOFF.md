@@ -236,7 +236,8 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   the fix"; DLL 84fbb2b9, both mod folders, old .old_2104a): ensure_all_icons puts every FlameKit icon into the list
   at the first UI texture lookup once +0x36c0 is 1, per manager, and again when the entries array (+0x3538) changes
   (emptied or moved); each block's icon is also put under the block item's own GUID (a second entry, same record), so
-  a lookup that does not come through tex_detour finds it too. The diag is removed. NOT TESTED YET.
+  a lookup that does not come through tex_detour finds it too. The diag is removed. Tested 21:08: all 52 icons in at
+  21:08:51 (before the world loaded); owner 21:17, bag opened first: "they all look like they are there". DONE.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
