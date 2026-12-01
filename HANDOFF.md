@@ -3837,3 +3837,22 @@ list into a fixed 64-entry array). TerrainMaterials = 56 game entries + 18 Flame
 most 64 (BuildingDefaultMaterials is at 63: 61 game + 2 FlameKit). ensure_pools now never goes past 64 and logs the
 blocks left out. Ground items that fit: Lava, Coal, Obsidian, Amber, Salt, Flintstone, Amethyst, Clay (8). Local game and
 server DLL 712e5e90 (not released). Open: how to show more ground materials (owner's choice).
+
+## The 256 material limit (research 2026-11-30 21:22, owner: "are you sure there isn't another byte involved")
+- The game's own type data (ctypes.json): VoxelMaterialId 1 byte (typedef); BuildingMaterialId {BuildingMaterialType
+  value} 1 byte; TerrainMaterialId 1 byte. No companion field anywhere they are stored: NetworkGrowth {voxelMaterialId u8,
+  customGrowthLimit u8}, ChangeVoxelData.placeVoxelMaterialId u8, MaterialCrosshairSelection.materialId,
+  ClientCursor(Input).hoveredVoxelMaterialId, MovementCollisionResults.groundVoxelTypeId, VoxelRequirement.soilMaterialId,
+  Building/TerrainTerraformingConfig. Every table keyed by material has 256 entries: VoxelWorldResource.materialGuids
+  StaticArray<Guid,256> (+0x1c), VoxelMaterialWaterBehaviours (3 x 256), VoxelMaterialFeedbackIdList uint32[256],
+  StaticArray<MaterialFeedbackId,256>. ReservedMaterialId: Empty 0, Conservative 1, Dirt 2. The game's table
+  (VoxelWorldResource 509feadb, materialGuids at +28): 201 used, 0..212, only 1 free below 212; Granite's
+  SolidVoxelMaterial 6dbedd17 is number 192.
+- THE SAVE (server savegame/world0.ksd, magic SV2C; read from a copy): 15 records with magic S2BH (a header, a GUID,
+  counts) each followed by a full 256-entry material GUID table (4096 B) and then voxel data. All 15 tables equal the
+  game's table exactly, and 213..255 are ZERO in all of them (the server does not log "added in the voxel world": its
+  world table has no FlameKit entries). So saved world blocks carry their own number->GUID table: the game can map saved
+  numbers by GUID when it loads them (a palette), which is how it can change its own numbers between versions. NOT yet
+  read: the loading code that uses these tables (what happens to a saved number whose GUID is zero or unknown). That
+  decides whether FlameKit's blocks survive a game update that changes the table, and whether FlameKit could keep its
+  blocks by GUID (own GUIDs in the table) and so move them if the developers take 251-254. OPEN.
