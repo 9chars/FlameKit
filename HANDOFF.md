@@ -3854,6 +3854,20 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   world table has no FlameKit entries). So saved world blocks carry their own number->GUID table: the game can map saved
   numbers by GUID when it loads them (a palette), which is how it can change its own numbers between versions. NOT yet
   read at first; read 21:35 (server exe, addresses of this build):
+- THE SECOND BYTE (owner 21:48 "it would make sense for a second byte"): there is one per voxel, but it is the fill
+  amount. The loader's per-voxel loops (0x1408313d0, 0x140831a40) read voxels as 2-byte pairs from +0x240: byte 0
+  goes through remap[256] (u8 -> u8), byte 1 is left alone, and set to 0 when byte 0 becomes 0 (Empty): the fill of
+  an empty voxel. Every material number field in the type data is 1 byte (VoxelMaterialId, BuildingMaterialId,
+  TerrainMaterialId, ChangeVoxelData.placeVoxelMaterialId, NetworkGrowth, cursor/crosshair); 16/32-bit "material
+  index" fields are GPU draw data or feedback ids, not voxel materials.
+- HOW AN ITEM NAMES ITS MATERIAL: ItemInfo.equipment.voxelData (ChangeVoxelData, +0x440): isBuildingVoxel +0x440,
+  placeVoxelMaterial (GUID of a SolidVoxelMaterial) +0x444, placeVoxelMaterialId (u8) +0x454. FlameKit's copies set
+  +0x444 = Granite's 6dbedd17 and +0x454 = their number. The server reads +0x454 in ~17 places and +0x444 in one
+  (0x1400bd04d, unclear). The game's data holds no SolidVoxelMaterial resource under Granite's GUID (only a tiny
+  VoxelWorldResource): the GUID is a name, the number does the work, the world table links the two.
+- PLAN for making FlameKit's materials work as the game expects: own GUID per material (item +0x444 and world table),
+  written on the server too; numbers picked at start from free slots (zero GUIDs in the game's table, never 0-2, never
+  255), the drawing / removal / item entries following the picked number. Test on a copy world first.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
   the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the
   current number of that GUID; NOT found -> 0 (Empty: those voxels vanish). The GUID -> number lookup (system+0x11c0,
