@@ -3880,7 +3880,9 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   GUIDs at 251-254 and the blocks come back. TESTED 22:18 (server and client both log "added in the voxel world"
   with the GUIDs, before the world loaded; no crash; no lookup by the new GUIDs happened); owner 22:22 "seems ok to
   me"; the server's own save at 22:22:33: all 15 saved tables carry the four GUIDs at 251-254, Granite once (192).
-  Still to see: a restart loading that save (the loader finding the GUIDs) brings the blocks back.
+  22:24 restart loading that save (the loader finding the GUIDs): owner 22:31 "seems normal". STAGE 1 DONE.
+  Stage 2 (picking free numbers at start so FlameKit can move a material the developers take) OPEN. Restoring a
+  world copy after testing (owner 22:03): ask the owner which copy when testing is over.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
   the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the
   current number of that GUID; NOT found -> 0 (Empty: those voxels vanish). The GUID -> number lookup (system+0x11c0,
