@@ -206,7 +206,14 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   stretched along a random axis, sizes 4-42 px, many small, few big; the higher one shows where they overlap),
   light from the upper left baked into the albedo, darker and brighter areas, a few milky crystals, sparse white
   glints on facets facing the light, near-black gaps with grey specks. Tiles (checked 2x2). Icon redone. DLL
-  600ebf2a + fk_textures.bin d5f4573e in both mod folders (old ones .old_2003a / .old_2003). NOT TESTED YET.
+  600ebf2a + fk_textures.bin d5f4573e in both mod folders (old ones .old_2003a / .old_2003). Tested 20:06: loads, no crash; owner 20:10
+  "that looks good".
+  20:14 Amethyst Block as a flat cut stone (owner 20:10 "that looks good, but can you make it look like a flat cut
+  stone?"): a polished slab: the crystal cross-sections as angular grains (same hexagon placement, 9000, sizes 8-90),
+  faint growth bands near each grain's outline, clouding, deep violet to lavender, milky quartz, a blurred copy under
+  the colour for depth, thin pale or dark lines between grains, faint polish scratches; flat normal, glossy. The
+  geode version is git 4cb6809. Icon redone. DLL 9c169b71 + fk_textures.bin 1933764c in both mod folders (old ones
+  .old_2014a / .old_2014). NOT TESTED YET.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
