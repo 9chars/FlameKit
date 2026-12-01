@@ -134,6 +134,12 @@ struct Block {
     uint8_t dg[16]{};
     uint32_t desc_id = 0;
     mutable std::atomic<uint32_t> src_desc_id{0};
+    // (2026-11-30 22:02, owner: make FlameKit's materials work as the game expects) a block of its own material number
+    // has its own material GUID (kOwnMaterialGuids): in its item (+0x444) and in the voxel world's table, on the server
+    // too, so saves name its voxels by that GUID (the game's loader then finds them by GUID: see world_materials).
+    // mg stays the material whose resources the game is given for it (Granite's): see own_material_key.
+    uint8_t omg[16]{};
+    bool has_omg = false;
 };
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
@@ -239,6 +245,20 @@ Block kBlocks[] = {
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 251, kJadeMarbleInputs, 2, 23, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
+// (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
+// blocks' voxels by these (never change one, never reuse one for another block). The game's saved world blocks each
+// carry a number -> GUID table, and its loader (server 0x140830e30) maps a saved number to the current number of its
+// GUID (an unknown GUID -> Empty, a zero GUID -> the same number); until 22:02 FlameKit wrote Granite's GUID here on
+// the client only (the server's table had zeros), which a hosting client would have saved as Granite.
+struct OwnMaterialGuid {
+    const char *debug_name, *guid;
+};
+const OwnMaterialGuid kOwnMaterialGuids[] = {
+    {"Block_T5_Ice_FK", "f1a3c7e2-5b04-4d8e-9a61-2c7b3e90d4f1"},
+    {"Block_T5_Amethyst_FK", "a7d2e915-3c48-4f06-b8e2-6d1f0a4c9b37"},
+    {"Block_T5_Amethyst_Obsidian_FK", "c4e8b2a6-9f13-4d57-8a0c-1e6d5b3f7a92"},
+    {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14"},
+};
 
 // (owner 2026-11-29 08:33 "lets add "FlameKit -- Blocks" and "FlameKit -- Ground Materials""; 08:35 a new tab) The
 // station's crafting menu gets a tab of its own, "FlameKit" (after the station's own tabs), with two sections: "Blocks"
@@ -565,7 +585,7 @@ uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     std::memcpy(it + 0x48, b.ng, 16);                  // name (a loca tag: FNV-1a of this GUID)
     b.src_desc_id = fnv(src + 0x68, 16);               // (the source's description: the start of this one's)
     std::memcpy(it + 0x68, b.dg, 16);                  // description: its own (the loca hooks below give its text)
-    std::memcpy(it + 0x444, b.mg, 16);                 // equipment.voxelData.placeVoxelMaterial
+    std::memcpy(it + 0x444, b.has_omg ? b.omg : b.mg, 16);  // equipment.voxelData.placeVoxelMaterial (its own, 22:02)
     it[0x454] = b.material;                            // equipment.voxelData.placeVoxelMaterialId
     std::memcpy(it + at, b.debug_name, name_len + 1);  // debugName (what EMF's "items" and "give" use)
     set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
@@ -2548,6 +2568,18 @@ KeyLookup g_key_lookup = nullptr, g_key_impl = nullptr;
 // own lookup (system +0x7d8); other places call that directly. It is hooked too, the first time the thunk runs.
 bool remap_key(const uint8_t* key, uint8_t* k) {
     if (!key) return false;
+    // (2026-11-30 22:02) a lookup of a FlameKit material GUID (any type) gets the resources of the material it is drawn
+    // and played like (mg, Granite's): the GUID only names FlameKit's voxels in the world table and in saves
+    for (const Block& b : kBlocks)
+        if (b.has_omg && std::memcmp(key, b.omg, 16) == 0) {
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 30)
+                say(fklog::kInfo, "material %u: key lookup for its own material GUID (type %08x) answered with %s", b.material,
+                    *reinterpret_cast<const uint32_t*>(key + 16), emf::guid_to_text(b.mg).c_str());
+            std::memcpy(k, key, 24);
+            std::memcpy(k, b.mg, 16);
+            return true;
+        }
     for (const BigShape& bs : kBig)
         if (!terrain_kind(bs.kind) && std::memcmp(key, bs.mg, 16) == 0) {
             static std::atomic<int> said{0};
@@ -2594,15 +2626,16 @@ void world_materials(uint8_t* w, uint64_t size) {
     for (const Block& bl : kBlocks) {
         if (bl.material <= kLastGameBuildingMaterial) continue;
         uint8_t* g = w + 0x1c + bl.material * 16;
-        if (std::memcmp(g, bl.mg, 16) == 0) continue;
+        const uint8_t* mine = bl.has_omg ? bl.omg : bl.mg;  // (22:02) its own material GUID
+        if (std::memcmp(g, mine, 16) == 0) continue;
         if (std::memcmp(g, zero, 16) != 0) {
             say(fklog::kWarn, "material %u: the voxel world already has a material there (%s): %s not added", bl.material,
                 emf::guid_to_text(g).c_str(), bl.debug_name);
             continue;
         }
-        const bool ok = emf::api()->write_memory && emf::api()->write_memory(g, bl.mg, 16);
-        say(ok ? fklog::kInfo : fklog::kWarn, "material %u: %s in the voxel world (%s)", bl.material, ok ? "added" : "could NOT be added",
-            bl.debug_name);
+        const bool ok = emf::api()->write_memory && emf::api()->write_memory(g, mine, 16);
+        say(ok ? fklog::kInfo : fklog::kWarn, "material %u: %s in the voxel world (%s, material GUID %s)", bl.material,
+            ok ? "added" : "could NOT be added", bl.debug_name, emf::guid_to_text(mine).c_str());
     }
 }
 void* resolve_detour(void* out, void* system, uint32_t handle) {
@@ -4373,6 +4406,9 @@ bool parse_all() {
         b.desc_id = fnv(b.dg, 16);
         b.src_id = fnv(b.sg, 16);
         b.like_id = b.src_id;
+        for (const OwnMaterialGuid& o : kOwnMaterialGuids)
+            if (std::strcmp(o.debug_name, b.debug_name) == 0 && b.material > kLastGameBuildingMaterial)
+                b.has_omg = emf::parse_guid(o.guid, b.omg);
         if (b.recipe_like) {
             uint8_t lg[16];
             if (!emf::parse_guid(b.recipe_like, lg)) return false;
@@ -4490,6 +4526,14 @@ bool fk_custom_blocks_load(bool dedicated) {
         "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3",
         reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
     say(own ? fklog::kInfo : fklog::kWarn, "removing: FlameKit's building blocks %s", own ? "give themselves back, one per voxel" : "could NOT be changed (a game update?): 20 voxels give one");
+    if (dedicated) {
+        // (2026-11-30 22:02) the server saves the world: its voxel world table gets FlameKit's own material GUIDs too
+        // (world_materials, through the resource resolve hooked from the key lookup), so saves name FlameKit's voxels
+        const bool keys = emf::hook_pattern("flamekit: resource key lookup (blocks)",
+            "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 D8 07 00 00 FF D0",
+            reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
+        say(keys ? fklog::kInfo : fklog::kWarn, "hooks (this server): resource key lookup %s", keys ? "on (own material GUIDs in the world table)" : "OFF (saves name FlameKit's voxels by number only)");
+    }
     if (!dedicated) {
         const bool names = emf::hook_pattern("flamekit: item names (blocks)",
             "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "

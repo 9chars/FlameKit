@@ -3868,6 +3868,16 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
 - PLAN for making FlameKit's materials work as the game expects: own GUID per material (item +0x444 and world table),
   written on the server too; numbers picked at start from free slots (zero GUIDs in the game's table, never 0-2, never
   255), the drawing / removal / item entries following the picked number. Test on a copy world first.
+- STAGE 1 BUILT 22:05 (owner 22:02 "ok"; DLL 3b116a9f, both mod folders, old .old_2205a): kOwnMaterialGuids, one
+  PERMANENT material GUID per own-number block (Ice f1a3c7e2-5b04-4d8e-9a61-2c7b3e90d4f1, Amethyst
+  a7d2e915-3c48-4f06-b8e2-6d1f0a4c9b37, Amethyst Obsidian c4e8b2a6-9f13-4d57-8a0c-1e6d5b3f7a92, Jade Marble
+  e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14): in the item (+0x444) and the world table (world_materials); a resource key
+  lookup of one (any type) is answered with Granite's (mg) in remap_key; the key lookup (and so the resolve) is now
+  hooked on the server too. Numbers stay 251-254 (stage 2, picking free numbers at start, later). Test on the
+  current world, NO backup (owner 22:03 "you can just use the current test world? restore a new copy after all the
+  testing is done?", 22:04 "I dont want to save the current world"). Check: the server logs "added in the voxel
+  world" with the GUIDs; blocks place, show, sound and remove; after a save + restart the saved tables carry the
+  GUIDs at 251-254 and the blocks come back. NOT TESTED YET.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
   the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the
   current number of that GUID; NOT found -> 0 (Empty: those voxels vanish). The GUID -> number lookup (system+0x11c0,
