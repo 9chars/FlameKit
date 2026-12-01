@@ -24,9 +24,9 @@ X=(x+wx)%N; Y=(y+wy)%N
 d1,d2,idx=voronoi(K,1,X,Y)
 edge=d2-d1                                         # (like the sample: flares into wedges where plates meet)
 n1=fnoise(2.2,2); n2=fnoise(1.6,3); n3=fnoise(3.0,4); nf=fnoise(1.2,5); n4=fnoise(2.6,6)
-crack=np.exp(-((edge+(n1-0.5)*14)**2)/(10+14*n2))  # jagged width, as the sample
+crack=np.exp(-(((edge+(n1-0.5)*14)**2)/(10+14*n2))**1.6)  # jagged width, as the sample; steeper edge (19:33 "pull it in a bit and maybe a tiny sharper")
 heat=np.clip(crack*(0.5+1.0*n3),0,1.6)
-halo=np.exp(-(edge/(18+20*n2))**2)*(0.2+0.6*n3)
+halo=np.exp(-(edge/(9+10*n2))**2)*(0.15+0.45*n3)   # tighter glow around the cracks (19:33)
 # fine inner cracks inside the plates (a second, smaller net, faint)
 e1,e2,_=voronoi(520,9,(x+wy*0.6)%N,(y+wx*0.6)%N)
 fine=np.exp(-((e2-e1)+(nf-0.5)*3)**2/2.5)*np.clip((n4-0.45)*2.2,0,1)
