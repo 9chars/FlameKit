@@ -94,6 +94,9 @@ const Input kIceInputs[] = {{"1e063ee2-9707-4e5f-a919-6b50df247453", 1}};  // Ic
 const Input kAmethystBlockInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 3}};  // Material_T5_Amethyst
 // (owner 2026-11-30 17:37 "1x Amethyst and 5x Obsidian")
 const Input kAmethystObsidianInputs[] = {{"d8fe3777-ae68-408c-b242-bee90a915731", 1}, {"c6283555-6ee3-4e53-91ac-280c316968a5", 5}};  // Amethyst, Obsidian
+// (owner 2026-11-30 20:33 "3x Blackmire Stone + 1x Green Vitriol Dust"; the amount is the Granite source recipe's, 100)
+const Input kJadeMarbleInputs[] = {{"cb1c819a-fe73-4e5c-afec-fdb505b401f4", 3},   // Blackmire Stone (Build_TerrainMaterial_T2_Stone_Talltree)
+                                   {"71de922f-a46d-4979-bb5c-ec5df0ce415b", 1}};  // Green Vitriol Dust (Material_T6_Green_Vitriol_Dust)
 // (owner 2026-11-29 10:53 "the recipes for each should just be 1 resource of the item to make 10 of the resource") the
 // item digging the material gives (its terrainConfigs terrainItem), 1 for 10 (the pattern recipe's amount); 11:00 "lets
 // also add 3 stone to each of the new materials": and 3 Stone (Build_TerrainMaterial_T1_Stone)
@@ -228,6 +231,12 @@ Block kBlocks[] = {
     {"0b6a5e7c-3f2d-4a8e-9c41-7d2e5f8a1b36", "5e1c9d42-8a7b-4f63-b2d0-91c4e7a3f528", "c7d4a2e9-6b1f-4e85-a3c7-2f9b8d6e4a10",
      "Block_T5_Amethyst_Obsidian_FK", "Amethyst Obsidian Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 253, kAmethystObsidianInputs, 2, 22, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-11-30 20:29 "I think a Jade Marble Block would be a good next one to try", 20:33 "Polished, like the
+    // Amethyst") material 251: polished jade-green marble, FlameKit's own textures (jade_marble.py), drawn like the
+    // unused white material (134) as the Amethyst Block; a copy of the Granite block (its sounds and physics)
+    {"e72c11b2-098e-4e5e-9438-e62535125663", "84afa549-7493-4602-8452-15edb29360ca", "d6ab18fc-3510-4d5a-93dd-2e0ff69a748d",
+     "Block_T5_Jade_Marble_FK", "Jade Marble Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 251, kJadeMarbleInputs, 2, 23, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 
@@ -3058,6 +3067,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kIceIcon256, 0, sizeof kIceIcon256},  // 20: the Ice Block
                            {nullptr, kAmethystBlockIcon256, 0, sizeof kAmethystBlockIcon256},  // 21: the Amethyst Block
                            {nullptr, kAmethystObsidianIcon256, 0, sizeof kAmethystObsidianIcon256},  // 22: the Amethyst Obsidian Block
+                           {nullptr, kJadeMarbleIcon256, 0, sizeof kJadeMarbleIcon256},  // 23: the Jade Marble Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3100,7 +3110,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 23;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 24;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -3144,7 +3154,9 @@ std::atomic<int> g_donor_state{0};  // 0 searching, 1 done (see each donor's siz
 using TexLookup = void* (*)(void* mgr, const uint8_t* key, uint32_t flag);
 TexLookup g_tex = nullptr;
 bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32);  // (below: FlameKit's own icons)
+void icon_lookup_diag(void* mgr, const uint8_t* key, uint32_t flag);  // (below: TEMPORARY, the bag's icons)
 void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
+    if (key) icon_lookup_diag(mgr, key, flag);
     if (g_ok.load() && key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeUiTexture) {
         if (std::memcmp(key, g_tab_icon, 16) == 0) {  // the FlameKit tab's icon: its slot, or the Blocks tab's icon
             alignas(16) uint8_t k[32];
@@ -3876,6 +3888,50 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
     g_icon_in[bi] = true;
     say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entry %u)", donor_name(bi), vals[slot]);
     return true;
+}
+// (2026-11-30 20:43, TEMPORARY) owner: "the icons for the bag item tiles are all missing for the FlameKit materials"
+// (all with own icons; the build menu shows them). This run, the bag never asked the hooked lookup for the rocks'
+// item GUIDs as UI textures (no "own icon is in the list" for them). Logged here: every lookup the game's list does not
+// have (once per key, at most 120), and every lookup with a FlameKit block's GUID, its source's or its own icon's, of
+// any type (once per key). Remove when the bag's icons are found.
+std::mutex g_icon_diag_mx;
+std::vector<std::array<uint8_t, 24>> g_icon_diag_seen;
+void icon_lookup_diag(void* mgr, const uint8_t* key, uint32_t flag) {
+    if (!g_ok.load() || !g_find_slot || !mgr) return;
+    uint8_t* m = static_cast<uint8_t*>(mgr);
+    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1) return;  // the game's own keys not in yet
+    const char* ours = nullptr;
+    for (int i = 0; i < kBlockCount && !ours; ++i) {
+        if (std::memcmp(key, kBlocks[i].g, 16) == 0) ours = "block";
+        else if (std::memcmp(key, kBlocks[i].sg, 16) == 0) ours = "block's source";
+        else if (g_donors[i].size && std::memcmp(key, g_donors[i].guid, 16) == 0) ours = "block's own icon";
+    }
+    uint8_t* map = m + 0x3548;
+    alignas(16) uint8_t k[32] = {};
+    std::memcpy(k, key, 24);
+    const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
+    const uint64_t slot = g_find_slot(map, k);
+    bool found = false;
+    if (slot < cap) {
+        const uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
+        const uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
+        found = ((bits[slot >> 6] >> (slot & 63)) & 1) && std::memcmp(keys + slot * 32, k, 24) == 0;
+    }
+    if (found && !ours) return;
+    std::array<uint8_t, 24> id{};
+    std::memcpy(id.data(), key, 24);
+    std::lock_guard<std::mutex> l(g_icon_diag_mx);
+    if (g_icon_diag_seen.size() >= 120) return;
+    for (const auto& e : g_icon_diag_seen)
+        if (e == id) return;
+    g_icon_diag_seen.push_back(id);
+    char g[40];
+    const uint8_t* b = key;
+    snprintf(g, sizeof g, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[3], b[2], b[1], b[0], b[5],
+             b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+    say(fklog::kInfo, "icon diag: lookup %s type %08x +0x14 %08x flag %u: %s%s%s", g, *reinterpret_cast<const uint32_t*>(key + 16),
+        *reinterpret_cast<const uint32_t*>(key + 20), flag, found ? "in the list" : "NOT in the list", ours ? ", FlameKit's: " : "",
+        ours ? ours : "");
 }
 bool find_icon_list_functions() {
     // the game's own filling of the list (0x140a56180): its find_slot call and its new-entry call

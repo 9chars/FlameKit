@@ -214,6 +214,22 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   the colour for depth, thin pale or dark lines between grains, faint polish scratches; flat normal, glossy. The
   geode version is git 4cb6809. Icon redone. DLL 9c169b71 + fk_textures.bin 1933764c in both mod folders (old ones
   .old_2014a / .old_2014). Tested 20:17: loads, no crash; owner 20:20 "yeah that looks pretty good".
+  20:50 JADE MARBLE BLOCK (owner 20:29 "I think a Jade Marble Block would be a good next one to try"; 20:33 recipe
+  "3x Blackmire Stone + 1x Green Vitriol Dust" (100 blocks: the Granite source recipe's amount), look "Polished, like
+  the Amethyst"): Block_T5_Jade_Marble_FK, material 251 (template 134, white, as the Amethyst), icon kIcons[23]
+  (kShapeIconIndex now 24). Blackmire Stone = cb1c819a-fe73-4e5c-afec-fdb505b401f4 (debug name
+  Build_TerrainMaterial_T2_Stone_Talltree!), Green Vitriol Dust = 71de922f-a46d-4979-bb5c-ec5df0ce415b. HOW TO FIND AN
+  ITEM BY ITS ENGLISH NAME: loca_en.bin records are 24 B from 0x20 {u32 key, u32 rel (string at record+4+rel), u32
+  len, ...}; an ItemInfo's name key = FNV-1a 32 of the 16 bytes at ItemInfo+72 (the name field); iconImage is at +1388.
+  Texture jade_marble.py (2048 px: clouds, ridged-noise veins of varying width and strength on warped space, soft bands,
+  depth, polish scratches; flat, glossy). fk_textures.bin 1b2bc9be (39.3 MB, sent to the PC in three parts), DLL
+  a2275d80, both mod folders (old ones .old_2050a / .old_2050). NOT TESTED YET.
+  BAG ICONS (owner 20:43 "the icons for the bag item tiles are all missing for the FlameKit materials", every block with
+  an own icon; the build menu shows them): the 20:17 run never had the bag ask the hooked UI texture lookup
+  (0x140a4e6d0, the only code probing the list at +0x3548) for the rocks' item GUIDs as UI textures. TEMPORARY in the
+  20:50 DLL: icon_lookup_diag logs "icon diag:" lines: each lookup the list does not have (once per key, at most 120)
+  and each lookup with a block's, its source's or its own icon's GUID of any type. Next: the owner opens the bag, read
+  the client log, fix, remove the diag. OPEN.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
