@@ -3888,10 +3888,13 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   255), else it is left out (material 0: no item, no world entry). fk_textures.bin still names materials by the
   wished-for number: load_texture_slots maps them to the picked ones. build_ice_table uses g_last_game and the Ice
   Block's picked number (ice_material()); its layer count is at least the game's. TEST SWITCH:
-  fk_test_taken_material.txt next to the DLL lists numbers to treat as the game's. NOW IN BOTH MOD FOLDERS with "251"
-  (Jade should go to 250 and its saved blocks follow its GUID); DELETE BOTH after the test. Remaining risk: the
-  templates (134 white, 175 Red Luminescent) are game numbers; if an update renumbers the game's own materials the
-  textures would follow the wrong template. NOT TESTED YET.
+  fk_test_taken_material.txt next to the DLL lists numbers to treat as the game's. TESTED: 22:40 with "251" in both
+  folders: server and client both moved Jade to 250 (textures, item, recipe, removal, icon followed), the save that
+  named Jade at 251 by GUID loaded, owner 22:48 "it looks working"; 22:49 the file renamed to
+  fk_test_taken_material.txt.off in both folders (ignored), 22:50 restart: Jade back on 251 from the save that named it
+  at 250, owner 22:53 "looks all the same". STAGE 2 DONE. Remaining risk: the templates (134 white, 175 Red
+  Luminescent) are game numbers; if an update renumbers the game's own materials the textures would follow the wrong
+  template. Also: with no free number left a block is left out (the game's own numbers reaching 252+).
   (stage 2 was:) picking free numbers at start so FlameKit can move a material the developers take. Restoring a
   world copy after testing (owner 22:03): ask the owner which copy when testing is over.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
