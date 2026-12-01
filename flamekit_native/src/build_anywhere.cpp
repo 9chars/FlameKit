@@ -213,99 +213,6 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
     if (old != f) EMF_LOG(kMod, "bigger altar areas (%s): %s", side, f > 1.001f ? (f > 1.49f ? "on, 1.5x" : "on") : "off");
 }
 
-// (2026-12-01, owner 12:37 "test it, fix it, and then i'll decide") ALTAR SIZE LIST TEST. On build 1313305 stretching
-// the box in addZone broke placing blocks: the game now sizes each base's stored build data from the altar's own size
-// (BaseIdComponent.buildZoneSize, 160 m), not from the zone, so zone (240 m) and base data (160 m) disagreed. Here the
-// game's own list is made bigger instead: BalancingTable.buildzoneSizesPerAltarLevel (float3 per altar level: 0, 40, 80,
-// 120, 160, 160 m in 1313305's data), found by its values in the process memory (a thread, from the start until found,
-// at most 180 s) and multiplied by the factor (orig * factor, so changing the factor never compounds). While the list
-// was found, addZone's box is left as the game makes it. "off ba.altar_table" in fk_switches.txt = the old stretching.
-constexpr float kAltarSizes[18] = {0, 0, 0, 40, 40, 40, 80, 80, 80, 120, 120, 120, 160, 160, 160, 160, 160, 160};
-std::mutex g_tab_mx;
-std::vector<float*> g_tabs;              // the copies found (written only under g_tab_mx)
-std::atomic<bool> g_tab_found{false};    // the list was found: addZone does not stretch
-std::atomic<bool> g_tab_mode{false};     // the test is on (not switched off)
-float g_tab_now = 1.0f;                  // the factor the copies hold (under g_tab_mx)
-
-// Scans one memory range for the list (4-byte steps); SEH because the game frees memory while it loads.
-size_t scan_range(const uint8_t* lo, const uint8_t* hi, float** out, size_t room) {
-    size_t n = 0;
-    __try {
-        const uint32_t k40 = 0x42200000u;  // 40.0f
-        for (const uint8_t* p = lo; p + sizeof kAltarSizes <= hi && n < room; p += 4) {
-            if (*reinterpret_cast<const uint32_t*>(p + 12) != k40) continue;
-            if (std::memcmp(p, kAltarSizes, sizeof kAltarSizes) == 0) out[n++] = reinterpret_cast<float*>(const_cast<uint8_t*>(p));
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-    }
-    return n;
-}
-
-// Finds the list's copies in readable memory that is not a module's (FlameKit's own kAltarSizes is in its module).
-std::vector<float*> find_altar_tables() {
-    std::vector<float*> found;
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    auto* a = static_cast<uint8_t*>(si.lpMinimumApplicationAddress);
-    MEMORY_BASIC_INFORMATION mbi;
-    while (a < static_cast<uint8_t*>(si.lpMaximumApplicationAddress) && VirtualQuery(a, &mbi, sizeof mbi) == sizeof mbi) {
-        auto* next = static_cast<uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
-        const DWORD pr = mbi.Protect & 0xff;
-        const bool readable = pr == PAGE_READWRITE || pr == PAGE_READONLY || pr == PAGE_WRITECOPY ||
-                              pr == PAGE_EXECUTE_READWRITE || pr == PAGE_EXECUTE_READ;
-        if (mbi.State == MEM_COMMIT && readable && !(mbi.Protect & PAGE_GUARD) && mbi.Type != MEM_IMAGE) {
-            float* hits[8];
-            const size_t n = scan_range(static_cast<uint8_t*>(mbi.BaseAddress), next, hits, 8);
-            for (size_t i = 0; i < n && found.size() < 8; ++i) found.push_back(hits[i]);
-        }
-        if (next <= a) break;
-        a = next;
-    }
-    return found;
-}
-
-// Writes orig * f into every copy found (VirtualProtect where a copy is read-only); logged when it changes.
-void apply_altar_table(float f) {
-    std::lock_guard<std::mutex> lk(g_tab_mx);
-    if (g_tabs.empty() || f == g_tab_now) return;
-    for (float* t : g_tabs) {
-        DWORD old = 0;
-        const bool prot = VirtualProtect(t, sizeof kAltarSizes, PAGE_READWRITE, &old) != 0;
-        for (int i = 0; i < 18; ++i) t[i] = kAltarSizes[i] * f;
-        if (prot) VirtualProtect(t, sizeof kAltarSizes, old, &old);
-    }
-    EMF_LOG(kMod, "altar size list test: the game's altar sizes are now x%.2f (level 4: %.0f m) in %zu copies", f,
-            double(160.0f * f), g_tabs.size());
-    g_tab_now = f;
-}
-
-void start_altar_table_search() {
-    g_tab_mode = !fksw::off("ba.altar_table");
-    if (!g_tab_mode.load()) {
-        EMF_LOG(kMod, "altar size list test: switched off (ba.altar_table): addZone stretches the box as before");
-        return;
-    }
-    std::thread([] {
-        const DWORD t0 = GetTickCount();
-        for (int round = 0; GetTickCount() - t0 < 180000; ++round) {
-            std::vector<float*> f = find_altar_tables();
-            if (!f.empty()) {
-                {
-                    std::lock_guard<std::mutex> lk(g_tab_mx);
-                    g_tabs = f;
-                }
-                g_tab_found = true;
-                for (float* p : f) EMF_LOG(kMod, "altar size list test: found the game's altar sizes at %p (%u ms, round %d)", p,
-                                           unsigned(GetTickCount() - t0), round);
-                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);
-                return;
-            }
-            Sleep(100);
-        }
-        EMF_LOG(kMod, "altar size list test: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
-    }).detach();
-}
-
 using AddZoneFn = uint64_t (*)(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, int64_t* box, uint32_t entity,
                                uint8_t abandoned, void* base_id);
 AddZoneFn g_add_zone = nullptr;
@@ -918,15 +825,6 @@ uint64_t add_zone_detour(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, i
     // Only when FlameKit's zones are not added right after the list is emptied (g_clear_path).
     if (box && list == 0 && owner == 0 && !g_clear_path.load()) add_player_boxes(bzs, flag, entity);
     const float factor = g_factor.load();
-    if (g_tab_mode.load() && box && list == 0 && owner == 0) {  // (2026-12-01) the altar size list test: no stretching
-        static std::atomic<int> said{0};
-        if (said.fetch_add(1) < 40)
-            EMF_LOG(kMod, "altar size list test: zone of %u as the game made it: %.0f x %.0f x %.0f m (list %s)", entity,
-                    double(box[3] - box[0]) / 4294967296.0, double(box[4] - box[1]) / 4294967296.0,
-                    double(box[5] - box[2]) / 4294967296.0, g_tab_found.load() ? "found" : "not found yet");
-        altar_add(bzs, box);
-        return g_add_zone(bzs, list, flag, owner, box, entity, abandoned, base_id);
-    }
     if (g_altar_on.load() && factor > 1.001f && box && list == 0 && owner == 0) {
         int64_t big[6];
         for (int i = 0; i < 3; ++i) {
@@ -1794,7 +1692,6 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    start_altar_table_search();  // (2026-12-01) the altar size list test
     // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
     // ba.protect, ba.tick
     const bool al = !fksw::off("ba.addzone") && sig::hook(sig::kAddZone,
@@ -1917,14 +1814,12 @@ bool fk_build_anywhere_load(bool dedicated) {
                 read_list(L"free_build_server.txt", g_free_server, g_alt_server, "server");
                 read_spots("server");
                 read_factor(L"altar_size_server.txt", "server", kMaxFactor);
-                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);  // (2026-12-01) the altar size list test
                 if (void* bzs = w.singleton("BuildZoneSystem")) write_altar_areas(bzs);  // (0.15.443)
             }
         } else if (w.is_client()) {
             if (steps_client++ % 15 == 0) {
                 read_list(L"free_build_client.txt", g_free_client, g_alt_client, "this game");
                 if (!emf::server_world()) read_factor(L"altar_size_client.txt", "this game");  // a hosting game: the server's file counts
-                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);  // (2026-12-01) the altar size list test
             }
         }
     });
