@@ -3877,7 +3877,10 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   current world, NO backup (owner 22:03 "you can just use the current test world? restore a new copy after all the
   testing is done?", 22:04 "I dont want to save the current world"). Check: the server logs "added in the voxel
   world" with the GUIDs; blocks place, show, sound and remove; after a save + restart the saved tables carry the
-  GUIDs at 251-254 and the blocks come back. NOT TESTED YET.
+  GUIDs at 251-254 and the blocks come back. TESTED 22:18 (server and client both log "added in the voxel world"
+  with the GUIDs, before the world loaded; no crash; no lookup by the new GUIDs happened); owner 22:22 "seems ok to
+  me"; the server's own save at 22:22:33: all 15 saved tables carry the four GUIDs at 251-254, Granite once (192).
+  Still to see: a restart loading that save (the loader finding the GUIDs) brings the blocks back.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
   the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the
   current number of that GUID; NOT found -> 0 (Empty: those voxels vanish). The GUID -> number lookup (system+0x11c0,
