@@ -62,6 +62,7 @@
 #include "fk_log.hpp"
 #include "block_icons.h"
 #include "game_layout.hpp"
+#include "fk_sig.hpp"
 
 extern "C" {
 size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
@@ -502,15 +503,132 @@ bool set_rel(uint8_t* field, const void* data, uint32_t n) {
     return true;
 }
 
+// ---- the engine's own objects: their offsets read from the game's code (2026-12-01, plan A) ----
+// The registries, the hash maps, the UI texture list, the renderer's texture map, the build menu's rows and the
+// preview holder are engine objects: not in the game's type data. Their offsets are read from the instructions that
+// use them (game_sigs.inc: the captures) when FlameKit starts, and checked against each other (the five maps' layouts
+// must agree, a list's fields must be in their usual order); a part whose offsets are missing or do not agree stays OFF
+// (logged), never guessed. The values of build 1287369 are in game_sigs.inc and in the start-up report.
+struct Engine {
+    bool reg = false;      // the registries and the hash map layout (every block feature needs these)
+    bool rs = false;       // the resource system's two functions (the crafting menu, the key lookup)
+    bool icons = false;    // the UI texture list (FlameKit's own icons)
+    bool renderer = false; // the renderer's texture map (FlameKit's own textures)
+    bool rows = false;     // the build menu's rows (the 6m / 8m rows)
+    bool holder = false;   // the preview holder's cell list (big previews)
+    int reg_state = 0, reg_items = 0, reg_resmap = 0, reg_mats = 0, item_resource = 0;  // the item registry
+    int recipe_resource = 0, recipe_rs = 0, reg_recipes = 0, reg_workshops = 0;         // the recipe registry
+    int pool_resource = 0, reg_pools = 0, shape_resource = 0, reg_shapes = 0, reg_dig = 0;
+    int km_bits = 8, km_cap = 0x10, km_keys = 0x28, km_vals = 0x40, km_count = 0x54;     // a hash map's fields
+    int rs_request = 0, rs_get = 0;
+    int ui_icons = 0, ui_icons_state = 0, ui_icon_entries = 0;
+    int rnd_map = 0;
+    int menu_row = 0, menu_count_at = 0;
+    int holder_list = 0, holder_bits = 0;
+};
+Engine E;
+bool small_off(int64_t v, int64_t hi = 0x100000) { return v > 0 && v < hi; }
+// Reads and checks every engine offset (once, at start). The report (sig::report) shows every value.
+void engine_init() {
+    using namespace sig;
+    char why[256] = "";
+    // the hash map layout: five maps the game's own code reads (items, materials, recipes, shapes, UI textures) must agree
+    {
+        const int64_t items = cap(kItemRegMaps, 1);
+        const int64_t c[5][2] = {{cap(kFindItem, 1) - items, cap(kFindItem, 2) - items}, {cap(kFindMat, 1), cap(kFindMat, 2)},
+                                 {cap(kFindRecipe, 1), cap(kFindRecipe, 2)}, {cap(kFindShape, 1), cap(kFindShape, 2)},
+                                 {cap(kIconFindSlot, 1), cap(kIconFindSlot, 2)}};
+        bool agree = ok(kFindItem) && ok(kFindMat) && ok(kFindRecipe) && ok(kFindShape) && cap(kFindItem, 0) == items;
+        for (int i = 1; i < 5 && agree; ++i)
+            if (i != 4 || ok(kIconFindSlot)) agree = c[i][0] == c[0][0] && c[i][1] == c[0][1];
+        if (agree) {
+            E.km_cap = static_cast<int>(c[0][0]);
+            E.km_vals = static_cast<int>(c[0][1]);
+            if (ok(kIconFindSlot)) {  // the rest of the layout: from the UI texture list's filling
+                E.km_bits = static_cast<int>(cap(kIconFindSlot, 3));
+                E.km_count = static_cast<int>(cap(kIconFindSlot, 4));
+                E.km_keys = static_cast<int>(cap(kIconFindSlot, 5));
+            }
+        } else {
+            snprintf(why, sizeof why, "the game's hash maps: the map inserts were not all found or do not agree");
+        }
+        // (on a server the UI list is not there: bits, count and keys keep the values every build so far had, 8 / 0x54 /
+        // 0x28; they are checked by KMap::sane() on every map read)
+        const bool regs = ok(kItemUpdate) && ok(kItemRegMaps) && ok(kRecipeUpdate) && ok(kRecipeMap) && ok(kWorkshopMap) &&
+                          ok(kPoolUpdate) && ok(kPoolMap) && ok(kShapeUpdate) && ok(kShapeMap) && ok(kDigUpdate) && ok(kDigData);
+        if (agree && regs) {
+            E.reg_state = static_cast<int>(cap(kItemUpdate, 0));
+            E.item_resource = static_cast<int>(cap(kItemRegMaps, 0));
+            E.reg_items = static_cast<int>(items);
+            E.reg_resmap = static_cast<int>(cap(kItemRegMaps, 2));
+            E.reg_mats = static_cast<int>(cap(kItemRegMaps, 3));
+            E.recipe_resource = static_cast<int>(cap(kRecipeUpdate, 0));
+            E.recipe_rs = static_cast<int>(cap(kRecipeUpdate, 1));
+            E.reg_recipes = static_cast<int>(cap(kRecipeMap, 0));
+            E.reg_workshops = static_cast<int>(cap(kWorkshopMap, 0));
+            E.pool_resource = static_cast<int>(cap(kPoolUpdate, 0));
+            E.reg_pools = static_cast<int>(cap(kPoolMap, 0));
+            E.shape_resource = static_cast<int>(cap(kShapeUpdate, 0));
+            E.reg_shapes = static_cast<int>(cap(kShapeMap, 0));
+            E.reg_dig = static_cast<int>(cap(kDigData, 0));
+            E.reg = cap(kItemUpdate, 1) == E.reg_state + 1 && small_off(E.reg_state, 0x10000) &&
+                    small_off(E.reg_items, 0x10000) && small_off(E.reg_resmap, 0x10000) && small_off(E.reg_mats, 0x10000) &&
+                    small_off(E.reg_recipes, 0x10000) && small_off(E.reg_workshops, 0x10000) && small_off(E.reg_pools, 0x10000) &&
+                    small_off(E.reg_shapes, 0x10000) && small_off(E.reg_dig, 0x10000) && E.km_vals > E.km_cap;
+            if (!E.reg) snprintf(why, sizeof why, "the registries' offsets read from the game's code are not plausible");
+        } else if (agree) {
+            snprintf(why, sizeof why, "the registries' updates were not all found in the game's code");
+        }
+    }
+    say(E.reg ? fklog::kInfo : fklog::kError, "engine: registries and hash maps %s%s%s (items +0x%x, materials +0x%x, map capacity +0x%x, values +0x%x)",
+        E.reg ? "read from the game's code" : "NOT known", E.reg ? "" : ": ", why, E.reg_items, E.reg_mats, E.km_cap, E.km_vals);
+    // the resource system: request (+0x7d8 in 1287369) and the get-data function right after the next slot (+0x10)
+    E.rs_request = static_cast<int>(cap(kKeyLookup, 0));
+    E.rs_get = E.rs_request + 0x10;
+    E.rs = ok(kKeyLookup) && small_off(E.rs_request, 0x10000) && (E.rs_request & 7) == 0;
+    // the UI texture list
+    E.ui_icons = static_cast<int>(cap(kIconFindSlot, 0));
+    E.ui_icons_state = static_cast<int>(cap(kIconState, 0));
+    E.ui_icon_entries = static_cast<int>(cap(kIconEntries, 0));
+    E.icons = E.reg && ok(kIconFindSlot) && ok(kIconNewEntry) && ok(kIconState) && ok(kIconEntries) && small_off(E.ui_icons) &&
+              small_off(E.ui_icons_state) && small_off(E.ui_icon_entries);
+    // the renderer's texture map: its four fields must sit as a hash map's do
+    {
+        const int64_t base = cap(kRendererMap, 2) - E.km_bits;
+        E.rnd_map = static_cast<int>(base);
+        E.renderer = E.reg && ok(kRendererMap) && ok(kRendererKeys) && small_off(base) && cap(kRendererMap, 1) == base + E.km_cap &&
+                     cap(kRendererMap, 0) == base + E.km_count && cap(kRendererKeys, 0) == base + E.km_keys;
+    }
+    // the build menu's rows: the row size and the row count's stack place
+    E.menu_row = static_cast<int>(cap(kMenuRows, 0));
+    E.menu_count_at = static_cast<int>(cap(kMenuRows, 1));
+    E.rows = ok(kMenuRows) && E.menu_row >= 0x20 && E.menu_row <= 0x7f && small_off(E.menu_count_at, 0x4000) && (E.menu_count_at & 7) == 0;
+    // the preview holder's cell list: a list {data, count +8, capacity +0x10, grow +0x18, allocator +0x20} and its bitmap
+    // {data, capacity, allocator} right before its own room (+0x860 in 1287369)
+    {
+        const int64_t l = cap(kPreviewGrow, 0);
+        E.holder_list = static_cast<int>(l);
+        E.holder_bits = static_cast<int>(cap(kPreviewGrow, 2)) - 0x18;
+        E.holder = ok(kPreviewGrow) && ok(kPreviewHolder) && ok(kPreviewStep) && small_off(l, 0x1000) && cap(kPreviewGrow, 1) == l + 0x18 &&
+                   cap(kPreviewGrow, 3) == l + 0x20 && cap(kPreviewGrow, 4) == l + 8 && cap(kPreviewGrow, 5) == l + 0x10 &&
+                   small_off(E.holder_bits, 0x4000) && cap(kPreviewGrow, 6) == 0x400;
+    }
+    if (!g_dedicated)
+        say(fklog::kInfo, "engine: resource system %s, UI texture list %s, renderer map %s, build menu rows %s, preview holder %s",
+            E.rs ? "ok" : "NOT known", E.icons ? "ok" : "NOT known", E.renderer ? "ok" : "NOT known", E.rows ? "ok" : "NOT known",
+            E.holder ? "ok" : "NOT known");
+}
+
 // ---- the game's hash maps (see the top) ----
 struct KMap {
     uint8_t* m;
-    uint64_t* bits() const { return *reinterpret_cast<uint64_t**>(m + 0x8); }
-    uint64_t cap() const { return *reinterpret_cast<uint64_t*>(m + 0x10); }
-    uint8_t* keys() const { return *reinterpret_cast<uint8_t**>(m + 0x28); }
-    uint8_t* vals() const { return *reinterpret_cast<uint8_t**>(m + 0x40); }
-    uint32_t& limit() const { return *reinterpret_cast<uint32_t*>(m + 0x50); }
-    uint32_t& count() const { return *reinterpret_cast<uint32_t*>(m + 0x54); }
+    // (its fields from the game's code: Engine; the limit right before the count)
+    uint64_t* bits() const { return *reinterpret_cast<uint64_t**>(m + E.km_bits); }
+    uint64_t cap() const { return *reinterpret_cast<uint64_t*>(m + E.km_cap); }
+    uint8_t* keys() const { return *reinterpret_cast<uint8_t**>(m + E.km_keys); }
+    uint8_t* vals() const { return *reinterpret_cast<uint8_t**>(m + E.km_vals); }
+    uint32_t& limit() const { return *reinterpret_cast<uint32_t*>(m + E.km_count - 4); }
+    uint32_t& count() const { return *reinterpret_cast<uint32_t*>(m + E.km_count); }
     bool sane() const {
         const uint64_t c = cap();
         return c >= 16 && c <= (uint64_t(1) << 24) && (c & (c - 1)) == 0 && bits() && keys() && vals() && count() <= c && limit() <= c;
@@ -593,8 +711,8 @@ void run_step(const char* what, Step fn, uint8_t* reg) {
 // ---- items ----
 // The size of the resource `data` (an ItemInfo) from the item registry's resource entries, 0 if not found.
 uint32_t resource_size(uint8_t* reg, const uint8_t* data) {
-    KMap gm{reg + 0xe8};
-    if (!gm.sane()) return 0;
+    KMap gm{reg + E.reg_resmap};
+    if (!E.reg || !gm.sane()) return 0;
     for (uint64_t s = 0; s < gm.cap(); ++s) {
         if (!gm.used(s)) continue;
         const uint8_t* e = gm.vals() + s * 0x30;
@@ -1282,7 +1400,7 @@ bool add_big_shape_entry(const KMap& bm, const BigShape& bs) {
 std::mutex g_bp_mx;
 std::unordered_set<const void*> g_bp_done;
 void ensure_blueprint_list(uint8_t* reg) {
-    uint8_t* res = *reinterpret_cast<uint8_t**>(reg + 0x20);
+    uint8_t* res = *reinterpret_cast<uint8_t**>(reg + E.item_resource);
     if (!res) return;
     {
         std::lock_guard<std::mutex> l(g_bp_mx);
@@ -1400,8 +1518,8 @@ std::atomic<bool> g_world_guids_ok{false};
 void find_building_table(const KMap& im);  // (below: material 213)
 void patch_material_tables(const KMap& im);  // (below: material audit, sounds and lighting)
 void ensure_items(uint8_t* reg) {
-    if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
-    KMap im{reg + 0x38}, mm{reg + 0x140};
+    if (!E.reg || reg[E.reg_state] != 0 || reg[E.reg_state + 1] != 1) return;  // still loading
+    KMap im{reg + E.reg_items}, mm{reg + E.reg_mats};
     if (!im.sane() || im.count() < 100) return;
     if (!gl::ok(gl::kItems)) {  // (2026-12-01) the item fields were not all found by name: nothing is copied
         if (g_dedicated) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
@@ -1423,7 +1541,7 @@ void ensure_items(uint8_t* reg) {
         uint32_t size = b.src_size;
         if (size < LY.item_size || size > (1u << 20)) size = resource_size(reg, src);
         if (size < LY.item_size || size > (1u << 20)) {
-            KMap gm{reg + 0xe8};
+            KMap gm{reg + E.reg_resmap};
             say(fklog::kWarn, "%s: its source item's data size is not known (%u; resource map cap %llu count %u limit %u): not added",
                 b.debug_name, size, gm.cap(), gm.count(), gm.limit());
             continue;
@@ -1530,8 +1648,8 @@ const uint8_t* source_recipe(const KMap& rm, uint32_t item) {
 void patch_crafting_menu(uint8_t* reg);
 
 void ensure_recipes(uint8_t* reg) {
-    if (!*reinterpret_cast<void**>(reg + 0x20)) return;  // not built yet
-    KMap rm{reg + 0x48}, wm{reg + 0xf8};
+    if (!E.reg || !*reinterpret_cast<void**>(reg + E.recipe_resource)) return;  // not built yet
+    KMap rm{reg + E.reg_recipes}, wm{reg + E.reg_workshops};
     if (!rm.sane() || !wm.sane() || rm.count() < 10) return;
     for (Block& b : kBlocks) {
         if (!b.item_ok.load() || find_key(rm, b.recipe_id) >= 0) continue;
@@ -1586,11 +1704,12 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         say(fklog::kWarn, "crafting menu: its fields were not all found in the game's type data: the new recipes are not in the menu");
         return;
     }
-    uint8_t* rs = *reinterpret_cast<uint8_t**>(reg + 0x8);  // the resource system
+    if (!E.reg || !E.rs) return;
+    uint8_t* rs = *reinterpret_cast<uint8_t**>(reg + E.recipe_rs);  // the resource system
     using Request = void* (*)(void* out, void* rs, const void* key);
     using GetData = void* (*)(void* out, void* rs, uint32_t handle);
-    Request request = rs ? *reinterpret_cast<Request*>(rs + 0x7d8) : nullptr;
-    GetData get = rs ? *reinterpret_cast<GetData*>(rs + 0x7e8) : nullptr;
+    Request request = rs ? *reinterpret_cast<Request*>(rs + E.rs_request) : nullptr;
+    GetData get = rs ? *reinterpret_cast<GetData*>(rs + E.rs_get) : nullptr;
     if (!request || !get) return;
     if (!g_menu_handle) {
         alignas(16) uint8_t key[32] = {};
@@ -1630,7 +1749,7 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         say(fklog::kWarn, "crafting menu: the recipe tree is not as expected (%u stations, %u trees): not changed", wn, tn);
         return;
     }
-    KMap rm{reg + 0x48};
+    KMap rm{reg + E.reg_recipes};
     // (owner 2026-11-29 08:33/08:35/08:49) FlameKit's recipes go into a tab of their own, "FlameKit", right after the
     // station's first tab (Essentials): section "Blocks" (building materials) and section "Ground Materials"; a recipe of another station than the
     // tab's goes after its source as before. The tab: the station's groups array is copied near its field with one more
@@ -1780,12 +1899,12 @@ void patch_crafting_menu_locked(uint8_t* reg) {
 std::mutex g_done_mx;
 std::unordered_set<uint64_t> g_done;  // (registry ^ data pointer) whose pool / shape step is done
 bool done_for(uint8_t* reg, int step) {
-    const uint64_t k = reinterpret_cast<uint64_t>(reg) ^ (reinterpret_cast<uint64_t>(*reinterpret_cast<void**>(reg + 0x20)) << 1) ^ step;
+    const uint64_t k = reinterpret_cast<uint64_t>(reg) ^ (reinterpret_cast<uint64_t>(*reinterpret_cast<void**>(reg + (step == 1 ? E.pool_resource : E.shape_resource))) << 1) ^ step;
     std::lock_guard<std::mutex> l(g_done_mx);
     return g_done.count(k) != 0;
 }
 void mark_done(uint8_t* reg, int step) {
-    const uint64_t k = reinterpret_cast<uint64_t>(reg) ^ (reinterpret_cast<uint64_t>(*reinterpret_cast<void**>(reg + 0x20)) << 1) ^ step;
+    const uint64_t k = reinterpret_cast<uint64_t>(reg) ^ (reinterpret_cast<uint64_t>(*reinterpret_cast<void**>(reg + (step == 1 ? E.pool_resource : E.shape_resource))) << 1) ^ step;
     std::lock_guard<std::mutex> l(g_done_mx);
     g_done.insert(k);
 }
@@ -1879,9 +1998,9 @@ void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* na
 }
 
 void ensure_pools(uint8_t* reg) {
-    if (!*reinterpret_cast<void**>(reg + 0x20) || !all_items() || done_for(reg, 1)) return;
+    if (!E.reg || !*reinterpret_cast<void**>(reg + E.pool_resource) || !all_items() || done_for(reg, 1)) return;
     if (!gl::ok(gl::kShapes)) return;
-    KMap pm{reg + 0x38};
+    KMap pm{reg + E.reg_pools};
     if (!pm.sane() || pm.count() == 0) return;
     int changed = 0;
     uint32_t ground_slot = 0;
@@ -1986,8 +2105,8 @@ bool clone_shape_entry(const KMap& bm, uint32_t src_id, uint32_t id, const char*
 }
 
 void ensure_shapes(uint8_t* reg) {
-    if (!*reinterpret_cast<void**>(reg + 0x20) || !all_items() || done_for(reg, 2)) return;
-    KMap bm{reg + 0x38};
+    if (!E.reg || !*reinterpret_cast<void**>(reg + E.shape_resource) || !all_items() || done_for(reg, 2)) return;
+    KMap bm{reg + E.reg_shapes};
     if (!bm.sane() || bm.count() == 0) return;
     for (Block& b : kBlocks) clone_shape_entry(bm, b.src_id, b.id, b.debug_name);
     for (ShapeCopy& sc : kShapes)
@@ -2020,7 +2139,8 @@ void ensure_digging(uint8_t* reg) {
         say(fklog::kWarn, "digging and removing: their fields were not all found in the game's type data: not changed");
         return;
     }
-    uint8_t* data = *reinterpret_cast<uint8_t**>(reg + 0x38);
+    if (!E.reg) return;
+    uint8_t* data = *reinterpret_cast<uint8_t**>(reg + E.reg_dig);
     if (!data) return;
     {
         std::lock_guard<std::mutex> l(g_dig_mx);
@@ -2288,14 +2408,13 @@ struct RowList {
     void* grow;
     uint64_t allocator;
 };
-constexpr size_t kRowEntry = 72, kRowCap = 256, kMenuRow = 0x68;
+constexpr size_t kRowEntry = 72, kRowCap = 256;  // (a row: E.menu_row bytes, 0x68 in 1287369 and 1313305)
 alignas(16) uint8_t g_row_data[kAddedRows][kRowCap * kRowEntry];
 RowList g_row_lists[kAddedRows];
 using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
 std::atomic<bool> g_rows_broken{false};
 std::atomic<unsigned long> g_rows_crash{0};
 std::atomic<uint32_t> g_rows_said{0};
-int32_t g_rows_count_at = 0x250;  // (patch_menu_rows sets it from the game's code)
 // (owner 15:10 "I cannot scroll wheel down to the last 2 rows in the list. its skips over them") The menu's row state
 // (rdi at the patch place): +0 the selected row, +8 one entry (8 bytes) per row {data, count, capacity, grow, allocator}
 // filled once when empty; it had room for 6 rows (no allocator) and the scroll wraps at its count. It gets FlameKit's
@@ -2324,8 +2443,8 @@ void read_menu_selection(const uint8_t* rows, uint64_t count) {
     const uint64_t ncols = *reinterpret_cast<const uint64_t*>(st + 0x10);
     if (row >= count || !cols || row >= ncols) return;
     const uint64_t col = cols[row];
-    const uint8_t* shapes = *reinterpret_cast<uint8_t* const*>(rows + row * kMenuRow + 0x10);
-    const uint64_t nshapes = *reinterpret_cast<const uint64_t*>(rows + row * kMenuRow + 0x18);
+    const uint8_t* shapes = *reinterpret_cast<uint8_t* const*>(rows + row * static_cast<size_t>(E.menu_row) + 0x10);
+    const uint64_t nshapes = *reinterpret_cast<const uint64_t*>(rows + row * static_cast<size_t>(E.menu_row) + 0x18);
     if (!shapes || col >= nshapes) return;
     const uint32_t item = *reinterpret_cast<const uint32_t*>(shapes + col * kRowEntry + 8);
     if (g_menu_item.exchange(item) != item) {
@@ -2337,7 +2456,7 @@ void read_menu_selection(const uint8_t* rows, uint64_t count) {
 void add_rows_inner(uint8_t* rbp) {
     // the game's row list {data, count, capacity, grow, allocator}: its count is what the patched inc counts up
     // ([rbp+0x250] in 1287369, [rbp+0x260] in 1313305: read from the instruction, g_rows_count_at)
-    uint8_t* L = rbp + g_rows_count_at - 8;
+    uint8_t* L = rbp + E.menu_count_at - 8;
     uint8_t* data = *reinterpret_cast<uint8_t**>(L);
     uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
     const uint64_t cap = *reinterpret_cast<uint64_t*>(L + 0x10);
@@ -2348,7 +2467,7 @@ void add_rows_inner(uint8_t* rbp) {
     if (!data || count == 0 || count > 64 || !g_row_fill) return;
     int64_t at = -1;
     for (uint64_t i = 0; i < count; ++i) {
-        const uint32_t label = *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4);
+        const uint32_t label = *reinterpret_cast<const uint32_t*>(data + i * static_cast<size_t>(E.menu_row) + 4);
         for (int r = 0; r < kAddedRows; ++r)
             if (label == g_row_label_id[r]) return;  // in already
         if (label == kLabel4mId) at = static_cast<int64_t>(i);
@@ -2358,7 +2477,7 @@ void add_rows_inner(uint8_t* rbp) {
             char labels[256] = {};
             for (uint64_t i = 0; i < count && i < 12; ++i)
                 snprintf(labels + std::strlen(labels), sizeof labels - std::strlen(labels), " %08x",
-                         *reinterpret_cast<const uint32_t*>(data + i * kMenuRow + 4));
+                         *reinterpret_cast<const uint32_t*>(data + i * static_cast<size_t>(E.menu_row) + 4));
             say(fklog::kWarn, "build menu rows: no 4M row found (labels:%s): FlameKit's rows are not shown", labels);
         }
         return;
@@ -2387,12 +2506,12 @@ void add_rows_inner(uint8_t* rbp) {
         if (!data || *reinterpret_cast<uint64_t*>(L + 0x10) < need) return;
     }
     const uint64_t tail = count - static_cast<uint64_t>(at) - 1;
-    std::memmove(data + (at + 1 + add) * kMenuRow, data + (at + 1) * kMenuRow, tail * kMenuRow);
+    std::memmove(data + (at + 1 + add) * static_cast<size_t>(E.menu_row), data + (at + 1) * static_cast<size_t>(E.menu_row), tail * static_cast<size_t>(E.menu_row));
     int k = 0;
     for (int r = 0; r < kAddedRows; ++r) {
         if (!g_row_lists[r].count) continue;
-        uint8_t* dst = data + (at + 1 + k) * kMenuRow;
-        std::memcpy(dst, data + at * kMenuRow, kMenuRow);
+        uint8_t* dst = data + (at + 1 + k) * static_cast<size_t>(E.menu_row);
+        std::memcpy(dst, data + at * static_cast<size_t>(E.menu_row), static_cast<size_t>(E.menu_row));
         *reinterpret_cast<uint32_t*>(dst + 4) = g_row_label_id[r];
         *reinterpret_cast<uint8_t**>(dst + 0x10) = g_row_lists[r].data;
         *reinterpret_cast<uint64_t*>(dst + 0x18) = g_row_lists[r].count;
@@ -2432,12 +2551,12 @@ void* alloc_exec_near(const void* near_addr, size_t n) {
 // Raised here in memory to kPreviewSteps (the counter is one byte: at most 255).
 constexpr uint8_t kPreviewSteps = 16;
 bool patch_preview_steps() {
-    const uintptr_t site = emf::find_pattern("41 BC 03 00 00 00 0F B6 C8 41 3A CC 44 0F 42 E1");
-    if (!site) {
+    const uintptr_t site = sig::addr(sig::kPreviewSteps);  // (the constant itself: mov r12d, 3)
+    if (!site || sig::cap(sig::kPreviewSteps, 0) != 3) {
         say(fklog::kWarn, "build preview distance: the game's 3-step cap was not found (a game update?): left at 3");
         return false;
     }
-    uint8_t* imm = reinterpret_cast<uint8_t*>(site + 2);  // the 32-bit constant of mov r12d, 3
+    uint8_t* imm = reinterpret_cast<uint8_t*>(site);  // the 32-bit constant of mov r12d, 3
     DWORD old = 0;
     if (!VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
     const uint32_t steps = kPreviewSteps;
@@ -2456,12 +2575,12 @@ bool patch_preview_steps() {
 // holder's 1024 cells, below. This stays: harmless.)
 constexpr uint32_t kPreviewScratch = 0x800000;  // 8 MB
 bool patch_preview_scratch() {
-    const uintptr_t site = emf::find_pattern("4C 8B BD E0 05 00 00 8D 46 07 89 45 60 41 B8 00 00 10 00 41 8D 45 07 48 89 4D 58");
-    if (!site) {
+    const uintptr_t site = sig::addr(sig::kPreviewScratch);  // (the constant itself: mov r8d, 0x100000)
+    if (!site || sig::cap(sig::kPreviewScratch, 0) != 0x100000) {
         say(fklog::kWarn, "preview size: the game's 1 MB preview scratch was not found (a game update?): left as it is");
         return false;
     }
-    uint8_t* imm = reinterpret_cast<uint8_t*>(site + 15);  // the 32-bit constant of mov r8d, 0x100000
+    uint8_t* imm = reinterpret_cast<uint8_t*>(site);  // the 32-bit constant of mov r8d, 0x100000
     DWORD old = 0;
     if (!VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
     std::memcpy(imm, &kPreviewScratch, 4);
@@ -2499,26 +2618,29 @@ uint64_t holder_get_detour(uint64_t pool, uint64_t out) {
     const uint64_t r = g_holder_get(pool, out);
     uint8_t* h = out ? *reinterpret_cast<uint8_t**>(out + 8) : nullptr;
     const uint64_t need = t_cells_needed;
-    if (!h || need <= 0x400) return r;
-    uint64_t* list_alloc = reinterpret_cast<uint64_t*>(h + 0x40);
+    if (!h || need <= 0x400 || !E.holder) return r;
+    // the cell list {data, count, capacity, grow, allocator} at E.holder_list (+0x20 in 1287369), its bitmap {data,
+    // capacity, allocator} at E.holder_bits (+0x848), the bitmap's own room right after it
+    const int L = E.holder_list, B = E.holder_bits;
+    uint64_t* list_alloc = reinterpret_cast<uint64_t*>(h + L + 0x20);
     if (*list_alloc == 0) *list_alloc = reinterpret_cast<uint64_t>(&g_fk_allocator) | 1;
-    const bool list_ok = *reinterpret_cast<uint64_t*>(h + 0x30) >= need ||
-                         (g_list_grow(h + 0x20, -static_cast<int64_t>(need), 0) & 0xff) != 0;
-    bool bits_ok = *reinterpret_cast<uint64_t*>(h + 0x850) >= need;
-    if (!bits_ok && *reinterpret_cast<uint8_t**>(h + 0x848) == h + 0x860 && *reinterpret_cast<uint64_t*>(h + 0x858) == 0) {
+    const bool list_ok = *reinterpret_cast<uint64_t*>(h + L + 0x10) >= need ||
+                         (g_list_grow(h + L, -static_cast<int64_t>(need), 0) & 0xff) != 0;
+    bool bits_ok = *reinterpret_cast<uint64_t*>(h + B + 8) >= need;
+    if (!bits_ok && *reinterpret_cast<uint8_t**>(h + B) == h + B + 0x18 && *reinterpret_cast<uint64_t*>(h + B + 0x10) == 0) {
         const uint64_t bits = (need + 63) & ~uint64_t(63);
         if (void* m = _aligned_malloc(bits / 8, 16)) {
             std::memset(m, 0, bits / 8);
-            *reinterpret_cast<uint64_t*>(h + 0x858) = reinterpret_cast<uint64_t>(&g_fk_allocator);
-            *reinterpret_cast<void**>(h + 0x848) = m;
-            *reinterpret_cast<uint64_t*>(h + 0x850) = bits;
+            *reinterpret_cast<uint64_t*>(h + B + 0x10) = reinterpret_cast<uint64_t>(&g_fk_allocator);
+            *reinterpret_cast<void**>(h + B) = m;
+            *reinterpret_cast<uint64_t*>(h + B + 8) = bits;
             bits_ok = true;
         }
     }
     if ((!list_ok || !bits_ok) && g_cells_said.fetch_add(1) < 20)
         say(fklog::kWarn, "preview cells: room for %llu cells could not be made (list %s, bitmap %s)",
             static_cast<unsigned long long>(need), list_ok ? "ok" : "NOT", bits_ok ? "ok" : "NOT");
-    if (!bits_ok) *reinterpret_cast<uint64_t*>(h + 0x30) = std::min<uint64_t>(*reinterpret_cast<uint64_t*>(h + 0x30), 0x400);  // refused as before
+    if (!bits_ok) *reinterpret_cast<uint64_t*>(h + L + 0x10) = std::min<uint64_t>(*reinterpret_cast<uint64_t*>(h + L + 0x10), 0x400);  // refused as before
     return r;
 }
 uint64_t cells_step_detour(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8) {
@@ -2531,12 +2653,8 @@ uint64_t cells_step_detour(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, u
     return r;
 }
 bool hook_preview_cells() {
-    const char* kStep = "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83 EC 78 48 8B EA 48 8B F1 48 8D 54 24 48 48 81 C1 A0 04 01 00 49 8B D8 E8 ?? ?? ?? ??";
-    const uintptr_t step = emf::find_pattern(kStep);
-    const uintptr_t get = emf::find_pattern(kStep, 0x28, true);
-    const uintptr_t grow = emf::find_pattern(
-        "48 89 43 20 48 8D 05 ?? ?? ?? ?? 48 89 43 38 48 8D 83 60 08 00 00 48 89 73 40 48 89 73 28 48 C7 43 30 00 04 00 00", 7, true);
-    if (!step || !get || !grow) {
+    const uintptr_t step = sig::addr(sig::kPreviewStep), get = sig::addr(sig::kPreviewHolder), grow = sig::addr(sig::kPreviewGrow);
+    if (!step || !get || !grow || !E.holder) {
         say(fklog::kWarn, "preview cells: the game's preview holder was not found (a game update?): previews stay at 1024 cells");
         return false;
     }
@@ -2553,23 +2671,22 @@ bool hook_preview_cells() {
 bool patch_menu_rows() {
     // the inc of the row count after the last row: 48 FF 85 <disp32> (inc qword [rbp+disp]; 0x250 in 1287369, 0x260 in
     // 1313305: the row list's place on the stack moves with the game's builds, so it is read from the instruction)
-    const uintptr_t site = emf::find_pattern(
-        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 ?? ?? 00 00 48 83 3F FF 75 07", 12);
+    const uintptr_t site = E.rows ? sig::addr(sig::kMenuRows) : 0;
     if (!site) {
-        say(fklog::kWarn, "build menu rows: the place after the game's last row was not found");
+        say(fklog::kWarn, "build menu rows: the place after the game's last row was not found (or its row size and stack place were not read)");
         return false;
     }
-    static const uint8_t kInc[3] = {0x48, 0xFF, 0x85};
     uint8_t inc[7];
     std::memcpy(inc, reinterpret_cast<const void*>(site), 7);
+    static const uint8_t kInc[3] = {0x48, 0xFF, 0x85};
     int32_t disp = 0;
     std::memcpy(&disp, inc + 3, 4);
-    if (std::memcmp(inc, kInc, 3) != 0 || disp < 0x20 || disp > 0x4000 || (disp & 7)) {
+    if (std::memcmp(inc, kInc, 3) != 0 || disp != E.menu_count_at) {
         say(fklog::kWarn, "build menu rows: the place after the game's last row is not the row count's inc");
         return false;
     }
-    g_rows_count_at = disp;
-    say(fklog::kInfo, "build menu rows: the row count is at [rbp+0x%x]", static_cast<unsigned>(disp));
+    say(fklog::kInfo, "build menu rows: rows of 0x%x bytes, the row count at [rbp+0x%x]", static_cast<unsigned>(E.menu_row),
+        static_cast<unsigned>(disp));
     uint8_t* stub = static_cast<uint8_t*>(alloc_exec_near(reinterpret_cast<void*>(site), 256));
     if (!stub) {
         say(fklog::kWarn, "build menu rows: no executable memory near the menu code");
@@ -2772,12 +2889,12 @@ void* key_impl_detour(void* out, void* system, const uint8_t* key) {
 std::atomic<bool> g_key_impl_tried{false};
 void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
     if (system && !g_key_impl_tried.exchange(true)) {
-        void* impl = *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + 0x7d8);
+        void* impl = E.rs ? *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + E.rs_request) : nullptr;
         const bool ok = impl && emf::hook_address("flamekit: resource system key lookup (blocks)", impl,
                                                   reinterpret_cast<void*>(&key_impl_detour), reinterpret_cast<void**>(&g_key_impl));
         say(ok ? fklog::kInfo : fklog::kWarn, "preview: the resource system's own key lookup %s", ok ? "hooked" : "NOT hooked");
         {  // (material 213) resolving a handle
-            void* res = *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + 0x7e8);
+            void* res = E.rs ? *reinterpret_cast<void**>(static_cast<uint8_t*>(system) + E.rs_get) : nullptr;
             const bool rok = res && emf::hook_address("flamekit: resource system resolve (blocks)", res,
                                                       reinterpret_cast<void*>(&resolve_detour), reinterpret_cast<void**>(&g_resolve));
             say(rok ? fklog::kInfo : fklog::kWarn, "material 213: the resource system's resolve %s", rok ? "hooked" : "NOT hooked (no own materials)");
@@ -3541,10 +3658,12 @@ bool own_content_key(const uint8_t* key) {
 // Whether the renderer knows the content key (its map: bits +0xf90, capacity +0xf98, keys +0xfb0 (16 B); slot = key
 // bytes 4..7 & (capacity - 1), then the next ones until a free one).
 bool renderer_knows(const uint8_t* r, const uint8_t* key) {
-    const uint64_t cap = *reinterpret_cast<const uint64_t*>(r + 0xf98);
-    const uint64_t* bits = *reinterpret_cast<uint64_t* const*>(r + 0xf90);
-    const uint8_t* keys = *reinterpret_cast<uint8_t* const*>(r + 0xfb0);
-    if (!cap || (cap & (cap - 1)) || !bits || !keys || *reinterpret_cast<const uint32_t*>(r + 0xfdc) == 0) return false;
+    if (!E.renderer) return false;
+    const uint8_t* m = r + E.rnd_map;  // (a hash map: E.km_*; at +0xf88 in 1287369 and 1313305)
+    const uint64_t cap = *reinterpret_cast<const uint64_t*>(m + E.km_cap);
+    const uint64_t* bits = *reinterpret_cast<uint64_t* const*>(m + E.km_bits);
+    const uint8_t* keys = *reinterpret_cast<uint8_t* const*>(m + E.km_keys);
+    if (!cap || (cap & (cap - 1)) || !bits || !keys || *reinterpret_cast<const uint32_t*>(m + E.km_count) == 0) return false;
     uint64_t i = *reinterpret_cast<const uint32_t*>(key + 4) & (cap - 1);
     for (uint64_t n = 0; n < cap; ++n, i = (i + 1 < cap) ? i + 1 : 0) {
         if (!((bits[i >> 6] >> (i & 63)) & 1)) return false;
@@ -3616,21 +3735,15 @@ uint64_t block_textures_detour(uint8_t* renderer, void* a2, const uint8_t* block
     return g_block_textures(renderer, a2, block, a4);
 }
 bool hook_stream_lookup() {
-    g_stream_register = reinterpret_cast<StreamRegisterFn>(
-        emf::find_pattern("48 8B C4 55 56 41 56 41 57 48 8D A8 E8 FE FF FF 48 81 EC F8 01 00 00 83 7A 08 00 4C 8B FA 48 8B"));
-    if (!g_stream_register) return false;
-    const bool block = emf::hook_pattern("flamekit: drawing table textures (own textures)",
-                                         "4C 89 44 24 18 48 89 54 24 10 55 56 41 54 41 55 41 56 48 8D 6C 24 C9 48 81 EC C0 00 00 00 41 8B 40 10 4D 8B E0 4C 8B E9",
-                                         reinterpret_cast<void*>(&block_textures_detour), reinterpret_cast<void**>(&g_block_textures));
+    g_stream_register = reinterpret_cast<StreamRegisterFn>(sig::addr(sig::kStreamRegister));
+    if (!g_stream_register || !E.renderer) return false;
+    const bool block = sig::hook(sig::kBlockTextures, reinterpret_cast<void*>(&block_textures_detour), reinterpret_cast<void**>(&g_block_textures));
     if (!block) return false;
-    return emf::hook_pattern("flamekit: renderer texture lookup (own textures)",
-                             "40 53 48 83 EC 20 41 8B 58 08 4D 8B C8 4C 8B D2 4C 8B D9 85 DB 75 0B 89 19 48 8B C1 48 83 C4 20",
-                             reinterpret_cast<void*>(&stream_lookup_detour), reinterpret_cast<void**>(&g_stream_lookup));
+    return sig::hook(sig::kStreamLookup, reinterpret_cast<void*>(&stream_lookup_detour), reinterpret_cast<void**>(&g_stream_lookup));
 }
 bool hook_content_table() {
     // the call to content_table() in the content requests (0x141083210 + 0x21)
-    const uintptr_t at = emf::find_pattern(
-        "48 89 54 24 10 53 57 41 54 41 56 41 57 48 81 EC A0 00 00 00 4C 8B 31 48 8B F9 48 8B DA 49 8B 4E 08 E8", 0x22, true);
+    const uintptr_t at = sig::addr(sig::kContentTable);
     uint8_t* target = reinterpret_cast<uint8_t*>(at);
     static const uint8_t kBody[] = {0x48, 0x8B, 0x41, 0x60, 0x48, 0x83, 0xC0, 0x30, 0xC3};  // mov rax,[rcx+0x60]; add rax,0x30; ret
     if (!target || std::memcmp(target, kBody, sizeof kBody) != 0) return false;
@@ -3978,27 +4091,28 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
     }
     if (g_icon_in[bi]) return true;
     if (!g_find_slot || !g_new_entry) return false;
+    if (!E.icons) return false;
     uint8_t* m = static_cast<uint8_t*>(mgr);
-    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1) return false;  // its own keys not in yet
-    uint8_t* map = m + 0x3548;
+    if (*reinterpret_cast<uint8_t*>(m + E.ui_icons_state) != 1) return false;  // its own keys not in yet
+    uint8_t* map = m + E.ui_icons;
     // one key: {guid, the request's type and +0x14}, its entry given FlameKit's icon record
     auto put = [&](const uint8_t* guid, uint32_t* entry) -> bool {
         alignas(16) uint8_t k[32] = {};
         std::memcpy(k, key32, 24);
         std::memcpy(k, guid, 16);
-        const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
+        const uint64_t cap = *reinterpret_cast<uint64_t*>(map + E.km_cap);
         const uint64_t slot = g_find_slot(map, k);
         if (slot >= cap) return false;
-        uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
-        uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
-        uint32_t* vals = *reinterpret_cast<uint32_t**>(map + 0x40);
+        uint64_t* bits = *reinterpret_cast<uint64_t**>(map + E.km_bits);
+        uint8_t* keys = *reinterpret_cast<uint8_t**>(map + E.km_keys);
+        uint32_t* vals = *reinterpret_cast<uint32_t**>(map + E.km_vals);
         if (!((bits[slot >> 6] >> (slot & 63)) & 1)) {
             bits[slot >> 6] |= 1ull << (slot & 63);
-            ++*reinterpret_cast<uint32_t*>(map + 0x54);
+            ++*reinterpret_cast<uint32_t*>(map + E.km_count);
             std::memcpy(keys + slot * 32, k, 32);
             vals[slot] = g_new_entry(mgr);
         }
-        uint8_t* e = *reinterpret_cast<uint8_t**>(m + 0x3538) + static_cast<size_t>(vals[slot]) * 80;
+        uint8_t* e = *reinterpret_cast<uint8_t**>(m + E.ui_icon_entries) + static_cast<size_t>(vals[slot]) * 80;
         *reinterpret_cast<const uint8_t**>(e + 0x30) = g_icon_res[bi];
         *reinterpret_cast<uint32_t*>(e + 0x38) = 56;
         *reinterpret_cast<uint32_t*>(e + 0x3c) = 0;
@@ -4028,11 +4142,11 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
 // If the game makes its entries anew (their array at +0x3538 changes: the list was emptied or moved), they go in again.
 std::atomic<void*> g_all_icons_mgr{nullptr}, g_all_icons_entries{nullptr};
 void ensure_all_icons(void* mgr) {
-    if (!mgr || !g_ok.load() || g_donor_state.load() != 1 || !g_find_slot || !g_new_entry) return;
+    if (!mgr || !g_ok.load() || g_donor_state.load() != 1 || !g_find_slot || !g_new_entry || !E.icons) return;
     uint8_t* m = static_cast<uint8_t*>(mgr);
-    void* const ents = *reinterpret_cast<void**>(m + 0x3538);
+    void* const ents = *reinterpret_cast<void**>(m + E.ui_icon_entries);
     if (g_all_icons_mgr.load() == mgr && g_all_icons_entries.load() == ents) return;
-    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1 || !ents) return;
+    if (*reinterpret_cast<uint8_t*>(m + E.ui_icons_state) != 1 || !ents) return;
     const bool again = g_all_icons_mgr.load() == mgr;
     g_all_icons_mgr.store(mgr);
     g_all_icons_entries.store(ents);
@@ -4048,21 +4162,16 @@ void ensure_all_icons(void* mgr) {
         if (bi < kBlockCount && kBlocks[bi].icon < 0) continue;
         if (ensure_icon_entry(mgr, bi, k)) ++n;
     }
-    g_all_icons_entries.store(*reinterpret_cast<void**>(m + 0x3538));  // (ours may have moved them)
+    g_all_icons_entries.store(*reinterpret_cast<void**>(m + E.ui_icon_entries));  // (ours may have moved them)
     static std::atomic<int> logged{0};
     if (logged.fetch_add(1) < 12)
         say(fklog::kInfo, "icon: all %d of FlameKit's icons are in the game's UI texture list%s", n, again ? " (again: its entries were made anew or moved)" : "");
 }
 bool find_icon_list_functions() {
-    // the game's own filling of the list (0x140a56180): its find_slot call and its new-entry call
-    static const char kFill[] =
-        "48 8D BD 48 35 00 00 66 90 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8B C0 48 3B 47 10 0F 83 ?? ?? ?? ?? 48 8B 4F 40 4C 8B C8 "
-        "48 8B D0 41 83 E1 3F 48 C1 EA 06 4C 8D 34 81 48 8B 4F 08 4C 8D 14 D1 41 8B C9 49 8B 12 48 8B C2 48 D3 E8 A8 01 75 28 4C 0F "
-        "AB CA 49 89 12 FF 47 54 48 8B 47 28 0F 10 03 49 C1 E0 05 0F 10 4B 10 42 0F 11 04 00 42 0F 11 4C 00 10 B0 01 EB 02 32 C0 4D "
-        "85 F6 74 3D 84 C0 74 0B 48 8B CD E8";
-    g_find_slot = reinterpret_cast<FindSlotFn>(emf::find_pattern(kFill, 0x10, true));
-    g_new_entry = reinterpret_cast<NewEntryFn>(emf::find_pattern(kFill, 0x86, true));
-    return g_find_slot && g_new_entry;
+    // the game's own filling of the list (0x140a56180 in 1287369): its find_slot call and its new-entry call
+    g_find_slot = reinterpret_cast<FindSlotFn>(sig::addr(sig::kIconFindSlot));
+    g_new_entry = reinterpret_cast<NewEntryFn>(sig::addr(sig::kIconNewEntry));
+    return g_find_slot && g_new_entry && E.icons;
 }
 
 // The source items' data sizes, from the game's data index (enshrouded.kfc / enshrouded_server.kfc): a record's size
@@ -4611,8 +4720,8 @@ void patch_material_tables(const KMap& im) {
             say(fklog::kWarn, "lighting: the game's global illumination table was not found in memory: FlameKit's blocks stay black to it");
         } else {
             // dataBlock.data: a rel field {offset, bytes} to GiVoxelBuildingMaterial entries (180 B in 1287369)
-            const uint32_t E = LY.gim_size, D = static_cast<uint32_t>(LY.gi_data);
-            const uint32_t d0 = D + Kfc::u32(mem + D), slots = Kfc::u32(mem + D + 4) / E, count = Kfc::u32(mem + LY.gi_count);
+            const uint32_t GE = LY.gim_size, D = static_cast<uint32_t>(LY.gi_data);
+            const uint32_t d0 = D + Kfc::u32(mem + D), slots = Kfc::u32(mem + D + 4) / GE, count = Kfc::u32(mem + LY.gi_count);
             uint32_t top = count;
             int n = 0;
             for (const Block& b : kBlocks) {
@@ -4620,14 +4729,14 @@ void patch_material_tables(const KMap& im) {
                 const uint32_t layer = b.material - 128u;
                 const bool glows = b.own->emissive[0] + b.own->emissive[1] + b.own->emissive[2] > 0;
                 const uint32_t tl = template_now(glows ? 175 : 134) - 128u;
-                if (layer >= slots || tl >= slots || d0 + slots * E > fs) continue;
+                if (layer >= slots || tl >= slots || d0 + slots * GE > fs) continue;
                 uint8_t e[512];
-                std::memcpy(e, mem + d0 + tl * E, E);
+                std::memcpy(e, mem + d0 + tl * GE, GE);
                 for (int f : {LY.gim_top, LY.gim_side, LY.gim_bottom}) {  // top, side, bottom: albedo, emissive
                     std::memcpy(e + f + LY.gim_albedo, b.own->albedo, 12);
                     if (glows) std::memcpy(e + f + LY.gim_emissive, b.own->emissive, 12);
                 }
-                if (emf::api()->write_memory && emf::api()->write_memory(mem + d0 + layer * E, e, E)) {
+                if (emf::api()->write_memory && emf::api()->write_memory(mem + d0 + layer * GE, e, GE)) {
                     ++n;
                     top = std::max(top, layer + 1);
                 }
@@ -4879,107 +4988,180 @@ void backup_world_if_new_game_version() {
         seen.empty() ? "none" : seen.c_str(), files, bytes / 1048576.0, files ? utf8_of(dest).c_str() : "(no world files yet)");
 }
 
+// ---- the start-up report (2026-12-01, plan C; owner 09:10 "clearly see all the areas you're hooking into and able to
+// see what changes and when it changes") ----
+// Every start writes game_report.txt next to this DLL: the game's build, every place found in its code (game_sigs.inc:
+// found or not, where, the numbers read, hooked), the engine offsets and every named game field (game_layout). When the
+// game's build differs from the last report's, the differences (where things are left out) go to the end of
+// game_changes.log next to it, with the date and both builds: a history of what each game update changed.
+std::wstring dll_dir() {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&dll_dir), &self);
+    wchar_t path[MAX_PATH * 2];
+    const DWORD n = self ? GetModuleFileNameW(self, path, MAX_PATH * 2) : 0;
+    const std::wstring file(path, n);
+    return file.substr(0, file.find_last_of(L"\\/") + 1);
+}
+std::string game_build_id() {
+    const auto* base = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    char t[40];
+    snprintf(t, sizeof t, "%08lx-%08lx", static_cast<unsigned long>(nt->FileHeader.TimeDateStamp),
+             static_cast<unsigned long>(nt->OptionalHeader.SizeOfImage));
+    return t;
+}
+std::vector<std::string> report_lines(const std::string& text) {  // its lines without the addresses (they move every build)
+    std::vector<std::string> out;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string l = text.substr(at, end - at);
+        const size_t rva = l.find(" rva 0x");
+        if (rva != std::string::npos && rva + 17 <= l.size()) l.erase(rva, 17);
+        if (!l.empty() && l.rfind("build ", 0) != 0 && l.rfind("written ", 0) != 0) out.push_back(l);
+        at = end + 1;
+    }
+    return out;
+}
+void write_game_report() {
+    const std::wstring dir = dll_dir();
+    const std::string build = game_build_id();
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    char head[256];
+    snprintf(head, sizeof head, "build %s\nwritten %04u-%02u-%02u %02u:%02u (%s)\n\n", build.c_str(), st.wYear, st.wMonth, st.wDay, st.wHour,
+             st.wMinute, g_dedicated ? "a dedicated server" : "the player's game");
+    char eng[1024];
+    snprintf(eng, sizeof eng,
+             "engine: registries %s (state +0x%x, items +0x%x, resource entries +0x%x, materials +0x%x, recipes +0x%x, workshops +0x%x, "
+             "block lists +0x%x, shapes +0x%x, digging +0x%x); hash map {bits +0x%x, capacity +0x%x, keys +0x%x, values +0x%x, count +0x%x}\n"
+             "engine: resource system %s (+0x%x / +0x%x), UI texture list %s (+0x%x, state +0x%x, entries +0x%x), renderer map %s (+0x%x), "
+             "build menu rows %s (0x%x bytes, count at rbp+0x%x), preview holder %s (list +0x%x, bitmap +0x%x)\n\n",
+             E.reg ? "ok" : "NOT known", E.reg_state, E.reg_items, E.reg_resmap, E.reg_mats, E.reg_recipes, E.reg_workshops, E.reg_pools,
+             E.reg_shapes, E.reg_dig, E.km_bits, E.km_cap, E.km_keys, E.km_vals, E.km_count, E.rs ? "ok" : "NOT known", E.rs_request, E.rs_get,
+             E.icons ? "ok" : "NOT known", E.ui_icons, E.ui_icons_state, E.ui_icon_entries, E.renderer ? "ok" : "NOT known", E.rnd_map,
+             E.rows ? "ok" : "NOT known", E.menu_row, E.menu_count_at, E.holder ? "ok" : "NOT known", E.holder_list, E.holder_bits);
+    const std::string text = std::string(head) + "== places in the game's code (game_sigs.inc)\n" + sig::report() + "\n" + eng +
+                             "== game data fields by name (game_layout)\n" + gl::report();
+    const std::wstring path = dir + L"game_report.txt";
+    std::string old;
+    if (FILE* f = _wfsopen(path.c_str(), L"rb", _SH_DENYNO)) {
+        char buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0) old.append(buf, n);
+        fclose(f);
+    }
+    std::string old_build;
+    if (old.rfind("build ", 0) == 0) old_build = old.substr(6, old.find('\n') - 6);
+    if (FILE* f = _wfsopen(path.c_str(), L"wb", _SH_DENYNO)) {
+        fwrite(text.data(), 1, text.size(), f);
+        fclose(f);
+    }
+    if (!old_build.empty() && old_build != build) {
+        const std::vector<std::string> a = report_lines(old), b = report_lines(text);
+        const std::unordered_set<std::string> sa(a.begin(), a.end()), sb(b.begin(), b.end());
+        std::string diff;
+        for (const std::string& l : a)
+            if (!sb.count(l)) diff += "  - " + l + "\n";
+        for (const std::string& l : b)
+            if (!sa.count(l)) diff += "  + " + l + "\n";
+        if (FILE* f = _wfsopen((dir + L"game_changes.log").c_str(), L"ab", _SH_DENYNO)) {
+            const std::string h = std::string(head).substr(std::string(head).find("written ") + 8);
+            fprintf(f, "== %s   game build %s -> %s (%s)\n%s\n", h.substr(0, h.find('\n')).c_str(), old_build.c_str(), build.c_str(),
+                    g_dedicated ? "server" : "game", diff.empty() ? "  (nothing FlameKit uses changed)\n" : diff.c_str());
+            fclose(f);
+        }
+        say(fklog::kWarn, "game report: the game is a new build (%s, was %s): what changed is in game_changes.log", build.c_str(), old_build.c_str());
+    }
+    say(fklog::kInfo, "game report: game_report.txt written (build %s)", build.c_str());
+}
+
 bool fk_custom_blocks_load(bool dedicated) {
     g_dedicated = dedicated;
     if (dedicated) backup_world_if_new_game_version();
     // (2026-12-01) the game data fields by name, from the game's own type data (game_layout.hpp). A server without its
     // item or world fields would load the world without FlameKit's blocks (and lose them at the next save): stopped.
     gl::init(dedicated);
+    sig::set_server(dedicated);
+    engine_init();  // (2026-12-01, plan A) the engine's offsets from the game's code
+    if (dedicated && !E.reg) fail_safe_stop("the game's registries were not found in its code (a game update)");
     if (dedicated && !gl::ok(gl::kItems)) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
     if (dedicated && !gl::ok(gl::kWorld)) fail_safe_stop("the voxel world's material table was not found in the game's type data (a game update)");
     if (!parse_all()) {
         say(fklog::kError, "the block GUIDs did not parse: FlameKit's blocks are off");
+        write_game_report();
         return false;
     }
     read_source_sizes();
-    g_find_item = reinterpret_cast<Finder>(emf::find_pattern(
-        "38 48 8B D7 41 89 46 28 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 46 48 73 48 48 8B 4E 78", 9, true));
-    {  // (2026-12-01) lea rdx, [rdi + placeVoxelMaterialId] (0x454 in 1287369, 0x458 in 1313305): from the type data
-        const uint32_t pm = gl::ok(gl::kItems) ? static_cast<uint32_t>(LY.eq_place_mat_id) : 0x454u;
-        char pat[160];
-        snprintf(pat, sizeof pat, "CE 48 8D 97 %02X %02X %02X %02X E8 ?? ?? ?? ?? 4C 8B C0 49 3B 46 10 73 4B 49 8B 4E 40", pm & 0xff,
-                 (pm >> 8) & 0xff, (pm >> 16) & 0xff, (pm >> 24) & 0xff);
-        g_find_mat = reinterpret_cast<Finder>(emf::find_pattern(pat, 9, true));
+    g_find_item = reinterpret_cast<Finder>(sig::addr(sig::kFindItem));
+    // (2026-12-01) the material insert reads placeVoxelMaterialId at the place the type data gives (0x454 in 1287369,
+    // 0x458 in 1313305): the two must agree, or the insert is not used
+    g_find_mat = reinterpret_cast<Finder>(sig::addr(sig::kFindMat));
+    if (g_find_mat && (!gl::ok(gl::kItems) || sig::cap(sig::kFindMat, 0) != LY.eq_place_mat_id)) {
+        say(fklog::kWarn, "the material map insert reads +0x%llx, the type data says placeVoxelMaterialId is at +0x%x: not used",
+            static_cast<unsigned long long>(sig::cap(sig::kFindMat, 0)), LY.eq_place_mat_id);
+        g_find_mat = nullptr;
     }
-    g_find_recipe = reinterpret_cast<Finder>(emf::find_pattern(
-        "04 48 8B CD 48 8D 57 10 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 45 10 73 46 48 8B 4D 40", 9, true));
-    g_find_shape = reinterpret_cast<Finder>(emf::find_pattern(
-        "34 07 48 8B CB 49 8B D6 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 43 10 73 46 48 8B 4B 40", 9, true));
+    g_find_recipe = reinterpret_cast<Finder>(sig::addr(sig::kFindRecipe));
+    if (g_find_recipe && (!gl::ok(gl::kRecipes) || sig::cap(sig::kFindRecipe, 0) != LY.recipe_id)) g_find_recipe = nullptr;
+    g_find_shape = reinterpret_cast<Finder>(sig::addr(sig::kFindShape));
     say(fklog::kInfo, "the game's own map inserts: items %s, materials %s, recipes %s, shapes %s", g_find_item ? "found" : "NOT found",
         g_find_mat ? "found" : "NOT found", g_find_recipe ? "found" : "NOT found", g_find_shape ? "found" : "NOT found");
-    const bool items = emf::hook_pattern("flamekit: item registry update (blocks)",
-        "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 60 80 B9 20 03 00 00 00",
+    const bool items = sig::hook(sig::kItemUpdate,
         reinterpret_cast<void*>(&item_update_detour), reinterpret_cast<void**>(&g_item_update));
     if (!items) {
         // without the item hook nothing else is done: recipes or menu entries for items that do not exist would break things
         say(fklog::kError, "the item registry update was not found: FlameKit's blocks are off (blocks in inventories are removed by the game)");
+        write_game_report();
         return false;
     }
-    const bool recipes = emf::hook_pattern("flamekit: recipe registry update (blocks)",
-        "40 57 48 83 EC 70 48 83 79 20 00 48 8B F9 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18",
+    const bool recipes = sig::hook(sig::kRecipeUpdate,
         reinterpret_cast<void*>(&recipe_update_detour), reinterpret_cast<void**>(&g_recipe_update));
-    const bool pools = emf::hook_pattern("flamekit: build menu block lists update (blocks)",
-        "40 56 48 83 EC 60 48 83 79 20 00 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18",
+    const bool pools = sig::hook(sig::kPoolUpdate,
         reinterpret_cast<void*>(&pool_update_detour), reinterpret_cast<void**>(&g_pool_update));
-    const bool shapes = emf::hook_pattern("flamekit: block shapes update (blocks)",
-        "40 56 48 83 EC 50 48 83 79 20 00 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18",
+    const bool shapes = sig::hook(sig::kShapeUpdate,
         reinterpret_cast<void*>(&shape_update_detour), reinterpret_cast<void**>(&g_shape_update));
-    const bool dig = emf::hook_pattern("flamekit: digging settings update (blocks)",
-        "40 55 56 48 81 EC 58 01 00 00 48 83 79 18 00 48 8B EA 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 30",
+    const bool dig = sig::hook(sig::kDigUpdate,
         reinterpret_cast<void*>(&dig_update_detour), reinterpret_cast<void**>(&g_dig_update));
     say(fklog::kInfo, "hooks: items on, recipes %s, build menu %s, shapes %s, digging %s", recipes ? "on" : "OFF", pools ? "on" : "OFF",
         shapes ? "on" : "OFF", dig ? "on" : "OFF");
-    const bool own = emf::hook_pattern("flamekit: removing gives the block itself (blocks)",
-        "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3",
+    const bool own = sig::hook(sig::kOwnBit,
         reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
     say(own ? fklog::kInfo : fklog::kWarn, "removing: FlameKit's building blocks %s", own ? "give themselves back, one per voxel" : "could NOT be changed (a game update?): 20 voxels give one");
     if (dedicated) {
         // (2026-11-30 22:02) the server saves the world: its voxel world table gets FlameKit's own material GUIDs too
         // (world_materials, through the resource resolve hooked from the key lookup), so saves name FlameKit's voxels
-        const bool keys = emf::hook_pattern("flamekit: resource key lookup (blocks)",
-            "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 D8 07 00 00 FF D0",
+        const bool keys = sig::hook(sig::kKeyLookup,
             reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
         say(keys ? fklog::kInfo : fklog::kWarn, "hooks (this server): resource key lookup %s", keys ? "on (own material GUIDs in the world table)" : "OFF");
         if (!keys) fail_safe_stop("the game's resource key lookup was not found: its code changed");
     }
     if (!dedicated) {
-        const bool names = emf::hook_pattern("flamekit: item names (blocks)",
-            "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "
-            "48 8B 5C 24 48 48 8B 74 24 50 48 83 C4 30 5F C3 44 3B 42 18 75 ?? 0F 10 05 ?? ?? ?? ?? 89 79 04 48 8B C3 40 88 39 0F 11 41 08 48 8B 5C 24 "
-            "48 48 8B 74 24 50 48 83 C4 30 5F C3 48 81 C2 E0 00 00 00 48 89 6C 24 40 48 89 7C 24 20 48 89 7C 24 28 48 39 7A 20 74 ?? 48 8D 4C 24 20 "
-            "E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 6E 40 39 BE D8 00 00 00 75 ?? 48 8B D5 48 8D 4C 24 20 E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 96 90 00 00 00",
+        const bool names = sig::hook(sig::kLoca,
             reinterpret_cast<void*>(&loca_detour), reinterpret_cast<void**>(&g_loca));
-        const bool en = emf::hook_pattern("flamekit: item names, own language (blocks)",
-            "48 89 5C 24 08 57 48 83 EC 30 33 FF 48 8B D9 45 85 C0 75 1C 48 89 79 08 48 8B C1 48 89 79 10 89 79 04",
+        const bool en = sig::hook(sig::kLocaEn,
             reinterpret_cast<void*>(&loca_en_detour), reinterpret_cast<void**>(&g_loca_en));
-        const bool tag = emf::hook_pattern("flamekit: item names, text entries (blocks)",
-            "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 33 FF 48 8B F2 48 8B D9 45 85 C0 75 1D 48 89 79 08",
+        const bool tag = sig::hook(sig::kLocaTag,
             reinterpret_cast<void*>(&loca_tag_detour), reinterpret_cast<void**>(&g_loca_tag));
         say(fklog::kInfo, "hooks (this game): names (own language) %s, names (text entries) %s", en ? "on" : "OFF", tag ? "on" : "OFF");
-        const bool u1 = emf::hook_pattern("flamekit: recipe unlocked check 1 (blocks)",
-            "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 48 8B 90 D0 00 00 00 4C 8B 0A 4D 85 C9 0F 84 ?? ?? ?? ?? 4D 8B 49 38",
+        const bool u1 = sig::hook(sig::kUnlock1,
             reinterpret_cast<void*>(&unlock1_detour), reinterpret_cast<void**>(&g_unlock1));
-        const bool u2 = emf::hook_pattern("flamekit: recipe unlocked check 2 (blocks)",
-            "48 83 EC 08 48 8B D1 48 85 C9 75 07 32 C0 48 83 C4 08 C3 48 8B 05 ?? ?? ?? ?? 48 89 5C 24 10 48 8B 88 D0 00 00 00",
+        const bool u2 = sig::hook(sig::kUnlock2,
             reinterpret_cast<void*>(&unlock2_detour), reinterpret_cast<void**>(&g_unlock2));
-        const bool u3 = emf::hook_pattern("flamekit: recipe unlocked check 3 (blocks)",
-            "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 ?? ?? 00 00 48 8B 90 D0 00 00 00 48 83 BA ?? ?? ?? 00",
+        const bool u3 = sig::hook(sig::kUnlock3,
             reinterpret_cast<void*>(&unlock3_detour), reinterpret_cast<void**>(&g_unlock3));
         say(fklog::kInfo, "hooks (this game): recipe unlock checks %s, %s, %s", u1 ? "on" : "OFF", u2 ? "on" : "OFF", u3 ? "on" : "OFF");
-        const bool onhand = emf::hook_pattern("flamekit: materials on hand (blocks)",
-            "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 40 48 8B F9 4D 8B F9 48 8D 4C 24 20 41 8B D8 4C 8B F2 E8",
+        const bool onhand = sig::hook(sig::kMatAdd,
             reinterpret_cast<void*>(&mat_add_detour), reinterpret_cast<void**>(&g_mat_add));
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (the build menu's material lists)", grows);
-        g_row_fill = reinterpret_cast<RowFill>(emf::find_pattern(
-            "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1"));
-        const bool keys = emf::hook_pattern("flamekit: resource key lookup (blocks)",
-            "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 D8 07 00 00 FF D0",
+        g_row_fill = reinterpret_cast<RowFill>(sig::addr(sig::kRowFill));
+        const bool keys = sig::hook(sig::kKeyLookup,
             reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
-        const bool mg1 = keys && emf::hook_pattern("flamekit: preview model getter (blocks)",
-            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 C7 45 C0 AF FB 3A E5",
-            reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
+        const bool mg1 = keys && sig::hook(sig::kModelGet1, reinterpret_cast<void*>(&model_get1_detour), reinterpret_cast<void**>(&g_model_get1));
         // (owner 14:56: with its own voxelObject GUID the 6m/8m shapes found no materials, and the preview did not
         // change: the game resolves that GUID somewhere else too) OFF until that is found: the items keep the 4 m one
         // (15:16: with the new GUID the game never asked for it, and the preview stayed 4 m: the preview is not this) OFF
@@ -4994,12 +5176,10 @@ bool fk_custom_blocks_load(bool dedicated) {
         hook_preview_cells();
         if (patch_preview_scratch())
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
-        const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
-            "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1",
+        const bool rows = kShapeCopies && sig::hook(sig::kRowFill,
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
         say(fklog::kInfo, "hooks (this game): build menu shape rows %s", rows ? "on" : "OFF (FlameKit's ground shapes are not in the menu)");
-        const bool icons = emf::hook_pattern("flamekit: item icons (blocks)",
-            "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 9C 35 00 00 00",
+        const bool icons = sig::hook(sig::kItemIcons,
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
         load_texture_slots();  // (2026-11-30) FlameKit's own textures: before the game reads any
         // (2026-11-30 17:45) FlameKit's new textures and (18:05) its own icons: entries in the game's content index
@@ -5017,5 +5197,6 @@ bool fk_custom_blocks_load(bool dedicated) {
         if (!reads) g_tex_ready = false;
     }
     g_ok = true;
+    write_game_report();
     return true;
 }

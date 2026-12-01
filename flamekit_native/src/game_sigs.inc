@@ -1,0 +1,126 @@
+// Every place FlameKit finds in the game's code (fk_sig.hpp; read by tools/gamedata/check_update.py too: keep one
+// FK_SIG per entry, its pattern as one or more adjacent "..." strings).
+// FK_SIG(id, where: kClient / kServer / kBoth, "what it is", "pattern", offset of the result from the match, follow a rel32 there)
+// [..] = a captured number (its 1287369 bytes inside); ?? = any byte.
+
+// ---- the registries' updates (custom_blocks.cpp): the hooks, and the engine offsets read from their code ----
+FK_SIG(kItemUpdate, kBoth, "item registry update (blocks)",
+       "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 60 80 B9 [20 03 00 00] 00 "
+       "48 8B F1 0F 84 ?? ?? ?? ?? 80 B9 [21 03 00 00] 00", 0, false)
+// its reset after loading: the registry's resource (+0x20), resource system (+8), item map (+0x38), resource entries
+// map (+0xe8), material map (+0x140)
+FK_SIG(kItemRegMaps, kBoth, "item registry: its maps (read)",
+       "4C 8B 76 [20] 4D 85 F6 0F 84 ?? ?? ?? ?? 41 8B 5E 04 48 8D 4E [38] 48 8B 16 44 8B C3 41 B1 01 E8 ?? ?? ?? ?? 48 8B 16 48 8D 8E [E8 00 00 00] "
+       "41 B1 01 44 8B C3 E8 ?? ?? ?? ?? 48 8B 16 48 8D 8E [40 01 00 00] 41 B1 01 41 B8 00 01 00 00 E8", 0, false)
+FK_SIG(kRecipeUpdate, kBoth, "recipe registry update (blocks)",
+       "40 57 48 83 EC 70 48 83 79 [20] 00 48 8B F9 0F 85 ?? ?? ?? ?? 48 8B 51 [08] 44 8B 41 10 48 89 51 18", 0, false)
+FK_SIG(kRecipeMap, kBoth, "recipe registry: its recipe map (read)", "48 89 AC 24 88 00 00 00 48 8D 6F [48] 48 8B CD 48 89 B4 24 90 00 00 00", 0, false)
+FK_SIG(kWorkshopMap, kBoth, "recipe registry: its workshop map (read)", "41 B8 40 00 00 00 4C 89 74 24 58 4C 8D B7 [F8 00 00 00] 49 8B CE 4C 89 64 24 68 E8", 0, false)
+FK_SIG(kPoolUpdate, kBoth, "build menu block lists update (blocks)",
+       "40 56 48 83 EC 60 48 83 79 [20] 00 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18", 0, false)
+FK_SIG(kPoolMap, kBoth, "block lists registry: its map (read)", "48 89 BC 24 80 00 00 00 48 8D 7E [38] 48 8B CF E8", 0, false)
+FK_SIG(kShapeUpdate, kBoth, "block shapes update (blocks)",
+       "40 56 48 83 EC 50 48 83 79 [20] 00 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 10 48 89 51 18", 0, false)
+FK_SIG(kShapeMap, kBoth, "block shapes registry: its map (read)", "48 85 FF 0F 84 ?? ?? ?? ?? 48 89 5C 24 60 48 8D 5E [38] 48 8B CB E8", 0, false)
+FK_SIG(kDigUpdate, kBoth, "digging settings update (blocks)",
+       "40 55 56 48 81 EC 58 01 00 00 48 83 79 18 00 48 8B EA 48 8B F1 0F 85 ?? ?? ?? ?? 48 8B 51 08 44 8B 41 30", 0, false)
+FK_SIG(kDigData, kBoth, "digging settings: its data (read)", "F2 0F 11 44 24 40 48 89 46 [38] E8 ?? ?? ?? ?? 48 85 ED", 0, false)
+
+// ---- the game's own map inserts (their map layout is read too: capacity, values) ----
+FK_SIG(kFindItem, kBoth, "item map insert",
+       "48 8D 4E [38] 48 8B D7 41 89 46 28 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 46 [48] 73 ?? 48 8B 4E [78]", 12, true)
+FK_SIG(kFindMat, kBoth, "material map insert (reads placeVoxelMaterialId)",
+       "CE 48 8D 97 [54 04 00 00] E8 ?? ?? ?? ?? 4C 8B C0 49 3B 46 [10] 73 ?? 49 8B 4E [40]", 9, true)
+FK_SIG(kFindRecipe, kBoth, "recipe map insert", "04 48 8B CD 48 8D 57 [10] E8 ?? ?? ?? ?? 4C 8B C0 48 3B 45 [10] 73 ?? 48 8B 4D [40]", 9, true)
+FK_SIG(kFindShape, kBoth, "shape map insert", "34 07 48 8B CB 49 8B D6 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 43 [10] 73 ?? 48 8B 4B [40]", 9, true)
+
+// ---- removing, names, unlocks, materials on hand ----
+FK_SIG(kOwnBit, kBoth, "removing gives the block itself (blocks)", "0F B6 C2 83 E2 3F 48 C1 E8 06 48 8B 44 C1 50 0F B6 CA 48 D3 E8 24 01 C3", 0, false)
+FK_SIG(kKeyLookup, kBoth, "resource key lookup (blocks)",
+       "40 53 48 83 EC 20 49 8B 40 08 48 8B D9 49 0B 00 75 0B 89 01 48 8B C1 48 83 C4 20 5B C3 48 8B 82 [D8 07 00 00] FF D0", 0, false)
+FK_SIG(kLoca, kClient, "item names (blocks)",
+       "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 33 FF 48 8B F2 48 8B D9 45 85 C0 75 ?? 48 89 79 08 48 8B C1 48 89 79 10 89 79 04 C6 01 12 "
+       "48 8B 5C 24 48 48 8B 74 24 50 48 83 C4 30 5F C3 44 3B 42 18 75 ?? 0F 10 05 ?? ?? ?? ?? 89 79 04 48 8B C3 40 88 39 0F 11 41 08 48 8B 5C 24 "
+       "48 48 8B 74 24 50 48 83 C4 30 5F C3 48 81 C2 E0 00 00 00 48 89 6C 24 40 48 89 7C 24 20 48 89 7C 24 28 48 39 7A 20 74 ?? 48 8D 4C 24 20 "
+       "E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 6E 40 39 BE D8 00 00 00 75 ?? 48 8B D5 48 8D 4C 24 20 E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 96 90 00 00 00", 0, false)
+FK_SIG(kLocaEn, kClient, "item names, own language (blocks)",
+       "48 89 5C 24 08 57 48 83 EC 30 33 FF 48 8B D9 45 85 C0 75 1C 48 89 79 08 48 8B C1 48 89 79 10 89 79 04", 0, false)
+FK_SIG(kLocaTag, kClient, "item names, text entries (blocks)",
+       "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 33 FF 48 8B F2 48 8B D9 45 85 C0 75 1D 48 89 79 08", 0, false)
+FK_SIG(kUnlock1, kClient, "recipe unlocked check 1 (blocks)",
+       "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 48 8B 90 D0 00 00 00 4C 8B 0A 4D 85 C9 0F 84 ?? ?? ?? ?? 4D 8B 49 38", 0, false)
+FK_SIG(kUnlock2, kClient, "recipe unlocked check 2 (blocks)",
+       "48 83 EC 08 48 8B D1 48 85 C9 75 07 32 C0 48 83 C4 08 C3 48 8B 05 ?? ?? ?? ?? 48 89 5C 24 10 48 8B 88 D0 00 00 00", 0, false)
+FK_SIG(kUnlock3, kClient, "recipe unlocked check 3 (blocks)",
+       "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 [EC 02 00 00] 48 8B 90 D0 00 00 00 48 83 BA [A8 3A 03 00] 00", 0, false)
+FK_SIG(kMatAdd, kClient, "materials on hand (blocks)",
+       "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 40 48 8B F9 4D 8B F9 48 8D 4C 24 20 41 8B D8 4C 8B F2 E8", 0, false)
+
+// ---- the build menu (the player's game) ----
+FK_SIG(kRowFill, kClient, "build menu shape rows (blocks)",
+       "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1", 0, false)
+// the row size (imul 0x68) and the row count's stack place (inc [rbp+0x250]); the patch goes at the inc
+FK_SIG(kMenuRows, kClient, "build menu rows (6m and 8m rows patch)",
+       "48 6B C8 [68] 48 8B 85 ?? ?? ?? ?? 0F 11 04 01 F2 0F 10 44 24 ?? 0F 11 4C 01 10 0F 11 7C 01 20 0F 11 74 01 30 44 0F 11 44 01 40 "
+       "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 [50 02 00 00] 48 83 3F FF 75 07", 54, false)
+FK_SIG(kModelGet1, kClient, "preview model getter (blocks)",
+       "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 C7 45 C0 AF FB 3A E5", 0, false)
+FK_SIG(kPreviewSteps, kClient, "build preview distance (3-step cap)", "41 BC [03 00 00 00] 0F B6 C8 41 3A CC 44 0F 42 E1", 2, false)
+FK_SIG(kPreviewScratch, kClient, "preview scratch size (1 MB)",
+       "4C 8B BD E0 05 00 00 8D 46 07 89 45 60 41 B8 [00 00 10 00] 41 8D 45 07 48 89 4D 58", 15, false)
+FK_SIG(kPreviewStep, kClient, "preview cells step (blocks)",
+       "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83 EC 78 48 8B EA 48 8B F1 48 8D 54 24 48 48 81 C1 A0 04 01 00 49 8B D8 E8", 0, false)
+FK_SIG(kPreviewHolder, kClient, "preview holder (blocks)",
+       "44 88 4C 24 20 48 89 54 24 10 53 55 56 57 48 83 EC 78 48 8B EA 48 8B F1 48 8D 54 24 48 48 81 C1 A0 04 01 00 49 8B D8 E8", 0x28, true)
+// the holder's cell list (+0x20 {data, count, capacity +0x30, grow +0x38, allocator +0x40}, its own room +0x860, 1024 cells)
+FK_SIG(kPreviewGrow, kClient, "preview cell list grow (blocks)",
+       "48 89 43 [20] 48 8D 05 ?? ?? ?? ?? 48 89 43 [38] 48 8D 83 [60 08 00 00] 48 89 73 [40] 48 89 73 [28] 48 C7 43 [30] [00 04 00 00]", 7, true)
+
+// ---- textures and icons (the player's game) ----
+FK_SIG(kStreamRegister, kClient, "renderer texture register (own textures)",
+       "48 8B C4 55 56 41 56 41 57 48 8D A8 E8 FE FF FF 48 81 EC F8 01 00 00 83 7A 08 00 4C 8B FA 48 8B", 0, false)
+FK_SIG(kBlockTextures, kClient, "drawing table textures (own textures)",
+       "4C 89 44 24 18 48 89 54 24 10 55 56 41 54 41 55 41 56 48 8D 6C 24 C9 48 81 EC C0 00 00 00 41 8B 40 10 4D 8B E0 4C 8B E9", 0, false)
+FK_SIG(kStreamLookup, kClient, "renderer texture lookup (own textures)",
+       "40 53 48 83 EC 20 41 8B 58 08 4D 8B C8 4C 8B D2 4C 8B D9 85 DB 75 0B 89 19 48 8B C1 48 83 C4 20", 0, false)
+FK_SIG(kContentTable, kClient, "content index (new textures)",
+       "48 89 54 24 10 53 57 41 54 41 56 41 57 48 81 EC A0 00 00 00 4C 8B 31 48 8B F9 48 8B DA 49 8B 4E 08 E8", 0x22, true)
+FK_SIG(kItemIcons, kClient, "item icons (blocks)",
+       "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 [9C 35 00 00] 00", 0, false)
+// the UI texture list's "own keys in" byte (+0x36c0) and its entries (+0x3538, 80 B each)
+FK_SIG(kIconState, kClient, "UI texture list: its state byte (read)", "40 55 48 83 EC 40 80 B9 [C0 36 00 00] 01 48 8B E9 0F 84 ?? ?? ?? ?? 48 8B 51 18", 0, false)
+FK_SIG(kIconEntries, kClient, "UI texture list: its entries (read)", "44 8B 31 4B 8D 3C B6 48 C1 E7 04 48 03 BB [38 35 00 00]", 0, false)
+// the renderer's texture map (count +0xfdc, capacity +0xf98, used bits +0xf90, keys +0xfb0: a map at +0xf88)
+FK_SIG(kRendererMap, kClient, "renderer texture map (read)",
+       "83 BA [DC 0F 00 00] 00 48 89 6C 24 30 48 89 74 24 38 48 89 7C 24 40 48 8B BA [98 0F 00 00] 4C 89 74 24 48 0F 84 ?? ?? ?? ?? "
+       "41 8B 70 0C 4C 8D 47 FF 4C 8B B2 [90 0F 00 00]", 0, false)
+FK_SIG(kRendererKeys, kClient, "renderer texture map keys (read)", "F6 C2 01 0F 84 ?? ?? ?? ?? 49 8B AA [B0 0F 00 00]", 0, false)
+// the game's filling of its UI texture list: the list's place in the UI manager (+0x3548) and its map layout
+FK_SIG(kIconFindSlot, kClient, "UI texture list: find slot",
+       "48 8D BD [48 35 00 00] 66 90 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8B C0 48 3B 47 [10] 0F 83 ?? ?? ?? ?? 48 8B 4F [40] 4C 8B C8 "
+       "48 8B D0 41 83 E1 3F 48 C1 EA 06 4C 8D 34 81 48 8B 4F [08] 4C 8D 14 D1 41 8B C9 49 8B 12 48 8B C2 48 D3 E8 A8 01 75 28 4C 0F "
+       "AB CA 49 89 12 FF 47 [54] 48 8B 47 [28] 0F 10 03 49 C1 E0 05 0F 10 4B 10 42 0F 11 04 00 42 0F 11 4C 00 10 B0 01 EB 02 32 C0 4D "
+       "85 F6 74 3D 84 C0 74 0B 48 8B CD E8", 0x10, true)
+FK_SIG(kIconNewEntry, kClient, "UI texture list: new entry",
+       "48 8D BD 48 35 00 00 66 90 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8B C0 48 3B 47 10 0F 83 ?? ?? ?? ?? 48 8B 4F 40 4C 8B C8 "
+       "48 8B D0 41 83 E1 3F 48 C1 EA 06 4C 8D 34 81 48 8B 4F 08 4C 8D 14 D1 41 8B C9 49 8B 12 48 8B C2 48 D3 E8 A8 01 75 28 4C 0F "
+       "AB CA 49 89 12 FF 47 54 48 8B 47 28 0F 10 03 49 C1 E0 05 0F 10 4B 10 42 0F 11 04 00 42 0F 11 4C 00 10 B0 01 EB 02 32 C0 4D "
+       "85 F6 74 3D 84 C0 74 0B 48 8B CD E8", 0x86, true)
+
+// ---- build zones, animals, terrain chunks (build_anywhere.cpp) ----
+FK_SIG(kZoneStorage, kBoth, "spawn wrapper: entity storage place (read)", "48 83 EC 58 0F 10 02 8B 15 ?? ?? ?? ?? 33 C0 41 0F 10 08 48 81 C1 [C0 79 E1 00]", 22, false)
+FK_SIG(kZoneCounter, kBoth, "createEntity: counter place (read)", "B8 01 00 00 00 F0 41 0F C1 84 24 [98 04 00 00]", 11, false)
+FK_SIG(kAddZone, kBoth, "build zone (bigger altar areas)", "48 83 EC 78 8B 84 24 A8 00 00 00 4C", 0, false)
+FK_SIG(kZoneDiff, kBoth, "build zone diff (free build areas left out)",
+       "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 70 45 33 C9 48 8D 71 10 4C 8B F1 45 8B F9 4C 39 89 E0", 0, false)
+FK_SIG(kGather, kBoth, "build zone gathering (free build areas left out)",
+       "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 33 F6 0F 29 78 C8 4D 8B F0", 0, false)
+FK_SIG(kGather2, kBoth, "build zone gathering 2 (free build areas left out)",
+       "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 45 33 FF 0F 29 78 C8 49 8B E8 48 C7 42 08 00 00 00 00 48 8B DA 48 8B F9 "
+       "44 0F 29 40 B8 44 0F 29 48 A8 4D 39 78 18", 0, false)
+FK_SIG(kPathCreate, kServer, "path request create (animal hold)",
+       "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 41 8B 00 49 8B D8 48 8B FA 89 44 24 20 48 8D 51 10 41 B0 05 41 B9 28 01 00", 0, false)
+FK_SIG(kPathUpdate, kServer, "path request update (animal hold)",
+       "48 89 5C 24 08 57 48 83 EC 30 41 8B 00 49 8B F8 8B DA 89 44 24 20 48 8D 51 10 41 B0 06 41 B9 28 01 00 00 E8", 0, false)
+FK_SIG(kUnpack, kServer, "terrain chunk unpack (counter)",
+       "48 89 6C 24 18 48 89 74 24 20 48 89 4C 24 08 57 41 54 41 55 41 56 41 57 49 8B 30 48 8B FA 49 8B 68 08 45 33 D2 45 33 C9", 0, false)

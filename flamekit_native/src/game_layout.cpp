@@ -255,6 +255,25 @@ bool ok(Group g) {
     init();
     return g >= 0 && g < kGroupCount && g_group_ok[g];
 }
+std::string report() {
+    init();
+    std::string out;
+    char line[400];
+    for (int g = 0; g < kGroupCount; ++g) {
+        snprintf(line, sizeof line, "group %-22s %s\n", group_name(static_cast<Group>(g)),
+                 g_group_ok[g] ? "on" : (g_server && g == kMenu) ? "(not on a server)" : "OFF");
+        out += line;
+    }
+    for (const Entry& e : kEntries) {
+        if (g_server && e.group == kMenu) continue;
+        const int v = e.size ? static_cast<int>(*static_cast<const uint32_t*>(e.out)) : *static_cast<const int*>(e.out);
+        const bool found = e.size ? v > 0 : v >= 0;
+        snprintf(line, sizeof line, "%-48s %-52s %s0x%x (1287369: 0x%x)%s\n", e.type, e.size ? "(size)" : e.path, found ? "" : "NOT FOUND ",
+                 found ? v : 0, e.was, found && v != e.was ? "  moved" : "");
+        out += line;
+    }
+    return out;
+}
 const char* group_name(Group g) {
     static const char* const kNames[kGroupCount] = {"items", "recipes", "shapes", "digging and removing", "crafting menu",
                                                     "world materials", "block textures", "item details"};

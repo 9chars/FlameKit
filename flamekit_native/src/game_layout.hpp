@@ -11,6 +11,7 @@
 // offsets stay fixed in the code and are checked by the code patterns their hooks are found with.
 #pragma once
 #include <cstdint>
+#include <string>
 
 namespace gl {
 
@@ -78,5 +79,7 @@ extern Layout L;
 bool init(bool server = false);
 bool ok(Group g);
 const char* group_name(Group g);
+// The report's lines: every group (on / OFF) and every field (its value, its 1287369 value, moved / NOT FOUND).
+std::string report();
 
 }  // namespace gl

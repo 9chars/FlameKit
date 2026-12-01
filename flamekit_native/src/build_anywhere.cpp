@@ -63,7 +63,7 @@
 // whose steps average more than kSlowMs is logged as SLOW. Logging only. (0.15.560: the busiest threads are no longer
 // read: listing the machine's threads took 200-356 ms of the world step each minute on G-Portal.) (0.15.467) THE SAMPLER (see sampler_thread): with speed_sampler.txt "on",
 // where the world step thread is while the server runs slow; (0.15.468) and every exception raised, counted each minute;
-// (0.15.469) and how many terrain chunks the game unpacks each minute (see kUnpackSig).
+// (0.15.469) and how many terrain chunks the game unpacks each minute (see kUnpack in game_sigs.inc).
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -85,6 +85,8 @@
 #include <thread>
 #include <tuple>
 #include <vector>
+
+#include "fk_sig.hpp"
 
 #include "emf/generated/components.hpp"
 #include "emf/emf.hpp"
@@ -257,14 +259,10 @@ std::atomic<int> g_test_base{int(TestBase::Owner)};  // (0.15.474) the normal wa
 // gives out entity ids from one counter of the world's entity storage (createEntity 0x140623ce0: id 0 = "a new one" =
 // `lock xadd [storage+0x498], 1`, plus one), so an id taken from that counter the same way is never given to anything
 // else in this world. reserve_owner takes ids like that (the storage's place in the world and the counter's place in
-// the storage are read from the game's own code: kStorageSig, kCounterSig, checked against the world's kind byte at
+// the storage are read from the game's own code: kZoneStorage, kZoneCounter in game_sigs.inc, checked against the world's kind byte at
 // storage+8). The moving area's owner: the player's own entity id (unique, and the player's while he is on); each
 // remembered spot: an id reserved for it the first time it is added in this world, kept for the session. If the code
 // cannot be found or does not check out: owner 0 as before (logged).
-constexpr const char* kStorageSig = "48 83 EC 58 0F 10 02 8B 15 ?? ?? ?? ?? 33 C0 41 0F 10 08 48 81 C1";  // spawn wrapper: add rcx, <storage>
-constexpr int kStorageSigImm = 22;
-constexpr const char* kCounterSig = "B8 01 00 00 00 F0 41 0F C1 84 24 ?? ?? 00 00";  // createEntity: mov eax,1; lock xadd [r12+<counter>],eax
-constexpr int kCounterSigImm = 11;
 std::atomic<int> g_owner_ok{-1};  // -1 not looked yet, 0 not usable (owner 0 as before), 1 usable
 std::atomic<uint32_t> g_storage_off{0}, g_counter_off{0};
 std::mutex g_spot_owner_mx;
@@ -275,8 +273,8 @@ void* g_owner_world = nullptr;                         // the world those ids be
 bool owner_setup(emf::World w) {
     int st = g_owner_ok.load();
     if (st >= 0) return st == 1;
-    const uintptr_t a = emf::find_pattern(kStorageSig, kStorageSigImm), b = emf::find_pattern(kCounterSig, kCounterSigImm);
-    const uint32_t so = a ? *reinterpret_cast<const uint32_t*>(a) : 0, co = b ? *reinterpret_cast<const uint32_t*>(b) : 0;
+    // (2026-12-01) both read through FlameKit's signature table (game_sigs.inc: kZoneStorage, kZoneCounter)
+    const uint32_t so = static_cast<uint32_t>(sig::cap(sig::kZoneStorage, 0)), co = static_cast<uint32_t>(sig::cap(sig::kZoneCounter, 0));
     bool ok = so > 0x1000 && so < 0x4000000 && co >= 0x10 && co < 0x10000 && w;
     uint8_t kind = 0xff;
     uint32_t counter = 0;
@@ -1395,11 +1393,10 @@ void exc_report(uint32_t minute, bool slow) {
 // (0.15.469, owner 07:24 "build it") THE CHUNK COUNTER: how often the game unpacks terrain (terraforming) chunk data.
 // The sampler found the slow work in the server's two terraforming voxel data stores (made at 0x1407ab3ba / 0x1407ab415
 // by 0x140834510, budgets 38 MB and 20 MB), which unpack chunks with the game's decompressor 0x1408514b0
-// (enshrouded_server.exe build 1287369; its 40 first bytes, unique in the server exe: kUnpackSig). Its arguments:
+// (enshrouded_server.exe build 1287369; its 40 first bytes, unique in the server exe: kUnpack in game_sigs.inc). Its arguments:
 // (result*, destination slice*, source slice*), a slice's length at +8. Hooked only on a dedicated server whose
 // speed_sampler.txt says "on" when it starts; the detour only counts (calls, packed and unpacked bytes, the world step
 // thread apart) and calls the game's own function. Logged each minute with the sampler's lines.
-constexpr const char* kUnpackSig = "48 89 6C 24 18 48 89 74 24 20 48 89 4C 24 08 57 41 54 41 55 41 56 41 57 49 8B 30 48 8B FA 49 8B 68 08 45 33 D2 45 33 C9";
 using UnpackFn = void* (*)(void*, void*, void*);
 UnpackFn g_unpack = nullptr;
 std::atomic<uint64_t> g_unpack_world{0}, g_unpack_other{0}, g_unpack_in{0}, g_unpack_out{0};
@@ -1530,8 +1527,6 @@ void speed_tick() {
 // request return their own failure answer (id 0 / false, as when the command buffer is full; the pathfinding program
 // 0x140203ab0 then keeps id 0 and asks again later; the update's answer is not read) when the request's owner
 // (settings +0x0) is a tamed animal. The animals then stand still. Nothing else changes; nothing is saved.
-constexpr const char* kPathCreateSig = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 41 8B 00 49 8B D8 48 8B FA 89 44 24 20 48 8D 51 10 41 B0 05 41 B9 28 01 00";
-constexpr const char* kPathUpdateSig = "48 89 5C 24 08 57 48 83 EC 30 41 8B 00 49 8B F8 8B DA 89 44 24 20 48 8D 51 10 41 B0 06 41 B9 28 01 00 00 E8";
 using PathCreateFn = uint32_t* (*)(void*, uint32_t*, const uint32_t*, uint64_t);
 using PathUpdateFn = bool (*)(void*, uint32_t, const uint32_t*, uint64_t);
 PathCreateFn g_path_create = nullptr;
@@ -1696,21 +1691,18 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    const bool al = emf::hook_pattern("flamekit: build zone (bigger altar areas)", "48 83 EC 78 8B 84 24 A8 00 00 00 4C",
+    const bool al = sig::hook(sig::kAddZone,
                                       reinterpret_cast<void*>(&add_zone_detour), reinterpret_cast<void**>(&g_add_zone));
     EMF_LOG(kMod, "free build and bigger altar areas (up to x%.1f, the world's option): hook on addZone %s", kMaxFactor,
             al ? "installed" : "NOT installed");
     {  // (0.15.563) the game's zone diff (see g_zone_diff)
-        const bool zd = emf::hook_pattern("flamekit: build zone diff (free build areas left out)",
-            "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 70 45 33 C9 48 8D 71 10 4C 8B F1 45 8B F9 4C 39 89 E0",
+        const bool zd = sig::hook(sig::kZoneDiff,
             reinterpret_cast<void*>(&zone_diff_detour), reinterpret_cast<void**>(&g_zone_diff));
         if (!zd) g_zone_diff = nullptr;
-        const bool ga = zd && emf::hook_pattern("flamekit: build zone gathering (free build areas left out)",
-            "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 33 F6 0F 29 78 C8 4D 8B F0",
+        const bool ga = zd && sig::hook(sig::kGather,
             reinterpret_cast<void*>(&gather_detour), reinterpret_cast<void**>(&g_gather));
         if (!ga) g_gather = nullptr;
-        const bool gb = zd && emf::hook_pattern("flamekit: build zone gathering 2 (free build areas left out)",
-            "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 57 41 56 41 57 48 81 EC 80 00 00 00 0F 29 70 D8 45 33 FF 0F 29 78 C8 49 8B E8 48 C7 42 08 00 00 00 00 48 8B DA 48 8B F9 44 0F 29 40 B8 44 0F 29 48 A8 4D 39 78 18",
+        const bool gb = zd && sig::hook(sig::kGather2,
             reinterpret_cast<void*>(&gather2_detour), reinterpret_cast<void**>(&g_gather2));
         if (!gb) g_gather2 = nullptr;
         EMF_LOG(kMod, "free build: hooks on the zone gatherings: %s, %s", ga ? "installed" : "NOT installed", gb ? "installed" : "NOT installed");
@@ -1718,14 +1710,14 @@ bool fk_build_anywhere_load(bool dedicated) {
                                                                  : "NOT installed (the moving areas are not kept out of the gatherings)");
     }
     if (dedicated) {  // (0.15.537) the animal hold's hooks (see g_raid_hold)
-        const bool c = emf::hook_pattern("flamekit: path request create (animal hold)", kPathCreateSig, reinterpret_cast<void*>(&path_create_detour),
+        const bool c = sig::hook(sig::kPathCreate, reinterpret_cast<void*>(&path_create_detour),
                                          reinterpret_cast<void**>(&g_path_create));
-        const bool u = c && emf::hook_pattern("flamekit: path request update (animal hold)", kPathUpdateSig, reinterpret_cast<void*>(&path_update_detour),
+        const bool u = c && sig::hook(sig::kPathUpdate, reinterpret_cast<void*>(&path_update_detour),
                                               reinterpret_cast<void**>(&g_path_update));
         EMF_LOG(kMod, "animal hold: hooks on path create %s, update %s", c ? "installed" : "NOT installed", u ? "installed" : "NOT installed");
     }
     if (dedicated && sampler_file_on()) {  // (0.15.469) the chunk counter: test servers only
-        const bool u = emf::hook_pattern("flamekit: terrain chunk unpack (counter)", kUnpackSig, reinterpret_cast<void*>(&unpack_detour),
+        const bool u = sig::hook(sig::kUnpack, reinterpret_cast<void*>(&unpack_detour),
                                          reinterpret_cast<void**>(&g_unpack));
         if (!u) g_unpack = nullptr;
         EMF_LOG(kMod, "server speed: the terrain chunk counter is %s", u ? "on" : "NOT on (the game's function was not found)");
