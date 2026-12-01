@@ -3656,7 +3656,8 @@ void find_donor() {
         if (Kfc::u32(k.key(i) + 16) != kTypeUiTexture) continue;
         keys.insert(std::string(reinterpret_cast<const char*>(k.key(i)), 16));
         if (Kfc::u32(k.key(i) + 20) != 0 || (!pat512.empty() && !pat256.empty())) continue;
-        if (!k.resource_at(i, rec) || rec.size() != 56 || rec[0x31] != 0x91) continue;
+        if (!k.resource_at(i, rec) || rec.size() < 0x34 || rec[0x31] != 0x91) continue;  // (on disk 52 B or more)
+        rec.resize(56, 0);
         const uint32_t w = Kfc::u32(&rec[0x28]), h = Kfc::u32(&rec[0x2c]);
         if (w == 512 && h == 512 && rec[0x32] == 10 && pat512.empty()) pat512 = rec;
         if (w == 256 && h == 256 && rec[0x32] == 9 && pat256.empty()) pat256 = rec;
