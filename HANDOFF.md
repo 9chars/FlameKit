@@ -3881,7 +3881,18 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   with the GUIDs, before the world loaded; no crash; no lookup by the new GUIDs happened); owner 22:22 "seems ok to
   me"; the server's own save at 22:22:33: all 15 saved tables carry the four GUIDs at 251-254, Granite once (192).
   22:24 restart loading that save (the loader finding the GUIDs): owner 22:31 "seems normal". STAGE 1 DONE.
-  Stage 2 (picking free numbers at start so FlameKit can move a material the developers take) OPEN. Restoring a
+  STAGE 2 BUILT 22:37 (owner 22:32 "do stage 2"; DLL 9bb26809, both mod folders, old .old_2237a):
+  pick_material_numbers (in read_source_sizes, server and client, from the data files' world table 509feadb +0x1c):
+  g_last_game = the game's highest building material (was the constant 212); each own-number block keeps its
+  wished-for number (kBlocks, now default_material) while free, else the highest free number above the game's (never
+  255), else it is left out (material 0: no item, no world entry). fk_textures.bin still names materials by the
+  wished-for number: load_texture_slots maps them to the picked ones. build_ice_table uses g_last_game and the Ice
+  Block's picked number (ice_material()); its layer count is at least the game's. TEST SWITCH:
+  fk_test_taken_material.txt next to the DLL lists numbers to treat as the game's. NOW IN BOTH MOD FOLDERS with "251"
+  (Jade should go to 250 and its saved blocks follow its GUID); DELETE BOTH after the test. Remaining risk: the
+  templates (134 white, 175 Red Luminescent) are game numbers; if an update renumbers the game's own materials the
+  textures would follow the wrong template. NOT TESTED YET.
+  (stage 2 was:) picking free numbers at start so FlameKit can move a material the developers take. Restoring a
   world copy after testing (owner 22:03): ask the owner which copy when testing is over.
 - THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
   the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the

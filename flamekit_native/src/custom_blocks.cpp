@@ -72,6 +72,9 @@ constexpr const char* kMod = "flamekit blocks";
 
 constexpr int kLastGameBuildingMaterial = 212;  // the game's building materials: 128-212 (2026-11-30)
 constexpr uint32_t kIceMaterial = 252;  // (19:05) the Ice Block's own number (255 is not usable: see build_ice_table)
+// (2026-11-30 22:32, stage 2) the game's highest building material in this game version (its voxel world table, read
+// at start: pick_material_numbers); kLastGameBuildingMaterial is what it was when this was written
+int g_last_game = kLastGameBuildingMaterial;
 constexpr uint32_t kTypeItemInfo = 0xb5ce8765u, kTypeUiTexture = 0xf9e86997u, kTypeItemRegistry = 0x72ab39b6u,
                    kTypeUiBundle = 0xfef918b8u;
 
@@ -140,6 +143,9 @@ struct Block {
     // mg stays the material whose resources the game is given for it (Granite's): see own_material_key.
     uint8_t omg[16]{};
     bool has_omg = false;
+    // (2026-11-30 22:32, stage 2) the number in kBlocks is only the one it would like (and the one fk_textures.bin
+    // names it by); `material` is the one picked at start (pick_material_numbers)
+    uint8_t default_material = 0;
 };
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
@@ -259,6 +265,12 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Amethyst_Obsidian_FK", "c4e8b2a6-9f13-4d57-8a0c-1e6d5b3f7a92"},
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14"},
 };
+// the Ice Block's number this time (picked at start: pick_material_numbers), 0 if it has none
+uint32_t ice_material() {
+    for (const Block& b : kBlocks)
+        if (b.has_omg && b.default_material == kIceMaterial) return b.material;
+    return 0;
+}
 
 // (owner 2026-11-29 08:33 "lets add "FlameKit -- Blocks" and "FlameKit -- Ground Materials""; 08:35 a new tab) The
 // station's crafting menu gets a tab of its own, "FlameKit" (after the station's own tabs), with two sections: "Blocks"
@@ -1338,6 +1350,7 @@ void ensure_items(uint8_t* reg) {
     KMap im{reg + 0x38}, mm{reg + 0x140};
     if (!im.sane() || im.count() < 100) return;
     for (Block& b : kBlocks) {
+        if (b.has_omg && !b.material) continue;  // (2026-11-30 stage 2: no free material number this time: left out)
         if (find_key(im, b.id) >= 0) {  // in already
             b.item_ok = true;
             continue;
@@ -1959,7 +1972,7 @@ void ensure_digging(uint8_t* reg) {
             uint8_t* cfg = nullptr;
             for (uint32_t i = 0; arr && i < n && i < 256; ++i)
                 if (arr[i * 180] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * 180;
-            if (!cfg && b.material > kLastGameBuildingMaterial) {
+            if (!cfg && b.has_omg) {
                 added.push_back(&b);  // a material of its own: an entry is added (below)
                 continue;
             }
@@ -2624,7 +2637,7 @@ void world_materials(uint8_t* w, uint64_t size) {
     if (!w || size < 0x1c + 256 * 16) return;
     static const uint8_t zero[16] = {};
     for (const Block& bl : kBlocks) {
-        if (bl.material <= kLastGameBuildingMaterial) continue;
+        if (!bl.has_omg || !bl.material) continue;  // (a game material: the game's own entry; 0: left out this time)
         uint8_t* g = w + 0x1c + bl.material * 16;
         const uint8_t* mine = bl.has_omg ? bl.omg : bl.mg;  // (22:02) its own material GUID
         if (std::memcmp(g, mine, 16) == 0) continue;
@@ -3332,7 +3345,19 @@ void load_texture_slots() {
         OwnMaterial m{};
         m.material = u(at_mat + i * 56);
         m.tmpl = u(at_mat + i * 56 + 4);
-        bool ok = m.material > kLastGameBuildingMaterial && m.material < 256 && m.tmpl >= 128 && m.tmpl <= kLastGameBuildingMaterial;
+        // (2026-11-30 22:32, stage 2) the file names a material by its block's wished-for number (kBlocks): it is drawn
+        // on the number picked at start
+        bool named = false;
+        for (const Block& b : kBlocks)
+            if (b.has_omg && b.default_material == m.material) {
+                if (b.material != m.material)
+                    say(fklog::kInfo, "new textures: %s's textures (file number %u) go on material %u", b.debug_name, m.material, b.material);
+                m.material = b.material;
+                named = true;
+                break;
+            }
+        bool ok = named && m.material > static_cast<uint32_t>(g_last_game) && m.material < 255 && m.tmpl >= 128 &&
+                  m.tmpl <= static_cast<uint32_t>(g_last_game);
         for (int k = 0; k < 12; ++k) {
             m.content[k] = u(at_mat + i * 56 + 8 + k * 4);
             ok = ok && (m.content[k] < ncon || m.content[k] == 0xffffffffu);  // 0xffffffff: none (the template's own)
@@ -4057,7 +4082,13 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     // (19:03 owner: the Ice Block on 255 had no texture and "the graphics are tweaking out", 254 and 253 fine: 255 is
     // the game's own marker, never a material. Ice moved to 252.) The table gets materials up to the highest (the ones
     // between are empty).
-    constexpr uint32_t kGameLayers = kLastGameBuildingMaterial + 1 - 128, kLayer = kIceMaterial - 128, kWhite = 134 - 128;
+    // (2026-11-30 22:32, stage 2) the numbers are the ones picked at start: the game's highest, the Ice Block's
+    const uint32_t ice_num = ice_material();
+    if (!ice_num) {
+        say(fklog::kWarn, "material 213: the Ice Block has no material number this time: FlameKit's drawing table not made");
+        return nullptr;
+    }
+    const uint32_t kGameLayers = static_cast<uint32_t>(g_last_game) + 1 - 128, kLayer = ice_num - 128, kWhite = 134 - 128;
     const uint8_t* g = g_ice.gnd.data();
     const size_t gs = g_ice.gnd.size();
     if (n != g_ice.bld.size() || std::memcmp(b, g_ice.bld.data(), n) != 0) {
@@ -4072,11 +4103,11 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     std::vector<const OwnMaterial*> own;
     uint32_t top = kLayer;
     for (const OwnMaterial& m : g_own_materials)
-        if (m.material > kLastGameBuildingMaterial && m.material < 255 && m.material != kIceMaterial) {
+        if (m.material > static_cast<uint32_t>(g_last_game) && m.material < 255 && m.material != ice_num) {
             own.push_back(&m);
             top = std::max(top, m.material - 128);
         }
-    const uint32_t layers_new = top + 1;
+    const uint32_t layers_new = std::max(top + 1, kGameLayers);
     uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
     const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
                   fp = rel_at(b, n, 4 + 0x24, &fn);
@@ -4322,8 +4353,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
     std::memcpy(nb, &layers_new, 4);
     *out_size = total;
-    say(fklog::kInfo, "own materials (Ice 252 and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
-        own.size(), n, total, pk - pn, own_tex, layers_new);
+    say(fklog::kInfo, "own materials (Ice %u and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
+        ice_num, own.size(), n, total, pk - pn, own_tex, layers_new);
     return nb;
 }
 bool readable(const uint8_t* p, size_t n) {
@@ -4350,6 +4381,86 @@ void find_building_table(const KMap& im) {
     say(found ? fklog::kInfo : fklog::kWarn, "material 213: the game's building drawing table %s", found ? "found" : "NOT found: the Ice Block will not show right");
 }
 
+// ---- material numbers picked at start (2026-11-30 22:32, owner "do stage 2") ----
+// Nothing in the game reserves 251-254: they are only unused in this game version. FlameKit's own-number blocks are
+// named in the world and in saves by their own material GUIDs (stage 1), so their numbers can be picked at each start:
+// each keeps the number it wishes for (kBlocks) while that one is free, otherwise it takes the highest free number above
+// the game's own (the game's voxel world table read from the data files: a zero GUID is free; never 255, the game's
+// marker, and never 0-2). Server and client read the same table and pick the same. The game's save loader then puts the
+// blocks saved under a GUID wherever that GUID is now (server 0x140830e30).
+bool pick_material_numbers(Kfc& k) {
+    static const uint8_t kWorld[16] = {0xdb, 0xea, 0x9f, 0x50, 0x60, 0x4c, 0x5f, 0x42, 0x9c, 0x7c, 0xde, 0xee, 0xfd, 0x9b, 0x69, 0x20};  // 509feadb-4c60-425f-9c7c-deeefd9b6920
+    std::vector<uint8_t> w;
+    for (size_t i = 0; i < k.res_count && w.empty(); ++i) {
+        const uint8_t* key = k.key(i);
+        if (Kfc::u32(key + 16) == kTypeVoxelWorld && Kfc::u32(key + 20) == 0 && std::memcmp(key, kWorld, 16) == 0 && !k.resource_at(i, w)) w.clear();
+    }
+    if (w.size() < 0x1c + 256 * 16) {
+        say(fklog::kWarn, "material numbers: the game's voxel world table could not be read: the wished-for numbers are kept");
+        return false;
+    }
+    const uint8_t* t = w.data() + 0x1c;
+    static const uint8_t zero[16] = {};
+    auto free_at = [&](int n) { return std::memcmp(t + n * 16, zero, 16) == 0; };
+    int last = 128;
+    for (int n = 128; n < 255; ++n)
+        if (!free_at(n)) last = n;
+    g_last_game = last;
+    if (last != kLastGameBuildingMaterial)
+        say(fklog::kInfo, "material numbers: the game's building materials now end at %d (they ended at %d)", last, kLastGameBuildingMaterial);
+    bool taken[256] = {};
+    for (int n = 0; n < 256; ++n) taken[n] = n <= last || n == 255 || !free_at(n);
+    // (2026-11-30 22:40) TEST: fk_test_taken_material.txt next to the DLL lists numbers to treat as the game's (as if an
+    // update used them), so moving a material can be tried; delete the file to end the test
+    {
+        HMODULE self = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&pick_material_numbers), &self);
+        wchar_t path[MAX_PATH * 2];
+        const DWORD pn = self ? GetModuleFileNameW(self, path, MAX_PATH * 2) : 0;
+        std::wstring file(path, pn);
+        file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"fk_test_taken_material.txt";
+        if (FILE* f = _wfsopen(file.c_str(), L"r", _SH_DENYNO)) {
+            int n = 0;
+            while (fscanf_s(f, "%d", &n) == 1)
+                if (n > last && n < 255) {
+                    taken[n] = true;
+                    say(fklog::kWarn, "material numbers: TEST: number %d is treated as the game's (fk_test_taken_material.txt)", n);
+                }
+            fclose(f);
+        }
+    }
+    // first the blocks whose wished-for number is free, then the others (highest free number first)
+    for (Block& b : kBlocks)
+        if (b.has_omg && !taken[b.default_material]) {
+            b.material = b.default_material;
+            taken[b.material] = true;
+        } else if (b.has_omg) {
+            b.material = 0;  // (below)
+        }
+    int moved = 0, lost = 0;
+    for (Block& b : kBlocks) {
+        if (!b.has_omg || b.material) continue;
+        int pick = 0;
+        for (int n = 254; n > last && !pick; --n)
+            if (!taken[n]) pick = n;
+        if (pick) {
+            b.material = static_cast<uint8_t>(pick);
+            taken[pick] = true;
+            ++moved;
+            say(fklog::kWarn, "material numbers: %s wished for %u, which the game uses now: it is material %d (its saved blocks follow its GUID)",
+                b.debug_name, b.default_material, pick);
+        } else {
+            ++lost;
+            say(fklog::kError, "material numbers: no free number left for %s: it is left out", b.debug_name);
+        }
+    }
+    std::string list;
+    for (const Block& b : kBlocks)
+        if (b.has_omg) list += std::string(list.empty() ? "" : ", ") + b.name + " " + std::to_string(b.material);
+    say(fklog::kInfo, "material numbers: %s (game's highest %d, %d moved, %d left out)", list.c_str(), last, moved, lost);
+    return true;
+}
 void read_source_sizes() {
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -4361,6 +4472,7 @@ void read_source_sizes() {
         say(fklog::kWarn, "the game's data index could not be read: the item sizes come from the game's memory");
         return;
     }
+    pick_material_numbers(k);
     for (Block& b : kBlocks) {
         for (size_t i = 0; i < k.res_count; ++i) {
             const uint8_t* key = k.key(i);
@@ -4406,9 +4518,9 @@ bool parse_all() {
         b.desc_id = fnv(b.dg, 16);
         b.src_id = fnv(b.sg, 16);
         b.like_id = b.src_id;
+        b.default_material = b.material;
         for (const OwnMaterialGuid& o : kOwnMaterialGuids)
-            if (std::strcmp(o.debug_name, b.debug_name) == 0 && b.material > kLastGameBuildingMaterial)
-                b.has_omg = emf::parse_guid(o.guid, b.omg);
+            if (std::strcmp(o.debug_name, b.debug_name) == 0) b.has_omg = emf::parse_guid(o.guid, b.omg);
         if (b.recipe_like) {
             uint8_t lg[16];
             if (!emf::parse_guid(b.recipe_like, lg)) return false;
