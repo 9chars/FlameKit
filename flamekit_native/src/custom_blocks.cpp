@@ -63,11 +63,14 @@
 #include "block_icons.h"
 #include "game_layout.hpp"
 #include "fk_sig.hpp"
+#include "engine_offsets.hpp"
 
 extern "C" {
 size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
 unsigned ZSTD_isError(size_t code);
 }
+
+void write_game_report();  // (the start-up report: near the end)
 
 namespace {
 // (2026-12-01) the game data fields FlameKit uses, found by name when FlameKit starts (game_layout.hpp)
@@ -503,121 +506,8 @@ bool set_rel(uint8_t* field, const void* data, uint32_t n) {
     return true;
 }
 
-// ---- the engine's own objects: their offsets read from the game's code (2026-12-01, plan A) ----
-// The registries, the hash maps, the UI texture list, the renderer's texture map, the build menu's rows and the
-// preview holder are engine objects: not in the game's type data. Their offsets are read from the instructions that
-// use them (game_sigs.inc: the captures) when FlameKit starts, and checked against each other (the five maps' layouts
-// must agree, a list's fields must be in their usual order); a part whose offsets are missing or do not agree stays OFF
-// (logged), never guessed. The values of build 1287369 are in game_sigs.inc and in the start-up report.
-struct Engine {
-    bool reg = false;      // the registries and the hash map layout (every block feature needs these)
-    bool rs = false;       // the resource system's two functions (the crafting menu, the key lookup)
-    bool icons = false;    // the UI texture list (FlameKit's own icons)
-    bool renderer = false; // the renderer's texture map (FlameKit's own textures)
-    bool rows = false;     // the build menu's rows (the 6m / 8m rows)
-    bool holder = false;   // the preview holder's cell list (big previews)
-    int reg_state = 0, reg_items = 0, reg_resmap = 0, reg_mats = 0, item_resource = 0;  // the item registry
-    int recipe_resource = 0, recipe_rs = 0, reg_recipes = 0, reg_workshops = 0;         // the recipe registry
-    int pool_resource = 0, reg_pools = 0, shape_resource = 0, reg_shapes = 0, reg_dig = 0;
-    int km_bits = 8, km_cap = 0x10, km_keys = 0x28, km_vals = 0x40, km_count = 0x54;     // a hash map's fields
-    int rs_request = 0, rs_get = 0;
-    int ui_icons = 0, ui_icons_state = 0, ui_icon_entries = 0;
-    int rnd_map = 0;
-    int menu_row = 0, menu_count_at = 0;
-    int holder_list = 0, holder_bits = 0;
-};
-Engine E;
-bool small_off(int64_t v, int64_t hi = 0x100000) { return v > 0 && v < hi; }
-// Reads and checks every engine offset (once, at start). The report (sig::report) shows every value.
-void engine_init() {
-    using namespace sig;
-    char why[256] = "";
-    // the hash map layout: five maps the game's own code reads (items, materials, recipes, shapes, UI textures) must agree
-    {
-        const int64_t items = cap(kItemRegMaps, 1);
-        const int64_t c[5][2] = {{cap(kFindItem, 1) - items, cap(kFindItem, 2) - items}, {cap(kFindMat, 1), cap(kFindMat, 2)},
-                                 {cap(kFindRecipe, 1), cap(kFindRecipe, 2)}, {cap(kFindShape, 1), cap(kFindShape, 2)},
-                                 {cap(kIconFindSlot, 1), cap(kIconFindSlot, 2)}};
-        bool agree = ok(kFindItem) && ok(kFindMat) && ok(kFindRecipe) && ok(kFindShape) && cap(kFindItem, 0) == items;
-        for (int i = 1; i < 5 && agree; ++i)
-            if (i != 4 || ok(kIconFindSlot)) agree = c[i][0] == c[0][0] && c[i][1] == c[0][1];
-        if (agree) {
-            E.km_cap = static_cast<int>(c[0][0]);
-            E.km_vals = static_cast<int>(c[0][1]);
-            if (ok(kIconFindSlot)) {  // the rest of the layout: from the UI texture list's filling
-                E.km_bits = static_cast<int>(cap(kIconFindSlot, 3));
-                E.km_count = static_cast<int>(cap(kIconFindSlot, 4));
-                E.km_keys = static_cast<int>(cap(kIconFindSlot, 5));
-            }
-        } else {
-            snprintf(why, sizeof why, "the game's hash maps: the map inserts were not all found or do not agree");
-        }
-        // (on a server the UI list is not there: bits, count and keys keep the values every build so far had, 8 / 0x54 /
-        // 0x28; they are checked by KMap::sane() on every map read)
-        const bool regs = ok(kItemUpdate) && ok(kItemRegMaps) && ok(kRecipeUpdate) && ok(kRecipeMap) && ok(kWorkshopMap) &&
-                          ok(kPoolUpdate) && ok(kPoolMap) && ok(kShapeUpdate) && ok(kShapeMap) && ok(kDigUpdate) && ok(kDigData);
-        if (agree && regs) {
-            E.reg_state = static_cast<int>(cap(kItemUpdate, 0));
-            E.item_resource = static_cast<int>(cap(kItemRegMaps, 0));
-            E.reg_items = static_cast<int>(items);
-            E.reg_resmap = static_cast<int>(cap(kItemRegMaps, 2));
-            E.reg_mats = static_cast<int>(cap(kItemRegMaps, 3));
-            E.recipe_resource = static_cast<int>(cap(kRecipeUpdate, 0));
-            E.recipe_rs = static_cast<int>(cap(kRecipeUpdate, 1));
-            E.reg_recipes = static_cast<int>(cap(kRecipeMap, 0));
-            E.reg_workshops = static_cast<int>(cap(kWorkshopMap, 0));
-            E.pool_resource = static_cast<int>(cap(kPoolUpdate, 0));
-            E.reg_pools = static_cast<int>(cap(kPoolMap, 0));
-            E.shape_resource = static_cast<int>(cap(kShapeUpdate, 0));
-            E.reg_shapes = static_cast<int>(cap(kShapeMap, 0));
-            E.reg_dig = static_cast<int>(cap(kDigData, 0));
-            E.reg = cap(kItemUpdate, 1) == E.reg_state + 1 && small_off(E.reg_state, 0x10000) &&
-                    small_off(E.reg_items, 0x10000) && small_off(E.reg_resmap, 0x10000) && small_off(E.reg_mats, 0x10000) &&
-                    small_off(E.reg_recipes, 0x10000) && small_off(E.reg_workshops, 0x10000) && small_off(E.reg_pools, 0x10000) &&
-                    small_off(E.reg_shapes, 0x10000) && small_off(E.reg_dig, 0x10000) && E.km_vals > E.km_cap;
-            if (!E.reg) snprintf(why, sizeof why, "the registries' offsets read from the game's code are not plausible");
-        } else if (agree) {
-            snprintf(why, sizeof why, "the registries' updates were not all found in the game's code");
-        }
-    }
-    say(E.reg ? fklog::kInfo : fklog::kError, "engine: registries and hash maps %s%s%s (items +0x%x, materials +0x%x, map capacity +0x%x, values +0x%x)",
-        E.reg ? "read from the game's code" : "NOT known", E.reg ? "" : ": ", why, E.reg_items, E.reg_mats, E.km_cap, E.km_vals);
-    // the resource system: request (+0x7d8 in 1287369) and the get-data function right after the next slot (+0x10)
-    E.rs_request = static_cast<int>(cap(kKeyLookup, 0));
-    E.rs_get = E.rs_request + 0x10;
-    E.rs = ok(kKeyLookup) && small_off(E.rs_request, 0x10000) && (E.rs_request & 7) == 0;
-    // the UI texture list
-    E.ui_icons = static_cast<int>(cap(kIconFindSlot, 0));
-    E.ui_icons_state = static_cast<int>(cap(kIconState, 0));
-    E.ui_icon_entries = static_cast<int>(cap(kIconEntries, 0));
-    E.icons = E.reg && ok(kIconFindSlot) && ok(kIconNewEntry) && ok(kIconState) && ok(kIconEntries) && small_off(E.ui_icons) &&
-              small_off(E.ui_icons_state) && small_off(E.ui_icon_entries);
-    // the renderer's texture map: its four fields must sit as a hash map's do
-    {
-        const int64_t base = cap(kRendererMap, 2) - E.km_bits;
-        E.rnd_map = static_cast<int>(base);
-        E.renderer = E.reg && ok(kRendererMap) && ok(kRendererKeys) && small_off(base) && cap(kRendererMap, 1) == base + E.km_cap &&
-                     cap(kRendererMap, 0) == base + E.km_count && cap(kRendererKeys, 0) == base + E.km_keys;
-    }
-    // the build menu's rows: the row size and the row count's stack place
-    E.menu_row = static_cast<int>(cap(kMenuRows, 0));
-    E.menu_count_at = static_cast<int>(cap(kMenuRows, 1));
-    E.rows = ok(kMenuRows) && E.menu_row >= 0x20 && E.menu_row <= 0x7f && small_off(E.menu_count_at, 0x4000) && (E.menu_count_at & 7) == 0;
-    // the preview holder's cell list: a list {data, count +8, capacity +0x10, grow +0x18, allocator +0x20} and its bitmap
-    // {data, capacity, allocator} right before its own room (+0x860 in 1287369)
-    {
-        const int64_t l = cap(kPreviewGrow, 0);
-        E.holder_list = static_cast<int>(l);
-        E.holder_bits = static_cast<int>(cap(kPreviewGrow, 2)) - 0x18;
-        E.holder = ok(kPreviewGrow) && ok(kPreviewHolder) && ok(kPreviewStep) && small_off(l, 0x1000) && cap(kPreviewGrow, 1) == l + 0x18 &&
-                   cap(kPreviewGrow, 3) == l + 0x20 && cap(kPreviewGrow, 4) == l + 8 && cap(kPreviewGrow, 5) == l + 0x10 &&
-                   small_off(E.holder_bits, 0x4000) && cap(kPreviewGrow, 6) == 0x400;
-    }
-    if (!g_dedicated)
-        say(fklog::kInfo, "engine: resource system %s, UI texture list %s, renderer map %s, build menu rows %s, preview holder %s",
-            E.rs ? "ok" : "NOT known", E.icons ? "ok" : "NOT known", E.renderer ? "ok" : "NOT known", E.rows ? "ok" : "NOT known",
-            E.holder ? "ok" : "NOT known");
-}
+// ---- the engine's own objects: their offsets read from the game's code (engine_offsets.hpp) ----
+const eng::Engine& E = eng::E;
 
 // ---- the game's hash maps (see the top) ----
 struct KMap {
@@ -1509,6 +1399,8 @@ void ensure_reach(const KMap& im) {
 // does not have them.
 std::atomic<bool> g_world_guids_ok{false};
 [[noreturn]] void fail_safe_stop(const char* why) {
+    static std::atomic<bool> reported{false};
+    if (!reported.exchange(true)) ::write_game_report();  // (the start-up report, written before a safety stop too)
     say(fklog::kError, "SAFETY STOP: FlameKit could not register its materials (%s). The server is stopped to protect the world: "
         "loading it now would empty every FlameKit block of its own material, for good at the next save. Fix FlameKit for this "
         "game version (or start the server without FlameKit only with a backup of the world).", why);
@@ -5085,7 +4977,16 @@ bool fk_custom_blocks_load(bool dedicated) {
     // item or world fields would load the world without FlameKit's blocks (and lose them at the next save): stopped.
     gl::init(dedicated);
     sig::set_server(dedicated);
-    engine_init();  // (2026-12-01, plan A) the engine's offsets from the game's code
+    {  // (2026-12-01, plan A) the engine's offsets from the game's code
+        const std::string lines = eng::init(dedicated);
+        size_t at = 0;
+        while (at < lines.size()) {
+            const size_t end = lines.find('\n', at);
+            const std::string l = lines.substr(at, end - at);
+            say(l.find("NOT known") != std::string::npos ? fklog::kError : fklog::kInfo, "%s", l.c_str());
+            at = end == std::string::npos ? lines.size() : end + 1;
+        }
+    }
     if (dedicated && !E.reg) fail_safe_stop("the game's registries were not found in its code (a game update)");
     if (dedicated && !gl::ok(gl::kItems)) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
     if (dedicated && !gl::ok(gl::kWorld)) fail_safe_stop("the voxel world's material table was not found in the game's type data (a game update)");
