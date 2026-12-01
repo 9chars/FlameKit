@@ -175,6 +175,12 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   data read from the virtual places. 18:41 owner: "looks like its working". NOTHING IS BORROWED ANY MORE (textures and
   icons: own entries). OPEN: fk_textures.bin must ship with the DLL (updater / release); the 18:27 lookup logging in
   stream_lookup_detour can stay (it only logs unknown keys) or go; remove the TEMPORARY menu diag and pick log.
+  MATERIAL NUMBERS MOVED TO THE TOP (owner 18:44 "what happens when the developers add their own new graphics", 18:46
+  "move them to the end, but that only works as long as the developers never hit them?" - yes, explained):
+  FlameKit's own building materials count DOWN from 255: Ice 255 (was 213), Amethyst 254 (was 214), Amethyst Obsidian 253
+  (was 215). The game's grow up from 212. Table = 128 layers (85..124 empty). Texture/icon keys are hash-made and checked
+  against the game's (no clash). Virtual places: file 000 past 3 GB (files ~1 GB; a size check could be added). Built
+  18:48 (DLL d115b882, fk_textures.bin f81a5b8c), NOT TESTED; blocks placed as 213-215 before are lost (test blocks).
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

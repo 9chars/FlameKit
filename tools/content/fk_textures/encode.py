@@ -87,7 +87,7 @@ def put(data):
 #    FlameKit serves): (material, template material, file prefix)
 VBASE=0xC0000000; vnext=VBASE
 # (owner 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": every texture of FlameKit's is a new entry)
-NEW=[(214,134,'amethyst'),(215,175,'amethyst_obsidian')]
+NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian')]  # (18:47 owner "move them to the end": 255 down)
 FIELDS=['emissive','albedo','roughness','normal','height','ao']   # the order of the materials section
 for mat,tmpl,prefix in NEW:
     idx=[]
