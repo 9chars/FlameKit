@@ -3154,9 +3154,9 @@ std::atomic<int> g_donor_state{0};  // 0 searching, 1 done (see each donor's siz
 using TexLookup = void* (*)(void* mgr, const uint8_t* key, uint32_t flag);
 TexLookup g_tex = nullptr;
 bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32);  // (below: FlameKit's own icons)
-void icon_lookup_diag(void* mgr, const uint8_t* key, uint32_t flag);  // (below: TEMPORARY, the bag's icons)
+void ensure_all_icons(void* mgr);  // (below: every icon of FlameKit's in the list at once, owner 21:02)
 void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
-    if (key) icon_lookup_diag(mgr, key, flag);
+    ensure_all_icons(mgr);
     if (g_ok.load() && key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeUiTexture) {
         if (std::memcmp(key, g_tab_icon, 16) == 0) {  // the FlameKit tab's icon: its slot, or the Blocks tab's icon
             alignas(16) uint8_t k[32];
@@ -3863,75 +3863,77 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
     uint8_t* m = static_cast<uint8_t*>(mgr);
     if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1) return false;  // its own keys not in yet
     uint8_t* map = m + 0x3548;
-    alignas(16) uint8_t k[32] = {};
-    std::memcpy(k, key32, 24);
-    std::memcpy(k, g_donors[bi].guid, 16);
-    const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
-    const uint64_t slot = g_find_slot(map, k);
-    if (slot >= cap) {
+    // one key: {guid, the request's type and +0x14}, its entry given FlameKit's icon record
+    auto put = [&](const uint8_t* guid, uint32_t* entry) -> bool {
+        alignas(16) uint8_t k[32] = {};
+        std::memcpy(k, key32, 24);
+        std::memcpy(k, guid, 16);
+        const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
+        const uint64_t slot = g_find_slot(map, k);
+        if (slot >= cap) return false;
+        uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
+        uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
+        uint32_t* vals = *reinterpret_cast<uint32_t**>(map + 0x40);
+        if (!((bits[slot >> 6] >> (slot & 63)) & 1)) {
+            bits[slot >> 6] |= 1ull << (slot & 63);
+            ++*reinterpret_cast<uint32_t*>(map + 0x54);
+            std::memcpy(keys + slot * 32, k, 32);
+            vals[slot] = g_new_entry(mgr);
+        }
+        uint8_t* e = *reinterpret_cast<uint8_t**>(m + 0x3538) + static_cast<size_t>(vals[slot]) * 80;
+        *reinterpret_cast<const uint8_t**>(e + 0x30) = g_icon_res[bi];
+        *reinterpret_cast<uint32_t*>(e + 0x38) = 56;
+        *reinterpret_cast<uint32_t*>(e + 0x3c) = 0;
+        *entry = vals[slot];
+        return true;
+    };
+    uint32_t entry = 0, alias = 0;
+    if (!put(g_donors[bi].guid, &entry)) {
         say(fklog::kWarn, "icon: the game's UI texture list has no room: %s shows its source's icon", donor_name(bi));
         return false;
     }
-    uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
-    uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
-    uint32_t* vals = *reinterpret_cast<uint32_t**>(map + 0x40);
-    if (!((bits[slot >> 6] >> (slot & 63)) & 1)) {
-        bits[slot >> 6] |= 1ull << (slot & 63);
-        ++*reinterpret_cast<uint32_t*>(map + 0x54);
-        std::memcpy(keys + slot * 32, k, 32);
-        vals[slot] = g_new_entry(mgr);
-    }
-    uint8_t* e = *reinterpret_cast<uint8_t**>(m + 0x3538) + static_cast<size_t>(vals[slot]) * 80;
-    *reinterpret_cast<const uint8_t**>(e + 0x30) = g_icon_res[bi];
-    *reinterpret_cast<uint32_t*>(e + 0x38) = 56;
-    *reinterpret_cast<uint32_t*>(e + 0x3c) = 0;
+    // (owner 2026-11-30 20:43 "the icons for the bag item tiles are all missing for the FlameKit materials") a block's
+    // icon also under the block item's own GUID: a lookup that does not come through tex_detour finds it too
+    const bool aliased = bi < kBlockCount && put(kBlocks[bi].g, &alias);
     g_icon_in[bi] = true;
-    say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entry %u)", donor_name(bi), vals[slot]);
+    if (aliased)
+        say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entries %u, %u under the item's GUID)", donor_name(bi), entry, alias);
+    else
+        say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entry %u)", donor_name(bi), entry);
     return true;
 }
-// (2026-11-30 20:43, TEMPORARY) owner: "the icons for the bag item tiles are all missing for the FlameKit materials"
-// (all with own icons; the build menu shows them). This run, the bag never asked the hooked lookup for the rocks'
-// item GUIDs as UI textures (no "own icon is in the list" for them). Logged here: every lookup the game's list does not
-// have (once per key, at most 120), and every lookup with a FlameKit block's GUID, its source's or its own icon's, of
-// any type (once per key). Remove when the bag's icons are found.
-std::mutex g_icon_diag_mx;
-std::vector<std::array<uint8_t, 24>> g_icon_diag_seen;
-void icon_lookup_diag(void* mgr, const uint8_t* key, uint32_t flag) {
-    if (!g_ok.load() || !g_find_slot || !mgr) return;
+// (owner 2026-11-30 20:43 "the icons for the bag item tiles are all missing for the FlameKit materials"; 21:02 "make the
+// fix") Until 21:02 an icon went into the game's UI texture list only when something first asked tex_detour for it:
+// the 20:17 run never had the rocks asked for (the bag showed nothing), the 20:54 run had a menu ask for all of them at
+// 20:56:46 (the bag showed them). Now all of FlameKit's icons go in at the first UI texture lookup once the game's own
+// keys are in (+0x36c0), for each list (manager) the game makes.
+// If the game makes its entries anew (their array at +0x3538 changes: the list was emptied or moved), they go in again.
+std::atomic<void*> g_all_icons_mgr{nullptr}, g_all_icons_entries{nullptr};
+void ensure_all_icons(void* mgr) {
+    if (!mgr || !g_ok.load() || g_donor_state.load() != 1 || !g_find_slot || !g_new_entry) return;
     uint8_t* m = static_cast<uint8_t*>(mgr);
-    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1) return;  // the game's own keys not in yet
-    const char* ours = nullptr;
-    for (int i = 0; i < kBlockCount && !ours; ++i) {
-        if (std::memcmp(key, kBlocks[i].g, 16) == 0) ours = "block";
-        else if (std::memcmp(key, kBlocks[i].sg, 16) == 0) ours = "block's source";
-        else if (g_donors[i].size && std::memcmp(key, g_donors[i].guid, 16) == 0) ours = "block's own icon";
+    void* const ents = *reinterpret_cast<void**>(m + 0x3538);
+    if (g_all_icons_mgr.load() == mgr && g_all_icons_entries.load() == ents) return;
+    if (*reinterpret_cast<uint8_t*>(m + 0x36c0) != 1 || !ents) return;
+    const bool again = g_all_icons_mgr.load() == mgr;
+    g_all_icons_mgr.store(mgr);
+    g_all_icons_entries.store(ents);
+    if (again) {
+        std::lock_guard<std::mutex> l(g_icon_mx);
+        std::memset(g_icon_in, 0, sizeof g_icon_in);
     }
-    uint8_t* map = m + 0x3548;
     alignas(16) uint8_t k[32] = {};
-    std::memcpy(k, key, 24);
-    const uint64_t cap = *reinterpret_cast<uint64_t*>(map + 0x10);
-    const uint64_t slot = g_find_slot(map, k);
-    bool found = false;
-    if (slot < cap) {
-        const uint64_t* bits = *reinterpret_cast<uint64_t**>(map + 0x8);
-        const uint8_t* keys = *reinterpret_cast<uint8_t**>(map + 0x28);
-        found = ((bits[slot >> 6] >> (slot & 63)) & 1) && std::memcmp(keys + slot * 32, k, 24) == 0;
+    *reinterpret_cast<uint32_t*>(k + 16) = kTypeUiTexture;
+    int n = 0;
+    for (int bi = 0; bi < kDonorCount; ++bi) {
+        if (!g_donors[bi].size) continue;
+        if (bi < kBlockCount && kBlocks[bi].icon < 0) continue;
+        if (ensure_icon_entry(mgr, bi, k)) ++n;
     }
-    if (found && !ours) return;
-    std::array<uint8_t, 24> id{};
-    std::memcpy(id.data(), key, 24);
-    std::lock_guard<std::mutex> l(g_icon_diag_mx);
-    if (g_icon_diag_seen.size() >= 120) return;
-    for (const auto& e : g_icon_diag_seen)
-        if (e == id) return;
-    g_icon_diag_seen.push_back(id);
-    char g[40];
-    const uint8_t* b = key;
-    snprintf(g, sizeof g, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[3], b[2], b[1], b[0], b[5],
-             b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
-    say(fklog::kInfo, "icon diag: lookup %s type %08x +0x14 %08x flag %u: %s%s%s", g, *reinterpret_cast<const uint32_t*>(key + 16),
-        *reinterpret_cast<const uint32_t*>(key + 20), flag, found ? "in the list" : "NOT in the list", ours ? ", FlameKit's: " : "",
-        ours ? ours : "");
+    g_all_icons_entries.store(*reinterpret_cast<void**>(m + 0x3538));  // (ours may have moved them)
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+        say(fklog::kInfo, "icon: all %d of FlameKit's icons are in the game's UI texture list%s", n, again ? " (again: its entries were made anew or moved)" : "");
 }
 bool find_icon_list_functions() {
     // the game's own filling of the list (0x140a56180): its find_slot call and its new-entry call

@@ -223,13 +223,20 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   len, ...}; an ItemInfo's name key = FNV-1a 32 of the 16 bytes at ItemInfo+72 (the name field); iconImage is at +1388.
   Texture jade_marble.py (2048 px: clouds, ridged-noise veins of varying width and strength on warped space, soft bands,
   depth, polish scratches; flat, glossy). fk_textures.bin 1b2bc9be (39.3 MB, sent to the PC in three parts), DLL
-  a2275d80, both mod folders (old ones .old_2050a / .old_2050). NOT TESTED YET.
+  a2275d80, both mod folders (old ones .old_2050a / .old_2050). Tested 20:54: loads, no crash; owner 21:02 "the block
+  looks good".
   BAG ICONS (owner 20:43 "the icons for the bag item tiles are all missing for the FlameKit materials", every block with
   an own icon; the build menu shows them): the 20:17 run never had the bag ask the hooked UI texture lookup
   (0x140a4e6d0, the only code probing the list at +0x3548) for the rocks' item GUIDs as UI textures. TEMPORARY in the
   20:50 DLL: icon_lookup_diag logs "icon diag:" lines: each lookup the list does not have (once per key, at most 120)
-  and each lookup with a block's, its source's or its own icon's GUID of any type. Next: the owner opens the bag, read
-  the client log, fix, remove the diag. OPEN.
+  and each lookup with a block's, its source's or its own icon's GUID of any type. Result (20:54 run): at 20:56:46 a
+  menu asked for every block's item GUID (type f9e86997, +0x14 0) through the hook, all icons went in, and the bag
+  showed them (owner 20:58 "looks like the icons in the bag are fixed now"). So the bag only had icons a menu had
+  already asked for: an icon went into the list only on its first request through tex_detour. FIX (owner 21:02 "make
+  the fix"; DLL 84fbb2b9, both mod folders, old .old_2104a): ensure_all_icons puts every FlameKit icon into the list
+  at the first UI texture lookup once +0x36c0 is 1, per manager, and again when the entries array (+0x3538) changes
+  (emptied or moved); each block's icon is also put under the block item's own GUID (a second entry, same record), so
+  a lookup that does not come through tex_detour finds it too. The diag is removed. NOT TESTED YET.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
