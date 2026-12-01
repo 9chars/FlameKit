@@ -242,7 +242,7 @@ size_t scan_range(const uint8_t* lo, const uint8_t* hi, float** out, size_t room
 }
 
 // Finds the list's copies in readable memory that is not a module's (FlameKit's own kAltarSizes is in its module).
-std::vector<float*> find_altar_tables(bool mapped_too) {
+std::vector<float*> find_altar_tables() {
     std::vector<float*> found;
     SYSTEM_INFO si;
     GetSystemInfo(&si);
@@ -253,9 +253,7 @@ std::vector<float*> find_altar_tables(bool mapped_too) {
         const DWORD pr = mbi.Protect & 0xff;
         const bool readable = pr == PAGE_READWRITE || pr == PAGE_READONLY || pr == PAGE_WRITECOPY ||
                               pr == PAGE_EXECUTE_READWRITE || pr == PAGE_EXECUTE_READ;
-        // (2026-12-01 13:05) private memory first: the client's mapped resource file made one round take 156 s
-        if (mbi.State == MEM_COMMIT && readable && !(mbi.Protect & PAGE_GUARD) &&
-            (mbi.Type == MEM_PRIVATE || (mapped_too && mbi.Type == MEM_MAPPED))) {
+        if (mbi.State == MEM_COMMIT && readable && !(mbi.Protect & PAGE_GUARD) && mbi.Type != MEM_IMAGE) {
             float* hits[8];
             const size_t n = scan_range(static_cast<uint8_t*>(mbi.BaseAddress), next, hits, 8);
             for (size_t i = 0; i < n && found.size() < 8; ++i) found.push_back(hits[i]);
@@ -290,21 +288,15 @@ void start_altar_table_search() {
     std::thread([] {
         const DWORD t0 = GetTickCount();
         for (int round = 0; GetTickCount() - t0 < 180000; ++round) {
-            const bool mapped_too = GetTickCount() - t0 > 60000;  // the mapped memory only after 60 s
-            std::vector<float*> f = find_altar_tables(mapped_too);
+            std::vector<float*> f = find_altar_tables();
             if (!f.empty()) {
                 {
                     std::lock_guard<std::mutex> lk(g_tab_mx);
                     g_tabs = f;
                 }
                 g_tab_found = true;
-                for (float* p : f) {
-                    MEMORY_BASIC_INFORMATION m{};
-                    VirtualQuery(p, &m, sizeof m);
-                    EMF_LOG(kMod, "altar size list test: found the game's altar sizes at %p (%s, protect 0x%lx; %u ms, round %d)", p,
-                            m.Type == MEM_PRIVATE ? "private" : m.Type == MEM_MAPPED ? "mapped" : "other", m.Protect,
-                            unsigned(GetTickCount() - t0), round);
-                }
+                for (float* p : f) EMF_LOG(kMod, "altar size list test: found the game's altar sizes at %p (%u ms, round %d)", p,
+                                           unsigned(GetTickCount() - t0), round);
                 apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);
                 return;
             }
