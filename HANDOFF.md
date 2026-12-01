@@ -4013,5 +4013,9 @@ complexity into the solution with trying to directly write into the list memory"
   <save folder>_flamekit_backups\<yyyy-mm-dd_hhmm>_game_<build>\, then the build recorded. A failed copy = SAFETY STOP
   (exit 4), tried again next start. Logs "world backup: ...". Old backups are never deleted (each ~21 MB). The first
   start with it backs up (no version file yet). Not covered: a client hosting its own world.
-- Safety check DLL 61daf96a (08:06 f75c4a15 adds the backup). NOT TESTED YET (the normal path: the server starts
-  and logs the safety line and the backup; the stop paths are not tested).
+- Safety check DLL 61daf96a (08:06 f75c4a15 adds the backup). TESTED 08:16 (normal path): the server logged
+  "world backup: the game is a new build (6aeb143e-01dde000, last seen none): 1 world files (20.1 MB) copied to
+  ...\EnshroudedServer\savegame_flamekit_backups\2026-12-01_0816_game_6aeb143e-01dde000" (world0.ksd there, 21042056 B),
+  fk_last_game_version.txt = 6aeb143e-01dde000, then "safety: FlameKit's material GUIDs are in the world's table";
+  world loaded, no crash. The stop paths are not tested. Owner 08:16: hosting from the game client is not a concern
+  for now.
