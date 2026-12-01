@@ -9,7 +9,32 @@
 local kit = require("core.kit")
 pcall(require, "core.wake")  -- (0.15.562) FlameKit Native rewrites it to wake FlameKit after EMF paused it
 
-kit.start({
+-- (2026-12-01, owner 10:07 "we need to build a better process in for trouble-shooting") Feature switches: a line
+-- "off lua.<feature>" (or "off lua.all") in ..\flamekit_native\fk_switches.txt leaves that feature out (EMF reloads this
+-- file's mod when a file changes; the switch file is read at each load).
+local function switched_off()
+  local off = {}
+  local f = io.open(emf.dir .. "\\..\\flamekit_native\\fk_switches.txt", "r")
+  if not f then return off end
+  for line in f:lines() do
+    local name = line:gsub("#.*", ""):match("^%s*off%s+lua%.(%S+)")
+    if name then off[name] = true end
+  end
+  f:close()
+  return off
+end
+
+local function only_on(list)
+  local off, out, left = switched_off(), {}, {}
+  for _, m in ipairs(list) do
+    local short = m:match("^features%.(.+)$") or m
+    if off.all or off[short] then left[#left + 1] = short else out[#out + 1] = m end
+  end
+  if #left > 0 then pcall(emf.log, "switches (fk_switches.txt): Lua features off: " .. table.concat(left, ", ")) end
+  return out
+end
+
+kit.start(only_on({
   "features.changes",       -- the update message (no tab since 0.15.193). The tabs of FlameKit's window come in this order (then the DLL's own Windows and About tabs)
   "features.loot_filter",
   "features.minimap",
@@ -33,4 +58,4 @@ kit.start({
   "features.companions",       -- the companion system, the server end (0.15.362; in the release since 0.15.368, owner
                                -- 2026-11-20 19:05). Both share their channels through core/companion_net
   -- "features.my_next_feature",
-})
+}))

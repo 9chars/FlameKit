@@ -196,8 +196,12 @@ local function big_on()
     local ok, w = pcall(kit.store.load, "experimental_world", {})
     S.world = (ok and type(w) == "table") and w or {}
   end
-  return S.world.bigaltars ~= false
+  -- (0.15.565, owner 2026-12-01 13:50) TURNED OFF FOR EVERYONE: since the game update of Dec 1, 2026 (build 1313305)
+  -- bigger altar areas break placing blocks (blocks vanish or come out in other shapes). The saved world option is kept,
+  -- so it can come back once that is fixed.
+  return false
 end
+local BIG_OFF_WHY = "Bigger altar areas is turned off for now: since the game update of Dec 1, 2026 it breaks placing blocks."
 
 -- The remembered spots (cell key -> { x, y, z } centre in m), loaded once.
 local function spots()
@@ -379,6 +383,7 @@ local function handle(world, account, entity, msg, from)
     end
   elseif msg.op == "set" and msg.key == "bigaltars" then
     if not is_admin(account, from) then return refused("Only FlameKit admins can switch Bigger altar areas.") end
+    if true then return refused(BIG_OFF_WHY) end  -- (0.15.565) turned off for everyone, see big_on
     big_on()
     if msg.on == true then S.world.bigaltars = nil else S.world.bigaltars = false end  -- only "off" is kept
     pcall(kit.store.save, "experimental_world", S.world)
@@ -489,7 +494,8 @@ function F.client_tick(world)
   local me = emf.local_player()
   local on = v and v.freebuild == true and not v.pvp and me and me ~= 0
   write_file("free_build_client.txt", on and (tostring(me) .. (v.altars_on and " a" or "") .. "\n") or "", "free build: this game's list")
-  write_file("altar_size_client.txt", ((v and v.bigaltars == true) and ALTAR_FACTOR or "1") .. "\n", "bigger altar areas: altar_size_client.txt")
+  -- (0.15.565) always 1: Bigger altar areas is turned off for everyone (also with an older server that still says on)
+  write_file("altar_size_client.txt", "1\n", "bigger altar areas: altar_size_client.txt")
 end
 
 -- The Building tab's rows.
@@ -524,11 +530,11 @@ function F.panel(world)
     selected = v.unlimited == true,
     tooltip = "Keep building with the same block without crafting more: each time you place a block, your bag is filled back "
       .. "up to a full stack of it (5000), as long as you still have some. Only for you. Needs FlameKit on the server too." }
-  local on = v.bigaltars == true
   rows[#rows + 1] = { heading = "Flame altars" }
-  rows[#rows + 1] = { button = "b:big", text = (on and "On    " or "Off   ") .. "Bigger altar areas (1.5x)" .. only,
-    selected = on, disabled = (not admin) or nil,
-    tooltip = "Every flame altar's building area is 1.5 times as wide, high and deep; an altar's level still sets its size (40 m becomes "
+  -- (0.15.565) turned off for everyone (see big_on): shown, not clickable
+  rows[#rows + 1] = { button = "b:big", text = "Off   Bigger altar areas (turned off for now)", disabled = true,
+    tooltip = "Turned off for now: since the game update of Dec 1, 2026 bigger altar areas break placing blocks (blocks vanish or "
+      .. "come out in other shapes). It comes back once that is fixed. When on, every flame altar's building area is 1.5 times as wide, high and deep; an altar's level still sets its size (40 m becomes "
       .. "60 m, 160 m becomes 240 m). For the whole server: everyone's altars. What you build in the bigger area is kept like anything "
       .. "inside an altar's area. Players need this FlameKit version in their own game to see and use the bigger area. On unless an "
       .. "admin switches it off. Only FlameKit admins can switch it; everyone on the server is told." }
