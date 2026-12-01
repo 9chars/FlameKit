@@ -3989,5 +3989,6 @@ owner 23:51 "it looks correct":
 - 2026-12-01 00:00 Jade Marble de-tiled (owner 23:51 "a few of the bright white lines create a bad looking repetitive
   pattern", 23:53 "I can still see the pattern" after only toning the veins down, 23:55 "thats probably a lot better"
   on the 4x4 preview): jade_marble.py high-passes all its noise (FMIN=4 cycles per tile), bold veins at 0.3, flatter
-  tone. fk_textures.bin 50ab3dd8 in both mod folders (old .old_0001); icon unchanged. Needs a client restart. NOT
-  SEEN IN GAME YET.
+  tone. fk_textures.bin 50ab3dd8 in both mod folders (old .old_0001); icon unchanged. Client restart 23:57; owner
+  00:03 "it could be better, but good enough for now". Possible later: less repetition still (e.g. a bigger texture
+  scale on the block, or more varied fine detail).
