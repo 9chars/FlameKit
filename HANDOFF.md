@@ -3853,6 +3853,21 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   game's table exactly, and 213..255 are ZERO in all of them (the server does not log "added in the voxel world": its
   world table has no FlameKit entries). So saved world blocks carry their own number->GUID table: the game can map saved
   numbers by GUID when it loads them (a palette), which is how it can change its own numbers between versions. NOT yet
-  read: the loading code that uses these tables (what happens to a saved number whose GUID is zero or unknown). That
-  decides whether FlameKit's blocks survive a game update that changes the table, and whether FlameKit could keep its
-  blocks by GUID (own GUIDs in the table) and so move them if the developers take 251-254. OPEN.
+  read at first; read 21:35 (server exe, addresses of this build):
+- THE LOADER (0x140830e30, a saved world block): remap[256] starts as identity (save versions 2..6), then for each of
+  the block's 256 saved GUIDs: ZERO -> the number stays as it is (identity); found in the current table -> the
+  current number of that GUID; NOT found -> 0 (Empty: those voxels vanish). The GUID -> number lookup (system+0x11c0,
+  values +0x1200) is rebuilt whenever the world's table (+0x1c) differs from the system's copy (+0x1bc;
+  0x140851f78 memcmp 0x1000, loop 0x140851fd0): every non-zero GUID in index order, a GUID seen twice keeps the LAST
+  number. Helpers: 0x140837c40 GUID -> number (0 when unknown), 0x14083b1b0 number -> GUID (the copy at +0x1bc).
+- What this means for FlameKit: (1) today (dedicated server, zeros at 251-254 in its table) FlameKit's saved voxels
+  keep their numbers; if the developers ever put a material at 251-254, FlameKit's saved blocks become theirs. (2)
+  RISK: the client's world_materials writes GRANITE's GUID (6dbedd17, the blocks' material_guid) into 251-254. A
+  client that saves (single player / hosting) would save Granite's GUID for them, and the lookup would map Granite's
+  GUID to the LAST number holding it (254): on loading, FlameKit blocks would turn into Granite's number or real
+  Granite into the Amethyst Block. Not seen on the dedicated server (its table has zeros). Not yet checked: whether
+  the client's lookup is built after world_materials, and whether network transfers use this remap. OPEN.
+  (3) The way out: each FlameKit material gets its OWN GUID in the table (on the server too, never Granite's): saves
+  then carry FlameKit's GUIDs and the loader puts the blocks wherever that GUID is now, so FlameKit can move a
+  material to another free number if the developers take one. Needs research: what else the game resolves from
+  materialGuids (the SolidVoxelMaterial: sounds, physics) and how a GUID with no resource of its own is handled.
