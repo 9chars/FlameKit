@@ -3891,7 +3891,7 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   fk_test_taken_material.txt next to the DLL lists numbers to treat as the game's. TESTED: 22:40 with "251" in both
   folders: server and client both moved Jade to 250 (textures, item, recipe, removal, icon followed), the save that
   named Jade at 251 by GUID loaded, owner 22:48 "it looks working"; 22:49 the file renamed to
-  fk_test_taken_material.txt.off in both folders (ignored), 22:50 restart: Jade back on 251 from the save that named it
+  fk_test_taken_material.txt.off in both folders (ignored; deleted 23:05, owner "remove them"), 22:50 restart: Jade back on 251 from the save that named it
   at 250, owner 22:53 "looks all the same". STAGE 2 DONE. Remaining risk: the templates (134 white, 175 Red
   Luminescent) are game numbers; if an update renumbers the game's own materials the textures would follow the wrong
   template. Also: with no free number left a block is left out (the game's own numbers reaching 252+).
