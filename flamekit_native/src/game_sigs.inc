@@ -60,7 +60,7 @@ FK_SIG(kMatAdd, kClient, "materials on hand (blocks)",
 FK_SIG(kRowFill, kClient, "build menu shape rows (blocks)",
        "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B FA 33 FF 4D 8B E0 4C 8B F1", 0, false)
 // the row size (imul 0x68) and the row count's stack place (inc [rbp+0x250]); the patch goes at the inc
-FK_SIG(kMenuRows, kClient, "build menu rows (6m and 8m rows patch)",
+FK_SIG(kMenuRows, kClient, "build menu rows (FlameKit's own rows patch)",
        "48 6B C8 [68] 48 8B 85 ?? ?? ?? ?? 0F 11 04 01 F2 0F 10 44 24 ?? 0F 11 4C 01 10 0F 11 7C 01 20 0F 11 74 01 30 44 0F 11 44 01 40 "
        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 [50 02 00 00] 48 83 3F FF 75 07", 54, false)
 FK_SIG(kModelGet1, kClient, "preview model getter (blocks)",

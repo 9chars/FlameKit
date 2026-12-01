@@ -13,7 +13,7 @@ struct Engine {
     bool rs = false;       // the resource system's two functions (the crafting menu, the key lookup)
     bool icons = false;    // the UI texture list (FlameKit's own icons)
     bool renderer = false; // the renderer's texture map (FlameKit's own textures)
-    bool rows = false;     // the build menu's rows (the 6m / 8m rows)
+    bool rows = false;     // the build menu's rows (FlameKit's own rows: 8m, 4m Round, 8m Round, Cubes, Extras)
     bool holder = false;   // the preview holder's cell list (big previews)
     int reg_state = 0, reg_items = 0, reg_resmap = 0, reg_mats = 0, item_resource = 0;  // the item registry
     int recipe_resource = 0, recipe_rs = 0, reg_recipes = 0, reg_workshops = 0;         // the recipe registry

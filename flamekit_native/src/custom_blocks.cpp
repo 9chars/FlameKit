@@ -710,16 +710,16 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (FlameKit's ground materials list)", sc.debug_name, sc.id);
     }
 }
-// ---- FlameKit's big block shapes: 6 m and 8 m (owner 2026-11-29 13:21-13:25: "these new shapes need to fit in with
+// ---- FlameKit's big block shapes: 8 m (the 6 m ones were removed on 2026-11-29 19:47, see the rows below) (owner 2026-11-29 13:21-13:25: "these new shapes need to fit in with
 // the existing scale and dimensions as the other pieces: 2, 4 so new shapes should fit multiples of these: 6, 8, 10";
 // "duplicate all the existing block shapes, but add them in the bigger sizes"; "you'll need to add more menu's to for
 // 6m and 8m block sizes") ----
 // A building shape is a VoxelBlueprintItem {itemId, size (cells of 0.5 m), data, isDataCompressed}: compressed = one bit
 // per cell (x + y * sx + z * sx * sy, lowest bit first), set = filled. Each big shape is a copy of the game's 4 m shape
 // of its kind (its item, with its own id, GUID, name, description and row tag) with its own cells, made here. The build
-// menu shows them in two rows of their own, "6m" and "8m" (see the menu rows below), which pick shapes by the row tag.
+// menu shows them in a row of their own, "8m" (see the menu rows below), which picks shapes by the row tag.
 // THE GUIDs BELOW ARE FIXED FOREVER.
-// (owner 2026-11-29 13:25 / 18:42) the round shapes after the game's kinds, in all sizes (2m, 4m, 6m, 8m), at the end of
+// (owner 2026-11-29 13:25 / 18:42) the round shapes after the game's kinds (now 4m and 8m; 2m and 6m removed at 19:47-19:52), at the end of
 // the existing rows ("theres no room for more rows? they need to go at the end of the existing rows"): curved walls
 // (a quarter and a half circle), flat walls shaped like a quarter and a half circle, a round column, a round floor
 // (18:54: the square pillar with a base and a cap taken out again, "its not that useful"); 18:59 "a full sphere, a half
@@ -760,9 +760,9 @@ constexpr int kKeepRow = -1;
 // 2): (owner 09:48 "they only show the preview as one cube") the model getter gives FlameKit's, as for the big shapes)
 constexpr bool terrain_kind(int kind) { return kind == kRect4 || kind == kRect8 || kind == kRectThin; }
 struct BigShape {
-    const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 6m")
+    const char *guid, *clone_of, *debug_name, *label;  // label: the size, after the game's name ("Wall 8m")
     BigKind kind;
-    int cells;  // the size in cells (12 = 6 m, 16 = 8 m)
+    int cells;  // the size in cells (8 = 4 m, 16 = 8 m)
     int row;    // its tag (kRowTagGuid): 1 the 8m row; 3, 5 the round shapes of 4m, 8m; 6 the Cubes row; 7 the Extras row;
                 // kKeepRow: its source's row (the 1M row), at kRectSort
     uint8_t g[16], sg[16], ng[16], dg[16];
@@ -844,7 +844,7 @@ BigShape kBig[] = {
 };
 constexpr int kBigCount = sizeof(kBig) / sizeof(kBig[0]);
 // The rows' tags (an item tag {GUID, sort value}: the menu fills a row with the shapes that have its tag) and labels.
-// 2..5: the round shapes of 2m, 4m, 6m, 8m (19:47: in rows of their own; 0 and 4 are no longer used)
+// 2..5: the round shapes of 2m, 4m, 6m, 8m (19:47: in rows of their own; 0 (6m), 2 (2m round) and 4 (6m round) are no longer used)
 constexpr int kRowTags = 8;
 const char* const kRowTagGuid[kRowTags] = {"27fe9be0-9c3c-4b40-83d5-188578861091", "4c9c12a2-3c5b-4815-8923-2d82434a94cb",
                                            "58abf87a-5cb5-408d-8f91-66e1c3f0c2f4", "9ea013e1-a6cc-4af3-9354-70e7a690e880", "ac146d62-c96d-46a2-8931-b796c6781ccf", "1c7d93d8-03f2-42db-9c8a-c8eb3224d54b",
@@ -2285,13 +2285,14 @@ void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a
     g_mat_add(list, item, a3, a4, a5);
 }
 
-// ---- the build menu's 6m and 8m rows (the player's game) ----
+// ---- the build menu's own rows: 8m, 4m Round, 8m Round, Cubes, Extras (the player's game) ----
 // The build menu (enshrouded.exe 0x140c3f210, built again every frame it is open) fills its rows (1M, 2M, 4M, 2M
 // roofs, 4M roofs, terrain) with the row filler (0x140d142f0: the shapes of a material list with a row tag) and keeps
-// them in a list of 0x68-byte rows at rbp+0x248 {rows, count, capacity, grow}: row +4 its label's text id, +0x10 its
-// shapes {72-byte entries, count}. Right after its last row (the inc of the count at 0x140c4053c) a call to FlameKit is
-// patched in (the inc is done by FlameKit's stub): the 6m and 8m rows go in after the 4M row, copies of it with their own
-// label and shapes (the row filler with the building list and the 6m / 8m tag).
+// them in a list of rows {rows, count, capacity, grow} on its stack: row +4 its label's text id, +0x10 its shapes
+// {72-byte entries, count}. (2026-12-01) The row size and the list's stack place are read from the game's code
+// (game_sigs.inc kMenuRows: 0x68-byte rows at rbp+0x248 in 1287369, rbp+0x258 in 1313305). Right after its last row
+// (the inc of the count) a call to FlameKit is patched in (the inc is done by FlameKit's stub): FlameKit's rows go in
+// after the 4M row, copies of it with their own label and shapes (the row filler with the building list and the row's tag).
 using RowFill = uint64_t (*)(void* out, const uint8_t* pool, const uint8_t* tag);
 RowFill g_row_fill = nullptr;
 struct RowList {
@@ -3194,7 +3195,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kShapeHalfIcon256, 0, sizeof kShapeHalfIcon256},
                            {nullptr, kShapeBlobIcon256, 0, sizeof kShapeBlobIcon256},
                            {nullptr, kShapeCube1Icon256, 0, sizeof kShapeCube1Icon256},
-                           // the 6m and 8m block shapes, one per kind (BigKind order; both sizes show the same)
+                           // the big block shapes, one per kind (BigKind order; every size shows the same)
                            {nullptr, kBig0Icon256, 0, sizeof kBig0Icon256},
                            {nullptr, kBig1Icon256, 0, sizeof kBig1Icon256},
                            {nullptr, kBig2Icon256, 0, sizeof kBig2Icon256},
@@ -3240,10 +3241,10 @@ int donor_icon(int i) {
 }
 const char* donor_name(int i) {
     if (i == kTabDonor) return "the FlameKit tab";
-    static const char* const kBigKindNames[kBigKinds] = {"the 6m/8m Foundation", "the 6m/8m Wall", "the 6m/8m Wall Window",
-                                                         "the 6m/8m Wall Doorframe", "the 6m/8m beam", "the 6m/8m Column",
-                                                         "the 6m/8m Ceiling", "the 6m/8m Stair", "the 6m/8m Wall Roof",
-                                                         "the 6m/8m Wall Roof Inverted", "the curved wall (quarter)",
+    static const char* const kBigKindNames[kBigKinds] = {"the 8m Foundation", "the 8m Wall", "the 8m Wall Window",
+                                                         "the 8m Wall Doorframe", "the 8m beam", "the 8m Column",
+                                                         "the 8m Ceiling", "the 8m Stair", "the 8m Wall Roof",
+                                                         "the 8m Wall Roof Inverted", "the curved wall (quarter)",
                                                          "the quarter circle wall",
                                                          "the half circle wall", "the round column",
                                                          "the round floor", "the quarter sphere",
@@ -3302,7 +3303,7 @@ void* tex_detour(void* mgr, const uint8_t* key, uint32_t flag) {
             std::memcpy(k, own ? dn.guid : sc.sg, 16);
             return g_tex(mgr, k, flag);
         }
-        // the 6m and 8m shapes: their kind's icon (the game's 4 m icon with the FlameKit mark), or the 4 m icon
+        // the big shapes: their kind's icon (the game's 4 m icon with the FlameKit mark), or the 4 m icon
         for (const BigShape& bs : kBig) {
             if (std::memcmp(key, bs.g, 16) != 0) continue;
             alignas(16) uint8_t k[32];
@@ -5071,7 +5072,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(fklog::kInfo, "hooks (this game): resource key lookup %s, preview model getter %s", keys ? "on" : "OFF", mg1 ? "on" : "OFF");
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
-        say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: the 6m and 8m rows %s", big_rows ? "on" : "OFF (the patch place was not found)");
+        say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's rows (8m, 4m Round, 8m Round, Cubes, Extras) %s", big_rows ? "on" : "OFF (the patch place was not found)");
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
         hook_preview_cells();

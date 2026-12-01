@@ -2205,6 +2205,8 @@ When a restart is due (or might help), offer it as buttons, never ask the owner 
    13:18: chest 50172 (spawned at 7501.6 1062.5 4830.4) with 5 of each of 69 ground materials + 5 in the bag = 74
    kinds: "I counted 74 total in the build menu", no crash. DLL 0b0c59e7 (local only). Test materials still in chest
    50172 (5 each); the chest the owner placed at 7499.4 is empty.
+7. (HISTORY NOTE: the 6m sizes and the 6m row were REMOVED on 2026-11-29 19:47, the 2m round pieces at 19:52; FlameKit's
+   rows now: 8m, 4m Round, 8m Round, Cubes, Extras.)
 7. (continued) **New shapes, 2026-11-29 13:21-14:33.** Owner: sizes fit the 2/4 m grid; "duplicate all the existing
    block shapes, but add them in the bigger sizes. then add the new shapes in all sizes as well: rounded/curved walls,
    round columns, pillars, round floors. quarter and semi-circle shaped walls as well"; flame mark on every icon; "you'll
@@ -4025,7 +4027,7 @@ complexity into the solution with trying to directly write into the list memory"
   1313305"); the local SERVER is still the 2026-11-04 build (0x6aeb143e, SVN 1287369). The client cannot join the older
   server. Not FlameKit.
 - FlameKit on the new client (08:17 run): no crash; failed safe in places: EMF "game build 0 (not known to EMF)":
-  FlameKit's own memory reads OFF; build menu rows and the 6m/8m rows OFF (patch places not found); every FlameKit
+  FlameKit's own memory reads OFF; FlameKit's own build menu rows (8m, 4m Round, 8m Round, Cubes, Extras) OFF (patch place not found); every FlameKit
   shape "its source shape is not laid out as expected (size 2622)": not added; the 1M whitebox rows not added; every
   item "added to an item list" but "material -> item NOT added (the map is not as expected)". Worked: material numbers
   (the game's building materials NOW END AT 213: one new material; FlameKit's 251-254 still free, none moved), sounds
@@ -4051,5 +4053,49 @@ complexity into the solution with trying to directly write into the list memory"
   That explains the shapes "not laid out as expected" and the material -> item map ("lea rdx,[rdi+0x454]" in the
   pattern). Also: BuildingTerraformingConfig / TerrainTerraformingConfig: knowledgeQuery replaced by
   worldKnowledgeQueryData (same size); VoxelMaterialList grew 32 -> 64. Code patterns: 40 of FlameKit's 44 still match
-  once in the new client; missing: patch_menu_rows (6m/8m rows), g_find_mat (material map insert: has +0x454), the
+  once in the new client; missing: patch_menu_rows (FlameKit's own menu rows), g_find_mat (material map insert: has +0x454), the
   recipe unlocked check 3, the TEMPORARY menu diag.
+
+## FLAMEKIT FOLLOWS GAME UPDATES ITSELF (2026-12-01 08:39-09:41; owner "Do B.. this mod needs to be more flexible against game updates", 09:14 plans A-D)
+Working on build 1313305 since 09:41 (server and game; owner checks in game next). Three ways FlameKit finds things in
+the game, each now read at start instead of fixed:
+1. GAME DATA FIELDS (game_layout.cpp/.hpp, uses game_types.cpp): 119 named fields (ItemInfo, RecipeInfo, pools, shapes,
+   models, terraforming, the crafting menu in FbUiBundle, VoxelWorldResource.materialGuids, the sound lists, the GI
+   table, RenderDataBlock/texture records, item details), looked up BY NAME in the game's own type data at start. Groups
+   (items, recipes, shapes, digging and removing, crafting menu, world materials, block textures, item details); a
+   missing field turns its group OFF (logged). A renamed field: add the new name as an alternative ("new|old"), as for
+   worldKnowledgeQueryData|knowledgeQuery. A server's exe has no UI types: the crafting menu group is not looked for there.
+2. CODE SIGNATURES (fk_sig.cpp/.hpp + game_sigs.inc): every place in the game's code FlameKit uses (51: hooks, finders,
+   patches), in ONE table, scanned by FlameKit's own scanner (no EMF find_pattern any more). "[..]" in a pattern is a
+   CAPTURE: a number read from the game's instruction (its 1287369 value written inside). Each has a scope (kClient /
+   kServer / kBoth). A pattern must match exactly once, or it is "not found" and its feature is off.
+3. ENGINE OFFSETS (engine_offsets.cpp/.hpp): the registries' maps (+0x38 items, +0x140 materials, ...), the hash map
+   layout, the resource system (+0x7d8), the UI texture list (+0x3548/+0x36c0/+0x3538), the renderer's texture map
+   (+0xf88), the build menu's rows (0x68 bytes; the count at rbp+0x250 in 1287369, rbp+0x260 in 1313305) and the preview
+   holder (+0x20 list, +0x848 bitmap): read from the captures and CHECKED AGAINST EACH OTHER (five maps must agree on the
+   layout, a list's fields in order). A part that is missing or does not agree is OFF.
+- SAFETY on a dedicated server: registries, item fields or world fields not known -> SAFETY STOP before the world loads
+  (after the world backup). The report is written first.
+- REPORT every start: game_report.txt next to the DLL (both mod folders): every signature (found, rva, captures and
+  their 1287369 values, hooked), the engine offsets, every named field. When the game build changes, the differences go
+  to the end of game_changes.log next to it (date, old -> new build). This is the place to see what an update changed.
+- BEFORE STARTING ON A NEW GAME VERSION: python3 -I tools/gamedata/check_update.py <exe> (game and server exe):
+  every signature, capture and named field, without running the game. Then the start-up test.
+- START-UP TEST (tools/gamedata/gt_test, Linux): startup_test runs FlameKit's own start-up code (game_types,
+  game_layout, fk_sig, engine_offsets) unchanged against an exe mapped at its base; PASS/FAIL per check, the server's
+  safety stops included. Build: g++ -std=c++20 -O2 -DGT_TEST -I. -I<src> -o startup_test startup_main.cpp
+  <src>/engine_offsets.cpp <src>/fk_sig.cpp <src>/game_layout.cpp <src>/game_types.cpp. RUN IT ON THE OLD AND NEW
+  CLIENT AND SERVER EXE BEFORE EVERY DEPLOY THAT TOUCHES START-UP.
+- 09:29 MISTAKE: the first deploy stopped the local server (SAFETY STOP: "registries not known"): engine_init read the
+  shape map insert's captures 1 and 2 instead of 0 and 1. Nothing in the world was touched (backup made first). Cause:
+  only the signature table had been tested offline, not the checks. Fixed (6ffbf63); startup_test reproduces it with
+  the old line.
+- What 1313305 changed and FlameKit now follows: ItemInfo fields from +0x18c on +4; the crafting menu in FbUiBundle
+  0xf098 -> 0xf670; the build menu row list rbp+0x248 -> +0x258; recipe unlock check 3's constants; the spawn wrapper's
+  storage place 0xe179c0 -> 0xe195c0 (build_anywhere, was already read); the game's building materials end at 213 (GI
+  count 86); 7 grow functions of 64-entry lists instead of 10.
+- Still fixed (not in the type data, not read from code): the icon entries (80 B, +0x30/+0x38/+0x3c), a resource
+  entry (0x30 B, +0x10 data, +0x18 size), the generic list {data, count, capacity, grow, allocator}, the per-material
+  shader data in the building texture table (60 B faces). The minimap's own memory reads stay OFF on 1313305 (still
+  tied to EMF's build number; EMF does not know 1313305).
+
