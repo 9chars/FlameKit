@@ -200,7 +200,13 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   from noise, a dense second net of fine dark cracks (900 points), deep violet #1d0b36 to pale lilac #c9a4ff lit by
   each facet's tilt, pale rims, grain. Icon redone (cube_icon.py, front corner 140). DLL c5669b5f + fk_textures.bin
   04c0a5de (29.5 MB) in both mod folders (old ones .old_1957a / .old_1957). The bin is over the 25 MB transfer limit:
-  it went to claude_scratch in two parts (fk_textures_1956.part00/01) joined there. NOT TESTED YET.
+  it went to claude_scratch in two parts (fk_textures_1956.part00/01) joined there. Never shown in game: replaced at 20:03.
+  20:03 Amethyst Block redone again as a geode (owner 19:57 "anyway you can make it look more realistic? like this
+  photo", an amethyst geode photo): amethyst.py places 24000 separate six-faced crystal points (apex leaning,
+  stretched along a random axis, sizes 4-42 px, many small, few big; the higher one shows where they overlap),
+  light from the upper left baked into the albedo, darker and brighter areas, a few milky crystals, sparse white
+  glints on facets facing the light, near-black gaps with grey specks. Tiles (checked 2x2). Icon redone. DLL
+  600ebf2a + fk_textures.bin d5f4573e in both mod folders (old ones .old_2003a / .old_2003). NOT TESTED YET.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
