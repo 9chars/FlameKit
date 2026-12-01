@@ -213,7 +213,7 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   faint growth bands near each grain's outline, clouding, deep violet to lavender, milky quartz, a blurred copy under
   the colour for depth, thin pale or dark lines between grains, faint polish scratches; flat normal, glossy. The
   geode version is git 4cb6809. Icon redone. DLL 9c169b71 + fk_textures.bin 1933764c in both mod folders (old ones
-  .old_2014a / .old_2014). NOT TESTED YET.
+  .old_2014a / .old_2014). Tested 20:17: loads, no crash; owner 20:20 "yeah that looks pretty good".
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
