@@ -19,8 +19,8 @@ names=[('amethyst',f) for f in ('albedo','roughness','normal','height','ao')]+[(
 for i,(pre,f) in enumerate(names):
     ch,tl=R[2*i],R[2*i+1]
     assert blob[ch[3]+ch[2]-tl[2]:ch[3]+ch[2]]==blob[tl[3]:tl[3]+tl[2]]
-    k,c=KIND[f]; img=dec(k,blob[ch[3]:],1024)[...,:c].astype(float)
-    ref=np.array(Image.open(f'{pre}_{f}.png')).astype(float); ref=ref[...,:c] if ref.ndim==3 else ref[...,None]
+    k,c=KIND[f]; ref=np.array(Image.open(f'{pre}_{f}.png')); w=ref.shape[0]; img=dec(k,blob[ch[3]:],w)[...,:c].astype(float)
+    ref=ref.astype(float); ref=ref[...,:c] if ref.ndim==3 else ref[...,None]
     print(f'{pre} {f}: dat {ch[0]} 0x{ch[1]:x} {ch[2]} B, tail {tl[2]} B, {psnr(img,ref):.1f} dB')
 for m in M:
     print('material',m[0],'template',m[1],'contents',m[2:])

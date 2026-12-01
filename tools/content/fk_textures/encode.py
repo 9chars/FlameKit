@@ -93,7 +93,8 @@ for mat,tmpl,prefix in NEW:
     idx=[]
     for f in FIELDS:
         if not os.path.exists(f'{prefix}_{f}.png'): idx+=[0xffffffff,0xffffffff]; continue  # none (the template's own)
-        data=chain(load(prefix,f),L,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
+        img=load(prefix,f); lv=int(np.log2(img.shape[0]))+1   # (19:20) any power-of-two size: 1024, 2048
+        data=chain(img,lv,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
         for part,(size,dat_at) in (('chain',(len(data),at)),('tail',(tl,at+len(data)-tl))):
             h=hashlib.sha1(f'FlameKit {prefix} {f} {part}'.encode()).digest()[:12]
             key=struct.pack('<I',size)+h

@@ -185,6 +185,13 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   **255 IS NOT A USABLE MATERIAL NUMBER** (the game's own marker, most likely "none"). Ice moved to 252 (kIceMaterial);
   own materials: 254 Amethyst, 253 Amethyst Obsidian, 252 Ice; next ones 251 down. 19:04 built (DLL 10debde7); 19:12 owner:
   "the ice block appears to be working now" (all three work).
+  19:18 owner (screenshot): the Amethyst Obsidian texture "needs to have more detail. A higher resolution graphic ... one
+  that more closely matches the original texture" (the 16:47 Ember Obsidian sample). 19:22 (DLL ae7fcfc9,
+  fk_textures.bin 05c74777, 19.5 MB): amethyst_obsidian.py at 2048 px, 120 plates, the sample's jagged flaring cracks
+  (d2-d1 + noise), fine inner cracks, grain, ripples; icon redone from it. build table: an own texture whose content
+  size is not the template's gets its own side, levels and mip ranges (the game's rule, checked on every size in the
+  table: one range {mip offset, bytes to the end} per mip bigger than the tail: 32 px for 16-byte blocks, 64 px for
+  8-byte). encode.py takes any power-of-two size. NOT TESTED YET.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

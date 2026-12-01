@@ -4069,7 +4069,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
     const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * 96),
                  at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 8 * own.size()) * 4),
-                 total = up(at_x + extra + own_tex * 64);
+                 total = up(at_x + extra + own_tex * (64 + 128));
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
     if (!nb) return nullptr;
     std::memcpy(nb, b, n);
@@ -4161,9 +4161,43 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
             std::memcpy(e + 8, g_new_contents[own[mi]->content[k * 2]].key, 16);       // the content (all mips)
             std::memcpy(e + 40, g_new_contents[own[mi]->content[k * 2 + 1]].key, 16);  // the mip tail
-            uint32_t c = 0;  // the template's mip ranges (the same size and format)
-            const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
-            if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
+            // (19:22, owner: "a higher resolution graphic") its size from its content's size (square, all mips): when it
+            // is not the template's, its side, levels and mip ranges are FlameKit's (the game's rule, checked against
+            // every size in the table: one range per mip bigger than the tail, which is 32 px and less for 16-byte
+            // blocks, 64 px and less for 8-byte ones; a range is {offset of that mip, bytes from there to the end})
+            const uint8_t fmt = e[5];
+            const uint32_t bb = (fmt == 131 || fmt == 132 || fmt == 138 || fmt == 139) ? 8 : 16, csize = *reinterpret_cast<const uint32_t*>(e + 8);
+            uint32_t side = 0, levels = 0;
+            for (uint32_t d = 16; d <= 8192 && !side; d *= 2) {
+                uint64_t t = 0;
+                uint32_t l = 0;
+                for (uint32_t w = d;; w /= 2) {
+                    const uint64_t blk = std::max<uint32_t>(1, (w + 3) / 4);
+                    t += blk * blk * bb;
+                    ++l;
+                    if (w == 1) break;
+                }
+                if (t == csize) { side = d; levels = l; }
+            }
+            if (side && side != *reinterpret_cast<const uint16_t*>(e)) {
+                *reinterpret_cast<uint16_t*>(e) = static_cast<uint16_t>(side);
+                *reinterpret_cast<uint16_t*>(e + 2) = static_cast<uint16_t>(side);
+                e[4] = static_cast<uint8_t>(levels);
+                const uint32_t tailmax = bb == 16 ? 32 : 64;
+                uint32_t cnt = 0, off = 0;
+                for (uint32_t w = side; w > tailmax; w /= 2, ++cnt) {
+                    const uint32_t r[2] = {off, csize - off};
+                    std::memcpy(nb + x + cnt * 8, r, 8);
+                    const uint32_t blk = (w + 3) / 4;
+                    off += blk * blk * bb;
+                }
+                set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, x, cnt);
+                x = up(x + cnt * 8);
+            } else {
+                uint32_t c = 0;  // the template's mip ranges (the same size and format)
+                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
+                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
+            }
             char name[64];
             const int len = snprintf(name, sizeof name, "FlameKit_material%u_%s", own[mi]->material, kOwnName[k]);
             std::memcpy(nb + x, name, static_cast<size_t>(len) + 1);
