@@ -183,7 +183,8 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   18:48 (DLL d115b882, fk_textures.bin f81a5b8c), NOT TESTED; blocks placed as 213-215 before are lost (test blocks).
   19:03 owner: the Ice Block on 255 "theres no texture on the block and the graphics are tweaking out", 254 and 253 fine.
   **255 IS NOT A USABLE MATERIAL NUMBER** (the game's own marker, most likely "none"). Ice moved to 252 (kIceMaterial);
-  own materials: 254 Amethyst, 253 Amethyst Obsidian, 252 Ice; next ones 251 down. 19:04 built (DLL 10debde7), NOT TESTED.
+  own materials: 254 Amethyst, 253 Amethyst Obsidian, 252 Ice; next ones 251 down. 19:04 built (DLL 10debde7); 19:12 owner:
+  "the ice block appears to be working now" (all three work).
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
