@@ -35,6 +35,7 @@
 #include "emf/keys.hpp"
 
 #include "fk_log.hpp"
+#include "game_layout.hpp"
 #include "item_icons.hpp"
 #include "web_update.hpp"
 #include <shellapi.h>  // ShellExecuteW: the Debug section's "Open log folder" (0.15.106)
@@ -618,14 +619,15 @@ void on_world_tick(emf::World w) {
     if (!t) return;
     // Item details for FlameKit's panel (a Lua mod cannot read the game's item definitions): once per game start,
     // every item's rarity, level and type go into emf\\mods\\flamekit\\item_details.dat, a line "id rarity level_min
-    // level_max category sub_category" per item (the id in hex). Read from the game's own ItemInfo (2088 bytes in
-    // build 1287369: +0x17 rarity, +0xcc category, +0xcd its sub-category, +0x674 and +0x678 the level range); with
-    // another size nothing is written and the panel shows what it knows itself.
+    // level_max category sub_category" per item (the id in hex). Read from the game's own ItemInfo: rarity, category,
+    // the byte after it (ammunitionType), itemLevelRange (min, max). (2026-12-01) Their places come from the game's own
+    // type data (game_layout.hpp: 0x17, 0xcc, 0xcd, 0x674 in build 1287369; the level range at 0x678 in 1313305); when
+    // they are not found nothing is written and the panel shows what it knows itself.
     {
         static bool written = false;
-        if (!written && !g_layouts_ok.load()) {  // the item definitions' offsets are from build kLayoutsBuild: nothing written
+        if (!written && !gl::ok(gl::kDetails)) {
             written = true;
-            FK_LOG(fklog::kWarn, "item details: not written: this game build is not %u, where their layout was found", kLayoutsBuild);
+            FK_LOG(fklog::kWarn, "item details: not written: their fields were not found in the game's type data");
         }
         if (!written) {
             written = true;
@@ -639,19 +641,21 @@ void on_world_tick(emf::World w) {
             emf::for_each_item(w, [&](const EmfItemInfo& i) {
                 uint64_t size = 0;
                 const auto* data = static_cast<const uint8_t*>(emf::api()->item_data(w.raw(), i.item_id, &size));
-                if (!data || size != 2088) return void(++odd);
+                const gl::Layout& L = gl::L;
+                if (!data || size != L.item_size) return void(++odd);
                 uint32_t lo, hi;
-                std::memcpy(&lo, data + 0x674, 4);
-                std::memcpy(&hi, data + 0x678, 4);
-                if (data[0x17] > 4 || lo > 200 || hi > 200) return void(++odd);  // not what these fields hold: leave it out
+                std::memcpy(&lo, data + L.item_levels, 4);
+                std::memcpy(&hi, data + L.item_levels + 4, 4);
+                const uint8_t rarity = data[L.item_rarity];
+                if (rarity > 4 || lo > 200 || hi > 200) return void(++odd);  // not what these fields hold: leave it out
                 {
                     std::lock_guard<std::mutex> l(g_item_meta_lock);
                     ItemMeta& meta = g_item_meta[i.item_id];
                     std::memcpy(meta.guid, i.guid, 16);
-                    meta.rarity = data[0x17];
+                    meta.rarity = rarity;
                 }
                 char line[64];
-                snprintf(line, sizeof line, "%08x %u %u %u %u %u\n", i.item_id, data[0x17], lo, hi, data[0xcc], data[0xcd]);
+                snprintf(line, sizeof line, "%08x %u %u %u %u %u\n", i.item_id, rarity, lo, hi, data[L.item_category], data[L.item_category2]);
                 text += line;
                 ++count;
             });

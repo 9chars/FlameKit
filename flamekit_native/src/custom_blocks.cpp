@@ -61,6 +61,7 @@
 #include "emf/emf.hpp"
 #include "fk_log.hpp"
 #include "block_icons.h"
+#include "game_layout.hpp"
 
 extern "C" {
 size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
@@ -68,6 +69,8 @@ unsigned ZSTD_isError(size_t code);
 }
 
 namespace {
+// (2026-12-01) the game data fields FlameKit uses, found by name when FlameKit starts (game_layout.hpp)
+const gl::Layout& LY = gl::L;
 constexpr const char* kMod = "flamekit blocks";
 
 constexpr int kLastGameBuildingMaterial = 212;  // the game's building materials: 128-212 (2026-11-30)
@@ -601,15 +604,17 @@ uint32_t resource_size(uint8_t* reg, const uint8_t* data) {
 }
 
 // (0.15.563 review) Whether the source item is laid out as this code expects (a game update could move the fields):
-// its debugName (+0x820) a text inside its own data that starts with "Block_" or "Build_", and a material at +0x444 /
-// +0x454. Nothing is cloned otherwise (a clone with fields in the wrong places could break the game later).
+// its debugName a text inside its own data that starts with "Block_" or "Build_", and a material (placeVoxelMaterial,
+// placeVoxelMaterialId). Nothing is cloned otherwise (a clone with fields in the wrong places could break the game later).
+// (2026-12-01) The fields' places come from the game's type data (LY); with any of them unknown, nothing is cloned.
 bool source_layout_ok(const uint8_t* src, uint32_t size) {
-    const uint8_t* name = rel(src + 0x820);
-    const uint32_t n = rel_n(src + 0x820);
-    if (!name || n < 6 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (!gl::ok(gl::kItems)) return false;
+    const uint8_t* name = rel(src + LY.item_debug_name);
+    const uint32_t n = rel_n(src + LY.item_debug_name);
+    if (!name || n < 6 || n > 127 || name < src + LY.item_size || name + n > src + size) return false;
     if (std::memcmp(name, "Block_", 6) != 0 && std::memcmp(name, "Build_", 6) != 0) return false;
     static const uint8_t zero[16] = {};
-    return src[0x454] != 0 && std::memcmp(src + 0x444, zero, 16) != 0;
+    return src[LY.eq_place_mat_id] != 0 && std::memcmp(src + LY.eq_place_mat, zero, 16) != 0;
 }
 
 uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
@@ -617,28 +622,30 @@ uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
     if (!it) return nullptr;
     std::memcpy(it, src, size);
-    *reinterpret_cast<uint32_t*>(it + 0x0) = b.id;     // itemId
-    std::memcpy(it + 0x4, b.g, 16);                    // objectId
-    std::memcpy(it + 0x48, b.ng, 16);                  // name (a loca tag: FNV-1a of this GUID)
-    b.src_desc_id = fnv(src + 0x68, 16);               // (the source's description: the start of this one's)
-    std::memcpy(it + 0x68, b.dg, 16);                  // description: its own (the loca hooks below give its text)
-    std::memcpy(it + 0x444, b.has_omg ? b.omg : b.mg, 16);  // equipment.voxelData.placeVoxelMaterial (its own, 22:02)
-    it[0x454] = b.material;                            // equipment.voxelData.placeVoxelMaterialId
-    std::memcpy(it + at, b.debug_name, name_len + 1);  // debugName (what EMF's "items" and "give" use)
-    set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
+    *reinterpret_cast<uint32_t*>(it + LY.item_id) = b.id;     // itemId
+    std::memcpy(it + LY.item_guid, b.g, 16);                    // objectId
+    std::memcpy(it + LY.item_name, b.ng, 16);                   // name (a loca tag: FNV-1a of this GUID)
+    b.src_desc_id = fnv(src + LY.item_desc, 16);                // (the source's description: the start of this one's)
+    std::memcpy(it + LY.item_desc, b.dg, 16);                   // description: its own (the loca hooks below give its text)
+    std::memcpy(it + LY.eq_place_mat, b.has_omg ? b.omg : b.mg, 16);  // equipment.voxelData.placeVoxelMaterial (its own, 22:02)
+    it[LY.eq_place_mat_id] = b.material;                        // equipment.voxelData.placeVoxelMaterialId
+    std::memcpy(it + at, b.debug_name, name_len + 1);           // debugName (what EMF's "items" and "give" use)
+    set_rel(it + LY.item_debug_name, it + at, static_cast<uint32_t>(name_len));
     return it;
 }
 
 // ---- FlameKit ground shapes: the items ----
-// A shape copy is its source's whole resource with its own id, GUID, debug name and material list (+0x4a4).
+// A shape copy is its source's whole resource with its own id, GUID, debug name and material list
+// (equipment.voxelBlueprintMaterialPool).
 bool shape_layout_ok(const uint8_t* src, uint32_t size) {
-    const uint8_t* name = rel(src + 0x820);
-    const uint32_t n = rel_n(src + 0x820);
-    if (!name || n < 18 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (!gl::ok(gl::kItems)) return false;
+    const uint8_t* name = rel(src + LY.item_debug_name);
+    const uint32_t n = rel_n(src + LY.item_debug_name);
+    if (!name || n < 18 || n > 127 || name < src + LY.item_size || name + n > src + size) return false;
     if (std::memcmp(name, "Blueprint_Terrain_", 18) != 0) return false;
     // its material list: the game's TerrainMaterials (any non-empty reference)
     static const uint8_t zero[16] = {};
-    return std::memcmp(src + 0x4a4, zero, 16) != 0;
+    return std::memcmp(src + LY.eq_pool, zero, 16) != 0;
 }
 void ensure_shape_items(uint8_t* reg, const KMap& im) {
     if (!kShapeCopies) return;
@@ -649,13 +656,13 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
         }
         const int64_t s = find_key(im, sc.src_id);
         const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
-        if (!src || *reinterpret_cast<const uint32_t*>(src) != sc.src_id || std::memcmp(src + 4, sc.sg, 16) != 0) {
+        if (!src || *reinterpret_cast<const uint32_t*>(src + LY.item_id) != sc.src_id || std::memcmp(src + LY.item_guid, sc.sg, 16) != 0) {
             say(fklog::kWarn, "%s: its source shape %s is not in the item list as expected: not added", sc.debug_name, sc.clone_of);
             continue;
         }
         uint32_t size = sc.src_size;
-        if (size < 0x828 || size > (1u << 20)) size = resource_size(reg, src);
-        if (size < 0x828 || size > (1u << 20) || !shape_layout_ok(src, size)) {
+        if (size < LY.item_size || size > (1u << 20)) size = resource_size(reg, src);
+        if (size < LY.item_size || size > (1u << 20) || !shape_layout_ok(src, size)) {
             say(fklog::kWarn, "%s: its source shape is not laid out as expected (size %u): not added", sc.debug_name, size);
             continue;
         }
@@ -663,30 +670,30 @@ void ensure_shape_items(uint8_t* reg, const KMap& im) {
         uint8_t* it = static_cast<uint8_t*>(alloc(at + name_len + 16));
         if (!it) continue;
         std::memcpy(it, src, size);
-        *reinterpret_cast<uint32_t*>(it + 0x0) = sc.id;        // itemId
-        std::memcpy(it + 0x4, sc.g, 16);                       // objectId
+        *reinterpret_cast<uint32_t*>(it + LY.item_id) = sc.id;        // itemId
+        std::memcpy(it + LY.item_guid, sc.g, 16);                       // objectId
         if (!g_terrain_pool_known.load()) {
-            std::memcpy(g_terrain_pool_ref, src + 0x4a4, 16);
+            std::memcpy(g_terrain_pool_ref, src + LY.eq_pool, 16);
             g_terrain_pool_known = true;
         }
-        std::memcpy(it + 0x4a4, g_ground_pool, 16);            // equipment.voxelBlueprintMaterialPool: FlameKit's list
-        // tags (+0x5e0, 24 B each: tag GUID, sort value {numerator, denominator}): the build menu's row comes from the
+        std::memcpy(it + LY.eq_pool, g_ground_pool, 16);                // equipment.voxelBlueprintMaterialPool: FlameKit's list
+        // tags (ItemTagWeight, 24 B each: tag GUID, sort value {numerator, denominator}): the build menu's row comes from the
         // tag, its place in the row from the value; FlameKit's shapes get 100 more, so they come after the game's
-        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + 0x5e0))) {
-            const uint32_t tn = rel_n(it + 0x5e0);
-            if (tags >= it && tags + tn * 24 <= it + size && tn < 32)
+        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + LY.item_tags))) {
+            const uint32_t tn = rel_n(it + LY.item_tags);
+            if (tags >= it && tags + tn * LY.tag_size <= it + size && tn < 32)
                 for (uint32_t t = 0; t < tn; ++t) {
-                    uint32_t* v = reinterpret_cast<uint32_t*>(tags + t * 24 + 16);
+                    uint32_t* v = reinterpret_cast<uint32_t*>(tags + t * LY.tag_size + 16);
                     if (v[1] != 0 && v[1] < 1000) v[0] += 100 * v[1];
                 }
         }
         static const uint8_t zero16[16] = {};
-        sc.src_name_id = std::memcmp(src + 0x48, zero16, 16) ? fnv(src + 0x48, 16) : 0;
-        sc.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
-        std::memcpy(it + 0x48, sc.ng, 16);                     // name: its own (the loca hooks give its text)
-        std::memcpy(it + 0x68, sc.dg, 16);                     // description: its own
-        std::memcpy(it + at, sc.debug_name, name_len + 1);     // debugName
-        set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
+        sc.src_name_id = std::memcmp(src + LY.item_name, zero16, 16) ? fnv(src + LY.item_name, 16) : 0;
+        sc.src_desc_id = std::memcmp(src + LY.item_desc, zero16, 16) ? fnv(src + LY.item_desc, 16) : 0;
+        std::memcpy(it + LY.item_name, sc.ng, 16);                     // name: its own (the loca hooks give its text)
+        std::memcpy(it + LY.item_desc, sc.dg, 16);                     // description: its own
+        std::memcpy(it + at, sc.debug_name, name_len + 1);             // debugName
+        set_rel(it + LY.item_debug_name, it + at, static_cast<uint32_t>(name_len));
         if (!game_insert(g_find_item, im, sc.id, &it, 8)) {
             say(fklog::kWarn, "%s: the shape could not go into the item list: not added", sc.debug_name);
             continue;
@@ -1103,15 +1110,16 @@ Cells big_cells(BigKind kind, int n) {
 }
 
 bool big_layout_ok(const uint8_t* src, uint32_t size, bool terrain) {
-    const uint8_t* name = rel(src + 0x820);
-    const uint32_t n = rel_n(src + 0x820);
-    if (!name || n < 16 || n > 127 || name < src + 0x828 || name + n > src + size) return false;
+    if (!gl::ok(gl::kItems)) return false;
+    const uint8_t* name = rel(src + LY.item_debug_name);
+    const uint32_t n = rel_n(src + LY.item_debug_name);
+    if (!name || n < 16 || n > 127 || name < src + LY.item_size || name + n > src + size) return false;
     if (terrain) {  // a ground shape: its material list is the game's TerrainMaterials (any non-empty reference)
         static const uint8_t zero[16] = {};
-        return n >= 18 && std::memcmp(name, "Blueprint_Terrain_", 18) == 0 && std::memcmp(src + 0x4a4, zero, 16) != 0;
+        return n >= 18 && std::memcmp(name, "Blueprint_Terrain_", 18) == 0 && std::memcmp(src + LY.eq_pool, zero, 16) != 0;
     }
     if (std::memcmp(name, "Blueprint_Voxel_", 16) != 0) return false;
-    return std::memcmp(src + 0x4a4, kBuildingPoolRef, 16) == 0;  // a block shape (the game's building list)
+    return std::memcmp(src + LY.eq_pool, kBuildingPoolRef, 16) == 0;  // a block shape (the game's building list)
 }
 void ensure_big_items(uint8_t* reg, const KMap& im) {
     for (BigShape& bs : kBig) {
@@ -1121,13 +1129,13 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         }
         const int64_t s = find_key(im, bs.src_id);
         const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
-        if (!src || *reinterpret_cast<const uint32_t*>(src) != bs.src_id || std::memcmp(src + 4, bs.sg, 16) != 0) {
+        if (!src || *reinterpret_cast<const uint32_t*>(src + LY.item_id) != bs.src_id || std::memcmp(src + LY.item_guid, bs.sg, 16) != 0) {
             say(fklog::kWarn, "%s: its source shape %s is not in the item list as expected: not added", bs.debug_name, bs.clone_of);
             continue;
         }
         uint32_t size = bs.src_size;
-        if (size < 0x828 || size > (1u << 20)) size = resource_size(reg, src);
-        if (size < 0x828 || size > (1u << 20) || !big_layout_ok(src, size, terrain_kind(bs.kind))) {
+        if (size < LY.item_size || size > (1u << 20)) size = resource_size(reg, src);
+        if (size < LY.item_size || size > (1u << 20) || !big_layout_ok(src, size, terrain_kind(bs.kind))) {
             say(fklog::kWarn, "%s: its source shape is not laid out as expected (size %u): not added", bs.debug_name, size);
             continue;
         }
@@ -1138,46 +1146,46 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         if (terrain_kind(bs.kind)) {
             // (owner 09:49: the Rectangles did not turn) The Cube 1m is set up as a brush (it repeats while held, no
             // blueprint config, isBuildingVoxel set, its own cursor): its equipment's behaviour comes from the game's
-            // terrain 2x2 Cube instead (a normal ground shape that turns): repeatActionWhenPressed (+0x105), cursorConfig
-            // (+0x16c: +0x10..+0x4c, pivot, rotation, actions), cursorVfx (+0x38c), defaultVerticalPlacementOffset (+0x3a0), voxelData.isBuildingVoxel
-            // (+0x440), voxelBlueprintConfig (+0x494). Its tags, name and the rest stay the Cube 1m's.
+            // terrain 2x2 Cube instead (a normal ground shape that turns): repeatActionWhenPressed, cursorConfig's plain
+            // fields (autoCenterPivot up to allowedVoxels: pivot, rotation, actions), cursorVfx, defaultVerticalPlacementOffset,
+            // voxelData.isBuildingVoxel, voxelBlueprintConfig. Its tags, name and the rest stay the Cube 1m's.
             static uint8_t cube2_guid[16];
             static const bool parsed = emf::parse_guid(FK_TERRAIN_CUBE_2M, cube2_guid);
             const int64_t c2 = parsed ? find_key(im, fnv(cube2_guid, 16)) : -1;
             const uint8_t* cube2 = c2 >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + c2 * 8) : nullptr;
-            if (cube2 && std::memcmp(cube2 + 4, cube2_guid, 16) == 0) {
-                it[0x105] = cube2[0x105];
-                std::memcpy(it + 0x16c + 0x10, cube2 + 0x16c + 0x10, 0x3c);  // its plain fields (no blob arrays)
-                std::memcpy(it + 0x38c, cube2 + 0x38c, 16);
-                std::memcpy(it + 0x3a0, cube2 + 0x3a0, 4);
-                it[0x440] = cube2[0x440];
-                std::memcpy(it + 0x494, cube2 + 0x494, 16);
+            if (cube2 && std::memcmp(cube2 + LY.item_guid, cube2_guid, 16) == 0) {
+                it[LY.eq_repeat] = cube2[LY.eq_repeat];
+                std::memcpy(it + LY.eq_cursor_plain, cube2 + LY.eq_cursor_plain, LY.eq_cursor_plain_end - LY.eq_cursor_plain);  // (no blob arrays)
+                std::memcpy(it + LY.eq_cursor_vfx, cube2 + LY.eq_cursor_vfx, 16);
+                std::memcpy(it + LY.eq_vert_offset, cube2 + LY.eq_vert_offset, 4);
+                it[LY.eq_is_building] = cube2[LY.eq_is_building];
+                std::memcpy(it + LY.eq_blueprint_config, cube2 + LY.eq_blueprint_config, 16);
             } else {
                 say(fklog::kWarn, "%s: the game's terrain 2x2 Cube was not found: it places as the Cube 1m (no turning)", bs.debug_name);
             }
         }
-        *reinterpret_cast<uint32_t*>(it + 0x0) = bs.id;
-        std::memcpy(it + 0x4, bs.g, 16);
+        *reinterpret_cast<uint32_t*>(it + LY.item_id) = bs.id;
+        std::memcpy(it + LY.item_guid, bs.g, 16);
         static const uint8_t zero16[16] = {};
-        bs.src_name_id = std::memcmp(src + 0x48, zero16, 16) ? fnv(src + 0x48, 16) : 0;
-        bs.src_desc_id = std::memcmp(src + 0x68, zero16, 16) ? fnv(src + 0x68, 16) : 0;
-        std::memcpy(it + 0x48, bs.ng, 16);
-        std::memcpy(it + 0x68, bs.dg, 16);
+        bs.src_name_id = std::memcmp(src + LY.item_name, zero16, 16) ? fnv(src + LY.item_name, 16) : 0;
+        bs.src_desc_id = std::memcmp(src + LY.item_desc, zero16, 16) ? fnv(src + LY.item_desc, 16) : 0;
+        std::memcpy(it + LY.item_name, bs.ng, 16);
+        std::memcpy(it + LY.item_desc, bs.dg, 16);
         // the row: its 4M (or 2M) tag becomes its own row tag (the sort value stays: the same order as the 4M row; the
         // round shapes after the game's ten, in their kind's order)
         bool tagged = false;
-        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + 0x5e0))) {
-            const uint32_t tn = rel_n(it + 0x5e0);
-            if (tags >= it && tags + tn * 24 <= it + size && tn < 32)
+        if (uint8_t* tags = const_cast<uint8_t*>(rel(it + LY.item_tags))) {
+            const uint32_t tn = rel_n(it + LY.item_tags);
+            if (tags >= it && tags + tn * LY.tag_size <= it + size && tn < 32)
                 for (uint32_t t = 0; t < tn; ++t)
                     if (bs.row == kKeepRow) {  // its source's row, after it
-                        if (std::memcmp(tags + t * 24, kTag1m, 16) == 0) {
+                        if (std::memcmp(tags + t * LY.tag_size, kTag1m, 16) == 0) {
                             const int32_t sort[2] = {kRectSort[bs.kind == kRectThin ? 0 : bs.kind == kRect4 ? 1 : 2], 1};
-                            std::memcpy(tags + t * 24 + 16, sort, 8);
+                            std::memcpy(tags + t * LY.tag_size + 16, sort, 8);
                             tagged = true;
                         }
-                    } else if (std::memcmp(tags + t * 24, kTag4m, 16) == 0 || std::memcmp(tags + t * 24, kTag2m, 16) == 0) {
-                        std::memcpy(tags + t * 24, g_row_tag[bs.row], 16);
+                    } else if (std::memcmp(tags + t * LY.tag_size, kTag4m, 16) == 0 || std::memcmp(tags + t * LY.tag_size, kTag2m, 16) == 0) {
+                        std::memcpy(tags + t * LY.tag_size, g_row_tag[bs.row], 16);
                         if (bs.kind >= kFirstRound) {  // by kind, then by size (the Extra row has three of each)
                             // (2026-11-30 09:25 "move all the "frame" types to the beginning of the row ... frame
                             // cubes, hollow cubes, tunnel cubes") the Cubes row: Frame, Hollow Cube, Tunnel
@@ -1185,7 +1193,7 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
                             if (bs.kind == kFrame) order = kRoomWalls - kFirstRound - 1;
                             if (bs.kind == kThinColumn) order = kCornerWall - kFirstRound - 1;  // the Extras row's first
                             const int32_t sort[2] = {(11 + order) * 100 + bs.cells, 1};
-                            std::memcpy(tags + t * 24 + 16, sort, 8);
+                            std::memcpy(tags + t * LY.tag_size + 16, sort, 8);
                         }
                         tagged = true;
                     }
@@ -1195,25 +1203,27 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
             continue;
         }
         // the source's preview model (see the model getter): voxelObject, or a ground shape's terrainVoxelObject
-        std::memcpy(bs.smg, it + (terrain_kind(bs.kind) ? 0x468 : 0x104 + 0x354), 16);
-        if (!g_dedicated && g_preview_on.load() && !terrain_kind(bs.kind)) std::memcpy(it + 0x104 + 0x354, bs.mg, 16);  // (off, see BigShape::mg)
+        std::memcpy(bs.smg, it + (terrain_kind(bs.kind) ? LY.eq_terrain_object : LY.eq_voxel_object), 16);
+        if (!g_dedicated && g_preview_on.load() && !terrain_kind(bs.kind)) std::memcpy(it + LY.eq_voxel_object, bs.mg, 16);  // (off, see BigShape::mg)
         // (owner 14:16 "the blue outline that shows the size of the block and how it will be placed doesn't resize")
-        // equipment.placementAABB and snappingAABB (+0x104 + 0x2cc / 0x2e4, min and max float3, metres; the 4 m
+        // equipment.placementAABB and snappingAABB (min and max float3, metres; the 4 m
         // wall's 0..4 x 0..4 x 0..0.5): from 0 to its own size
         {
             const Cells c = big_cells(bs.kind, bs.cells);
             const float box[6] = {0.f, 0.f, 0.f, c.sx * 0.5f, c.sy * 0.5f, c.sz * 0.5f};
             // the source's box (its AABB max): the placement collider below has half of it
             float src_box[3];
-            std::memcpy(src_box, it + 0x104 + 0x2d8, 12);
-            std::memcpy(it + 0x104 + 0x2cc, box, sizeof box);
-            std::memcpy(it + 0x104 + 0x2e4, box, sizeof box);
-            // (15:16: the preview stayed 4 m) equipment.placementColliders (+0x2fc, ColliderResourceData): the 4 m
+            std::memcpy(src_box, it + LY.eq_place_max, 12);
+            std::memcpy(it + LY.eq_place_min, box, 12);
+            std::memcpy(it + LY.eq_place_max, box + 3, 12);
+            std::memcpy(it + LY.eq_snap_min, box, 12);
+            std::memcpy(it + LY.eq_snap_max, box + 3, 12);
+            // (15:16: the preview stayed 4 m) equipment.placementColliders (ColliderResourceData): the 4 m
             // foundation's box collider has the half sizes 2 x 1 x 2, the 2 m one's 1 x 1 x 1: that box is the preview's
             // size. The source's half sizes are found in the collider data and set to this shape's.
             const float half_src[3] = {src_box[0] * 0.5f, src_box[1] * 0.5f, src_box[2] * 0.5f};
             const float half_new[3] = {box[3] * 0.5f, box[4] * 0.5f, box[5] * 0.5f};
-            const uint8_t* col = rel(it + 0x104 + 0x2fc);
+            const uint8_t* col = rel(it + LY.eq_colliders);
             bool done = false;
             if (col && col > it && col < it + size)
                 for (const uint8_t* q = col; q + 12 <= it + size && q < col + 0x200 && !done; q += 4)
@@ -1225,7 +1235,7 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
                 done ? "sized" : "NOT found (the preview stays the 4 m size)", half_new[0], half_new[1], half_new[2]);
         }
         std::memcpy(it + at, bs.debug_name, name_len + 1);
-        set_rel(it + 0x820, it + at, static_cast<uint32_t>(name_len));
+        set_rel(it + LY.item_debug_name, it + at, static_cast<uint32_t>(name_len));
         if (!game_insert(g_find_item, im, bs.id, &it, 8)) {
             say(fklog::kWarn, "%s: the shape could not go into the item list: not added", bs.debug_name);
             continue;
@@ -1239,33 +1249,35 @@ bool add_big_shape_entry(const KMap& bm, const BigShape& bs) {
     if (find_key(bm, bs.id) >= 0) return true;
     const Cells c = big_cells(bs.kind, bs.cells);
     if (c.bits.empty()) return false;
+    // (its fields by name; the entry is 32 bytes here, its cells right after)
+    if (!gl::ok(gl::kShapes) || LY.bpi_bytes > 32) return false;
     const uint32_t n = static_cast<uint32_t>(c.bits.size());
     uint8_t* e = static_cast<uint8_t*>(alloc(32 + n + 16));
     if (!e) return false;
-    *reinterpret_cast<uint32_t*>(e + 0x0) = bs.id;
-    *reinterpret_cast<uint32_t*>(e + 0x4) = c.sx;
-    *reinterpret_cast<uint32_t*>(e + 0x8) = c.sy;
-    *reinterpret_cast<uint32_t*>(e + 0xc) = c.sz;
+    std::memset(e, 0, 32);
+    *reinterpret_cast<uint32_t*>(e + LY.bpi_id) = bs.id;
+    const uint32_t size3[3] = {c.sx, c.sy, c.sz};
+    std::memcpy(e + LY.bpi_size, size3, 12);
     if (terrain_kind(bs.kind)) {  // a ground shape: one byte per cell (0xff filled), as the game's Cube 1m
         const uint32_t cells = c.sx * c.sy * c.sz;
         uint8_t* t = static_cast<uint8_t*>(alloc(32 + cells + 16));
         if (!t) return false;
-        std::memcpy(t, e, 16);
+        std::memcpy(t, e, 32);
         for (uint32_t i = 0; i < cells; ++i) t[32 + i] = ((c.bits[i >> 3] >> (i & 7)) & 1) ? 0xff : 0x00;
-        set_rel(t + 0x10, t + 32, cells);
-        t[0x18] = 0;  // isDataCompressed: no
+        set_rel(t + LY.bpi_data, t + 32, cells);
+        t[LY.bpi_compressed] = 0;  // isDataCompressed: no
         e = t;
     } else {
         std::memcpy(e + 32, c.bits.data(), n);
-        set_rel(e + 0x10, e + 32, n);
-        e[0x18] = 1;  // isDataCompressed: one bit per cell
+        set_rel(e + LY.bpi_data, e + 32, n);
+        e[LY.bpi_compressed] = 1;  // isDataCompressed: one bit per cell
     }
     const bool ok = game_insert(g_find_shape, bm, bs.id, &e, 8);
     say(ok ? fklog::kInfo : fklog::kWarn, "%s: shape entry %s (%u x %u x %u cells)", bs.debug_name, ok ? "added" : "NOT added", c.sx, c.sy, c.sz);
     return ok;
 }
 
-// ItemRegistry.blueprints (the item registry's resource +0x18, the game's list of shapes the build menu has): the
+// ItemRegistryResource.blueprints (in the item registry's resource, the game's list of shapes the build menu has): the
 // copies go after the game's, in the game's order. Changed in place (a new list near it), once per resource.
 std::mutex g_bp_mx;
 std::unordered_set<const void*> g_bp_done;
@@ -1280,7 +1292,8 @@ void ensure_blueprint_list(uint8_t* reg) {
         std::lock_guard<std::mutex> l(g_bp_mx);
         g_bp_done.insert(res);
     };
-    uint8_t* f = res + 0x18;
+    if (!gl::ok(gl::kShapes)) return;
+    uint8_t* f = res + LY.registry_blueprints;
     const uint32_t* a = reinterpret_cast<const uint32_t*>(rel(f));
     const uint32_t n = rel_n(f);
     if (!a || n == 0 || n > 4096) {
@@ -1325,8 +1338,8 @@ void ensure_blueprint_list(uint8_t* reg) {
 }
 
 // ---- placement reach ----
-// (11-29) The Q key pushes a held build shape out only to its equipment.maxDistance (+0x104 + 0x2a8, 8 m for every
-// block and terrain shape; maxHorizontalDistance +0x2ac, also 8). Every item with a building material list (+0x4a4,
+// (11-29) The Q key pushes a held build shape out only to its equipment.maxDistance (8 m for every block and terrain
+// shape; maxHorizontalDistance right after it, also 8). Every item with a building material list (voxelBlueprintMaterialPool,
 // the build menu's shapes, FlameKit's own included) and both building hammers (Tool_Quickbuilder_Hammer*, also 8:
 // shapes alone at 24 m did not change the Q range) get kReach for both, in memory only.
 constexpr float kReach = 24.0f;
@@ -1339,6 +1352,7 @@ bool make_writable(uint8_t* p, size_t n) {
     return VirtualProtect(p, n, PAGE_READWRITE, &old) != 0;
 }
 void ensure_reach(const KMap& im) {
+    if (!gl::ok(gl::kItems)) return;
     static const uint8_t zero[16] = {};
     static const uint8_t* last_vals = nullptr;  // the list as last gone through: skipped while it is the same
     static uint32_t last_count = 0;
@@ -1350,15 +1364,15 @@ void ensure_reach(const KMap& im) {
         if (!im.used(s)) continue;
         uint8_t* it = *reinterpret_cast<uint8_t**>(im.vals() + s * 8);
         if (!it) continue;
-        const bool shape = std::memcmp(it + 0x4a4, zero, 16) != 0;
+        const bool shape = std::memcmp(it + LY.eq_pool, zero, 16) != 0;
         bool hammer = false;  // the building hammers (the item held while building; their 8 m may be what limits Q)
         if (!shape) {
-            const char* nm = reinterpret_cast<const char*>(rel(it + 0x820));
+            const char* nm = reinterpret_cast<const char*>(rel(it + LY.item_debug_name));
             static const char kHammer[] = "Tool_Quickbuilder_Hammer";
-            hammer = nm && rel_n(it + 0x820) >= sizeof kHammer - 1 && std::memcmp(nm, kHammer, sizeof kHammer - 1) == 0;
+            hammer = nm && rel_n(it + LY.item_debug_name) >= sizeof kHammer - 1 && std::memcmp(nm, kHammer, sizeof kHammer - 1) == 0;
         }
         if (!shape && !hammer) continue;
-        float* d = reinterpret_cast<float*>(it + 0x104 + 0x2a8);      // maxDistance, maxHorizontalDistance
+        float* d = reinterpret_cast<float*>(it + LY.eq_max_dist);      // maxDistance, maxHorizontalDistance (checked: next to it)
         if (d[0] >= kReach && d[1] >= kReach) continue;
         if (!(d[0] > 0.0f && d[0] < 100.0f && d[1] > 0.0f && d[1] < 100.0f)) continue;  // not the expected values
         if (!make_writable(reinterpret_cast<uint8_t*>(d), 8)) continue;
@@ -1389,6 +1403,11 @@ void ensure_items(uint8_t* reg) {
     if (reg[0x320] != 0 || reg[0x321] != 1) return;  // still loading
     KMap im{reg + 0x38}, mm{reg + 0x140};
     if (!im.sane() || im.count() < 100) return;
+    if (!gl::ok(gl::kItems)) {  // (2026-12-01) the item fields were not all found by name: nothing is copied
+        if (g_dedicated) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
+        say(fklog::kError, "items: the game's item fields were not all found in its type data (a game update): FlameKit's blocks are not added");
+        return;
+    }
     for (Block& b : kBlocks) {
         if (b.has_omg && !b.material) continue;  // (2026-11-30 stage 2: no free material number this time: left out)
         if (find_key(im, b.id) >= 0) {  // in already
@@ -1397,13 +1416,13 @@ void ensure_items(uint8_t* reg) {
         }
         const int64_t s = find_key(im, b.src_id);
         const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + s * 8) : nullptr;
-        if (!src || *reinterpret_cast<const uint32_t*>(src) != b.src_id || std::memcmp(src + 4, b.sg, 16) != 0) {
+        if (!src || *reinterpret_cast<const uint32_t*>(src + LY.item_id) != b.src_id || std::memcmp(src + LY.item_guid, b.sg, 16) != 0) {
             say(fklog::kWarn, "%s: its source item %s is not in the item list as expected: not added", b.debug_name, b.clone_of);
             continue;
         }
         uint32_t size = b.src_size;
-        if (size < 0x828 || size > (1u << 20)) size = resource_size(reg, src);
-        if (size < 0x828 || size > (1u << 20)) {
+        if (size < LY.item_size || size > (1u << 20)) size = resource_size(reg, src);
+        if (size < LY.item_size || size > (1u << 20)) {
             KMap gm{reg + 0xe8};
             say(fklog::kWarn, "%s: its source item's data size is not known (%u; resource map cap %llu count %u limit %u): not added",
                 b.debug_name, size, gm.cap(), gm.count(), gm.limit());
@@ -1423,9 +1442,10 @@ void ensure_items(uint8_t* reg) {
         bool mat = false;
         if (mm.sane()) {
             // check the hash on the source's own material first: its entry is an item placing that material
-            const int64_t ss = find_key(mm, src[0x454], true);
+            const int64_t ss = find_key(mm, src[LY.eq_place_mat_id], true);
             const uint8_t* other = ss >= 0 ? *reinterpret_cast<uint8_t**>(mm.vals() + ss * 8) : nullptr;
-            if (other && other[0x454] == src[0x454] && find_key(im, *reinterpret_cast<const uint32_t*>(other)) >= 0)
+            if (other && other[LY.eq_place_mat_id] == src[LY.eq_place_mat_id] &&
+                find_key(im, *reinterpret_cast<const uint32_t*>(other + LY.item_id)) >= 0)
                 mat = game_insert(g_find_mat, mm, b.material, &it, 8, true);
         }
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items), material %u -> item %s", b.debug_name, b.id, im.count(),
@@ -1446,58 +1466,63 @@ void ensure_items(uint8_t* reg) {
 }
 
 // ---- recipes ----
+// (2026-12-01) RecipeInfo's fields, its inputs' (RecipeInputResource) and output's (RecipeItemStackResource) by name (LY)
 uint8_t* make_recipe(const Block& b, const uint8_t* src) {
-    const uint8_t* in = rel(src + 0x28);
-    const uint8_t* out = rel(src + 0x30);
-    const uint8_t* props = rel(src + 0x40);
-    const uint32_t in_n = rel_n(src + 0x28), props_n = rel_n(src + 0x40);
-    if (!in || !out || in_n == 0 || in_n > 8 || rel_n(src + 0x30) < 1 || props_n > 64) return nullptr;
+    if (!gl::ok(gl::kRecipes)) return nullptr;
+    const uint8_t* in = rel(src + LY.recipe_in);
+    const uint8_t* out = rel(src + LY.recipe_out);
+    const uint8_t* props = rel(src + LY.recipe_props);
+    const uint32_t in_n = rel_n(src + LY.recipe_in), props_n = rel_n(src + LY.recipe_props);
+    if (!in || !out || in_n == 0 || in_n > 8 || rel_n(src + LY.recipe_out) < 1 || props_n > 64) return nullptr;
     const uint32_t n = b.inputs ? static_cast<uint32_t>(b.input_count) : in_n;
     const size_t name_len = std::strlen(b.debug_name) + 7;  // "_Recipe"
-    uint8_t* r = static_cast<uint8_t*>(alloc(0xa8 + n * 0x30 + 0x18 + props_n * 4 + name_len + 64));
+    const size_t head = LY.recipe_size, in_sz = LY.in_size, out_sz = LY.out_size, prop_sz = LY.prop_size;
+    uint8_t* r = static_cast<uint8_t*>(alloc(head + n * in_sz + out_sz + props_n * prop_sz + name_len + 64));
     if (!r) return nullptr;
-    std::memcpy(r, src, 0xa8);
-    uint8_t* p = r + 0xa8;
+    std::memcpy(r, src, head);
+    uint8_t* p = r + head;
     uint8_t* ins = p;
     for (uint32_t i = 0; i < n; ++i) {
-        uint8_t* e = ins + i * 0x30;
+        uint8_t* e = ins + i * in_sz;
         if (!b.inputs) {
-            std::memcpy(e, in + i * 0x30, 0x30);
+            std::memcpy(e, in + i * in_sz, in_sz);
             continue;
         }
-        std::memcpy(e, in, 0x30);  // the first input as the pattern, then the owner's ingredient
-        std::memcpy(e + 0x00, b.in_g[i], 16);
-        *reinterpret_cast<uint32_t*>(e + 0x10) = b.in_id[i];
-        *reinterpret_cast<uint32_t*>(e + 0x14) = b.inputs[i].count;
-        std::memset(e + 0x18, 0, 0x18);  // no input category
+        std::memcpy(e, in, in_sz);  // the first input as the pattern, then the owner's ingredient
+        std::memcpy(e + LY.in_guid, b.in_g[i], 16);
+        *reinterpret_cast<uint32_t*>(e + LY.in_id) = b.in_id[i];
+        *reinterpret_cast<uint32_t*>(e + LY.in_count) = b.inputs[i].count;
+        std::memset(e + LY.in_category, 0, LY.in_category_size);  // no input category
     }
-    p += n * 0x30;
+    p += n * in_sz;
     uint8_t* o = p;
-    std::memcpy(o, out, 0x18);
-    std::memcpy(o + 0x00, b.g, 16);
-    *reinterpret_cast<uint32_t*>(o + 0x10) = b.id;  // the same count as the source (100)
-    p += 0x18;
+    std::memcpy(o, out, out_sz);
+    std::memcpy(o + LY.out_guid, b.g, 16);
+    *reinterpret_cast<uint32_t*>(o + LY.out_id) = b.id;  // the same count as the source (100)
+    p += out_sz;
     uint8_t* pr = p;
-    if (props_n) std::memcpy(pr, props, props_n * 4);
-    p += props_n * 4;
+    if (props_n) std::memcpy(pr, props, props_n * prop_sz);
+    p += props_n * prop_sz;
     char* name = reinterpret_cast<char*>(p);
     snprintf(name, name_len + 1, "%s_Recipe", b.debug_name);
-    std::memcpy(r + 0x00, b.rg, 16);
-    *reinterpret_cast<uint32_t*>(r + 0x10) = b.recipe_id;
-    if (!set_rel(r + 0x28, ins, n) || !set_rel(r + 0x30, o, 1) || !set_rel(r + 0x40, props_n ? pr : r + 0x40, props_n) ||
-        !set_rel(r + 0x78, name, static_cast<uint32_t>(std::strlen(name))))
+    std::memcpy(r + LY.recipe_guid, b.rg, 16);
+    *reinterpret_cast<uint32_t*>(r + LY.recipe_id) = b.recipe_id;
+    if (!set_rel(r + LY.recipe_in, ins, n) || !set_rel(r + LY.recipe_out, o, 1) ||
+        !set_rel(r + LY.recipe_props, props_n ? pr : r + LY.recipe_props, props_n) ||
+        !set_rel(r + LY.recipe_debug_name, name, static_cast<uint32_t>(std::strlen(name))))
         return nullptr;
-    if (!props_n) *reinterpret_cast<int32_t*>(r + 0x40) = 0;
+    if (!props_n) *reinterpret_cast<int32_t*>(r + LY.recipe_props) = 0;
     return r;
 }
 
 const uint8_t* source_recipe(const KMap& rm, uint32_t item) {
+    if (!gl::ok(gl::kRecipes)) return nullptr;
     for (uint64_t s = 0; s < rm.cap(); ++s) {
         if (!rm.used(s)) continue;
         const uint8_t* r = *reinterpret_cast<uint8_t**>(rm.vals() + s * 8);
-        if (!r || rel_n(r + 0x30) < 1) continue;
-        const uint8_t* out = rel(r + 0x30);
-        if (out && *reinterpret_cast<const uint32_t*>(out + 0x10) == item) return r;
+        if (!r || rel_n(r + LY.recipe_out) < 1) continue;
+        const uint8_t* out = rel(r + LY.recipe_out);
+        if (out && *reinterpret_cast<const uint32_t*>(out + LY.out_id) == item) return r;
     }
     return nullptr;
 }
@@ -1521,7 +1546,7 @@ void ensure_recipes(uint8_t* reg) {
             say(fklog::kWarn, "%s: the recipe could not be made or the recipe list is full: no recipe", b.debug_name);
             continue;
         }
-        const uint32_t ws = *reinterpret_cast<const uint32_t*>(src + 0x24);
+        const uint32_t ws = *reinterpret_cast<const uint32_t*>(src + LY.recipe_station);
         const int64_t s = find_key(wm, ws);
         bool listed = false;
         if (s >= 0) {
@@ -1556,6 +1581,11 @@ void patch_crafting_menu(uint8_t* reg) {
 }
 void patch_crafting_menu_locked(uint8_t* reg) {
     if (g_menu_state.load() != 0) return;
+    if (!gl::ok(gl::kMenu) || !gl::ok(gl::kRecipes)) {  // (2026-12-01) the menu's fields by name
+        g_menu_state = 2;
+        say(fklog::kWarn, "crafting menu: its fields were not all found in the game's type data: the new recipes are not in the menu");
+        return;
+    }
     uint8_t* rs = *reinterpret_cast<uint8_t**>(reg + 0x8);  // the resource system
     using Request = void* (*)(void* out, void* rs, const void* key);
     using GetData = void* (*)(void* out, void* rs, uint32_t handle);
@@ -1587,14 +1617,15 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         return;
     }
     g_menu_state = 1;
-    if (size != 0 && size < 0xf098 + 24) {  // (the size is not always given: 0 then; the tree's own counts are checked below)
+    if (size != 0 && size < static_cast<uint32_t>(LY.ui_recipes) + 24) {  // (the size is not always given: 0 then; the tree's own counts are checked below)
         say(fklog::kWarn, "crafting menu: the menu data is smaller than expected (%u bytes): not changed", size);
         return;
     }
-    const uint8_t* col = data + 0xf098;
-    const uint8_t* ws = rel(col);
-    const uint8_t* trees = rel(col + 8);
-    const uint32_t wn = rel_n(col), tn = rel_n(col + 8);
+    // FbUiBundle.menu.crafting.recipes (0xf098 in build 1287369, 0xf670 in 1313305)
+    const uint8_t* col = data + LY.ui_recipes;
+    const uint8_t* ws = rel(col + LY.coll_workshops);
+    const uint8_t* trees = rel(col + LY.coll_trees);
+    const uint32_t wn = rel_n(col + LY.coll_workshops), tn = rel_n(col + LY.coll_trees);
     if (!ws || !trees || wn != tn || wn == 0 || wn > 512) {
         say(fklog::kWarn, "crafting menu: the recipe tree is not as expected (%u stations, %u trees): not changed", wn, tn);
         return;
@@ -1612,18 +1643,18 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         for (int i = 0; i < kBlockCount; ++i) {
             const Block& b = kBlocks[i];
             const uint8_t* src = source_recipe(rm, b.like_id);
-            if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + 0x24) != station) continue;
+            if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + LY.recipe_station) != station) continue;
             (b.material >= 128 ? blocks : ground).push_back(b.recipe_id);
             mine[i] = true;
         }
         if (blocks.empty() && ground.empty()) continue;
-        uint8_t* field = const_cast<uint8_t*>(trees + w * 8);
+        uint8_t* field = const_cast<uint8_t*>(trees + w * LY.tree_size + LY.tree_groups);
         const uint8_t* groups = rel(field);
         const uint32_t gn = rel_n(field);
         if (!groups || gn == 0 || gn > 64) continue;
         bool there = false;
         for (uint32_t gi = 0; gi < gn; ++gi)
-            if (std::memcmp(groups + gi * 56, g_tab_group, 16) == 0) there = true;
+            if (std::memcmp(groups + gi * LY.group_size + LY.group_id, g_tab_group, 16) == 0) there = true;
         if (there) {
             for (int i = 0; i < kBlockCount; ++i) in_section[i] = in_section[i] || mine[i];
             continue;
@@ -1631,14 +1662,15 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         // (owner 09:02: the Blocks section showed as "UNASSORTED") the game shows a tab's first section as its unnamed
         // ("Unassorted") one, so the tab starts with an empty section like the game's own tabs (zero label and set id)
         const uint32_t sn = 1 + (blocks.empty() ? 0 : 1) + (ground.empty() ? 0 : 1);
-        const size_t bytes = (gn + 1) * 56 + sn * 40 + (blocks.size() + ground.size()) * 4;
+        const size_t G = LY.group_size, S = LY.set_size;
+        const size_t bytes = (gn + 1) * G + sn * S + (blocks.size() + ground.size()) * 4;
         uint8_t* ng = static_cast<uint8_t*>(alloc_near(field, bytes));
         if (!ng) {
             say(fklog::kWarn, "crafting menu: no memory near the menu data: no FlameKit tab");
             continue;
         }
-        uint8_t* sets = ng + (gn + 1) * 56;
-        uint32_t* lists = reinterpret_cast<uint32_t*>(sets + sn * 40);
+        uint8_t* sets = ng + (gn + 1) * G;
+        uint32_t* lists = reinterpret_cast<uint32_t*>(sets + sn * S);
         bool fits = true;
         auto point = [&](uint8_t* f, const void* to, uint32_t count) {  // a self-relative {offset, count} field
             const int64_t o = static_cast<const uint8_t*>(to) - f;
@@ -1649,27 +1681,29 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         // (owner 08:55 "move them under the essentials category") FlameKit's tab right after the station's first tab
         // (Essentials at the workbench), then the rest of its own tabs
         for (uint32_t gi = 0; gi < gn; ++gi) {  // the station's own tabs, as they were
-            const uint8_t* from = groups + gi * 56;
-            uint8_t* d = ng + (gi == 0 ? 0 : gi + 1) * 56;
-            std::memcpy(d, from, 56);
-            const uint8_t* fs = rel(from + 0x30);
-            if (fs) point(d + 0x30, fs, rel_n(from + 0x30));
+            const uint8_t* from = groups + gi * G;
+            uint8_t* d = ng + (gi == 0 ? 0 : gi + 1) * G;
+            std::memcpy(d, from, G);
+            const uint8_t* fs = rel(from + LY.group_sets);
+            if (fs) point(d + LY.group_sets, fs, rel_n(from + LY.group_sets));
         }
-        uint8_t* tab = ng + 56;  // FlameKit's tab: {groupId, icon (UiTexture: image GUID), label, sets}
-        std::memcpy(tab, g_tab_group, 16);
-        std::memcpy(tab + 0x10, g_tab_icon, 16);
-        std::memcpy(tab + 0x20, kMenuTexts[0].g, 16);
-        point(tab + 0x30, sets, sn);
-        std::memset(sets, 0, 40);  // the empty first section (its entries field: no offset, count 0)
+        uint8_t* tab = ng + G;  // FlameKit's tab: {groupId, icon (UiTexture: image GUID), label, sets}
+        std::memset(tab, 0, G);
+        std::memcpy(tab + LY.group_id, g_tab_group, 16);
+        std::memcpy(tab + LY.group_icon, g_tab_icon, 16);
+        std::memcpy(tab + LY.group_label, kMenuTexts[0].g, 16);
+        point(tab + LY.group_sets, sets, sn);
+        std::memset(sets, 0, S);  // the empty first section (its entries field: no offset, count 0)
         uint32_t si = 1, li = 0;
         for (int which = 0; which < 2; ++which) {  // its sections: {label, recipeSetId, entries}
             const std::vector<uint32_t>& list = which == 0 ? blocks : ground;
             if (list.empty()) continue;
-            uint8_t* d = sets + si * 40;
-            std::memcpy(d, kMenuTexts[1 + which].g, 16);
-            std::memcpy(d + 0x10, which == 0 ? g_set_blocks : g_set_ground, 16);
+            uint8_t* d = sets + si * S;
+            std::memset(d, 0, S);
+            std::memcpy(d + LY.set_label, kMenuTexts[1 + which].g, 16);
+            std::memcpy(d + LY.set_id, which == 0 ? g_set_blocks : g_set_ground, 16);
             std::memcpy(lists + li, list.data(), list.size() * 4);
-            point(d + 0x20, lists + li, static_cast<uint32_t>(list.size()));
+            point(d + LY.set_entries, lists + li, static_cast<uint32_t>(list.size()));
             li += static_cast<uint32_t>(list.size());
             ++si;
         }
@@ -1694,17 +1728,17 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         if (in_section[bi]) continue;
         const uint8_t* src = source_recipe(rm, b.like_id);
         if (!src || find_key(rm, b.recipe_id) < 0) continue;
-        const uint32_t src_id = *reinterpret_cast<const uint32_t*>(src + 0x10), station = *reinterpret_cast<const uint32_t*>(src + 0x24);
+        const uint32_t src_id = *reinterpret_cast<const uint32_t*>(src + LY.recipe_id), station = *reinterpret_cast<const uint32_t*>(src + LY.recipe_station);
         bool placed = false;
         for (uint32_t w = 0; w < wn && !placed; ++w) {
             if (reinterpret_cast<const uint32_t*>(ws)[w] != station) continue;
-            const uint8_t* tree = trees + w * 8;
+            const uint8_t* tree = trees + w * LY.tree_size + LY.tree_groups;
             const uint8_t* groups = rel(tree);
             for (uint32_t gi = 0; groups && gi < rel_n(tree) && !placed; ++gi) {
-                const uint8_t* grp = groups + gi * 56;
-                const uint8_t* sets = rel(grp + 0x30);
-                for (uint32_t si = 0; sets && si < rel_n(grp + 0x30) && !placed; ++si) {
-                    uint8_t* field = const_cast<uint8_t*>(sets + si * 40 + 0x20);
+                const uint8_t* grp = groups + gi * LY.group_size;
+                const uint8_t* sets = rel(grp + LY.group_sets);
+                for (uint32_t si = 0; sets && si < rel_n(grp + LY.group_sets) && !placed; ++si) {
+                    uint8_t* field = const_cast<uint8_t*>(sets + si * LY.set_size + LY.set_entries);
                     const uint32_t* e = reinterpret_cast<const uint32_t*>(rel(field));
                     const uint32_t n = rel_n(field);
                     if (!e || n > 4096) continue;
@@ -1773,22 +1807,12 @@ bool g_pick_saved = false;
 uint32_t* g_pick_list = nullptr;      // FlameKit's copy: the game's blocks and room for one
 uint32_t g_pick_game_n = 0, g_pick_now = 0;
 void pick_building_material(uint32_t id) {
-    {  // TEMPORARY (15:14): every change of the picked building material
-        static uint32_t last = 0;
-        static std::atomic<int> said{0};
-        if (id != last && said.fetch_add(1) < 30) {
-            const char* nm = "a game block";
-            for (const Block& b : kBlocks)
-                if (b.id == id) nm = b.name;
-            say(fklog::kInfo, "build menu diag: MaterialSelection building material -> 0x%08x (%s)", id, nm);
-        }
-        last = id;
-    }
     if (g_dedicated || !g_pick_pool || id == g_pick_now) return;
     const Block* fk = nullptr;
     for (const Block& b : kBlocks)
         if (b.material >= 128 && b.id == id && b.item_ok.load()) fk = &b;
-    uint8_t* field = g_pick_pool + 0x8;
+    if (!gl::ok(gl::kShapes)) return;
+    uint8_t* field = g_pick_pool + LY.pool_materials;
     if (!g_pick_saved) {
         std::memcpy(g_pick_orig, field, 8);
         const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(field));
@@ -1832,7 +1856,7 @@ void pick_building_material(uint32_t id) {
 // material picker shows what the player has of every list of a slot (category), so FlameKit's blocks show beside the
 // game's (HANDOFF "MATERIAL LISTS").
 void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* name, const std::vector<uint32_t>& all, const char* what) {
-    if (find_key(pm, pool_id) >= 0 || all.empty()) return;
+    if (find_key(pm, pool_id) >= 0 || all.empty() || !gl::ok(gl::kShapes) || LY.pool_debug_name + 8 > 32) return;
     std::vector<uint32_t> ids(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(std::min(all.size(), kPoolMax)));
     if (all.size() > kPoolMax)
         say(fklog::kWarn, "build menu: FlameKit's %s list is full (the game allows %zu): %zu left out (a further list is needed)", what,
@@ -1840,14 +1864,15 @@ void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* na
     const size_t name_len = std::strlen(name);
     uint8_t* p = static_cast<uint8_t*>(alloc(32 + ids.size() * 4 + name_len + 16));
     if (!p) return;
-    *reinterpret_cast<uint32_t*>(p + 0) = slot;
-    *reinterpret_cast<uint32_t*>(p + 4) = pool_id;
+    std::memset(p, 0, 32);
+    p[LY.pool_slot] = static_cast<uint8_t>(slot);  // equipmentSlot (one byte)
+    *reinterpret_cast<uint32_t*>(p + LY.pool_id) = pool_id;
     uint8_t* mats = p + 32;
     std::memcpy(mats, ids.data(), ids.size() * 4);
     uint8_t* nm = mats + ids.size() * 4;
     std::memcpy(nm, name, name_len + 1);
-    set_rel(p + 8, mats, static_cast<uint32_t>(ids.size()));
-    set_rel(p + 16, nm, static_cast<uint32_t>(name_len));
+    set_rel(p + LY.pool_materials, mats, static_cast<uint32_t>(ids.size()));
+    set_rel(p + LY.pool_debug_name, nm, static_cast<uint32_t>(name_len));
     const bool ok = insert_key(pm, pool_id, &p, 8);
     say(ok ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's %s list \"%s\" (slot %u) %s with %zu blocks", what, name, slot,
         ok ? "added" : "could NOT be added", ids.size());
@@ -1855,6 +1880,7 @@ void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* na
 
 void ensure_pools(uint8_t* reg) {
     if (!*reinterpret_cast<void**>(reg + 0x20) || !all_items() || done_for(reg, 1)) return;
+    if (!gl::ok(gl::kShapes)) return;
     KMap pm{reg + 0x38};
     if (!pm.sane() || pm.count() == 0) return;
     int changed = 0;
@@ -1864,8 +1890,8 @@ void ensure_pools(uint8_t* reg) {
     for (uint64_t s = 0; s < pm.cap(); ++s) {
         if (!pm.used(s)) continue;
         const uint8_t* pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
-        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(pool + 0x8));
-        const uint32_t n = rel_n(pool + 0x8);
+        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(pool + LY.pool_materials));
+        const uint32_t n = rel_n(pool + LY.pool_materials);
         if (!m || n == 0 || n > 4096) continue;
         const std::vector<uint32_t> list(m, m + n);
         // (owner 2026-11-29 11:15 "it keeps crashing on load") The game copies each block list into a record of 64 slots
@@ -1900,16 +1926,16 @@ void ensure_pools(uint8_t* reg) {
     // beside their sources, as before 14:05. The 64-slot records are the client's build menu (0x1403cca80); the server
     // has no such limit as far as known (it had 74 ground entries on 2026-11-29 without trouble).
     if (g_dedicated && g_pick_pool) {
-        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(g_pick_pool + 0x8));
-        const uint32_t n = rel_n(g_pick_pool + 0x8);
+        const uint32_t* m = reinterpret_cast<const uint32_t*>(rel(g_pick_pool + LY.pool_materials));
+        const uint32_t n = rel_n(g_pick_pool + LY.pool_materials);
         std::vector<uint32_t> list(m, m + (m ? n : 0));
         for (const Block& b : kBlocks) {
             if (b.material < 128 || !b.item_ok.load() || std::find(list.begin(), list.end(), b.id) != list.end()) continue;
             auto src = std::find(list.begin(), list.end(), b.src_id);
             if (src != list.end()) list.insert(src + 1, b.id);
         }
-        uint32_t* arr = list.size() > n ? static_cast<uint32_t*>(alloc_near(g_pick_pool + 0x8, list.size() * 4)) : nullptr;
-        const int64_t off = arr ? reinterpret_cast<uint8_t*>(arr) - (g_pick_pool + 0x8) : 0;
+        uint32_t* arr = list.size() > n ? static_cast<uint32_t*>(alloc_near(g_pick_pool + LY.pool_materials, list.size() * 4)) : nullptr;
+        const int64_t off = arr ? reinterpret_cast<uint8_t*>(arr) - (g_pick_pool + LY.pool_materials) : 0;
         bool ok = false;
         if (arr && off >= INT32_MIN && off <= INT32_MAX) {
             std::memcpy(arr, list.data(), list.size() * 4);
@@ -1918,7 +1944,7 @@ void ensure_pools(uint8_t* reg) {
             const uint32_t count = static_cast<uint32_t>(list.size());
             std::memcpy(f, &off32, 4);
             std::memcpy(f + 4, &count, 4);
-            ok = emf::api()->write_memory && emf::api()->write_memory(g_pick_pool + 0x8, f, 8);
+            ok = emf::api()->write_memory && emf::api()->write_memory(g_pick_pool + LY.pool_materials, f, 8);
         }
         say(ok ? fklog::kInfo : fklog::kWarn, "build menu (server): the game's building list %s %zu blocks (FlameKit's building blocks in it)",
             ok ? "now has" : "could NOT be changed to", list.size());
@@ -1939,20 +1965,21 @@ bool clone_shape_entry(const KMap& bm, uint32_t src_id, uint32_t id, const char*
     if (find_key(bm, id) >= 0) return true;
     const int64_t s = find_key(bm, src_id);
     const uint8_t* src = s >= 0 ? *reinterpret_cast<uint8_t**>(bm.vals() + s * 8) : nullptr;
-    if (!src || *reinterpret_cast<const uint32_t*>(src) != src_id) {
+    if (!gl::ok(gl::kShapes) || LY.bpi_bytes > 32) return false;
+    if (!src || *reinterpret_cast<const uint32_t*>(src + LY.bpi_id) != src_id) {
         say(fklog::kWarn, "%s: its source has no shape entry: not placeable", what);
         return false;
     }
-    const uint8_t* data = rel(src + 0x10);
-    const uint32_t n = rel_n(src + 0x10);
+    const uint8_t* data = rel(src + LY.bpi_data);
+    const uint32_t n = rel_n(src + LY.bpi_data);
     if (n > (16u << 20)) return false;
     uint8_t* e = static_cast<uint8_t*>(alloc(32 + n + 16));
     if (!e) return false;
-    std::memcpy(e, src, 0x1c);
-    *reinterpret_cast<uint32_t*>(e) = id;
+    std::memcpy(e, src, LY.bpi_bytes);
+    *reinterpret_cast<uint32_t*>(e + LY.bpi_id) = id;
     if (data && n) std::memcpy(e + 32, data, n);
-    set_rel(e + 0x10, e + 32, n);
-    if (!data) *reinterpret_cast<int32_t*>(e + 0x10) = 0;
+    set_rel(e + LY.bpi_data, e + 32, n);
+    if (!data) *reinterpret_cast<int32_t*>(e + LY.bpi_data) = 0;
     const bool ok = game_insert(g_find_shape, bm, id, &e, 8);
     say(ok ? fklog::kInfo : fklog::kWarn, "%s: shape entry %s", what, ok ? "added" : "NOT added (the shape list did not take it)");
     return ok;
@@ -1981,13 +2008,18 @@ constexpr uint8_t kLavaMaterial = 34, kBasaltMaterial = 109;
 std::mutex g_dig_mx;
 std::unordered_set<const void*> g_dig_done;  // resources already changed
 uint8_t* terrain_config(uint8_t* data, uint8_t material) {
-    uint8_t* arr = const_cast<uint8_t*>(rel(data));
-    const uint32_t n = rel_n(data);
+    // TerraformingEfficiencyRegistryResource.terrainConfigs (TerrainTerraformingConfig, 184 B in 1287369)
+    uint8_t* arr = const_cast<uint8_t*>(rel(data + LY.terra_terrain));
+    const uint32_t n = rel_n(data + LY.terra_terrain);
     for (uint32_t i = 0; arr && i < n && i < 512; ++i)
-        if (arr[i * 184] == material) return arr + i * 184;
+        if (arr[i * LY.tcfg_size + LY.tcfg_material] == material) return arr + i * LY.tcfg_size;
     return nullptr;
 }
 void ensure_digging(uint8_t* reg) {
+    if (!gl::ok(gl::kTerra)) {
+        say(fklog::kWarn, "digging and removing: their fields were not all found in the game's type data: not changed");
+        return;
+    }
     uint8_t* data = *reinterpret_cast<uint8_t**>(reg + 0x38);
     if (!data) return;
     {
@@ -2002,71 +2034,72 @@ void ensure_digging(uint8_t* reg) {
     // block. FlameKit's block materials (no game item uses them) get the empty query (id 0, as 6 of the game's materials
     // have): shown whenever the player has the block.
     {
-        uint8_t* arr = const_cast<uint8_t*>(rel(data + 8));
-        const uint32_t n = rel_n(data + 8);
+        uint8_t* arr = const_cast<uint8_t*>(rel(data + LY.terra_building));
+        const uint32_t n = rel_n(data + LY.terra_building);
+        const uint32_t B = LY.bcfg_size, KQ = LY.knowledge_size;
+        static const uint8_t none[64] = {};
+        if (KQ > sizeof none) return;
         std::vector<const Block*> added;
         for (const Block& b : kBlocks) {
             if (b.material < 128) {
-                // (2026-11-29) a ground material: terrainConfigs (184 B each, +32 its KnowledgeQueryData); Coal's,
-                // Obsidian's and Amber's have the game's discovery flags (8bfda5a0, c944e0e9, 6f0139e1)
+                // (2026-11-29) a ground material: terrainConfigs (its KnowledgeQueryData, worldKnowledgeQueryData since
+                // 1313305); Coal's, Obsidian's and Amber's have the game's discovery flags (8bfda5a0, c944e0e9, 6f0139e1)
                 uint8_t* tc = terrain_config(data, b.material);
-                static const uint8_t none[12] = {};
-                const bool ok = tc && emf::api()->write_memory && emf::api()->write_memory(tc + 32, none, sizeof none);
+                const bool ok = tc && emf::api()->write_memory && emf::api()->write_memory(tc + LY.tcfg_knowledge, none, KQ);
                 say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (ground material %u) %s", b.debug_name, b.material,
                     ok ? "shown to every player who has it (no discovery needed)" : "could NOT be changed: it needs its material's discovery");
                 continue;
             }
             uint8_t* cfg = nullptr;
             for (uint32_t i = 0; arr && i < n && i < 256; ++i)
-                if (arr[i * 180] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * 180;
+                if (arr[i * B + LY.bcfg_material] == static_cast<uint8_t>(b.material - 128)) cfg = arr + i * B;
             if (!cfg && b.has_omg) {
                 added.push_back(&b);  // a material of its own: an entry is added (below)
                 continue;
             }
-            static const uint8_t none[12] = {};
-            const bool ok = cfg && emf::api()->write_memory && emf::api()->write_memory(cfg + 0x20, none, sizeof none);
+            const bool ok = cfg && emf::api()->write_memory && emf::api()->write_memory(cfg + LY.bcfg_knowledge, none, KQ);
             say(ok ? fklog::kInfo : fklog::kWarn, "build menu: %s (material %u) %s", b.debug_name, b.material,
                 ok ? "shown to every player who has it (no discovery needed)" : "could NOT be changed: it needs its material's discovery");
             // (owner 2026-11-29 22:47-22:49 "when I remove the red block, it gives me a different material", "it gives me
-            // back Luminous Growth"; other players saw it too) BuildingTerraformingConfig.materialItem (+4, an item GUID) is
+            // back Luminous Growth"; other players saw it too) BuildingTerraformingConfig.materialItem (an item GUID) is
             // what removing a block of this material gives: still the game's own for these unused materials. It becomes
             // FlameKit's block.
             if (cfg) {
-                const std::string before = emf::guid_to_text(cfg + 4);
-                const bool given = std::memcmp(cfg + 4, b.g, 16) == 0 ||
-                                   (emf::api()->write_memory && emf::api()->write_memory(cfg + 4, b.g, 16));
+                const std::string before = emf::guid_to_text(cfg + LY.bcfg_item);
+                const bool given = std::memcmp(cfg + LY.bcfg_item, b.g, 16) == 0 ||
+                                   (emf::api()->write_memory && emf::api()->write_memory(cfg + LY.bcfg_item, b.g, 16));
                 say(given ? fklog::kInfo : fklog::kWarn, "removing: %s (material %u) %s (it was item %s)", b.debug_name, b.material,
                     given ? "gives itself back" : "could NOT be changed: removing it gives another item", before.c_str());
             }
         }
         // (2026-11-30 12:35, material 213) A material of FlameKit's own has no entry: the build menu would not show it
-        // (no entry, no knowledgeQuery to pass) and removing it would give nothing. The list (data +8, a rel field to 180 B
+        // (no entry, no knowledgeQuery to pass) and removing it would give nothing. The list (buildingConfigs, a rel field to 180 B
         // entries) is copied next to the resource with one entry more per such material: Granite's (192: hardness,
         // health points, rate) with its number, itself as materialItem and the empty query.
         if (!added.empty() && arr && n > 0 && n < 256) {
             const uint8_t* like = arr;
             for (uint32_t i = 0; i < n; ++i)
-                if (arr[i * 180] == 192 - 128) like = arr + i * 180;
+                if (arr[i * B + LY.bcfg_material] == 192 - 128) like = arr + i * B;
             const uint32_t total = n + static_cast<uint32_t>(added.size());
-            uint8_t* grown = static_cast<uint8_t*>(alloc_near(data, total * 180 + 16));
-            const int64_t d = grown ? grown - (data + 8) : 0;
+            uint8_t* grown = static_cast<uint8_t*>(alloc_near(data, total * B + 16));
+            const int64_t d = grown ? grown - (data + LY.terra_building) : 0;
             if (!grown || d < INT32_MIN || d > INT32_MAX) {
                 say(fklog::kWarn, "removing: no memory near the removal list: FlameKit's own materials are not in it");
             } else {
-                std::memcpy(grown, arr, n * 180);
+                std::memcpy(grown, arr, n * B);
                 for (size_t k = 0; k < added.size(); ++k) {
-                    uint8_t* e = grown + (n + k) * 180;
-                    std::memcpy(e, like, 180);
-                    e[0] = static_cast<uint8_t>(added[k]->material - 128);
-                    std::memcpy(e + 4, added[k]->g, 16);
-                    std::memset(e + 0x20, 0, 12);
-                    if (added[k]->sound_id) std::memcpy(e + 76, &added[k]->sound_id, 4);  // (F1) materialFeedbackId: its sounds
+                    uint8_t* e = grown + (n + k) * B;
+                    std::memcpy(e, like, B);
+                    e[LY.bcfg_material] = static_cast<uint8_t>(added[k]->material - 128);
+                    std::memcpy(e + LY.bcfg_item, added[k]->g, 16);
+                    std::memset(e + LY.bcfg_knowledge, 0, KQ);
+                    if (added[k]->sound_id) std::memcpy(e + LY.bcfg_feedback, &added[k]->sound_id, 4);  // (F1) materialFeedbackId: its sounds
                 }
                 uint8_t field[8];
                 const int32_t r32 = static_cast<int32_t>(d);
                 std::memcpy(field, &r32, 4);
                 std::memcpy(field + 4, &total, 4);
-                const bool ok = emf::api()->write_memory && emf::api()->write_memory(data + 8, field, 8);
+                const bool ok = emf::api()->write_memory && emf::api()->write_memory(data + LY.terra_building, field, 8);
                 for (const Block* b : added)
                     say(ok ? fklog::kInfo : fklog::kWarn, "removing / build menu: %s (material %u, its own) %s", b->debug_name, b->material,
                         ok ? "has an entry now (as Granite's; gives itself back, shown to every player who has it)" : "could NOT get an entry");
@@ -2078,19 +2111,19 @@ void ensure_digging(uint8_t* reg) {
         if (b.material == kLavaMaterial) lava = &b;
     uint8_t* e = terrain_config(data, kLavaMaterial);
     const uint8_t* basalt = terrain_config(data, kBasaltMaterial);
-    if (!lava || !e || !basalt || basalt[0x14] > 5) {
+    if (!lava || !e || !basalt || basalt[LY.tcfg_hardness] > 5) {
         say(fklog::kWarn, "digging: the ground material entries are not as expected: Lava Rock stays unbreakable");
         return;
     }
-    uint8_t v[0xb8];
-    std::memcpy(v, e, sizeof v);
-    std::memcpy(v + 0x04, lava->g, 16);  // terrainItem: digging gives Lava Rock
-    v[0x14] = basalt[0x14];              // hardness
-    std::memcpy(v + 0x18, basalt + 0x18, 8);  // terrainPerLootItemExchangeRate, healthPoints
-    v[0x54] = basalt[0x54];              // damageSusceptibility
-    const bool ok = emf::api()->write_memory && emf::api()->write_memory(e, v, sizeof v);
+    std::vector<uint8_t> v(e, e + LY.tcfg_size);
+    std::memcpy(&v[LY.tcfg_item], lava->g, 16);                     // terrainItem: digging gives Lava Rock
+    v[LY.tcfg_hardness] = basalt[LY.tcfg_hardness];                  // hardness
+    std::memcpy(&v[LY.tcfg_rate], basalt + LY.tcfg_rate, 4);         // terrainPerLootItemExchangeRate
+    std::memcpy(&v[LY.tcfg_health], basalt + LY.tcfg_health, 4);     // healthPoints
+    v[LY.tcfg_damage] = basalt[LY.tcfg_damage];                      // damageSusceptibility
+    const bool ok = emf::api()->write_memory && emf::api()->write_memory(e, v.data(), v.size());
     say(ok ? fklog::kInfo : fklog::kWarn, "digging: ground material %u %s (hardness %u, %d health points, gives Lava Rock, still dangerous)",
-        kLavaMaterial, ok ? "can be dug now" : "could NOT be changed", v[0x14], *reinterpret_cast<int32_t*>(v + 0x1c));
+        kLavaMaterial, ok ? "can be dug now" : "could NOT be changed", v[LY.tcfg_hardness], *reinterpret_cast<int32_t*>(&v[LY.tcfg_health]));
 }
 
 // (2026-11-30 00:19, removal diag: one Red voxel removed, nothing given) What removing building material gives (server
@@ -2262,6 +2295,7 @@ using ListGrow = uint64_t (*)(void* list, int64_t neg_count, uint64_t flag);
 std::atomic<bool> g_rows_broken{false};
 std::atomic<unsigned long> g_rows_crash{0};
 std::atomic<uint32_t> g_rows_said{0};
+int32_t g_rows_count_at = 0x250;  // (patch_menu_rows sets it from the game's code)
 // (owner 15:10 "I cannot scroll wheel down to the last 2 rows in the list. its skips over them") The menu's row state
 // (rdi at the patch place): +0 the selected row, +8 one entry (8 bytes) per row {data, count, capacity, grow, allocator}
 // filled once when empty; it had room for 6 rows (no allocator) and the scroll wraps at its count. It gets FlameKit's
@@ -2301,7 +2335,9 @@ void read_menu_selection(const uint8_t* rows, uint64_t count) {
     }
 }
 void add_rows_inner(uint8_t* rbp) {
-    uint8_t* L = rbp + 0x248;
+    // the game's row list {data, count, capacity, grow, allocator}: its count is what the patched inc counts up
+    // ([rbp+0x250] in 1287369, [rbp+0x260] in 1313305: read from the instruction, g_rows_count_at)
+    uint8_t* L = rbp + g_rows_count_at - 8;
     uint8_t* data = *reinterpret_cast<uint8_t**>(L);
     uint64_t& count = *reinterpret_cast<uint64_t*>(L + 0x8);
     const uint64_t cap = *reinterpret_cast<uint64_t*>(L + 0x10);
@@ -2514,66 +2550,26 @@ bool hook_preview_cells() {
     return s2;
 }
 
-// (2026-11-30 14:45, TEMPORARY diagnostic: owner 14:16-14:20, the Ice Block from FlameKit's own building list: red
-// preview like wood logs, "missing materials") The build menu's per-frame records (0x1403cca80 fills the cache at game
-// +0x1f50: a map of u32 key -> 0x610-byte record, 64 entries of 24 B and a count byte at +0x600; map: used bits +0x8,
-// capacity +0x10, keys +0x28, values +0x40, count +0x54). Logged whenever its content changes (at most 8 times): each
-// key, its count and the entries' first u32 (an item id?), FlameKit's blocks marked.
-using MenuRecFn = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
-MenuRecFn g_menu_rec = nullptr;
-std::atomic<int> g_menu_rec_said{0};
-uint64_t g_menu_rec_last = 0;
-uint64_t menu_rec_detour(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8) {
-    const uint64_t r = g_menu_rec(a1, a2, a3, a4, a5, a6, a7, a8);
-    if (g_menu_rec_said.load() >= 8 || a1 < 0x10000) return r;
-    const uint8_t* m = reinterpret_cast<const uint8_t*>(a1);
-    const uint64_t* used = *reinterpret_cast<const uint64_t* const*>(m + 0x8);
-    const uint64_t cap = *reinterpret_cast<const uint64_t*>(m + 0x10);
-    const uint32_t* keys = *reinterpret_cast<const uint32_t* const*>(m + 0x28);
-    const uint8_t* vals = *reinterpret_cast<const uint8_t* const*>(m + 0x40);
-    if (!used || !keys || !vals || cap == 0 || cap > 4096) return r;
-    std::string out;
-    uint64_t h = 1469598103934665603ull;
-    for (uint64_t i = 0; i < cap; ++i) {
-        if (!((used[i >> 6] >> (i & 63)) & 1)) continue;
-        const uint8_t* rec = vals + i * 0x610;
-        const uint32_t n = rec[0x600];
-        char t[64];
-        std::snprintf(t, sizeof t, "\n  key %08x: %u:", keys[i], n);
-        out += t;
-        h = (h ^ keys[i]) * 1099511628211ull;
-        for (uint32_t k = 0; k < n && k < 64; ++k) {
-            const uint32_t id = *reinterpret_cast<const uint32_t*>(rec + k * 24);
-            const uint32_t b = *reinterpret_cast<const uint32_t*>(rec + k * 24 + 4);
-            h = (h ^ id) * 1099511628211ull;
-            const char* fk = "";
-            for (const Block& bl : kBlocks)
-                if (bl.id == id) fk = bl.name;
-            std::snprintf(t, sizeof t, " %08x/%08x%s%s", id, b, *fk ? "=" : "", fk);
-            out += t;
-        }
-    }
-    if (h != g_menu_rec_last) {
-        g_menu_rec_last = h;
-        g_menu_rec_said.fetch_add(1);
-        say(fklog::kInfo, "menu diag: the build menu's records (%llu slots):%s", static_cast<unsigned long long>(cap), out.c_str());
-    }
-    return r;
-}
-
 bool patch_menu_rows() {
-    // the inc of the row count after the last row: 48 FF 85 50 02 00 00 (inc qword [rbp+0x250])
+    // the inc of the row count after the last row: 48 FF 85 <disp32> (inc qword [rbp+disp]; 0x250 in 1287369, 0x260 in
+    // 1313305: the row list's place on the stack moves with the game's builds, so it is read from the instruction)
     const uintptr_t site = emf::find_pattern(
-        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 50 02 00 00 48 83 3F FF 75 07", 12);
+        "44 0F 11 4C 01 50 F2 0F 11 44 01 60 48 FF 85 ?? ?? 00 00 48 83 3F FF 75 07", 12);
     if (!site) {
         say(fklog::kWarn, "build menu rows: the place after the game's last row was not found");
         return false;
     }
-    static const uint8_t kInc[7] = {0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00};
-    if (std::memcmp(reinterpret_cast<const void*>(site), kInc, 7) != 0) {
+    static const uint8_t kInc[3] = {0x48, 0xFF, 0x85};
+    uint8_t inc[7];
+    std::memcpy(inc, reinterpret_cast<const void*>(site), 7);
+    int32_t disp = 0;
+    std::memcpy(&disp, inc + 3, 4);
+    if (std::memcmp(inc, kInc, 3) != 0 || disp < 0x20 || disp > 0x4000 || (disp & 7)) {
         say(fklog::kWarn, "build menu rows: the place after the game's last row is not the row count's inc");
         return false;
     }
+    g_rows_count_at = disp;
+    say(fklog::kInfo, "build menu rows: the row count is at [rbp+0x%x]", static_cast<unsigned>(disp));
     uint8_t* stub = static_cast<uint8_t*>(alloc_exec_near(reinterpret_cast<void*>(site), 256));
     if (!stub) {
         say(fklog::kWarn, "build menu rows: no executable memory near the menu code");
@@ -2581,7 +2577,7 @@ bool patch_menu_rows() {
     }
     std::vector<uint8_t> s;
     auto put = [&](std::initializer_list<uint8_t> b) { s.insert(s.end(), b.begin(), b.end()); };
-    put({0x48, 0xFF, 0x85, 0x50, 0x02, 0x00, 0x00});                    // inc qword [rbp+0x250] (the replaced instruction)
+    s.insert(s.end(), inc, inc + 7);                                    // inc qword [rbp+disp] (the replaced instruction)
     put({0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53});  // push rax rcx rdx r8 r9 r10 r11
     put({0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00});                    // sub rsp, 0x90
     for (uint8_t m : {0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C}) put({0xF3, 0x0F, 0x7F, m, 0x24, static_cast<uint8_t>(0x20 + (m - 0x44) * 2)});
@@ -2682,11 +2678,14 @@ std::atomic<uint64_t> g_bld_new_size{0};
 std::mutex g_bld_mx;
 uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size);  // (below)
 void world_materials(uint8_t* w, uint64_t size) {
-    if (!w || size < 0x1c + 256 * 16) return;
+    // VoxelWorldResource.materialGuids (256 GUIDs; +0x1c in 1287369 and 1313305)
+    if (!gl::ok(gl::kWorld)) return;  // (the safety check then stops a dedicated server: g_world_guids_ok stays false)
+    const int mg = LY.world_material_guids;
+    if (!w || size < static_cast<uint64_t>(mg) + 256 * 16) return;
     static const uint8_t zero[16] = {};
     for (const Block& bl : kBlocks) {
         if (!bl.has_omg || !bl.material) continue;  // (a game material: the game's own entry; 0: left out this time)
-        uint8_t* g = w + 0x1c + bl.material * 16;
+        uint8_t* g = w + mg + bl.material * 16;
         const uint8_t* mine = bl.has_omg ? bl.omg : bl.mg;  // (22:02) its own material GUID
         if (std::memcmp(g, mine, 16) == 0) continue;
         if (std::memcmp(g, zero, 16) != 0) {
@@ -2702,11 +2701,11 @@ void world_materials(uint8_t* w, uint64_t size) {
     // FlameKit's GUIDs in? (the safety check reads this)
     int used = 0;
     for (int n = 0; n < 256; ++n)
-        if (std::memcmp(w + 0x1c + n * 16, zero, 16) != 0) ++used;
+        if (std::memcmp(w + mg + n * 16, zero, 16) != 0) ++used;
     if (used < 100) return;
     bool all = true;
     for (const Block& bl : kBlocks)
-        if (bl.has_omg && bl.material && std::memcmp(w + 0x1c + bl.material * 16, bl.omg, 16) != 0) all = false;
+        if (bl.has_omg && bl.material && std::memcmp(w + mg + bl.material * 16, bl.omg, 16) != 0) all = false;
     if (all && !g_world_guids_ok.exchange(true)) say(fklog::kInfo, "safety: FlameKit's material GUIDs are in the world's table");
 }
 void* resolve_detour(void* out, void* system, uint32_t handle) {
@@ -2793,27 +2792,30 @@ void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
 uint8_t* make_model(const BigShape& bs) {
     const Cells c = big_cells(bs.kind, bs.cells);
     const uint32_t n = c.sx * c.sy * c.sz;
-    if (!n) return nullptr;
-    uint8_t* m = static_cast<uint8_t*>(alloc(0x18 + n + 16));
+    if (!n || !gl::ok(gl::kShapes)) return nullptr;
+    const uint32_t H = LY.model_bytes;  // VoxelModelResource {size, data, isTerrain}, its cells right after it
+    uint8_t* m = static_cast<uint8_t*>(alloc(H + n + 16));
     if (!m) return nullptr;
-    *reinterpret_cast<uint32_t*>(m + 0x0) = c.sx;
-    *reinterpret_cast<uint32_t*>(m + 0x4) = c.sy;
-    *reinterpret_cast<uint32_t*>(m + 0x8) = c.sz;
-    *reinterpret_cast<int32_t*>(m + 0xc) = 0xc;  // data: 0x18 (from the field at 0xc)
-    *reinterpret_cast<uint32_t*>(m + 0x10) = n;
+    std::memset(m, 0, H);
+    const uint32_t size3[3] = {c.sx, c.sy, c.sz};
+    std::memcpy(m + LY.model_size, size3, 12);
+    set_rel(m + LY.model_data, m + H, n);
     const bool terrain = terrain_kind(bs.kind);
-    m[0x14] = terrain ? 1 : 0;  // isTerrain
+    m[LY.model_terrain] = terrain ? 1 : 0;  // isTerrain
     for (uint32_t i = 0; i < n; ++i) {
         const bool on = (c.bits[i >> 3] >> (i & 7)) & 1;
-        m[0x18 + i] = terrain ? (on ? 0xff : 0x00) : on ? 0x12 : (bs.kind == kStair ? 0x01 : 0x00);
+        m[H + i] = terrain ? (on ? 0xff : 0x00) : on ? 0x12 : (bs.kind == kStair ? 0x01 : 0x00);
     }
     return m;
 }
 bool model_safe_check(const uint8_t* src, uint32_t sx, uint32_t sy, uint32_t sz) {
+    if (!gl::ok(gl::kShapes)) return false;
     __try {
-        return *reinterpret_cast<const uint32_t*>(src) == sx && *reinterpret_cast<const uint32_t*>(src + 4) == sy &&
-               *reinterpret_cast<const uint32_t*>(src + 8) == sz && *reinterpret_cast<const int32_t*>(src + 0xc) == 0xc &&
-               *reinterpret_cast<const uint32_t*>(src + 0x10) == sx * sy * sz;
+        const uint8_t* s3 = src + LY.model_size;
+        return *reinterpret_cast<const uint32_t*>(s3) == sx && *reinterpret_cast<const uint32_t*>(s3 + 4) == sy &&
+               *reinterpret_cast<const uint32_t*>(s3 + 8) == sz &&
+               *reinterpret_cast<const int32_t*>(src + LY.model_data) == static_cast<int32_t>(LY.model_bytes) - LY.model_data &&
+               *reinterpret_cast<const uint32_t*>(src + LY.model_data + 4) == sx * sy * sz;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -2917,8 +2919,8 @@ void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
 using RecipeCheck = uint64_t (*)(const uint8_t* recipe, uint64_t a2, uint64_t a3, uint64_t a4);
 RecipeCheck g_unlock1 = nullptr, g_unlock2 = nullptr, g_unlock3 = nullptr;
 const uint8_t* as_source(const uint8_t* r) {
-    if (!r || !g_ok.load()) return r;
-    const uint32_t id = *reinterpret_cast<const uint32_t*>(r + 0x10);
+    if (!r || !g_ok.load() || !gl::ok(gl::kRecipes)) return r;
+    const uint32_t id = *reinterpret_cast<const uint32_t*>(r + LY.recipe_id);
     for (const Block& b : kBlocks)
         if (id == b.recipe_id)
             if (const uint8_t* src = b.src_recipe.load()) return src;
@@ -3590,23 +3592,23 @@ void* stream_lookup_detour(void* out, uint8_t* renderer, const uint8_t* tex) {
 using BlockTexturesFn = uint64_t (*)(uint8_t* renderer, void* a2, const uint8_t* block, void* a4);
 BlockTexturesFn g_block_textures = nullptr;
 uint64_t block_textures_detour(uint8_t* renderer, void* a2, const uint8_t* block, void* a4) {
-    if (renderer && block && g_stream_register && !g_new_contents.empty()) {
-        const int32_t rel = *reinterpret_cast<const int32_t*>(block + 0x1c);
-        const uint32_t n = *reinterpret_cast<const uint32_t*>(block + 0x20);
-        const uint8_t* t = rel ? block + 0x1c + rel : nullptr;
+    if (renderer && block && g_stream_register && !g_new_contents.empty() && gl::ok(gl::kRender)) {
+        const int32_t rel = *reinterpret_cast<const int32_t*>(block + LY.rdb_textures);
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(block + LY.rdb_textures + 4);
+        const uint8_t* t = rel ? block + LY.rdb_textures + rel : nullptr;
         int added = 0, own = 0;
         for (uint32_t i = 0; t && i < n && i < 65536; ++i) {
-            const uint8_t* tex = t + static_cast<size_t>(i) * 96;
-            if (!own_content_key(tex + 8)) continue;
+            const uint8_t* tex = t + static_cast<size_t>(i) * LY.tex_size;
+            if (!own_content_key(tex + LY.tex_content)) continue;
             ++own;
             bool ok = false;
-            if (renderer_knows_guarded(renderer, tex + 8, &ok) || !ok) continue;
+            if (renderer_knows_guarded(renderer, tex + LY.tex_content, &ok) || !ok) continue;
             std::lock_guard<std::mutex> l(g_stream_mx);
             g_stream_register(renderer, tex);
-            const bool now = renderer_knows_guarded(renderer, tex + 8, &ok);
+            const bool now = renderer_knows_guarded(renderer, tex + LY.tex_content, &ok);
             ++added;
             say(now ? fklog::kInfo : fklog::kWarn, "new textures: texture %u of the drawing table (%ux%u, format %u, key %s) registered with the renderer%s", i,
-                *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[5], emf::guid_to_text(tex + 8).c_str(),
+                *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[5], emf::guid_to_text(tex + LY.tex_content).c_str(),
                 now ? "" : ": it still does NOT know it");
         }
         if (own) say(fklog::kInfo, "new textures: a drawing table with %d textures of FlameKit's goes into use (%d registered now, %u textures)", own, added, n);
@@ -4119,16 +4121,16 @@ void set_rel_at(uint8_t* r, size_t f, size_t to, uint32_t n) {
     std::memcpy(r + f, &o, 4);
     std::memcpy(r + f + 4, &n, 4);
 }
-// The index of the texture called `name` in the block at `blk` (its textures +0x1c), or -1.
+// The index of the texture called `name` in the RenderDataBlock at `blk` (its textures), or -1.
 int64_t tex_named(const uint8_t* r, size_t size, size_t blk, const std::string& name, size_t* at = nullptr) {
     uint32_t n = 0;
-    const int64_t tp = rel_at(r, size, blk + 0x1c, &n);
-    if (tp < 0 || tp + static_cast<int64_t>(n) * 96 > static_cast<int64_t>(size)) return -1;
+    const int64_t tp = rel_at(r, size, blk + LY.rdb_textures, &n);
+    if (tp < 0 || tp + static_cast<int64_t>(n) * LY.tex_size > static_cast<int64_t>(size)) return -1;
     for (uint32_t i = 0; i < n; ++i) {
         uint32_t len = 0;
-        const int64_t np = rel_at(r, size, tp + i * 96 + 0x50, &len);
+        const int64_t np = rel_at(r, size, tp + i * LY.tex_size + LY.tex_name, &len);
         if (np >= 0 && len == name.size() && np + len <= static_cast<int64_t>(size) && std::memcmp(r + np, name.data(), len) == 0) {
-            if (at) *at = static_cast<size_t>(tp + i * 96);
+            if (at) *at = static_cast<size_t>(tp + i * LY.tex_size);
             return i;
         }
     }
@@ -4141,6 +4143,12 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     // the game's own marker, never a material. Ice moved to 252.) The table gets materials up to the highest (the ones
     // between are empty).
     // (2026-11-30 22:32, stage 2) the numbers are the ones picked at start: the game's highest, the Ice Block's
+    // (2026-12-01) the RenderDataBlock and texture record fields by name (LY); the per-material shader data inside the
+    // block (its 60 B faces, kOwnField) is not in the type data and stays as found in build 1287369
+    if (!gl::ok(gl::kRender)) {
+        say(fklog::kWarn, "new textures: the texture table's fields were not all found in the game's type data: no own textures");
+        return nullptr;
+    }
     const uint32_t ice_num = ice_material();
     if (!ice_num) {
         say(fklog::kWarn, "material 213: the Ice Block has no material number this time: FlameKit's drawing table not made");
@@ -4167,8 +4175,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         }
     const uint32_t layers_new = std::max(top + 1, kGameLayers);
     uint32_t dn = 0, pn = 0, tn = 0, fn = 0;
-    const int64_t dp = rel_at(b, n, 4 + 0xc, &dn), pp = rel_at(b, n, 4 + 0x14, &pn), tp = rel_at(b, n, 4 + 0x1c, &tn),
-                  fp = rel_at(b, n, 4 + 0x24, &fn);
+    const int64_t dp = rel_at(b, n, LY.blend_block + LY.rdb_data, &dn), pp = rel_at(b, n, LY.blend_block + LY.rdb_patches, &pn), tp = rel_at(b, n, LY.blend_block + LY.rdb_textures, &tn),
+                  fp = rel_at(b, n, LY.blend_block + LY.rdb_feedbacks, &fn);
     const uint32_t layers = *reinterpret_cast<const uint32_t*>(b);
     if (dp < 0 || pp < 0 || tp < 0 || fp < 0 || layers != kGameLayers || dn < layers_new * 392) {
         say(fklog::kWarn, "material 213: the building drawing table is not laid out as expected (%u materials, data %u B): kept", layers, dn);
@@ -4180,13 +4188,13 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     size_t tg[5];
     uint32_t extra = 0;  // bytes of the ice textures' ranges and names
     for (int f = 0; f < 5; ++f) {
-        if (tex_named(g, gs, 0x88, ice + kField[f], &tg[f]) < 0) {
+        if (tex_named(g, gs, LY.ground_tex_block, ice + kField[f], &tg[f]) < 0) {
             say(fklog::kWarn, "material 213: the ice texture %s%s was not found", ice.c_str(), kField[f]);
             return nullptr;
         }
         uint32_t m = 0, l = 0;
-        rel_at(g, gs, tg[f] + 0x48, &m);
-        rel_at(g, gs, tg[f] + 0x50, &l);
+        rel_at(g, gs, tg[f] + LY.tex_ranges, &m);
+        rel_at(g, gs, tg[f] + LY.tex_name, &l);
         extra += m * 8 + l + 1 + 16;
     }
     const int64_t metal = tex_named(b, n, 4, white + "metallic"), refl = tex_named(b, n, 4, white + "reflectance");
@@ -4247,7 +4255,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     }
     const size_t own_tex = own.size() * 6;
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
-    const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * 96),
+    const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * LY.tex_size),
                  at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 8 * own.size()) * 4),
                  total = up(at_x + extra + own_tex * (64 + 128));
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
@@ -4299,46 +4307,46 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             std::memcpy(e + 12, &idx, 4);
         }
     }
-    set_rel_at(nb, 4 + 0x14, at_p, static_cast<uint32_t>(pk));
+    set_rel_at(nb, LY.blend_block + LY.rdb_patches, at_p, static_cast<uint32_t>(pk));
     // textures: the game's (their ranges and names still where they were), then the five ice ones, then the own ones
-    std::memcpy(nb + at_t, b + tp, tn * 96);
+    std::memcpy(nb + at_t, b + tp, tn * LY.tex_size);
     for (uint32_t i = 0; i < tn; ++i)
-        for (size_t f : {size_t(0x48), size_t(0x50)}) {
+        for (size_t f : {size_t(LY.tex_ranges), size_t(LY.tex_name)}) {
             uint32_t c = 0;
-            const int64_t to = rel_at(b, n, tp + i * 96 + f, &c);
-            if (to >= 0) set_rel_at(nb, at_t + i * 96 + f, static_cast<size_t>(to), c);
+            const int64_t to = rel_at(b, n, tp + i * LY.tex_size + f, &c);
+            if (to >= 0) set_rel_at(nb, at_t + i * LY.tex_size + f, static_cast<size_t>(to), c);
         }
     size_t x = at_x;
     for (int f = 0; f < 5; ++f) {
-        uint8_t* e = nb + at_t + (tn + f) * 96;
-        std::memcpy(e, g + tg[f], 96);
+        uint8_t* e = nb + at_t + (tn + f) * LY.tex_size;
+        std::memcpy(e, g + tg[f], LY.tex_size);
         uint32_t m = 0, l = 0;
-        const int64_t rg = rel_at(g, gs, tg[f] + 0x48, &m), ng = rel_at(g, gs, tg[f] + 0x50, &l);
+        const int64_t rg = rel_at(g, gs, tg[f] + LY.tex_ranges, &m), ng = rel_at(g, gs, tg[f] + LY.tex_name, &l);
         if (rg >= 0) std::memcpy(nb + x, g + rg, m * 8);
-        set_rel_at(nb, at_t + (tn + f) * 96 + 0x48, x, rg >= 0 ? m : 0);
-        if (rg < 0) std::memset(nb + at_t + (tn + f) * 96 + 0x48, 0, 8);
+        set_rel_at(nb, at_t + (tn + f) * LY.tex_size + LY.tex_ranges, x, rg >= 0 ? m : 0);
+        if (rg < 0) std::memset(nb + at_t + (tn + f) * LY.tex_size + LY.tex_ranges, 0, 8);
         x = up(x + m * 8);
         if (ng >= 0) std::memcpy(nb + x, g + ng, l);
         nb[x + l] = 0;
-        set_rel_at(nb, at_t + (tn + f) * 96 + 0x50, x, ng >= 0 ? l : 0);
+        set_rel_at(nb, at_t + (tn + f) * LY.tex_size + LY.tex_name, x, ng >= 0 ? l : 0);
         x = up(x + l + 1);
     }
     for (size_t mi = 0; mi < own.size(); ++mi)
         for (int k = 0; k < 6; ++k) {
             const uint32_t at = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
             uint32_t src = plan[mi].tex[k];
-            uint8_t* e = nb + at_t + static_cast<size_t>(at) * 96;
+            uint8_t* e = nb + at_t + static_cast<size_t>(at) * LY.tex_size;
             if (own[mi]->content[k * 2] == 0xffffffffu) {  // none of FlameKit's: an unused copy of the albedo record
                 src = plan[mi].tex[1];
-                std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
+                std::memcpy(e, b + tp + static_cast<size_t>(src) * LY.tex_size, LY.tex_size);
                 uint32_t c = 0;
-                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
-                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
-                const int64_t nm = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x50, &c);
-                if (nm >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x50, static_cast<size_t>(nm), c);
+                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * LY.tex_size + LY.tex_ranges, &c);
+                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * LY.tex_size + LY.tex_ranges, static_cast<size_t>(to), c);
+                const int64_t nm = rel_at(b, n, tp + static_cast<size_t>(src) * LY.tex_size + LY.tex_name, &c);
+                if (nm >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * LY.tex_size + LY.tex_name, static_cast<size_t>(nm), c);
                 continue;
             }
-            std::memcpy(e, b + tp + static_cast<size_t>(src) * 96, 96);
+            std::memcpy(e, b + tp + static_cast<size_t>(src) * LY.tex_size, LY.tex_size);
             std::memcpy(e + 8, g_new_contents[own[mi]->content[k * 2]].key, 16);       // the content (all mips)
             std::memcpy(e + 40, g_new_contents[own[mi]->content[k * 2 + 1]].key, 16);  // the mip tail
             // (19:22, owner: "a higher resolution graphic") its size from its content's size (square, all mips): when it
@@ -4359,10 +4367,10 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
                 }
                 if (t == csize) { side = d; levels = l; }
             }
-            if (side && side != *reinterpret_cast<const uint16_t*>(e)) {
-                *reinterpret_cast<uint16_t*>(e) = static_cast<uint16_t>(side);
-                *reinterpret_cast<uint16_t*>(e + 2) = static_cast<uint16_t>(side);
-                e[4] = static_cast<uint8_t>(levels);
+            if (side && side != *reinterpret_cast<const uint16_t*>(e + LY.tex_width)) {
+                *reinterpret_cast<uint16_t*>(e + LY.tex_width) = static_cast<uint16_t>(side);
+                *reinterpret_cast<uint16_t*>(e + LY.tex_height) = static_cast<uint16_t>(side);
+                e[LY.tex_levels] = static_cast<uint8_t>(levels);
                 const uint32_t tailmax = bb == 16 ? 32 : 64;
                 uint32_t cnt = 0, off = 0;
                 for (uint32_t w = side; w > tailmax; w /= 2, ++cnt) {
@@ -4371,20 +4379,20 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
                     const uint32_t blk = (w + 3) / 4;
                     off += blk * blk * bb;
                 }
-                set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, x, cnt);
+                set_rel_at(nb, at_t + static_cast<size_t>(at) * LY.tex_size + LY.tex_ranges, x, cnt);
                 x = up(x + cnt * 8);
             } else {
                 uint32_t c = 0;  // the template's mip ranges (the same size and format)
-                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * 96 + 0x48, &c);
-                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x48, static_cast<size_t>(to), c);
+                const int64_t to = rel_at(b, n, tp + static_cast<size_t>(src) * LY.tex_size + LY.tex_ranges, &c);
+                if (to >= 0) set_rel_at(nb, at_t + static_cast<size_t>(at) * LY.tex_size + LY.tex_ranges, static_cast<size_t>(to), c);
             }
             char name[64];
             const int len = snprintf(name, sizeof name, "FlameKit_material%u_%s", own[mi]->material, kOwnName[k]);
             std::memcpy(nb + x, name, static_cast<size_t>(len) + 1);
-            set_rel_at(nb, at_t + static_cast<size_t>(at) * 96 + 0x50, x, static_cast<uint32_t>(len));
+            set_rel_at(nb, at_t + static_cast<size_t>(at) * LY.tex_size + LY.tex_name, x, static_cast<uint32_t>(len));
             x = up(x + static_cast<size_t>(len) + 1);
         }
-    set_rel_at(nb, 4 + 0x1c, at_t, static_cast<uint32_t>(tn + 5 + own_tex));
+    set_rel_at(nb, LY.blend_block + LY.rdb_textures, at_t, static_cast<uint32_t>(tn + 5 + own_tex));
     // textureFeedbacks: the game's, then one for material 213's textures, then one per own material
     std::memcpy(nb + at_f, b + fp, fn * 8);
     for (uint32_t i = 0; i < fn; ++i) {
@@ -4405,7 +4413,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         std::memcpy(nb + at, ol, sizeof ol);
         set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, 8);
     }
-    set_rel_at(nb, 4 + 0x24, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
+    set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
     // material 213: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
     for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
@@ -4464,11 +4472,11 @@ bool pick_material_numbers(Kfc& k) {
         const uint8_t* key = k.key(i);
         if (Kfc::u32(key + 16) == kTypeVoxelWorld && Kfc::u32(key + 20) == 0 && std::memcmp(key, kWorld, 16) == 0 && !k.resource_at(i, w)) w.clear();
     }
-    if (w.size() < 0x1c + 256 * 16) {
+    if (!gl::ok(gl::kWorld) || w.size() < static_cast<size_t>(LY.world_material_guids) + 256 * 16) {
         say(fklog::kWarn, "material numbers: the game's voxel world table could not be read: the wished-for numbers are kept");
         return false;
     }
-    const uint8_t* t = w.data() + 0x1c;
+    const uint8_t* t = w.data() + LY.world_material_guids;
     static const uint8_t zero[16] = {};
     auto free_at = [&](int n) { return std::memcmp(t + n * 16, zero, 16) == 0; };
     int last = 128;
@@ -4540,14 +4548,15 @@ bool pick_material_numbers(Kfc& k) {
                 if (!k.resource_at(i, m->file)) m->file.clear();
             }
     }
-    const std::vector<uint8_t>& fb = g_mem_fb[0].file.size() >= 0x290 + 1024 ? g_mem_fb[0].file : g_mem_fb[1].file;
+    const size_t FB = static_cast<size_t>(LY.shared_feedback_ids);  // Game38SharedResources.voxelMaterialFeedbackIds (256 u32)
+    const std::vector<uint8_t>& fb = g_mem_fb[0].file.size() >= FB + 1024 ? g_mem_fb[0].file : g_mem_fb[1].file;
     for (Block& b : kBlocks) {
         if (!b.own || !b.material) continue;
         uint8_t sg[16];
         if (!emf::parse_guid(b.own->sound, sg)) continue;
         for (int n = 0; n < 255; ++n)
             if (std::memcmp(t + n * 16, sg, 16) == 0) {
-                if (fb.size() >= 0x290 + 1024) std::memcpy(&b.sound_id, fb.data() + 0x290 + n * 4, 4);
+                if (fb.size() >= FB + 1024) std::memcpy(&b.sound_id, fb.data() + FB + n * 4, 4);
                 say(fklog::kInfo, "sounds: %s sounds like game material %d (feedback id %08x)", b.debug_name, n, b.sound_id);
                 break;
             }
@@ -4570,7 +4579,8 @@ bool pick_material_numbers(Kfc& k) {
 // the source item gives where the game's resource image is).
 void patch_material_tables(const KMap& im) {
     static bool done = false;
-    if (done || !g_anchor_at) return;
+    if (done || !g_anchor_at || !gl::ok(gl::kWorld)) return;
+    const size_t FB = static_cast<size_t>(LY.shared_feedback_ids);
     const int64_t si = find_key(im, kBlocks[0].src_id);
     const uint8_t* src = si >= 0 ? *reinterpret_cast<uint8_t**>(im.vals() + si * 8) : nullptr;
     if (!src) return;
@@ -4578,29 +4588,31 @@ void patch_material_tables(const KMap& im) {
     const uint8_t* base = src - g_anchor_at;
     // (F1) sounds: the material feedback id of each FlameKit number
     for (MemTable& m : g_mem_fb) {
-        if (m.file.size() < 0x290 + 1024) continue;
+        if (m.file.size() < FB + 1024) continue;
         uint8_t* mem = const_cast<uint8_t*>(base + m.at);
-        if (!readable(mem, m.file.size()) || std::memcmp(mem + 0x290, m.file.data() + 0x290, 1024) != 0) {
+        if (!readable(mem, m.file.size()) || std::memcmp(mem + FB, m.file.data() + FB, 1024) != 0) {
             say(fklog::kWarn, "sounds: the game's material sound list (%08x) was not found in memory: FlameKit's blocks keep no sounds", m.type);
             continue;
         }
         int n = 0;
         for (const Block& b : kBlocks)
             if (b.own && b.material && b.sound_id) {
-                uint8_t* slot = mem + 0x290 + b.material * 4;
+                uint8_t* slot = mem + FB + b.material * 4;
                 if (emf::api()->write_memory && emf::api()->write_memory(slot, &b.sound_id, 4)) ++n;
             }
         say(fklog::kInfo, "sounds: %d FlameKit materials have their sounds (list %08x)", n, m.type);
     }
     // (F2) global illumination (the client's renderer): each FlameKit layer a copy of its template's entry with its
     // own colours, the count raised to cover them
-    if (g_mem_gi.file.size() >= 72) {
+    if (g_mem_gi.file.size() >= static_cast<size_t>(LY.gi_count) + 4 && LY.gim_size <= 512) {
         uint8_t* mem = const_cast<uint8_t*>(base + g_mem_gi.at);
         const size_t fs = g_mem_gi.file.size();
         if (!readable(mem, fs) || std::memcmp(mem, g_mem_gi.file.data(), fs) != 0) {
             say(fklog::kWarn, "lighting: the game's global illumination table was not found in memory: FlameKit's blocks stay black to it");
         } else {
-            const uint32_t d0 = 12 + Kfc::u32(mem + 12), slots = Kfc::u32(mem + 16) / 180, count = Kfc::u32(mem + 44);
+            // dataBlock.data: a rel field {offset, bytes} to GiVoxelBuildingMaterial entries (180 B in 1287369)
+            const uint32_t E = LY.gim_size, D = static_cast<uint32_t>(LY.gi_data);
+            const uint32_t d0 = D + Kfc::u32(mem + D), slots = Kfc::u32(mem + D + 4) / E, count = Kfc::u32(mem + LY.gi_count);
             uint32_t top = count;
             int n = 0;
             for (const Block& b : kBlocks) {
@@ -4608,19 +4620,19 @@ void patch_material_tables(const KMap& im) {
                 const uint32_t layer = b.material - 128u;
                 const bool glows = b.own->emissive[0] + b.own->emissive[1] + b.own->emissive[2] > 0;
                 const uint32_t tl = template_now(glows ? 175 : 134) - 128u;
-                if (layer >= slots || tl >= slots || d0 + slots * 180 > fs) continue;
-                uint8_t e[180];
-                std::memcpy(e, mem + d0 + tl * 180, 180);
-                for (int f = 0; f < 3; ++f) {  // top, side, bottom: albedo +0, emissive +16
-                    std::memcpy(e + f * 60, b.own->albedo, 12);
-                    if (glows) std::memcpy(e + f * 60 + 16, b.own->emissive, 12);
+                if (layer >= slots || tl >= slots || d0 + slots * E > fs) continue;
+                uint8_t e[512];
+                std::memcpy(e, mem + d0 + tl * E, E);
+                for (int f : {LY.gim_top, LY.gim_side, LY.gim_bottom}) {  // top, side, bottom: albedo, emissive
+                    std::memcpy(e + f + LY.gim_albedo, b.own->albedo, 12);
+                    if (glows) std::memcpy(e + f + LY.gim_emissive, b.own->emissive, 12);
                 }
-                if (emf::api()->write_memory && emf::api()->write_memory(mem + d0 + layer * 180, e, 180)) {
+                if (emf::api()->write_memory && emf::api()->write_memory(mem + d0 + layer * E, e, E)) {
                     ++n;
                     top = std::max(top, layer + 1);
                 }
             }
-            const bool cok = top == count || (emf::api()->write_memory && emf::api()->write_memory(mem + 44, &top, 4));
+            const bool cok = top == count || (emf::api()->write_memory && emf::api()->write_memory(mem + LY.gi_count, &top, 4));
             say(fklog::kInfo, "lighting: %d FlameKit materials in the global illumination table (count %u -> %u%s)", n, count, top,
                 cok ? "" : ", NOT raised");
         }
@@ -4870,6 +4882,11 @@ void backup_world_if_new_game_version() {
 bool fk_custom_blocks_load(bool dedicated) {
     g_dedicated = dedicated;
     if (dedicated) backup_world_if_new_game_version();
+    // (2026-12-01) the game data fields by name, from the game's own type data (game_layout.hpp). A server without its
+    // item or world fields would load the world without FlameKit's blocks (and lose them at the next save): stopped.
+    gl::init(dedicated);
+    if (dedicated && !gl::ok(gl::kItems)) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
+    if (dedicated && !gl::ok(gl::kWorld)) fail_safe_stop("the voxel world's material table was not found in the game's type data (a game update)");
     if (!parse_all()) {
         say(fklog::kError, "the block GUIDs did not parse: FlameKit's blocks are off");
         return false;
@@ -4877,8 +4894,13 @@ bool fk_custom_blocks_load(bool dedicated) {
     read_source_sizes();
     g_find_item = reinterpret_cast<Finder>(emf::find_pattern(
         "38 48 8B D7 41 89 46 28 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 46 48 73 48 48 8B 4E 78", 9, true));
-    g_find_mat = reinterpret_cast<Finder>(emf::find_pattern(
-        "CE 48 8D 97 54 04 00 00 E8 ?? ?? ?? ?? 4C 8B C0 49 3B 46 10 73 4B 49 8B 4E 40", 9, true));
+    {  // (2026-12-01) lea rdx, [rdi + placeVoxelMaterialId] (0x454 in 1287369, 0x458 in 1313305): from the type data
+        const uint32_t pm = gl::ok(gl::kItems) ? static_cast<uint32_t>(LY.eq_place_mat_id) : 0x454u;
+        char pat[160];
+        snprintf(pat, sizeof pat, "CE 48 8D 97 %02X %02X %02X %02X E8 ?? ?? ?? ?? 4C 8B C0 49 3B 46 10 73 4B 49 8B 4E 40", pm & 0xff,
+                 (pm >> 8) & 0xff, (pm >> 16) & 0xff, (pm >> 24) & 0xff);
+        g_find_mat = reinterpret_cast<Finder>(emf::find_pattern(pat, 9, true));
+    }
     g_find_recipe = reinterpret_cast<Finder>(emf::find_pattern(
         "04 48 8B CD 48 8D 57 10 E8 ?? ?? ?? ?? 4C 8B C0 48 3B 45 10 73 46 48 8B 4D 40", 9, true));
     g_find_shape = reinterpret_cast<Finder>(emf::find_pattern(
@@ -4941,7 +4963,7 @@ bool fk_custom_blocks_load(bool dedicated) {
             "48 83 EC 08 48 8B D1 48 85 C9 75 07 32 C0 48 83 C4 08 C3 48 8B 05 ?? ?? ?? ?? 48 89 5C 24 10 48 8B 88 D0 00 00 00",
             reinterpret_cast<void*>(&unlock2_detour), reinterpret_cast<void**>(&g_unlock2));
         const bool u3 = emf::hook_pattern("flamekit: recipe unlocked check 3 (blocks)",
-            "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 EC 02 00 00 48 8B 90 D0 00 00 00 48 83 BA A8 3A 03 00 00",
+            "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 ?? ?? 00 00 48 8B 90 D0 00 00 00 48 83 BA ?? ?? ?? 00",
             reinterpret_cast<void*>(&unlock3_detour), reinterpret_cast<void**>(&g_unlock3));
         say(fklog::kInfo, "hooks (this game): recipe unlock checks %s, %s, %s", u1 ? "on" : "OFF", u2 ? "on" : "OFF", u3 ? "on" : "OFF");
         const bool onhand = emf::hook_pattern("flamekit: materials on hand (blocks)",
@@ -4970,12 +4992,6 @@ bool fk_custom_blocks_load(bool dedicated) {
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
         hook_preview_cells();
-        {  // TEMPORARY (menu diag, 14:45)
-            const bool md = emf::hook_pattern("flamekit: build menu records (menu diag)",
-                "48 89 4C 24 08 55 53 56 57 41 56 48 8D AC 24 E0 F6 FF FF 48 81 EC 20 0A 00 00 83 79 54 00",
-                reinterpret_cast<void*>(&menu_rec_detour), reinterpret_cast<void**>(&g_menu_rec));
-            say(md ? fklog::kInfo : fklog::kWarn, "menu diag: %s", md ? "on" : "NOT on");
-        }
         if (patch_preview_scratch())
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && emf::hook_pattern("flamekit: build menu shape rows (blocks)",
