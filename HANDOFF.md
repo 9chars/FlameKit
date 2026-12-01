@@ -170,7 +170,11 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   ?) which, when a drawing table is taken into use, looks up EVERY texture of the block (+0x1c rel, +0x20 count, 96 B)
   in the renderer registry and stops on an unknown one. 18:34 (DLL 36e4d429): block_textures_detour registers
   FlameKit's own records of the block first (game's 0x1400b2fb0) and logs each ("registered with the renderer" / "still
-  does NOT know it"). NOT TESTED YET. (Both places check: search the exe for every xref of a message string!)
+  does NOT know it"). (Both places check: search the exe for every xref of a message string!)
+  18:37 run: 11 own textures registered, no crash; 51 own icons in the game's UI texture list (entries 5687+), their
+  data read from the virtual places. 18:41 owner: "looks like its working". NOTHING IS BORROWED ANY MORE (textures and
+  icons: own entries). OPEN: fk_textures.bin must ship with the DLL (updater / release); the 18:27 lookup logging in
+  stream_lookup_detour can stay (it only logs unknown keys) or go; remove the TEMPORARY menu diag and pick log.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
