@@ -3914,3 +3914,36 @@ server DLL 712e5e90 (not released). Open: how to show more ground materials (own
   then carry FlameKit's GUIDs and the loader puts the blocks wherever that GUID is now, so FlameKit can move a
   material to another free number if the developers take one. Needs research: what else the game resolves from
   materialGuids (the SolidVoxelMaterial: sounds, physics) and how a GUID with no resource of its own is handled.
+
+## Material audit (2026-11-30 23:20, owner: review the fixes first; "concerned about your ability to be thorough")
+Every place the game keys by a material number or a material GUID (type data ctypes.json, data files, both exes),
+checked for FlameKit's own numbers (251-254) against Granite (192, whose sounds/physics they borrow):
+| Place | What it is | 251-254 | Status |
+|---|---|---|---|
+| VoxelWorldResource.materialGuids[256] (+0x1c) | number <-> GUID, saves | own GUIDs (stage 1) | HANDLED |
+| Save loader remap (server 0x140830e30) | saved numbers by GUID | follows own GUIDs | HANDLED (tested) |
+| Numbers picked at start | free numbers this version | pick_material_numbers | HANDLED (tested) |
+| BuildingMaterialBlendingResource (drawing table) | textures per layer | FlameKit's copy | HANDLED |
+| TerraformingEfficiencyRegistry.buildingConfigs | removal: hardness, health, item, materialFeedbackId | entry "as Granite's" | HANDLED (feedback = Granite's) |
+| Material -> item map, own-item bit | what removing gives | FlameKit's | HANDLED |
+| ItemInfo.voxelData +0x444 (GUID) / +0x454 (number) | placing | own GUID / number | HANDLED; +0x444 is only checked non-zero (client 0x140294867); the server read at 0x1400bd04d is another struct (floats) |
+| Game38Client/ServerResources.shared.voxelMaterialFeedbackIds[256] (+656 in shared) | per-material sound/effect id | 0 (Granite 0x01a9151f) | GAP F1 |
+| GiVoxelBuildingMaterialResource (15506ca1; data 128 x 180 B at +72, materialCount 85 at +44) | global illumination per layer (albedo, roughness, emissive, maps) | all zero (black, no glow) | GAP F2 (client) |
+| Template numbers 134 (white), 175 (Red Luminescent) in fk_textures.bin | which game material FlameKit's textures copy | fixed game numbers | GAP F3 (only if an update renumbers) |
+| AmbientEnvironmentMapResource[256] | ambient per material | 0 (Granite 0) | same as Granite |
+| WaterWorldResource.waterBehaviourTypes[256] (x5) | water behaviour | 0 (Granite 0) | same as Granite |
+| VoxelMaterialVfxDataResource (256 uints) | vfx type | 0 (Granite 0) | same as Granite |
+| Overgrowth / scattering / biome lists (by SolidVoxelMaterial GUID) | moss, grass | not listed | same as Granite (Granite's GUID is in no data but world tables and its item) |
+| Single player / hosting; a second player | | | NOT TESTED |
+Sound ids of fitting game materials (feedback list): Granite block 192 0x01a9151f; Hallow Halls marble 179 and white
+134 0x23afaf27; polished Obsidian 196 and Moonstone 212 0x47702f07; terrain Ice 57 0x6b304a6d; granite roof 194
+0xbff59721.
+PROPOSED FIXES (not built; owner reviews first):
+- F1: feedback ids for FlameKit's numbers in the client's and server's lists (and the removal entry's
+  materialFeedbackId): Jade Marble <- marble 0x23afaf27, Amethyst Obsidian <- polished obsidian 0x47702f07, Ice <-
+  terrain ice 0x6b304a6d, Amethyst <- (owner's choice: polished obsidian or granite).
+- F2: GI entries for FlameKit's layers (client): albedo = each texture's average colour, roughness from it, no maps;
+  Amethyst Obsidian emissive GI like the Red Luminescent Block's (factor 4, its purple) so its glow lights the
+  surroundings; materialCount raised to cover them.
+- F3: template numbers found by GUID at start (the white and Red Luminescent materials' GUIDs from the world table),
+  not fixed.
