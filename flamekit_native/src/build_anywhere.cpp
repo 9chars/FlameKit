@@ -209,6 +209,10 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
         if (std::fscanf(file, "%f", &v) == 1 && v >= 1.0f && v <= kMaxFactor) f = v;
         std::fclose(file);
     }
+    // (0.15.565, owner 2026-12-01 13:50) TURNED OFF FOR EVERYONE: since the game update of Dec 1, 2026 (build 1313305)
+    // bigger altar areas break placing blocks (the server rebuilds an edited base's 16 m chunk grid from the altar's
+    // original size, which no longer matches the bigger area). Whatever the file says, the factor stays 1 (no stretching).
+    f = 1.0f;
     const float old = g_factor.exchange(f);
     if (old != f) EMF_LOG(kMod, "bigger altar areas (%s): %s", side, f > 1.001f ? (f > 1.49f ? "on, 1.5x" : "on") : "off");
 }
@@ -1692,6 +1696,7 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
+    EMF_LOG(kMod, "bigger altar areas: turned off for everyone since 0.15.565 (they break placing blocks on game build 1313305)");
     // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
     // ba.protect, ba.tick
     const bool al = !fksw::off("ba.addzone") && sig::hook(sig::kAddZone,

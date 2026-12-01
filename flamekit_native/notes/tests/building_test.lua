@@ -49,7 +49,7 @@ check(st.freebuild == true and store.building and store.building.freebuild["0xa1
 check(B._state(W, "0xb2", 2, nil).freebuild == nil, "a player without it: off")
 for _ = 1, 30 do B.tick(W) end
 check(files["free_build_server.txt"] == "1\n", "the server's list: player 1 only")
-check(files["altar_size_server.txt"] == "1.5\n", "bigger altar areas on by default")
+check(files["altar_size_server.txt"] == "1\n", "bigger altar areas: off for everyone (0.15.565)")
 
 local pvp = require("core.pvp_state")
 pvp.set("0xa1", true)
@@ -61,9 +61,10 @@ pvp.set("0xa1", false)
 B._handle(W, "0xb2", 2, { op = "set", key = "freebuild", on = true })
 check(store.building.freebuild["0xb2"] == true and #announced == 1 and announced[1]:find("ON free build"), "switched on, saved, told")
 check(B._handle(W, "0xb2", 2, { op = "set", key = "bigaltars", on = false }).note:find("Only FlameKit admins"), "bigger altar areas: admins only")
-B._handle(W, "0xa1", 1, { op = "set", key = "bigaltars", on = false })
+-- (0.15.565) turned off for everyone: an admin cannot switch it on either
+check(B._handle(W, "0xa1", 1, { op = "set", key = "bigaltars", on = true }).note:find("turned off for now"), "bigger altar areas: an admin is refused too")
 for _ = 1, 30 do B.tick(W) end
-check(store.experimental_world.bigaltars == false and files["altar_size_server.txt"] == "1\n", "an admin switched it off")
+check(files["altar_size_server.txt"] == "1\n", "bigger altar areas stay off")
 
 files["altar_areas_server.txt"] = "0 0 0 50 100 50\n"
 B._on_place(W, { ownerId = 1, position = { x = 10, y = 10, z = 10 } })
@@ -115,5 +116,5 @@ check(B._state(W, "0xa1", 1, nil).noaltars == nil, "no altar: not told before a 
 local rows = B.panel(W)
 local keys = {}
 for _, r in ipairs(rows) do if r.button then keys[#keys + 1] = r.button .. (r.disabled and "(off)" or "") end end
-check(table.concat(keys, " ") == "b:free b:altars b:big b:forget(off) b:forgetall(off)", "the tab's buttons, always shown: " .. table.concat(keys, " "))
+check(table.concat(keys, " ") == "b:free b:altars b:unlimited b:big(off) b:forget(off) b:forgetall(off)", "the tab's buttons, always shown: " .. table.concat(keys, " "))
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

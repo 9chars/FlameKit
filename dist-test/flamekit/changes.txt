@@ -1,3 +1,7 @@
+0.15.565 Dec 1, 2026
+- Works with the game update of Dec 1, 2026: FlameKit Native now finds the game's data and code by name and by pattern instead of fixed places, so it follows game updates better. Needs FlameKit Native 0.15.565 on the server and in your game.
+- Building: Bigger altar areas is turned off for everyone for now. Since the game update it breaks placing blocks (blocks vanish or come out in other shapes). Flame altar areas are their normal size again; it comes back once that is fixed. Needs FlameKit 0.15.565 on the server.
+
 0.15.564 Nov 28, 2026
 - Building: blocks kept in magic chests show in the build menu again on servers with many remembered Free build spots far from any flame altar (they hid every base's magic chests). Needs FlameKit Native 0.15.564 on the server.
 - Blocks: the Red Luminescent Block and the Granite City Wall now show in the build menu for every player who has them, also next to a base's magic chests; before, a character needed to have discovered the game's own matching block first. Needs FlameKit Native 0.15.564 in your game.
