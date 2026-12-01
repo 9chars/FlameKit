@@ -3939,7 +3939,9 @@ Sound ids of fitting game materials (feedback list): Granite block 192 0x01a9151
 134 0x23afaf27; polished Obsidian 196 and Moonstone 212 0x47702f07; terrain Ice 57 0x6b304a6d; granite roof 194
 0xbff59721.
 FIXES (owner 23:29 "I guess do the fixes. I just don't want to add anything complicated"; Amethyst sound: polished
-obsidian, my pick, one word to change). BUILT 23:34 (DLL 48330450, both mod folders, old .old_2334a), NOT TESTED YET:
+obsidian, my pick, one word to change). BUILT 23:34 (DLL 48330450, both mod folders, old .old_2334a). TESTED 23:36: logs
+show both sound lists patched (server and client), GI 4 materials (count 85 -> 127), no template warning, no crash;
+owner 23:51 "it looks correct":
 - F1: feedback ids for FlameKit's numbers in the client's and server's lists (and the removal entry's
   materialFeedbackId): Jade Marble <- marble 0x23afaf27, Amethyst Obsidian <- polished obsidian 0x47702f07, Ice <-
   terrain ice 0x6b304a6d, Amethyst <- (owner's choice: polished obsidian or granite).
@@ -3978,6 +3980,14 @@ obsidian, my pick, one word to change). BUILT 23:34 (DLL 48330450, both mod fold
    numbers:", "added in the voxel world", "sounds:", "lighting:", "registered with the renderer", the item and
    recipe lines, and no crash dump. Then the owner looks in game.
 7. Never borrow a game texture or icon slot; never use 255; never change an existing material GUID.
+   Textures must not show a pattern when tiled over a big area (owner 23:51 on the Jade Marble's bright veins): no
+   feature bigger than about a quarter of the texture (high-pass every noise: jade_marble.py FMIN=4), no single
+   bold, unique mark (a loop, one bright vein); check a 4x4 tiling before sending.
 8. After a game update: re-run the audit (the type sweep over ctypes.json for material ids, 256-entry tables and
    material GUIDs; the data sweep of each table's entries for FlameKit's numbers vs Granite's) in case the game
    added a per-material table.
+- 2026-12-01 00:00 Jade Marble de-tiled (owner 23:51 "a few of the bright white lines create a bad looking repetitive
+  pattern", 23:53 "I can still see the pattern" after only toning the veins down, 23:55 "thats probably a lot better"
+  on the 4x4 preview): jade_marble.py high-passes all its noise (FMIN=4 cycles per tile), bold veins at 0.3, flatter
+  tone. fk_textures.bin 50ab3dd8 in both mod folders (old .old_0001); icon unchanged. Needs a client restart. NOT
+  SEEN IN GAME YET.

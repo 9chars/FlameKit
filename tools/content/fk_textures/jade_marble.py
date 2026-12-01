@@ -6,9 +6,13 @@
 import numpy as np
 from PIL import Image
 N=2048
-def fnoise(beta, seed, n=N):
+FMIN=4   # (23:53 owner "I can still see the pattern" when tiled) no feature bigger than a quarter of the texture:
+         # every noise is high-passed below FMIN cycles per tile, so no one big patch or curve marks each tile
+def fnoise(beta, seed, n=N, fmin=None):
+    fmin=FMIN if fmin is None else fmin
     r=np.random.default_rng(seed); f=np.fft.fftfreq(n)[:,None]**2+np.fft.fftfreq(n)[None,:]**2; f[0,0]=1
-    z=np.fft.ifft2(np.fft.fft2(r.normal(size=(n,n)))*f**(-beta/4)).real
+    hp=(np.sqrt(f)*n>=fmin).astype(float)
+    z=np.fft.ifft2(np.fft.fft2(r.normal(size=(n,n)))*f**(-beta/4)*hp).real
     return ((z-z.min())/(z.max()-z.min())).astype(np.float32)
 def blur(a, s):   # periodic gaussian blur (tiles)
     f=np.fft.fftfreq(N)[:,None]**2+np.fft.fftfreq(N)[None,:]**2
@@ -35,13 +39,13 @@ def lerp(a,b,t): t=np.clip(t,0,1)[...,None]; return a*(1-t)+b*t
 def col(hx): return np.array([int(hx[i:i+2],16) for i in (1,3,5)],np.float32)
 n1=fnoise(2.6,1); n2=fnoise(3.2,2); n3=fnoise(1.8,3); nf=fnoise(1.0,4)
 # base: deep to light jade, soft clouds
-t=np.clip(0.75*n1+0.35*(n2-0.5)+0.05,0,1)
+t=np.clip(0.4*n1+0.3*(n2-0.5)+0.22,0,1)   # (23:51 owner: no strong pattern when tiled: flatter large-scale tone)
 c=lerp(col('#0b2e1f'),col('#1f6a48'),np.clip(t*1.6,0,1))
 c=lerp(c,col('#5fae86'),np.clip(t*1.6-0.75,0,1)*0.9)
-c=c*(0.82+0.36*n3[...,None])
+c=c*(0.88+0.24*n3[...,None])
 # dark mottling
 mot=np.clip((fnoise(2.0,5)-0.62)*3,0,1)
-c=lerp(c,col('#06180f'),mot*0.45)
+c=lerp(c,col('#06180f'),mot*0.3)
 # veins: bold ones (with a soft halo), fine ones, hair-fine ones in some areas
 v1,d1=ridge(5.0,11,240,12,3.2,0.05)
 v2,_=ridge(4.6,21,180,22,1.6,0.06)
@@ -49,11 +53,11 @@ v3,_=ridge(4.2,31,120,32,1.0,0.08)
 v4,_=ridge(4.4,41,160,42,8.0,0.03)   # broad soft bands
 halo=np.exp(-(d1/16)**2)*np.clip(v1*3,0,1)**0.3
 m2=np.clip((fnoise(3.0,6)-0.25)*2.2,0,1); m3=np.clip((fnoise(3.0,7)-0.35)*2.5,0,1)
-c=lerp(c,col('#8fd1ad'),halo*0.3)
-c=lerp(c,col('#6fbf95'),v4*0.35)
+c=lerp(c,col('#8fd1ad'),halo*0.08)
+c=lerp(c,col('#6fbf95'),v4*0.2)
 c=0.6*c+0.4*blur(c,7)                                 # depth: polished stone shows what lies under
-c=lerp(c,col('#e8f6ec'),v1*0.9)
-c=lerp(c,col('#cdebd8'),v2*m2*0.7)
+c=lerp(c,col('#a9d9bd'),v1*0.3)   # (23:51) the bold veins toned down: they made the repeating pattern
+c=lerp(c,col('#cdebd8'),v2*m2*0.6)
 c=lerp(c,col('#bfe3cc'),v3*m3*0.55)
 # faint polish scratches
 scr=np.zeros((N,N),np.float32); r2=np.random.default_rng(41)
