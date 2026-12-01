@@ -165,6 +165,12 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   Fix 18:18 (DLL see git log): stream_lookup_detour registers FlameKit's own records with the game's 0x1400b2fb0 first
   (once per renderer + key). Also 18:13: the icon pattern record is >= 52 B on disk (the 56-B check failed: "no game
   icon record to follow"). BOTH NOT TESTED YET. Crash dumps are in <game>\crash_dumps\, the game's log there too. Reason NOT known yet;
+  18:20 and 18:33 CRASHED AGAIN, same message, right after "the game gets FlameKit's building drawing table"; the 18:27
+  logging in 0x1400b5580 logged nothing: the message has a SECOND source, 0x1400bc2d0(renderer, ?, rendering data block,
+  ?) which, when a drawing table is taken into use, looks up EVERY texture of the block (+0x1c rel, +0x20 count, 96 B)
+  in the renderer registry and stops on an unknown one. 18:34 (DLL 36e4d429): block_textures_detour registers
+  FlameKit's own records of the block first (game's 0x1400b2fb0) and logs each ("registered with the renderer" / "still
+  does NOT know it"). NOT TESTED YET. (Both places check: search the exe for every xref of a message string!)
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).

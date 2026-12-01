@@ -3403,25 +3403,91 @@ bool own_content_key(const uint8_t* key) {
         if (std::memcmp(c.key, key, 16) == 0) return true;
     return false;
 }
+// Whether the renderer knows the content key (its map: bits +0xf90, capacity +0xf98, keys +0xfb0 (16 B); slot = key
+// bytes 4..7 & (capacity - 1), then the next ones until a free one).
+bool renderer_knows(const uint8_t* r, const uint8_t* key) {
+    const uint64_t cap = *reinterpret_cast<const uint64_t*>(r + 0xf98);
+    const uint64_t* bits = *reinterpret_cast<uint64_t* const*>(r + 0xf90);
+    const uint8_t* keys = *reinterpret_cast<uint8_t* const*>(r + 0xfb0);
+    if (!cap || (cap & (cap - 1)) || !bits || !keys || *reinterpret_cast<const uint32_t*>(r + 0xfdc) == 0) return false;
+    uint64_t i = *reinterpret_cast<const uint32_t*>(key + 4) & (cap - 1);
+    for (uint64_t n = 0; n < cap; ++n, i = (i + 1 < cap) ? i + 1 : 0) {
+        if (!((bits[i >> 6] >> (i & 63)) & 1)) return false;
+        if (std::memcmp(keys + i * 16, key, 16) == 0) return true;
+    }
+    return false;
+}
+bool renderer_knows_guarded(const uint8_t* r, const uint8_t* key, bool* ok) {
+    __try {
+        *ok = true;
+        return renderer_knows(r, key);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *ok = false;
+        return false;
+    }
+}
 void* stream_lookup_detour(void* out, uint8_t* renderer, const uint8_t* tex) {
-    if (renderer && tex && g_stream_register && !g_new_contents.empty() && own_content_key(tex + 8)) {
-        std::string id(reinterpret_cast<const char*>(&renderer), 8);
-        id.append(reinterpret_cast<const char*>(tex + 8), 16);
-        std::lock_guard<std::mutex> l(g_stream_mx);
-        if (std::find(g_stream_done.begin(), g_stream_done.end(), id) == g_stream_done.end()) {
-            g_stream_register(renderer, tex);
-            g_stream_done.push_back(id);
-            static std::atomic<int> said{0};
-            if (said.fetch_add(1) < 16) say(fklog::kInfo, "new textures: a texture of FlameKit's registered with the renderer (%ux%u, format %u)",
-                                            *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[5]);
+    void* caller = _ReturnAddress();
+    // (18:20 the second crash, owner: "just do the logging") every lookup of a key the renderer does not know is logged
+    // with the texture's sizes, format, whether it is FlameKit's, and the code asking (the exe's address)
+    if (renderer && tex && *reinterpret_cast<const uint32_t*>(tex + 8) != 0) {
+        bool ok = false;
+        const bool knows = renderer_knows_guarded(renderer, tex + 8, &ok);
+        if (ok && !knows) {
+            const bool own = own_content_key(tex + 8);
+            const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            say(fklog::kWarn, "new textures: the renderer is asked for a texture it does not know: key %s, %ux%u, %u levels, format %u, "
+                "FlameKit's %s, asked from 0x%llx",
+                emf::guid_to_text(tex + 8).c_str(), *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[4], tex[5],
+                own ? "yes" : "no", static_cast<unsigned long long>(0x140000000ull + (reinterpret_cast<uintptr_t>(caller) - exe)));
+            if (own && g_stream_register) {
+                std::lock_guard<std::mutex> l(g_stream_mx);
+                g_stream_register(renderer, tex);
+                say(fklog::kInfo, "new textures: that texture of FlameKit's registered with the renderer (it %s now)",
+                    renderer_knows_guarded(renderer, tex + 8, &ok) ? "knows it" : "still does NOT know it");
+            }
         }
     }
     return g_stream_lookup(out, renderer, tex);
+}
+// (18:33, the third crash, the same message) It comes from 0x1400bc2d0(renderer, ?, rendering data block): when a
+// drawing table is taken into use, every texture of the block (textures +0x1c: a rel field to 96 B records, count
+// +0x20) is looked up in the renderer's registry, and one it does not know stops the game. The building drawing table
+// FlameKit gives the game goes through it: so FlameKit's own textures in the block are registered just before.
+using BlockTexturesFn = uint64_t (*)(uint8_t* renderer, void* a2, const uint8_t* block, void* a4);
+BlockTexturesFn g_block_textures = nullptr;
+uint64_t block_textures_detour(uint8_t* renderer, void* a2, const uint8_t* block, void* a4) {
+    if (renderer && block && g_stream_register && !g_new_contents.empty()) {
+        const int32_t rel = *reinterpret_cast<const int32_t*>(block + 0x1c);
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(block + 0x20);
+        const uint8_t* t = rel ? block + 0x1c + rel : nullptr;
+        int added = 0, own = 0;
+        for (uint32_t i = 0; t && i < n && i < 65536; ++i) {
+            const uint8_t* tex = t + static_cast<size_t>(i) * 96;
+            if (!own_content_key(tex + 8)) continue;
+            ++own;
+            bool ok = false;
+            if (renderer_knows_guarded(renderer, tex + 8, &ok) || !ok) continue;
+            std::lock_guard<std::mutex> l(g_stream_mx);
+            g_stream_register(renderer, tex);
+            const bool now = renderer_knows_guarded(renderer, tex + 8, &ok);
+            ++added;
+            say(now ? fklog::kInfo : fklog::kWarn, "new textures: texture %u of the drawing table (%ux%u, format %u, key %s) registered with the renderer%s", i,
+                *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[5], emf::guid_to_text(tex + 8).c_str(),
+                now ? "" : ": it still does NOT know it");
+        }
+        if (own) say(fklog::kInfo, "new textures: a drawing table with %d textures of FlameKit's goes into use (%d registered now, %u textures)", own, added, n);
+    }
+    return g_block_textures(renderer, a2, block, a4);
 }
 bool hook_stream_lookup() {
     g_stream_register = reinterpret_cast<StreamRegisterFn>(
         emf::find_pattern("48 8B C4 55 56 41 56 41 57 48 8D A8 E8 FE FF FF 48 81 EC F8 01 00 00 83 7A 08 00 4C 8B FA 48 8B"));
     if (!g_stream_register) return false;
+    const bool block = emf::hook_pattern("flamekit: drawing table textures (own textures)",
+                                         "4C 89 44 24 18 48 89 54 24 10 55 56 41 54 41 55 41 56 48 8D 6C 24 C9 48 81 EC C0 00 00 00 41 8B 40 10 4D 8B E0 4C 8B E9",
+                                         reinterpret_cast<void*>(&block_textures_detour), reinterpret_cast<void**>(&g_block_textures));
+    if (!block) return false;
     return emf::hook_pattern("flamekit: renderer texture lookup (own textures)",
                              "40 53 48 83 EC 20 41 8B 58 08 4D 8B C8 4C 8B D2 4C 8B D9 85 DB 75 0B 89 19 48 8B C1 48 83 C4 20",
                              reinterpret_cast<void*>(&stream_lookup_detour), reinterpret_cast<void**>(&g_stream_lookup));
