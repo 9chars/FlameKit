@@ -220,59 +220,30 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
 // 120, 160, 160 m in 1313305's data), found by its values in the process memory (a thread, from the start until found,
 // at most 180 s) and multiplied by the factor (orig * factor, so changing the factor never compounds). While the list
 // was found, addZone's box is left as the game makes it. "off ba.altar_table" in fk_switches.txt = the old stretching.
-// (13:33, owner "yes") The server keeps searching after the first copy (every 3 s for 15 min) and enlarges every new
-// copy: placing a block rebuilt the base's 16 m chunk grid from the ORIGINAL size (save 13:28: the owner's base 11x11x11
-// chunks = 160 m in a 240 m area, the new altar ~40 m in 60 m; every untouched base 16x16x16), so the game still reads
-// an unchanged copy. Two layouts: kind 0 float3 per level (levels 1-4, a fifth 160 m one too), kind 1 the game's
-// BalancingBuildzoneSize {u32 altarLevel, float3 size} per level (levels 1-4).
-constexpr float kCore0[12] = {40, 40, 40, 80, 80, 80, 120, 120, 120, 160, 160, 160};
-const uint32_t kCore1[16] = {1, 0x42200000u, 0x42200000u, 0x42200000u, 2, 0x42A00000u, 0x42A00000u, 0x42A00000u,
-                             3, 0x42F00000u, 0x42F00000u, 0x42F00000u, 4, 0x43200000u, 0x43200000u, 0x43200000u};
-struct TabCopy {
-    float* p;
-    int kind;        // 0 or 1 (see above)
-    int n;           // floats (kind 0) or 16-byte entries (kind 1) covered
-    float orig[20];  // the values found (kind 0: n floats; kind 1: n*3 sizes)
-};
+constexpr float kAltarSizes[18] = {0, 0, 0, 40, 40, 40, 80, 80, 80, 120, 120, 120, 160, 160, 160, 160, 160, 160};
 std::mutex g_tab_mx;
-std::vector<TabCopy> g_tabs;             // the copies found (under g_tab_mx)
-std::atomic<bool> g_tab_found{false};    // a copy was found: addZone does not stretch
+std::vector<float*> g_tabs;              // the copies found (written only under g_tab_mx)
+std::atomic<bool> g_tab_found{false};    // the list was found: addZone does not stretch
 std::atomic<bool> g_tab_mode{false};     // the test is on (not switched off)
 float g_tab_now = 1.0f;                  // the factor the copies hold (under g_tab_mx)
 
-// Scans one memory range for both layouts (4-byte steps); SEH because the game frees memory while it loads.
-size_t scan_range(const uint8_t* lo, const uint8_t* hi, TabCopy* out, size_t room) {
+// Scans one memory range for the list (4-byte steps); SEH because the game frees memory while it loads.
+size_t scan_range(const uint8_t* lo, const uint8_t* hi, float** out, size_t room) {
     size_t n = 0;
     __try {
-        for (const uint8_t* p = lo; p + 64 + 12 <= hi && n < room; p += 4) {
-            const uint32_t w = *reinterpret_cast<const uint32_t*>(p);
-            if (w == 0x42200000u && std::memcmp(p, kCore0, sizeof kCore0) == 0) {
-                TabCopy c{};
-                c.p = reinterpret_cast<float*>(const_cast<uint8_t*>(p));
-                c.kind = 0;
-                c.n = 12;
-                const float* f = c.p;
-                if (f[12] == 160.0f && f[13] == 160.0f && f[14] == 160.0f) c.n = 15;
-                for (int i = 0; i < c.n; ++i) c.orig[i] = f[i];
-                out[n++] = c;
-            } else if (w == 1u && std::memcmp(p, kCore1, sizeof kCore1) == 0) {
-                TabCopy c{};
-                c.p = reinterpret_cast<float*>(const_cast<uint8_t*>(p));
-                c.kind = 1;
-                c.n = 4;
-                for (int e = 0; e < 4; ++e)
-                    for (int k = 0; k < 3; ++k) c.orig[e * 3 + k] = c.p[e * 4 + 1 + k];
-                out[n++] = c;
-            }
+        const uint32_t k40 = 0x42200000u;  // 40.0f
+        for (const uint8_t* p = lo; p + sizeof kAltarSizes <= hi && n < room; p += 4) {
+            if (*reinterpret_cast<const uint32_t*>(p + 12) != k40) continue;
+            if (std::memcmp(p, kAltarSizes, sizeof kAltarSizes) == 0) out[n++] = reinterpret_cast<float*>(const_cast<uint8_t*>(p));
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
     return n;
 }
 
-// Finds the copies in readable memory that is not a module's (FlameKit's own patterns are in its module).
-std::vector<TabCopy> find_altar_tables(bool mapped_too) {
-    std::vector<TabCopy> found;
+// Finds the list's copies in readable memory that is not a module's (FlameKit's own kAltarSizes is in its module).
+std::vector<float*> find_altar_tables(bool mapped_too) {
+    std::vector<float*> found;
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     auto* a = static_cast<uint8_t*>(si.lpMinimumApplicationAddress);
@@ -285,9 +256,9 @@ std::vector<TabCopy> find_altar_tables(bool mapped_too) {
         // (2026-12-01 13:05) private memory first: the client's mapped resource file made one round take 156 s
         if (mbi.State == MEM_COMMIT && readable && !(mbi.Protect & PAGE_GUARD) &&
             (mbi.Type == MEM_PRIVATE || (mapped_too && mbi.Type == MEM_MAPPED))) {
-            TabCopy hits[8];
+            float* hits[8];
             const size_t n = scan_range(static_cast<uint8_t*>(mbi.BaseAddress), next, hits, 8);
-            for (size_t i = 0; i < n && found.size() < 16; ++i) found.push_back(hits[i]);
+            for (size_t i = 0; i < n && found.size() < 8; ++i) found.push_back(hits[i]);
         }
         if (next <= a) break;
         a = next;
@@ -295,97 +266,51 @@ std::vector<TabCopy> find_altar_tables(bool mapped_too) {
     return found;
 }
 
-// Writes orig * f into one copy (VirtualProtect where it is read-only).
-void write_copy(const TabCopy& c, float f) {
-    DWORD old = 0;
-    const size_t bytes = c.kind == 0 ? size_t(c.n) * 4 : size_t(c.n) * 16;
-    const bool prot = VirtualProtect(c.p, bytes, PAGE_READWRITE, &old) != 0;
-    if (c.kind == 0)
-        for (int i = 0; i < c.n; ++i) c.p[i] = c.orig[i] * f;
-    else
-        for (int e = 0; e < c.n; ++e)
-            for (int k = 0; k < 3; ++k) c.p[e * 4 + 1 + k] = c.orig[e * 3 + k] * f;
-    if (prot) VirtualProtect(c.p, bytes, old, &old);
-}
-
-// Writes orig * f into every copy found; logged when it changes.
+// Writes orig * f into every copy found (VirtualProtect where a copy is read-only); logged when it changes.
 void apply_altar_table(float f) {
     std::lock_guard<std::mutex> lk(g_tab_mx);
     if (g_tabs.empty() || f == g_tab_now) return;
-    for (const TabCopy& c : g_tabs) write_copy(c, f);
+    for (float* t : g_tabs) {
+        DWORD old = 0;
+        const bool prot = VirtualProtect(t, sizeof kAltarSizes, PAGE_READWRITE, &old) != 0;
+        for (int i = 0; i < 18; ++i) t[i] = kAltarSizes[i] * f;
+        if (prot) VirtualProtect(t, sizeof kAltarSizes, old, &old);
+    }
     EMF_LOG(kMod, "altar size list test: the game's altar sizes are now x%.2f (level 4: %.0f m) in %zu copies", f,
             double(160.0f * f), g_tabs.size());
     g_tab_now = f;
 }
 
-// Adds the copies not known yet, enlarged at once to the current factor; logs each. Returns how many were new.
-size_t add_copies(const std::vector<TabCopy>& f, DWORD ms, int round) {
-    size_t added = 0;
-    std::lock_guard<std::mutex> lk(g_tab_mx);
-    const float now = g_tab_found.load() ? g_tab_now : (g_altar_on.load() ? g_factor.load() : 1.0f);
-    for (const TabCopy& c : f) {
-        bool known = false;
-        for (const TabCopy& k : g_tabs) known = known || k.p == c.p;
-        MEMORY_BASIC_INFORMATION m{};
-        VirtualQuery(c.p, &m, sizeof m);
-        EMF_LOG(kMod, "altar size list test: %s copy (layout %d, %d) at %p (%s, protect 0x%lx; %u ms, round %d)%s",
-                known ? "a KNOWN" : "a new", c.kind, c.n, c.p,
-                m.Type == MEM_PRIVATE ? "private" : m.Type == MEM_MAPPED ? "mapped" : "other", m.Protect, unsigned(ms), round,
-                known ? ": the game wrote the original values back" : "");
-        if (!known) {
-            g_tabs.push_back(c);
-            ++added;
-        }
-        write_copy(c, now);
-    }
-    if (!g_tab_found.load() && !g_tabs.empty()) {
-        g_tab_now = now;
-        g_tab_found = true;
-        EMF_LOG(kMod, "altar size list test: the game's altar sizes are now x%.2f (level 4: %.0f m) in %zu copies", now,
-                double(160.0f * now), g_tabs.size());
-    }
-    return added;
-}
-
-void start_altar_table_search(bool dedicated) {
+void start_altar_table_search() {
     g_tab_mode = !fksw::off("ba.altar_table");
     if (!g_tab_mode.load()) {
         EMF_LOG(kMod, "altar size list test: switched off (ba.altar_table): addZone stretches the box as before");
         return;
     }
-    std::thread([dedicated] {
+    std::thread([] {
         const DWORD t0 = GetTickCount();
-        // the game's own: until the first copy (at most 180 s). The server: on every 3 s until 15 min.
-        int round = 0;
-        for (; GetTickCount() - t0 < 180000; ++round) {
+        for (int round = 0; GetTickCount() - t0 < 180000; ++round) {
             const bool mapped_too = GetTickCount() - t0 > 60000;  // the mapped memory only after 60 s
-            const std::vector<TabCopy> f = find_altar_tables(mapped_too);
+            std::vector<float*> f = find_altar_tables(mapped_too);
             if (!f.empty()) {
-                add_copies(f, GetTickCount() - t0, round);
-                break;
+                {
+                    std::lock_guard<std::mutex> lk(g_tab_mx);
+                    g_tabs = f;
+                }
+                g_tab_found = true;
+                for (float* p : f) {
+                    MEMORY_BASIC_INFORMATION m{};
+                    VirtualQuery(p, &m, sizeof m);
+                    EMF_LOG(kMod, "altar size list test: found the game's altar sizes at %p (%s, protect 0x%lx; %u ms, round %d)", p,
+                            m.Type == MEM_PRIVATE ? "private" : m.Type == MEM_MAPPED ? "mapped" : "other", m.Protect,
+                            unsigned(GetTickCount() - t0), round);
+                }
+                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);
+                return;
             }
             Sleep(100);
         }
-        if (!g_tab_found.load()) {
-            EMF_LOG(kMod, "altar size list test: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
-            return;
-        }
-        if (!dedicated) return;
-        DWORD said = GetTickCount();
-        while (GetTickCount() - t0 < 900000) {
-            Sleep(3000);
-            ++round;
-            const DWORD a = GetTickCount();
-            const std::vector<TabCopy> f = find_altar_tables(false);
-            if (!f.empty()) add_copies(f, GetTickCount() - t0, round);
-            if (GetTickCount() - said > 60000) {
-                said = GetTickCount();
-                std::lock_guard<std::mutex> lk(g_tab_mx);
-                EMF_LOG(kMod, "altar size list test: still searching (round %d, %u ms a round): %zu copies known", round,
-                        unsigned(GetTickCount() - a), g_tabs.size());
-            }
-        }
-        EMF_LOG(kMod, "altar size list test: the server's search ended after 15 min");
+        EMF_LOG(kMod, "altar size list test: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
     }).detach();
 }
 
@@ -1877,7 +1802,7 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    start_altar_table_search(dedicated);  // (2026-12-01) the altar size list test
+    start_altar_table_search();  // (2026-12-01) the altar size list test
     // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
     // ba.protect, ba.tick
     const bool al = !fksw::off("ba.addzone") && sig::hook(sig::kAddZone,
