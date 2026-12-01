@@ -194,7 +194,13 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   8-byte). encode.py takes any power-of-two size. Tested 19:30: works, owner 19:33 "that looks a lot better".
   19:37 glow tightened (owner 19:33 "pull it in a bit and maybe a tiny sharper"): crack falloff exp(-(t^2/w)^1.6),
   halo width 9+10*n2 (was 18+20*n2), strength 0.15+0.45*n3. fk_textures.bin 63577192 in both mod folders (old ones
-  .old_1937; a copy also sits in flamekit_native/). DLL and icon unchanged. NOT TESTED YET.
+  .old_1937; a copy also sits in flamekit_native/). DLL and icon unchanged. Tested 19:39: loads, no crash.
+  19:57 Amethyst Block redone (owner 19:49 "A lot more cracks. even more than the Amethyst Obsidian Block ... make the
+  dark and light purples contrast more"): amethyst.py at 2048 px, 230 facets (Obsidian 120), slight warp, crack width
+  from noise, a dense second net of fine dark cracks (900 points), deep violet #1d0b36 to pale lilac #c9a4ff lit by
+  each facet's tilt, pale rims, grain. Icon redone (cube_icon.py, front corner 140). DLL c5669b5f + fk_textures.bin
+  04c0a5de (29.5 MB) in both mod folders (old ones .old_1957a / .old_1957). The bin is over the 25 MB transfer limit:
+  it went to claude_scratch in two parts (fk_textures_1956.part00/01) joined there. NOT TESTED YET.
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
