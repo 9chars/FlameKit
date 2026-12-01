@@ -3384,6 +3384,48 @@ const uint8_t* content_table_detour(void* kfc) {
     g_ct_built = want;
     return mine;
 }
+// (2026-11-30 18:20, the player's game crashed: "corrupted streamed texture parameters") The renderer keeps every
+// streamed texture it knows (renderer +0xf88: a map content key -> its index, entries +0xfe8 72 B). A resource's textures
+// are registered when it is loaded (0x1400b2fb0(renderer, texture record): key +8, sizes, format, mip ranges +0x48); a
+// lookup of a key it does not know (0x1400b5580(out, renderer, texture record)) stops the game. FlameKit's textures are
+// in its building drawing table copy, which the game gets when it resolves the table, after the loading: never
+// registered. So the lookup is hooked: a texture of FlameKit's own is registered first (the game's own function), once
+// per renderer.
+using StreamLookupFn = void* (*)(void* out, uint8_t* renderer, const uint8_t* tex);
+using StreamRegisterFn = void (*)(uint8_t* renderer, const uint8_t* tex);
+StreamLookupFn g_stream_lookup = nullptr;
+StreamRegisterFn g_stream_register = nullptr;
+std::mutex g_stream_mx;
+std::vector<std::string> g_stream_done;  // renderer pointer (8 B) + key (16 B), registered
+bool own_content_key(const uint8_t* key) {
+    std::lock_guard<std::mutex> l(g_ct_mx);
+    for (const NewContent& c : g_new_contents)
+        if (std::memcmp(c.key, key, 16) == 0) return true;
+    return false;
+}
+void* stream_lookup_detour(void* out, uint8_t* renderer, const uint8_t* tex) {
+    if (renderer && tex && g_stream_register && !g_new_contents.empty() && own_content_key(tex + 8)) {
+        std::string id(reinterpret_cast<const char*>(&renderer), 8);
+        id.append(reinterpret_cast<const char*>(tex + 8), 16);
+        std::lock_guard<std::mutex> l(g_stream_mx);
+        if (std::find(g_stream_done.begin(), g_stream_done.end(), id) == g_stream_done.end()) {
+            g_stream_register(renderer, tex);
+            g_stream_done.push_back(id);
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 16) say(fklog::kInfo, "new textures: a texture of FlameKit's registered with the renderer (%ux%u, format %u)",
+                                            *reinterpret_cast<const uint16_t*>(tex), *reinterpret_cast<const uint16_t*>(tex + 2), tex[5]);
+        }
+    }
+    return g_stream_lookup(out, renderer, tex);
+}
+bool hook_stream_lookup() {
+    g_stream_register = reinterpret_cast<StreamRegisterFn>(
+        emf::find_pattern("48 8B C4 55 56 41 56 41 57 48 8D A8 E8 FE FF FF 48 81 EC F8 01 00 00 83 7A 08 00 4C 8B FA 48 8B"));
+    if (!g_stream_register) return false;
+    return emf::hook_pattern("flamekit: renderer texture lookup (own textures)",
+                             "40 53 48 83 EC 20 41 8B 58 08 4D 8B C8 4C 8B D2 4C 8B D9 85 DB 75 0B 89 19 48 8B C1 48 83 C4 20",
+                             reinterpret_cast<void*>(&stream_lookup_detour), reinterpret_cast<void**>(&g_stream_lookup));
+}
 bool hook_content_table() {
     // the call to content_table() in the content requests (0x141083210 + 0x21)
     const uintptr_t at = emf::find_pattern(
@@ -4348,7 +4390,7 @@ bool fk_custom_blocks_load(bool dedicated) {
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
         load_texture_slots();  // (2026-11-30) FlameKit's own textures: before the game reads any
         // (2026-11-30 17:45) FlameKit's new textures and (18:05) its own icons: entries in the game's content index
-        const bool hook_ok_content_table = hook_content_table();
+        const bool hook_ok_content_table = hook_content_table() && hook_stream_lookup();
         say(hook_ok_content_table ? fklog::kInfo : fklog::kWarn, "hooks (this game): content index %s",
             hook_ok_content_table ? "on" : "OFF (FlameKit's own textures and icons are missing)");
         const bool reads = (icons || g_tex_ready.load()) && hook_ok_content_table &&

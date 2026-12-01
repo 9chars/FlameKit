@@ -155,7 +155,16 @@ BuildingDefaultMaterials (61 items), TerrainMaterials (56), roof and overgrowth 
   resolving when set), filled at start by 0x140a56180 (find_slot 0x140189020, new entry 0x140a423b0; pool has 128
   spare; +0x36c0 = 1 when filled). ensure_icon_entry() inserts FlameKit's key the same way and sets +0x30 to its own
   record, on the first lookup of that icon. The unused items' icon slots are NOT used any more (find_donor now makes the
-  own icons; the name stayed). NOT TESTED YET. Reason NOT known yet;
+  own icons; the name stayed). NOT TESTED YET.
+  18:15 CLIENT CRASH on joining (game log crash_dumps\enshrouded_<utc>\enshrouded.log: "[X] corrupted streamed texture
+  parameters"; the crashed session still had the 52-B icon bug, so only the new building textures were involved). The
+  renderer's own registry of streamed textures (renderer +0xf88 map content key -> index, entries +0xfe8 72 B, capacity
+  from its init 0x1400b4820) is filled when a resource's textures are registered (0x1400b2fb0(renderer, texture
+  record)); lookup 0x1400b5580(out, renderer, record) of an unknown key is FATAL. FlameKit's table copy comes at resolve
+  time (after registration) -> its new records were never registered (the Ice textures were: the ground table's).
+  Fix 18:18 (DLL see git log): stream_lookup_detour registers FlameKit's own records with the game's 0x1400b2fb0 first
+  (once per renderer + key). Also 18:13: the icon pattern record is >= 52 B on disk (the 56-B check failed: "no game
+  icon record to follow"). BOTH NOT TESTED YET. Crash dumps are in <game>\crash_dumps\, the game's log there too. Reason NOT known yet;
   likely the building placement takes the material from the shape's own list (an index into it), which the ground
   placement does not. So for building blocks past 64 neither an own list (as is) nor the allocator trick works: the
   placement path has to be researched first (OPEN).
