@@ -363,6 +363,125 @@ int l_hit_rule_remove(lua_State* L) {  // only the script's own rules: none
     return 1;
 }
 
+// ---- the E prompt (offers) and the radial wheel ----
+uint32_t verb_of(lua_State* L, int idx) {  // a verb's name or a loca id
+    if (lua_type(L, idx) == LUA_TNUMBER) return static_cast<uint32_t>(luaL_checkinteger(L, idx));
+    struct V { const char* name; uint32_t id; };
+    static const V kVerbs[] = {{"Use", 0x26437C13u},     {"Open", 0x0C2E4515u},  {"Talk", 0xD9861C4Bu},   {"Read", 0x631937DCu},
+                               {"Sit", 0xDFB7E778u},     {"Sleep", 0xC4E0F1CBu}, {"Pet", 0x6D5B6297u},    {"Touch", 0x18A9222Cu},
+                               {"Activate", 0x811C5D9Eu}, {"Press", 0x6F362030u}, {"Enter", 0x785FF179u}, {"Inspect", 0x260798EBu},
+                               {"Take", 0x33E582F6u},    {"Collect", 0x9095E8BDu}, {"Rest", 0x62F329EBu}, {"Release", 0xAE94F76Au}};
+    const char* s = luaL_checkstring(L, idx);
+    for (const V& v : kVerbs)
+        if (std::strcmp(v.name, s) == 0) return v.id;
+    return static_cast<uint32_t>(luaL_error(L, "emf.offer: unknown verb '%s' (Use, Open, Talk, Read, Sit, Sleep, Pet, Touch, Activate, "
+                                               "Press, Enter, Inspect, Take, Collect, Rest, Release or a loca id)", s));
+}
+int l_offer(lua_State* L) {  // offer(world, id [, opts] [, fn]): true / false
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t id = check_entity(L, 2);
+    int opts = 0, fn = 0;
+    for (int i = 3; i <= 4; ++i) {
+        if (lua_istable(L, i) && !opts) opts = i;
+        else if (lua_isfunction(L, i) && !fn) fn = i;
+        else if (!lua_isnoneornil(L, i)) luaL_argerror(L, i, "an options table or a function");
+    }
+    uint32_t verb = 0, range = 0, flags = 0;
+    int sequence = 0;
+    std::string text;
+    if (opts) {
+        lua_getfield(L, opts, "verb");
+        if (!lua_isnil(L, -1)) verb = verb_of(L, lua_gettop(L));
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "text");
+        if (lua_type(L, -1) == LUA_TSTRING) text = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "sequence");
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            const char* q = lua_tostring(L, -1);
+            if (std::strcmp(q, "button") == 0) sequence = 1;
+            else if (std::strcmp(q, "touch") != 0) return luaL_error(L, "emf.offer: sequence is \"touch\" or \"button\", not \"%s\"", q);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "range");
+        if (!lua_isnil(L, -1)) {
+            const lua_Integer r = luaL_checkinteger(L, -1);
+            range = static_cast<uint32_t>(r < 1 ? 1 : r > 255 ? 255 : r);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "low_priority");
+        if (lua_toboolean(L, -1)) flags |= 1u;
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "build_mode");
+        if (lua_toboolean(L, -1)) flags |= 2u;
+        lua_pop(L, 1);
+    }
+    Host::Impl* I = impl(L);
+    const bool ok = I->be.offer(w, id, verb, text, sequence, range, flags);
+    if (ok) {
+        const auto it = I->offers.find(id);
+        if (it != I->offers.end()) luaL_unref(L, LUA_REGISTRYINDEX, it->second);
+        int ref = LUA_NOREF;
+        if (fn) {
+            lua_pushvalue(L, fn);
+            ref = luaL_ref(L, LUA_REGISTRYINDEX);
+        }
+        I->offers[id] = ref;
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
+int l_offer_remove(lua_State* L) {  // offer_remove(world, id): false when it has none of ours
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t id = check_entity(L, 2);
+    Host::Impl* I = impl(L);
+    const auto it = I->offers.find(id);
+    if (it != I->offers.end()) {
+        luaL_unref(L, LUA_REGISTRYINDEX, it->second);
+        I->offers.erase(it);
+    }
+    lua_pushboolean(L, I->be.offer_remove(w, id));
+    return 1;
+}
+int l_offered(lua_State* L) {  // offered(world, id)
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    lua_pushboolean(L, impl(L)->be.offered(w, check_entity(L, 2)));
+    return 1;
+}
+int l_wheel(lua_State* L) {  // wheel(title, labels, key, fn): true when it opened; fn(world, choice 1..n or nil)
+    const char* title = luaL_optstring(L, 1, "");
+    luaL_checktype(L, 2, LUA_TTABLE);
+    const char* key = luaL_optstring(L, 3, "");
+    luaL_checktype(L, 4, LUA_TFUNCTION);
+    std::vector<std::string> labels;
+    const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, 2));
+    for (lua_Integer i = 1; i <= n; ++i) {
+        lua_rawgeti(L, 2, i);
+        const char* t = lua_tostring(L, -1);
+        labels.emplace_back(t ? t : "");
+        lua_pop(L, 1);
+    }
+    Host::Impl* I = impl(L);
+    uint32_t hold = 0;
+    if (*key) {
+        hold = I->be.key_code(key);
+        if (!hold) return luaL_error(L, "emf.wheel: '%s' is not a key (\"G\", \"F7\", ... or \"\" for a click)", key);
+    }
+    const uint64_t token = ++I->next_token;
+    lua_pushvalue(L, 4);
+    I->wheels[token] = luaL_ref(L, LUA_REGISTRYINDEX);
+    const bool ok = I->be.wheel_open(title, labels, hold, token);
+    if (!ok) {
+        luaL_unref(L, LUA_REGISTRYINDEX, I->wheels[token]);
+        I->wheels.erase(token);
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
 }  // namespace
 
 void open_world_calls(lua_State* L) {  // emf is on the top of the stack
@@ -380,6 +499,10 @@ void open_world_calls(lua_State* L) {  // emf is on the top of the stack
                             {"attribute_add", l_attribute_add},
                             {"damage", l_damage},
                             {"hit_rule", l_hit_rule},
+                            {"offer", l_offer},
+                            {"offer_remove", l_offer_remove},
+                            {"offered", l_offered},
+                            {"wheel", l_wheel},
                             {"hit_rule_remove", l_hit_rule_remove},
                             {nullptr, nullptr}};
     luaL_setfuncs(L, fns, 0);
@@ -430,6 +553,41 @@ void Host::items_done(uintptr_t world, uint64_t token, uint32_t done) {
                       ok ? "put back" : "could NOT be put back", p.entity);
         I.log(line);
     }
+}
+
+// E pressed on an entity with this mod's offer: fn(world, player, entity) (server world's thread)
+void Host::offer_used(uintptr_t world, uint32_t player, uint32_t entity) {
+    Impl& I = *impl_;
+    if (!I.ok) return;
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
+    const auto it = I.offers.find(entity);
+    if (it == I.offers.end() || it->second == LUA_NOREF) return;
+    lua_State* L = I.L;
+    lua_rawgeti(L, LUA_REGISTRYINDEX, it->second);
+    push_world(L, world);
+    lua_pushinteger(L, player);
+    lua_pushinteger(L, entity);
+    I.call(3, "emf.offer's callback");
+}
+
+// a wheel closed: fn(world, choice) with choice 1..n, or nil when cancelled
+void Host::wheel_done(uintptr_t world, uint64_t token, int choice) {
+    Impl& I = *impl_;
+    if (!I.ok) return;
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
+    const auto it = I.wheels.find(token);
+    if (it == I.wheels.end()) return;
+    const int ref = it->second;
+    I.wheels.erase(it);
+    lua_State* L = I.L;
+    lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+    luaL_unref(L, LUA_REGISTRYINDEX, ref);
+    push_world(L, world);
+    if (choice >= 0) lua_pushinteger(L, choice + 1);
+    else lua_pushnil(L);
+    I.call(2, "emf.wheel's callback");
 }
 
 }  // namespace fklua

@@ -534,6 +534,17 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
         lua_pushinteger(L, static_cast<lua_Integer>(v));
         return 1;
     }
+    if (attr && (std::strcmp(attr, "mana") == 0 || std::strcmp(attr, "max_mana") == 0)) {
+        // the server's own Mana: slot 0 now, slot 2 the maximum (as the companions read Health: dataStorage[1], [3])
+        int64_t c = 0, m = 0;
+        if (read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 0, &c) &&
+            read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 2, &m) && c >= 0 && m > 0 && m >= c) {
+            note_missing(I, "emf.attribute: mana from the server's Mana component (slot 0 now, slot 2 the maximum; said once; first: entity " +
+                                std::to_string(id) + " " + std::to_string(c) + "/" + std::to_string(m) + ")");
+            lua_pushinteger(L, static_cast<lua_Integer>(attr[0] == 'm' && attr[1] == 'a' && attr[2] == 'x' ? m : c));
+            return 1;
+        }
+    }
     {
         const std::string what = std::string("emf.attribute: '") + (attr ? attr : "(an attribute id)") +
                                  "' is not readable in FlameKit's Lua host yet (nil; EMF's attribute functions do not work on this game build either)";

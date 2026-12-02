@@ -14,6 +14,18 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   health is found, to learn which slot is current / maximum.
 - Owner 15:09: the junk list lacks icons for FlameKit's new blocks and ground materials; owner thinks this was broken
   before (not the Lua host). Not looked at yet.
+- Owner 15:10 "Holding the shift key down doesn't make the glider go faster": features/experimental.lua used Sprint =
+  PlayerInputType bit 53 (measured on the old build); on 1313305 the game's enum has Sprint = 54 (53 is now
+  RangedCombatShoot_Tap), so Glider Sprint was broken by the game update, not by the host. SPRINT_BIT = 1 << 54 now
+  (JUMP_BIT 1 << 37 = "Glider" on 1313305 still works for super jump: left alone).
+- Owner 15:11: P brings the companion again; E on the companion does nothing: emf.offer / offer_remove / offered and
+  emf.wheel were missing. Added (fk_lua_world.cpp; EMF offer / offer_remove / offer_active / wheel_open; the verb names
+  -> EMF_VERB_* loca ids; Host::offer_used, Host::wheel_done; the wheel's fn runs on the client step, choice 1..n or nil).
+- Owner 15:12: party list: level yes, health and mana no. Mana: emf.attribute "mana" / "max_mana" now from the server's
+  Mana.dataStorage slot 0 / slot 2 (the companions read Health that way: dataStorage[1], [3]); said once with values.
+- Built 15:16 (NOT installed): DLL ae1f1fe5952baebbab957a129acd8619 (offers, wheel, mana, the Health/Mana slot line);
+  lua_host_test 157/157 (container), 158 on the PC; lua_data_test 57/57 both exes. experimental.lua 413d2cab in the
+  work folder (installed ones still 4678b3e3).
 
 ## 2026-12-02 15:00 EMF REPLACEMENT, PHASE 2 STEP 6: FIXES FROM THE FIRST LIVE TEST (read after the test above. INSTALLED 15:05)
 - Owner's reports 14:43-14:49 with "on lua_host" on: (1) the Auto Junk List shows nothing from the bag or the junk list;

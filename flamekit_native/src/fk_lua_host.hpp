@@ -190,6 +190,17 @@ public:
     virtual bool attribute_add(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int32_t /*delta*/) { return false; }
     virtual bool damage(uintptr_t /*world*/, uint32_t /*attacker*/, uint32_t /*target*/, int32_t /*amount*/) { return false; }
 
+    // the game's own "E <verb>" prompt on an entity of the server world (EMF v25); a press comes back as
+    // Host::offer_used(world, player, entity). verb: a loca id (0 = Use); sequence: 0 touch, 1 button; flags: 1 low
+    // priority, 2 build mode
+    virtual bool offer(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*verb*/, const std::string& /*text*/, int /*sequence*/,
+                       uint32_t /*range_m*/, uint32_t /*flags*/) { return false; }
+    virtual bool offer_remove(uintptr_t /*world*/, uint32_t /*entity*/) { return false; }
+    virtual bool offered(uintptr_t /*world*/, uint32_t /*entity*/) { return false; }
+    // the radial wheel on this game's screen (EMF v10): the pick comes back as Host::wheel_done(world, token, choice)
+    virtual bool wheel_open(const std::string& /*title*/, const std::vector<std::string>& /*labels*/, uint32_t /*hold_key*/,
+                            uint64_t /*token*/) { return false; }
+
     // ---- the game's data (fk_lua_data.cpp: the decoder; types from the game's own reflection, game_types.cpp) ----
     // a component's data / its template half (hash: the type's FNV-1a-32 hash; size: the game's size), nullptr if none
     virtual void* component(uintptr_t /*world*/, uint32_t /*hash*/, uint32_t /*entity*/, uint64_t* /*size*/) { return nullptr; }
@@ -242,6 +253,9 @@ public:
     void event(int id, uintptr_t world, const void* data, uint32_t size);
     // the game's answer to an emf.put / emf.take (Backend::items_put / items_take): how many were put in / taken out
     void items_done(uintptr_t world, uint64_t token, uint32_t done);
+    // a player pressed E on an entity with the mod's offer (emf.offer) / picked in a wheel (choice 0-based, -1 cancelled)
+    void offer_used(uintptr_t world, uint32_t player, uint32_t entity);
+    void wheel_done(uintptr_t world, uint64_t token, int choice);
 
     // Tests: run a chunk in the mod's state; false and `error` when it fails.
     bool run(const std::string& code, std::string* error = nullptr);

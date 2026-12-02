@@ -131,7 +131,9 @@ end
 -- when running on the ground)", no stamina, the same input as running) Glider Sprint: while the player's game sends
 -- Sprint (PlayerInputType 53, measured 2026-11-16: sent while running and while gliding), the glider speed is
 -- multiplied by the player's sprint factor
-glide.SPRINT_BIT = 1 << 53
+-- (2026-12-02, owner: "Holding the shift key down doesn't make the glider go faster") game build 1313305 moved Sprint
+-- to 54 (the game's own PlayerInputType enum: RangedCombatShoot_Tap is 53 now), so 53 never matched after the update
+glide.SPRINT_BIT = 1 << 54
 function glide.sprinting(world, account, p)
   if not is_on(account, "glidersprint") then p.sprint = nil return false end
   local ok, held = pcall(function()

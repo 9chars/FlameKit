@@ -185,6 +185,19 @@ struct FakeBackend : fklua::Backend {
         calls.push_back("attr " + std::to_string(e) + " " + std::to_string(a) + " " + std::to_string(d));
         return false;  // off on this game build (as EMF)
     }
+    bool offer(uintptr_t, uint32_t e, uint32_t verb, const std::string& text, int seq, uint32_t range, uint32_t flags) override {
+        calls.push_back("offer " + std::to_string(e) + " " + std::to_string(verb) + " " + text + " " + std::to_string(seq) + " " +
+                        std::to_string(range) + " " + std::to_string(flags));
+        return e != 1;  // a player: refused
+    }
+    bool offer_remove(uintptr_t, uint32_t e) override { return e == 50; }
+    bool offered(uintptr_t, uint32_t e) override { return e == 50; }
+    uint64_t wheel_token = 0;
+    bool wheel_open(const std::string& title, const std::vector<std::string>& labels, uint32_t key, uint64_t token) override {
+        calls.push_back("wheel " + title + " " + std::to_string(labels.size()) + " " + (labels.empty() ? "" : labels.back()) + " " + std::to_string(key));
+        wheel_token = token;
+        return true;
+    }
     bool logged(const std::string& part) const {
         for (const auto& l : lines) if (l.find(part) != std::string::npos) return true;
         return false;
@@ -663,6 +676,22 @@ static void test_world_calls(const fs::path& scratch) {
           "emf.attribute_add: the attribute id to the game");
     CHECK(eval(h, "r = got.aerr").find("unknown attribute 'luck'") != std::string::npos, "emf.attribute_add: an unknown name");
     CHECK(eval(h, "r = got.hr") == "nilfalse" && be.logged("emf.hit_rule: refused (nil)"), "emf.hit_rule: refused, said once");
+    // the E prompt and the wheel
+    be.calls.clear();
+    in_tick("got.of = tostring(emf.offer(world, 50, { verb = 'Talk', range = 4, low_priority = true }, function(w, p, e) got.used = p .. ':' .. e end)) "
+            ".. tostring(emf.offer(world, 1)) .. tostring(emf.offered(world, 50)) "
+            "got.ofe = select(2, pcall(emf.offer, world, 50, { verb = 'Dance' }))");
+    CHECK(eval(h, "r = got.of") == "truefalsetrue" && !be.calls.empty() && be.calls[0] == "offer 50 3649444939  0 4 1", "emf.offer: the verb's loca id, options");
+    CHECK(eval(h, "r = got.ofe").find("unknown verb 'Dance'") != std::string::npos, "emf.offer: an unknown verb");
+    h.offer_used(0x1000, 3, 50);
+    CHECK(eval(h, "r = got.used") == "3:50", "an E press: fn(world, player, entity)");
+    eval(h, "got.wo = tostring(emf.wheel('Companion', {'Follow', 'Stay'}, '', function(w, c) got.pick = tostring(c) .. tostring(w:is_client()) end))");
+    CHECK(eval(h, "r = got.wo") == "true" && be.calls.back() == "wheel Companion 2 Stay 0", "emf.wheel: opened");
+    h.wheel_done(0x2000, be.wheel_token, 1);
+    CHECK(eval(h, "r = got.pick") == "2true", "the wheel's pick: 1..n");
+    eval(h, "emf.wheel('', {'A'}, 'G', function(w, c) got.pick2 = tostring(c) end)");
+    h.wheel_done(0x2000, be.wheel_token, -1);
+    CHECK(eval(h, "r = got.pick2") == "nil" && be.calls.back() == "wheel  1 A 71", "the wheel cancelled: nil; a hold key");
     // an error a script's pcall catches: logged once
     in_tick("pcall(error, 'swallowed once') pcall(error, 'swallowed once')");
     CHECK(be.count("a Lua error a pcall caught (each kind shown once): swallowed once") == 1, "an error a pcall caught: logged once");

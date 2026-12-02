@@ -81,6 +81,8 @@ struct Host::Impl {
     struct Pending { int fn = LUA_NOREF; bool take = false; uint32_t entity = 0, item = 0, count = 0, session = 0; };
     std::map<uint64_t, Pending> pending;
     uint64_t next_token = 0;
+    std::map<uint32_t, int> offers;  // emf.offer: entity -> its fn (one per entity: offering again replaces it)
+    std::map<uint64_t, int> wheels;  // emf.wheel: token -> its fn, until the pick
     // errors the scripts raised (fklua_note_throw): the first of each kind is logged once, at most 40
     std::unordered_map<std::string, bool> traced;
 

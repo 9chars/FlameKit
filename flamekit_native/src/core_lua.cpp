@@ -469,6 +469,38 @@ public:
     bool damage(uintptr_t w, uint32_t attacker, uint32_t target, int32_t amount) override {
         return FK_HAS(damage) && w && emf::api()->damage(raw(w), attacker, target, amount);
     }
+    bool offer(uintptr_t w, uint32_t entity, uint32_t verb, const std::string& text, int sequence, uint32_t range, uint32_t flags) override {
+        if (!FK_HAS(offer) || !w) return false;
+        EmfOffer o{};
+        o.size = sizeof o;
+        o.verb = verb;
+        o.text = text.empty() ? nullptr : keep(text);
+        o.sequence = sequence == 1 ? EMF_SEQUENCE_BUTTON : EMF_SEQUENCE_TOUCH;
+        o.range_m = static_cast<uint8_t>(range);
+        o.flags = static_cast<uint8_t>(flags);
+        return emf::api()->offer(raw(w), entity, &o, [](EmfWorld* ww, uint32_t player, uint32_t ent, void*) {
+            if (g_host) g_host->offer_used(reinterpret_cast<uintptr_t>(ww), player, ent);
+        }, nullptr);
+    }
+    bool offer_remove(uintptr_t w, uint32_t entity) override { return FK_HAS(offer_remove) && w && emf::api()->offer_remove(raw(w), entity); }
+    bool offered(uintptr_t w, uint32_t entity) override { return FK_HAS(offer_active) && w && emf::api()->offer_active(raw(w), entity); }
+    bool wheel_open(const std::string& title, const std::vector<std::string>& labels, uint32_t hold_key, uint64_t token) override {
+        if (!FK_HAS(wheel_open) || labels.empty() || labels.size() > 64) return false;
+        std::vector<const char*> items;
+        for (const std::string& l : labels) items.push_back(l.c_str());
+        EmfWheel wh{};
+        wh.size = sizeof wh;
+        wh.title = title.empty() ? nullptr : keep(title);  // kept: EMF copies the labels, the title is not said
+        wh.items = items.data();  // EMF copies the labels
+        wh.count = static_cast<uint32_t>(items.size());
+        wh.hold_key = hold_key;
+        wh.world_kind = EMF_WORLD_CLIENT;
+        wh.cb = [](EmfWorld* ww, int choice, void* user) {
+            if (g_host) g_host->wheel_done(reinterpret_cast<uintptr_t>(ww), reinterpret_cast<uint64_t>(user), choice);
+        };
+        wh.user = reinterpret_cast<void*>(token);
+        return emf::api()->wheel_open(&wh);
+    }
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);
