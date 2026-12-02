@@ -2,7 +2,57 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 EMF REPLACEMENT, PHASE 1 (newest; read first. Own game access, SHADOW MODE; local only, not released)
+## 2026-12-02 13:20 EMF REPLACEMENT, PHASE 2 STEP 1: FlameKit's OWN LUA HOST, the core (newest; read first. Built and tested; NOT wired into the DLL yet; local only)
+- Owner 13:01: "continue the EMF replacement from HANDOFF: build FlameKit's own Lua host". 13:09 he connected the work
+  folder to the session ("added folder").
+- New files (flamekit_native): src/fk_lua_all.c (Lua 5.4.9 compiled from third_party/lua-5.4.9 as one C file; on
+  Windows Lua's fopen/freopen/remove/rename take UTF-8 names, as EMF's do), src/fk_lua_host.hpp/.cpp (the host),
+  src/fk_lua_json.cpp (emf.json), tests/lua_host_test.cpp. build.cmd: compiles fk_lua_all.c into the DLL, then builds
+  and runs obj\lua_host_test.exe (on a COPY of ..\flamekit in obj\lua_host_test: FlameKit's Lua writes into its own
+  folder); a failure ends the build with code 7 "BUILD OK, TESTS FAILED: lua_host_test". PC: build.cmd.before_luahost kept.
+- Rules copied from EMF-0.6.19\docs\modding\lua.md and the texts in EMF's lua.dll 1.40.0: require from the mod's folder
+  (dots = folders, init.lua), Lua source only (load/loadfile/dofile forced to "t"); gone: os.exit, os.execute,
+  io.popen, package.loadlib, debug except traceback; 256 MB per mod; a call over 250 ms is stopped and a pcall in the
+  script cannot catch the stop; emf.log/print = one line "[flamekit] ..." (log joins with spaces, print with tabs);
+  chunk names "flamekit/core/kit.lua:12:" as EMF's; on_tick only for server and client worlds (not prediction); a
+  client step leaves the mod out while its server step is busy, at most 30 in a row; on_setting_changed(fn(key)) at the
+  next step; emf.json exactly as EMF writes it (checked against emf\config\flamekit\0001.txt: sorted keys, {} for empty,
+  1.0 / 1.2000000476837158 / 1774.3192138671875), encode AND decode give nil + message, never raise.
+- SETTINGS STAY EMF's STORE: emf.setting/set_setting go through the Backend to EmfApi setting_text / setting_set (v13),
+  so EMF's Mods tab, EMF.exe and FlameKit Native's emf::setting_* see the same values; the host only types them from
+  mod.json (bool true/false, int/choice/whole slider integer, float/decimal slider number, the rest text).
+- Backend (what the DLL must give the host): log, reply, now_ms, world_kind, world_tick, setting_text, setting_set;
+  plus Host::setting_changed(key) from EMF's on_setting_changed. The host has NO Windows and NO EMF code (testable offline).
+- DIFFERENCES FROM EMF, ON PURPOSE (tell the owner if he wants EMF's way): no reloading when files change (owner 09:34
+  "Leave out hot reload"); an error or a 250 ms stop ends THAT call only, logged with its stack, the mod keeps running
+  (EMF pauses the whole mod until a file changes, which without a reload would mean until the next start). The same
+  error again within 60 s is counted, not logged again. The "slow: flamekit took N ms in one world step" line uses
+  50 ms: Claude's number, EMF's own threshold is not known.
+- In the host now: emf.id, dir, log, print, reply, json.encode/decode/null, setting, set_setting, on_setting_changed,
+  on_tick; world:tick, is_server, is_client. A name not there yet: emf.X gives nil + one log line "emf.X is not in
+  FlameKit's Lua host yet"; world:X raises that text.
+- TESTS: container g++ 75/75. PC 13:18 restart helper "build": BUILD OK, lua_host_test 75 passed 0 failed (MSVC: the
+  250 ms stop, the memory cap and the client-skip thread test too), EMF UPDATE TESTS ALL PASSED. out\flamekit_native\
+  flamekit_native.dll md5 57586f72a330847630d0eeec6f51125e (the host is compiled in but never called: nothing changes in
+  the game). Nothing was copied to the game or the server; no restart. First build 13:17 failed only on a test mistake
+  (a raw backslash in a Lua string), fixed.
+- FlameKit's REAL main.lua in the host (the smoke part of the test, on a copy): runs in 22 ms, 2.7 MB, "21 feature(s)
+  loaded"; features stop in their setup at the calls not there yet, in this order: emf.net, emf.command, emf.on_event,
+  emf.on_world_data, emf.on_player_joined, emf.emits, emf.on_player_left, emf.on_player_died, emf.on_hit; then
+  emf.session in the first ticks.
+- SOURCE FILES (md5): fk_lua_all.c 98355f4f..., fk_lua_host.cpp adcccd4f..., fk_lua_host.hpp 06c51f8f...,
+  fk_lua_json.cpp b4d0c8ce..., tests/lua_host_test.cpp 0cda34f3..., build.cmd cca1e868.... NOT ON GITHUB YET: this
+  session could not push (13:03 the app refused attaching 9chars/FlameKit with push access; read worked). They are in
+  the PC work folder and committed in the container clone only. Push them (and this HANDOFF) in the next session that can.
+- NEXT (owner picks, rule 0p): (1) the glue in flamekit_native.cpp: a Backend over core_shadow.cpp (world kind, tick)
+  and EMF's EmfApi (log, setting_text/setting_set, on_setting_changed), on_tick from FlameKit's own tick dispatch
+  (core.ticks), behind a switch, off by default; (2) THE SWITCH-OVER NEEDS THE OWNER'S DECISION: while FlameKit's host
+  runs emf\mods\flamekit, EMF's lua.dll must not also run it (two copies would both write ui_*.dat, both register
+  channels); (3) the missing calls, the setup ones above first, then world:get through the game's reflection
+  (game_types.cpp), which also fixes the PlayerInput 1472/1480 layout.
+- Leftovers on the PC: C:\enshrouded mod shit\Claude outputs\luahost_1317.b64.txt, luahost_1317.tgz, lua_host_test_1320.cpp.
+
+## 2026-12-02 EMF REPLACEMENT, PHASE 1 (read after the section above. Own game access, SHADOW MODE; local only, not released)
 - Owner 09:04-09:05: one design, stable and simple: ONE FlameKit DLL + a tiny loader, no hot reload; phases 1-4 are
   built locally next to EMF 0.6.19, players switch once at the end. Owner 09:16: restarts of the local server and
   client are free during this testing; keep the owner informed.

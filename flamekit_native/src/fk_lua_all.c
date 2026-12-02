@@ -1,0 +1,105 @@
+/* (2026-12-02, EMF replacement phase 2) Lua 5.4.9 inside flamekit_native.dll: one file that compiles Lua's library
+ * (third_party/lua-5.4.9, the official lua/lua tag v5.4.9 = the version in EMF's lua.dll; MIT, see its LICENSE.txt).
+ * FlameKit's own Lua host (fk_lua_host.cpp) runs FlameKit's Lua on it instead of EMF's lua.dll.
+ * Compiled as C (Lua raises errors with longjmp); the C++ side includes the headers inside extern "C". */
+#if defined(_MSC_VER)
+#pragma warning(push, 0)
+#endif
+
+/* File names are UTF-8 (EMF's lua.md: "File names are UTF-8 text (as emf.dir is), so folders and files with letters
+ * such as æ, ø or å work in io.open, require, loadfile and os.remove"). Windows' fopen reads them in the ANSI code page,
+ * so Lua's file calls go through these (io.open, io.lines, loadfile, dofile, os.remove, os.rename; the host's own
+ * reads use fklua_fopen too). Without windows.h: its macros would meet Lua's source. */
+#if defined(_WIN32)
+#include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
+__declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n,
+                                                        wchar_t* out, int size);
+static wchar_t* fklua_widen(const char* s) {
+    int n;
+    wchar_t* w;
+    if (!s) return NULL;
+    n = MultiByteToWideChar(65001 /* CP_UTF8 */, 8 /* MB_ERR_INVALID_CHARS */, s, -1, NULL, 0);
+    if (n <= 0) return NULL;
+    w = (wchar_t*)malloc((size_t)n * sizeof(wchar_t));
+    if (w && MultiByteToWideChar(65001, 8, s, -1, w, n) != n) { free(w); w = NULL; }
+    return w;
+}
+FILE* fklua_fopen(const char* name, const char* mode) {
+    wchar_t* wn = fklua_widen(name);
+    wchar_t* wm = fklua_widen(mode);
+    FILE* f = (wn && wm) ? _wfopen(wn, wm) : NULL;
+    free(wn);
+    free(wm);
+    return f;
+}
+FILE* fklua_freopen(const char* name, const char* mode, FILE* old) {
+    wchar_t* wn = fklua_widen(name);
+    wchar_t* wm = fklua_widen(mode);
+    FILE* f = (wn && wm) ? _wfreopen(wn, wm, old) : NULL;
+    free(wn);
+    free(wm);
+    return f;
+}
+int fklua_remove(const char* name) {
+    wchar_t* wn = fklua_widen(name);
+    int r = wn ? _wremove(wn) : -1;
+    free(wn);
+    return r;
+}
+int fklua_rename(const char* from, const char* to) {
+    wchar_t* wf = fklua_widen(from);
+    wchar_t* wt = fklua_widen(to);
+    int r = (wf && wt) ? _wrename(wf, wt) : -1;
+    free(wf);
+    free(wt);
+    return r;
+}
+#define fopen fklua_fopen
+#define freopen fklua_freopen
+#define remove fklua_remove
+#define rename fklua_rename
+#endif
+
+#include "../third_party/lua-5.4.9/lapi.c"
+#include "../third_party/lua-5.4.9/lcode.c"
+#include "../third_party/lua-5.4.9/lctype.c"
+#include "../third_party/lua-5.4.9/ldebug.c"
+#include "../third_party/lua-5.4.9/ldo.c"
+#include "../third_party/lua-5.4.9/ldump.c"
+#include "../third_party/lua-5.4.9/lfunc.c"
+#include "../third_party/lua-5.4.9/lgc.c"
+#include "../third_party/lua-5.4.9/llex.c"
+#include "../third_party/lua-5.4.9/lmem.c"
+#include "../third_party/lua-5.4.9/lobject.c"
+#include "../third_party/lua-5.4.9/lopcodes.c"
+#include "../third_party/lua-5.4.9/lparser.c"
+#include "../third_party/lua-5.4.9/lstate.c"
+#include "../third_party/lua-5.4.9/lstring.c"
+#include "../third_party/lua-5.4.9/ltable.c"
+#include "../third_party/lua-5.4.9/ltm.c"
+#include "../third_party/lua-5.4.9/lundump.c"
+#include "../third_party/lua-5.4.9/lvm.c"
+#include "../third_party/lua-5.4.9/lzio.c"
+
+#include "../third_party/lua-5.4.9/lauxlib.c"
+#include "../third_party/lua-5.4.9/lbaselib.c"
+#include "../third_party/lua-5.4.9/lcorolib.c"
+#include "../third_party/lua-5.4.9/ldblib.c"
+#include "../third_party/lua-5.4.9/liolib.c"
+#include "../third_party/lua-5.4.9/lmathlib.c"
+#include "../third_party/lua-5.4.9/loadlib.c"
+#include "../third_party/lua-5.4.9/loslib.c"
+#include "../third_party/lua-5.4.9/lstrlib.c"
+#include "../third_party/lua-5.4.9/ltablib.c"
+#include "../third_party/lua-5.4.9/lutf8lib.c"
+#include "../third_party/lua-5.4.9/linit.c"
+
+#if !defined(_WIN32)
+FILE* fklua_fopen(const char* name, const char* mode) { return fopen(name, mode); }
+#endif
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif

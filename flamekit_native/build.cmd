@@ -20,10 +20,23 @@ if not exist "%SDK%\emf\emf.hpp" goto :nosdk
 if not exist "%OUT%" mkdir "%OUT%"
 if not exist "%~dp0obj" mkdir "%~dp0obj"
 echo Compiling %ID% ...
-cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /LD /DMOD_ID=\"%ID%\" /I"%SDK%" /Fo"%~dp0obj/" /Fe"%OUT%\%ID%.dll" "%~dp0src\*.cpp" "%~dp0src\zstddeclib.c" /link /NOLOGO user32.lib gdi32.lib winhttp.lib
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /LD /DMOD_ID=\"%ID%\" /I"%SDK%" /Fo"%~dp0obj/" /Fe"%OUT%\%ID%.dll" "%~dp0src\*.cpp" "%~dp0src\zstddeclib.c" "%~dp0src\fk_lua_all.c" /link /NOLOGO user32.lib gdi32.lib winhttp.lib
 if errorlevel 1 goto :failed
 copy /y "%~dp0mod.json" "%OUT%\mod.json" >nul
 echo BUILD OK: %OUT%\%ID%.dll
+rem (2026-12-02) the test of FlameKit's own Lua host (src\fk_lua_host.*, tests\lua_host_test.cpp), in obj\lua_host_test only;
+rem it also loads a COPY of ..\flamekit (FlameKit's Lua writes files into its own folder) to list what the host lacks
+if not exist "%~dp0tests\lua_host_test.cpp" goto :nohosttest
+if exist "%~dp0obj\lua_host_test" rmdir /s /q "%~dp0obj\lua_host_test"
+mkdir "%~dp0obj\lua_host_test\obj"
+echo Compiling lua_host_test ...
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\lua_host_test\obj/" /Fe"%~dp0obj\lua_host_test.exe" "%~dp0tests\lua_host_test.cpp" "%~dp0src\fk_lua_host.cpp" "%~dp0src\fk_lua_json.cpp" "%~dp0src\fk_lua_all.c" /link /NOLOGO
+if errorlevel 1 goto :hosttestfailed
+if exist "%~dp0..\flamekit\main.lua" xcopy "%~dp0..\flamekit" "%~dp0obj\lua_host_test\flamekit_copy\" /E /I /Q /Y >nul
+"%~dp0obj\lua_host_test.exe" "%~dp0obj\lua_host_test\scratch" "%~dp0obj\lua_host_test\flamekit_copy"
+if errorlevel 1 goto :hosttestfailed
+echo TESTS OK: lua_host_test
+:nohosttest
 rem (0.15.454) the test of EMF's own update (src\emf_update.hpp), in obj\emf_update_test only: needs both EMF packages
 if not exist "%~dp0tests\emf_update_test.cpp" goto :notest
 if not exist "%~dp0..\EMF-0.6.6\game\emf\emf_core.dll" goto :nopackages
@@ -48,6 +61,9 @@ exit /b 1
 :testfailed
 echo BUILD OK, TESTS FAILED: emf_update_test (the DLL was built; see above)
 exit /b 6
+:hosttestfailed
+echo BUILD OK, TESTS FAILED: lua_host_test (the DLL was built; see above)
+exit /b 7
 :novswhere
 echo ERROR: vswhere.exe not found. Is Visual Studio installed?
 exit /b 2
