@@ -25,6 +25,18 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   (all 107 native functions, Lua functions, hooks, messages, UI, console) even if unused today. Leave out hot reload
   and loading other mods: "there is ZERO reason to support other player mods ... I don't want to have to support
   other users mod issues. Modders can continue to use EMF if they desire".
+- STEP 3 (09:40-10:00, DLL ce4b0ba2 = coreshadow5 in claude_scratch\re): shadows for for_each_entity (FlameKit walks the
+  entity map at storage+0x148, world+0xE19708 on 1313305 in both exes, 11 uses each; compares count/sum/mixed xor of
+  the ids with EMF's walk) and local_player (client world's LocalPlayerData +0x04; client world taken from the world
+  shadow). Results: server entities SAME (39,250 and 65,701 ids), client entities SAME (17,405 ids), components SAME
+  incl. found ones (client 2M checks, 147,907 found; server 12M, 53,370 found), local player SAME, 0 DIFFERENT anywhere.
+  Switches core.shadow.entities / core.shadow.local_player.
+- LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
+  to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
+  same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
+  name every time and check md5 on the PC after every copy.
+- OWNER 09:38: EMF had Windows Defender false positives (slow, sometimes broken). Design the own loader with that in
+  mind (phase 5).
 - NEXT: client check; then shadows for for_each_entity, local_player, finding the worlds without EMF, settings, keys,
   console, write_memory, hook_program, own hook engine (sig::hook uses emf::hook_address today). Then phases 2-5 (doc).
 - RELEASE NOTE: the src folder now contains core_shadow.cpp (committed as test code, switches on). Before any release

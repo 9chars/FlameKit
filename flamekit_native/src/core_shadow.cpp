@@ -5,7 +5,7 @@
 // its OWN copy of that table (fk_core_own_api); its entries are replaced by FlameKit's own functions one at a time, each
 // first in SHADOW MODE: FlameKit computes the answer itself next to EMF's, logs the differences, and only takes over when
 // they agree. What is not replaced yet still goes to EMF, so nothing breaks in between. Switches (fk_switches.txt):
-// core.api (the own table), core.shadow (the comparisons).
+// core.api (the own table), core.shadow (the comparisons), core.shadow.singleton / .component / .entities / .local_player.
 //
 // This file, step 1: the game's WORLDS. FlameKit hooks the game's ECS sim step (signature kSimStep: one call per world
 // and tick, (storage, ticked); EMF's ENGINE_MAP 1.1, MIT) and reads the world from it: world = storage - the storage
@@ -75,6 +75,7 @@ void shadow_tick(emf::World w) {
         uint8_t k = 0xff;
         uint32_t t = 0;
         ok = read_world(emf_handle, k, t) && k == kind && t == emf_tick;
+        if (ok && kind < 3) g_seen[kind].world = emf_handle;  // (09:40) for local_player's shadow until FlameKit finds worlds itself
         ours = emf_handle;
         mine = t;
     }
@@ -152,15 +153,102 @@ void* sh_get_component(EmfWorld* world, uint32_t hash, uint32_t entity, uint64_t
     uint64_t emf_size = 0;
     void* emf = g_emf.get_component(world, hash, entity, &emf_size);
     if (size_out) *size_out = emf_size;
-    static std::atomic<uint64_t> same{0}, differ{0};
+    static std::atomic<uint64_t> same{0}, differ{0}, found{0};
     CompOut o{};
     const bool ok = world && our_component(world, hash, entity, o) && o.p == emf && (!emf || o.size == emf_size);
     const uint64_t d = ok ? differ.load() : differ.fetch_add(1) + 1;
     const uint64_t n = ok ? same.fetch_add(1) + 1 : same.load();
-    if ((!ok && d <= 20) || (ok && (n == 1 || n % 1000000 == 0)))
-        EMF_LOG(kMod, "shadow component %08x of %u: EMF %p (%llu B), FlameKit %p (%llu B): %s (same %llu, differ %llu)", hash, entity, emf,
-                (unsigned long long)emf_size, o.p, (unsigned long long)o.size, ok ? "SAME" : "DIFFERENT", (unsigned long long)n,
-                (unsigned long long)d);
+    const uint64_t f = (ok && emf) ? found.fetch_add(1) + 1 : found.load();
+    if ((!ok && d <= 20) || (ok && (n == 1 || n % 1000000 == 0)) || (ok && emf && (f == 1 || f % 1000000 == 0)))
+        EMF_LOG(kMod, "shadow component %08x of %u: EMF %p (%llu B), FlameKit %p (%llu B): %s (same %llu of which found %llu, differ %llu)",
+                hash, entity, emf, (unsigned long long)emf_size, o.p, (unsigned long long)o.size, ok ? "SAME" : "DIFFERENT",
+                (unsigned long long)n, (unsigned long long)f, (unsigned long long)d);
+    return emf;
+}
+
+// ---- step 3 (09:40): all entities and the local player, in shadow ----
+// ENTITIES (EMF's ENGINE_MAP 1.2): the entity map is a Keen hash map at storage + 0x148 (world + 0xE19708 on 1313305: 11
+// uses in both exes, 0xE17B08 on 1287369): +0x08 occupied bitset, +0x10 capacity, +0x28 u32 keys (EntityId), +0x54 count.
+// FlameKit walks it and compares the set of ids with EMF's walk (count, sum and a mixed xor: order does not matter).
+constexpr uintptr_t kEntityMapInStorage = 0x148;
+struct IdSet {
+    uint64_t n = 0, sum = 0, mix = 0;
+    void add(uint32_t id) {
+        uint32_t x = id;
+        x = ((x >> 16) ^ x) * 0x45d9f3bu;
+        x = ((x >> 16) ^ x) * 0x45d9f3bu;
+        x = (x >> 16) ^ x;
+        ++n, sum += id, mix ^= (static_cast<uint64_t>(x) << 32) | id;
+    }
+    bool operator==(const IdSet& o) const { return n == o.n && sum == o.sum && mix == o.mix; }
+};
+static bool our_entities(uintptr_t w, IdSet& out, uint32_t& counted) {
+    __try {
+        const uintptr_t m = w + g_storage_off + kEntityMapInStorage;
+        const uint64_t* bits = *reinterpret_cast<uint64_t* const*>(m + 0x08);
+        const uint64_t cap = *reinterpret_cast<const uint64_t*>(m + 0x10);
+        const uint32_t* keys = *reinterpret_cast<uint32_t* const*>(m + 0x28);
+        counted = *reinterpret_cast<const uint32_t*>(m + 0x54);
+        if (cap == 0) return true;
+        if (!bits || !keys || (cap & (cap - 1)) || cap > (1ull << 24)) return false;
+        for (uint64_t i = 0; i < cap; ++i)
+            if ((bits[i >> 6] >> (i & 63)) & 1) out.add(keys[i]);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+struct EmfWalk {
+    EmfEntityCallback cb;
+    void* user;
+    IdSet seen;
+};
+void sh_for_each_entity(EmfWorld* world, EmfEntityCallback cb, void* user) {
+    IdSet ours;
+    uint32_t counted = 0;
+    const bool read = world && our_entities(reinterpret_cast<uintptr_t>(world), ours, counted);  // before: the callback may change the world
+    EmfWalk walk{cb, user, {}};
+    g_emf.for_each_entity(world, [](uint32_t id, void* u) {
+        auto* wk = static_cast<EmfWalk*>(u);
+        wk->seen.add(id);
+        if (wk->cb) wk->cb(id, wk->user);
+    }, &walk);
+    static std::atomic<uint64_t> same{0}, differ{0}, full{0};
+    const bool ok = read && ours == walk.seen && counted == ours.n;
+    const uint64_t d = ok ? differ.load() : differ.fetch_add(1) + 1;
+    const uint64_t n = ok ? same.fetch_add(1) + 1 : same.load();
+    const uint64_t f = (ok && ours.n) ? full.fetch_add(1) + 1 : 0;  // (09:57) the non-empty walks are the real test
+    if ((!ok && d <= 20) || (ok && (n <= 3 || n % 100 == 0 || (f && f <= 5))))
+        EMF_LOG(kMod, "shadow entities: EMF %llu ids, FlameKit %llu ids (map count %u)%s: %s (same %llu, differ %llu)",
+                (unsigned long long)walk.seen.n, (unsigned long long)ours.n, counted, read ? "" : " NOT READ", ok ? "SAME" : "DIFFERENT",
+                (unsigned long long)n, (unsigned long long)d);
+}
+
+// LOCAL PLAYER (EMF's ENGINE_MAP 1.5): the client world's singleton LocalPlayerData, +0x04 = the player's EntityId. The
+// client world comes from the world shadow (EMF's handle, checked with FlameKit's offsets) until FlameKit finds worlds
+// itself. No client world (dedicated server): 0.
+static bool our_local_player(uint32_t& out) {
+    out = 0;
+    const uintptr_t cw = g_seen[2].world.load();
+    if (!cw || !g_smap) return true;
+    __try {
+        const uint8_t* lpd = static_cast<const uint8_t*>(our_singleton_raw(cw, "LocalPlayerData"));
+        out = lpd ? *reinterpret_cast<const uint32_t*>(lpd + 4) : 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+uint32_t sh_local_player() {
+    const uint32_t emf = g_emf.local_player();
+    uint32_t ours = 0;
+    const bool ok = our_local_player(ours) && ours == emf;
+    static std::atomic<uint64_t> same{0}, differ{0};
+    const uint64_t d = ok ? differ.load() : differ.fetch_add(1) + 1;
+    const uint64_t n = ok ? same.fetch_add(1) + 1 : same.load();
+    if ((!ok && d <= 20) || (ok && (n <= 3 || n % 100000 == 0)))
+        EMF_LOG(kMod, "shadow local player: EMF %u, FlameKit %u (client world %p): %s (same %llu, differ %llu)", emf, ours,
+                reinterpret_cast<void*>(g_seen[2].world.load()), ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
     return emf;
 }
 }  // namespace
@@ -197,6 +285,11 @@ void fk_core_shadow_load() {
         g_game_getcomp = reinterpret_cast<GameGetComp>(sig::addr(sig::kGetComponent));
         g_own_api.get_component = sh_get_component;
     }
-    EMF_LOG(kMod, "shadow singletons %s (map +0x%llx), shadow components %s", g_own_api.singleton == sh_singleton ? "on" : "OFF",
-            (unsigned long long)g_smap, g_own_api.get_component == sh_get_component ? "on" : "OFF");
+    // (09:40) step 3: entities (needs the storage offset) and the local player (needs the singleton map)
+    if (off_ok && !fksw::off("core.shadow.entities")) g_own_api.for_each_entity = sh_for_each_entity;
+    if (g_smap && !fksw::off("core.shadow.local_player")) g_own_api.local_player = sh_local_player;
+    EMF_LOG(kMod, "shadow singletons %s (map +0x%llx), components %s, entities %s (map storage +0x%llx), local player %s",
+            g_own_api.singleton == sh_singleton ? "on" : "OFF", (unsigned long long)g_smap,
+            g_own_api.get_component == sh_get_component ? "on" : "OFF", g_own_api.for_each_entity == sh_for_each_entity ? "on" : "OFF",
+            (unsigned long long)kEntityMapInStorage, g_own_api.local_player == sh_local_player ? "on" : "OFF");
 }
