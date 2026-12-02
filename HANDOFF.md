@@ -20,7 +20,13 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - NEW GOAL (owner 23:47): "we need to replace EMF with own own version of it". Not started; scope to be agreed with the
   owner first (the standing rule "stay on EMF 0.6.19" holds until then). Owner 23:48: "I say replace ALL of it"
   (loader, hooks, Lua host, UI, console, messaging: everything FlameKit gets from EMF). First step: an inventory of
-  every EMF function, hook, Lua call and file FlameKit uses (native + Lua), then a plan for the owner. Context: most features still off since
+  every EMF function, hook, Lua call and file FlameKit uses (native + Lua), then a plan for the owner.
+  DONE 2026-12-02 09:00-09:30: doc "Replacing EMF: what FlameKit uses and what EMF makes harder"
+  (https://claude.ai/artifact/4Cf2FxhUsBMjUsKA678eKQ): native 296 uses of 33 emf:: functions, Lua 1,034 calls to 70
+  emf.* functions (log/reply/dir/json = 567), 8 EMF parts off on 1313305 + FlameKit's input layout, 13 pain points,
+  5 phases (own game access -> own Lua host with an emf table -> the calls, broken ones first -> own server/player
+  channel -> own loader, EMF removed). Open question to the owner (doc comment): ship fixed parts early or only at the end.
+  G-Portal night 12-01/02: restart 04:11, 0 dropped chunks, 0 "Could not prune", 5 "Build zones changed". Context: most features still off since
   1313305 are EMF 0.6.19 parts whose signatures no longer match (hits, teleport, put_items, path_find, UI scope hooks,
   on_save, attribute_get, change_component).
 - OPEN for next time: nightly logs (dropped chunks, "Build zones changed", "Could not prune");
