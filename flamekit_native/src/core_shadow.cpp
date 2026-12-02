@@ -5,7 +5,7 @@
 // its OWN copy of that table (fk_core_own_api); its entries are replaced by FlameKit's own functions one at a time, each
 // first in SHADOW MODE: FlameKit computes the answer itself next to EMF's, logs the differences, and only takes over when
 // they agree. What is not replaced yet still goes to EMF, so nothing breaks in between. Switches (fk_switches.txt):
-// core.api (the own table), core.shadow (the comparisons), core.shadow.singleton / .component / .entities / .local_player.
+// core.api (the own table), core.shadow (the comparisons), core.shadow.singleton / .component / .entities / .local_player, core.worlds (own world update hook).
 //
 // This file, step 1: the game's WORLDS. FlameKit hooks the game's ECS sim step (signature kSimStep: one call per world
 // and tick, (storage, ticked); EMF's ENGINE_MAP 1.1, MIT) and reads the world from it: world = storage - the storage
@@ -47,6 +47,50 @@ uint64_t simstep_detour(void* storage, uint64_t ticked) {
     return g_simstep(storage, ticked);
 }
 
+// (10:05) step 4: FlameKit finds the worlds ITSELF. The game's world update (kWorldUpdate, "(world)": reads the tick,
+// runs the sim step, logs "[ecs%c] Stats"; called indirectly, once per world and frame on the world's own thread; 1313305
+// server 0x1406c0400, calls the sim step 0x1406cca30) is not hooked by EMF, so FlameKit hooks it: rcx = the world, kind
+// at world + storage + 8. Before the original runs, no jobs of that world run. The time of the last update says whether
+// the world is still alive (a world gone to the main menu stops updating).
+struct WorldTime {
+    std::atomic<uint64_t> ms{0};
+};
+WorldTime g_seen_ms[3];
+using WorldUpdateFn = void (*)(void* world, void* a2, void* a3, void* a4);
+WorldUpdateFn g_world_update = nullptr;
+void world_update_detour(void* world, void* a2, void* a3, void* a4) {
+    if (world && g_storage_off) {
+        const uint8_t kind = *(static_cast<const uint8_t*>(world) + g_storage_off + 8);
+        if (kind < 3) {
+            g_seen[kind].world = reinterpret_cast<uintptr_t>(world);
+            g_seen[kind].steps.fetch_add(1);
+            g_seen_ms[kind].ms = GetTickCount64();
+        }
+    }
+    g_world_update(world, a2, a3, a4);
+}
+// (10:10) the dedicated server ticks its world through the game's "world step" (kWorldStep, "(world)"), not the world
+// update: both are hooked, both note the world the same way.
+WorldUpdateFn g_world_step = nullptr;
+void world_step_detour(void* world, void* a2, void* a3, void* a4) {
+    if (world && g_storage_off) {
+        const uint8_t kind = *(static_cast<const uint8_t*>(world) + g_storage_off + 8);
+        if (kind < 3) {
+            g_seen[kind].world = reinterpret_cast<uintptr_t>(world);
+            g_seen[kind].steps.fetch_add(1);
+            g_seen_ms[kind].ms = GetTickCount64();
+        }
+    }
+    g_world_step(world, a2, a3, a4);
+}
+bool g_own_worlds = false;  // true when the world update and world step hooks are in
+// The world of a kind if it updated in the last 2 s, else 0.
+uintptr_t live_world(uint8_t kind) {
+    if (kind >= 3) return 0;
+    if (g_own_worlds && GetTickCount64() - g_seen_ms[kind].ms.load() > 2000) return 0;
+    return g_seen[kind].world.load();
+}
+
 uint32_t our_tick(uintptr_t world) { return (world && g_tick_off) ? *reinterpret_cast<const uint32_t*>(world + g_tick_off) : 0; }
 
 // (09:14) While EMF runs, EMF's own hook sits on the sim step ("sim step hooked" in its log), so kSimStep is neither
@@ -67,11 +111,11 @@ void shadow_tick(emf::World w) {
     const uint64_t n = calls.fetch_add(1) + 1;
     const uint8_t kind = w.kind();
     const uintptr_t emf_handle = reinterpret_cast<uintptr_t>(w.raw());
-    uintptr_t ours = kind < 3 ? g_seen[kind].world.load() : 0;
+    uintptr_t ours = live_world(kind);
     const uint32_t emf_tick = w.tick();
     uint32_t mine = our_tick(ours);
-    bool ok = ours != 0 && emf_tick == mine;
-    if (!ours && emf_handle) {  // no sim step hook (EMF holds it): the handle read with FlameKit's offsets
+    bool ok = ours != 0 && ours == emf_handle && emf_tick == mine;
+    if (!g_own_worlds && !ours && emf_handle) {  // no sim step hook (EMF holds it): the handle read with FlameKit's offsets
         uint8_t k = 0xff;
         uint32_t t = 0;
         ok = read_world(emf_handle, k, t) && k == kind && t == emf_tick;
@@ -82,7 +126,7 @@ void shadow_tick(emf::World w) {
     (ok ? same : differ).fetch_add(1);
     static std::atomic<int> said{0};
     if (said.fetch_add(1) < 6 || n % 3600 == 0 || (!ok && differ.load() <= 20))
-        EMF_LOG(kMod, "shadow worlds: kind %u | EMF handle %p tick %u | FlameKit world %p tick %u (sim steps %u) | %s (same %llu, differ %llu)",
+        EMF_LOG(kMod, "shadow worlds: kind %u | EMF handle %p tick %u | FlameKit world %p tick %u (updates %u) | %s (same %llu, differ %llu)",
                 kind, reinterpret_cast<void*>(emf_handle), emf_tick, reinterpret_cast<void*>(ours), mine,
                 kind < 3 ? g_seen[kind].steps.load() : 0u, ok ? "SAME" : "DIFFERENT", (unsigned long long)same.load(),
                 (unsigned long long)differ.load());
@@ -229,7 +273,7 @@ void sh_for_each_entity(EmfWorld* world, EmfEntityCallback cb, void* user) {
 // itself. No client world (dedicated server): 0.
 static bool our_local_player(uint32_t& out) {
     out = 0;
-    const uintptr_t cw = g_seen[2].world.load();
+    const uintptr_t cw = live_world(2);
     if (!cw || !g_smap) return true;
     __try {
         const uint8_t* lpd = static_cast<const uint8_t*>(our_singleton_raw(cw, "LocalPlayerData"));
@@ -248,7 +292,7 @@ uint32_t sh_local_player() {
     const uint64_t n = ok ? same.fetch_add(1) + 1 : same.load();
     if ((!ok && d <= 20) || (ok && (n <= 3 || n % 100000 == 0)))
         EMF_LOG(kMod, "shadow local player: EMF %u, FlameKit %u (client world %p): %s (same %llu, differ %llu)", emf, ours,
-                reinterpret_cast<void*>(g_seen[2].world.load()), ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+                reinterpret_cast<void*>(live_world(2)), ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
     return emf;
 }
 }  // namespace
@@ -269,9 +313,17 @@ void fk_core_shadow_load() {
     g_tick_off = static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 0));
     const bool off_ok = sig::ok(sig::kGetComponent) && sig::ok(sig::kWorldUpdate) && g_storage_off == static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 1));
     const bool hooked = off_ok && sig::hook(sig::kSimStep, reinterpret_cast<void*>(&simstep_detour), reinterpret_cast<void**>(&g_simstep));
-    EMF_LOG(kMod, "own EMF table: %s; shadow worlds: storage +0x%llx, tick +0x%llx (%s), sim step hook %s",
+    // (10:05) step 4: the world update hook (core.worlds): FlameKit's own way to the worlds
+    bool wu = false, ws = false;
+    if (off_ok && !fksw::off("core.worlds")) {
+        wu = sig::hook(sig::kWorldUpdate, reinterpret_cast<void*>(&world_update_detour), reinterpret_cast<void**>(&g_world_update));
+        ws = sig::hook(sig::kWorldStep, reinterpret_cast<void*>(&world_step_detour), reinterpret_cast<void**>(&g_world_step));
+    }
+    g_own_worlds = wu && ws;
+    EMF_LOG(kMod, "own EMF table: %s; shadow worlds: storage +0x%llx, tick +0x%llx (%s), sim step hook %s, world update hook %s, world step hook %s",
             emf::api() == &g_own_api ? "ON" : "off", (unsigned long long)g_storage_off, (unsigned long long)g_tick_off,
-            off_ok ? "agree" : "NOT agreeing", hooked ? "installed" : "NOT installed");
+            off_ok ? "agree" : "NOT agreeing", hooked ? "installed" : "NOT installed", wu ? "installed" : "NOT installed",
+            ws ? "installed" : "NOT installed");
     if (off_ok) emf::on_tick(shadow_tick);  // (09:14) with or without the sim step hook
     if (emf::api() != &g_own_api) return;  // the shadows below sit in FlameKit's own table
     // (09:20) step 2: singletons and components

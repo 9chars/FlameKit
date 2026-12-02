@@ -144,6 +144,11 @@ FK_SIG(kGetComponent, kBoth, "getComponent (world storage offset)",
        "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D BA [C0 79 E1 00] 44 89", 0, false)
 FK_SIG(kWorldUpdate, kBoth, "world update (tick offset)",
        "40 53 55 56 57 41 56 48 83 EC 50 8B A9 [9C 7E E1 00] 48 8D 99 [C0 79 E1 00]", 0, false)
+// (2026-12-02 10:10) the other caller of the sim step: "(world)": if world+0 == 2 and the byte at world + C == 0, runs the
+// sim step on world + storage (1313305: server 0x1406cc960, client 0x140a32be0, same bytes; C = 0x15F71CC). The dedicated
+// server ticks its world through this one, not through kWorldUpdate (seen 10:04: the world update hook saw 0 updates).
+FK_SIG(kWorldStep, kBoth, "world step (own world discovery)",
+       "40 53 57 48 83 EC 38 80 39 02 48 8B F9 0F 94 C0 33 D2 38 91 [CC 71 5F 01] 0F B6 C0 0F 44 D0 84 D2", 0, false)
 // (2026-12-02 09:20) the singleton map's place in the world, from registerSingleton (0x1409e8ef0 in 1313305): mov r9,[rdi+map+0x10];
 // cmp [rdi+map+0x54],esi; je; mov r11,[rdi+map+0x08] (map = 0x7462F8 in 1269579, 1287369 and 1313305)
 FK_SIG(kSingletonMap, kBoth, "singleton map (own game access)",
