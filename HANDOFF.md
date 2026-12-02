@@ -2,7 +2,31 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 16:20 NEXT JOB: FLAMEKIT'S OWN HIT HOOK, ATTRIBUTES AND ITEM TAKING (newest; read first)
+## 2026-12-02 16:45 PART 1: FLAMEKIT'S OWN HIT RULES (newest; read first. BUILT, NOT INSTALLED)
+- Owner 16:17 "continue". RE (1313305 server; tools/re): applyHitToEntity = 0x140194190 (EMF's own function pattern,
+  also in the game exe at file 0x3f4250), called by the program impact_hit_conclusion (descriptor 0x141376550:
+  update 0x140199010; other_write Health, Mana, DynamicOnDestroy, Stamina; events out HitEvent, NoiseEvent). Its 4th
+  argument is a keen::ecs::HitCandidate (reflected, 336 bytes): the code reads targetId +148, flags +152, range +184,
+  healthChange +188, staminaChange +192, noiseRange +204, impactId +212, hitReaction +224, pushBackForce +226,
+  candidateType +324, sendHitEvent +332. healthChange < 0 = damage (a destructible: min(health + change, health); an
+  actor: the change goes to the attribute code with attribute 0x8EB84995 = EMF_ATTR_HEALTH: AttrFind = 0x1409a3170,
+  the add = 0x1401939f0 - for PART 2). flags = keen::ecs::HitEventFlags (bit 0 blocked, 1 parried, 3 crit, 5 backstab,
+  6 weakspot, 13 killing blow, 14 healing) = EMF's flag bits.
+- New src/core_hits.cpp/.hpp: FlameKit's own hook (fkhook) on applyHitToEntity (game_sigs.inc kApplyHit = EMF's
+  pattern); HitCandidate fields by NAME from the reflection; installed only if the function reads healthChange at that
+  offset (41 8B B5 <off>); "off core.hits" turns it off. Rules as lua.md: from/to (entity, players = ids 1..0x3FF,
+  objects = Destructible without CombatFlags, creatures), crit/backstab/weakspot, types (DamageTypeNew bits), attack
+  (AttackCategory bits), healing, cancel (the original is not called), scale, add, min_health (Health storage slot 0
+  of the part, else the actor). Once per hit (the same HitCandidate passed up a target of parts keeps its decision).
+  The first 6 hits are logged once: "hits (check): ... healthChange ..." (check the sign live).
+- Lua: emf.hit_rule parses every field with lua.dll's texts and calls Backend::hit_rule_add (core_lua.cpp ->
+  fkhits::add); kinds: a rule without "hit" (fall/shroud/cold/drowning only) is refused (nil, said once: PART 2);
+  "all" works for entity hits now (said once). fkhits::install() runs in fk_lua_host_load before the Lua.
+- Tests: lua_host_test 162 (container) / 163 (PC). PC build 16:44: BUILD OK, no new warnings. DLL
+  59302caaf64a22be9a9c9108dbf787a9. TEST LIVE: Invincible Mode (monster hits cancelled), the damage bonus, the
+  "hits before they land: ON" and "hits (check)" lines.
+
+## 2026-12-02 16:20 NEXT JOB: FLAMEKIT'S OWN HIT HOOK, ATTRIBUTES AND ITEM TAKING (read after the section above)
 - 16:10 owner "go ahead": DLL 6c875923 installed on both (backups .0a6a_before_emftick_1611), restarted 16:12.
   RESULT 16:14:53: companions spawn at the join again ("roster: Poop Eater spawned as 43493", "Skull Smasher ... 43494"):
   the host's tick on EMF's own on_tick works.

@@ -111,6 +111,16 @@ struct ItemsRequest {  // EMF's EmfItemsRequest (put_items_ex / take_items)
     bool exact = false;
 };
 
+struct HitRule {  // emf.hit_rule (lua.md "Hits"): who: 0 any, 1 an entity, 2 players, 3 creatures, 4 objects
+    int from = 0, to = 0;
+    uint32_t from_id = 0, to_id = 0;
+    bool crit = false, backstab = false, weakspot = false, healing = false, cancel = false;
+    uint16_t types = 0;   // DamageTypeNew bits (0 any)
+    uint8_t attacks = 0;  // AttackCategory bits (0 any)
+    double scale = 1.0;
+    int64_t add = 0, min_health = -1;
+};
+
 // What the host needs from the rest of FlameKit Native. Called with the host's lock held (one Lua call at a time).
 class Backend {
 public:
@@ -189,6 +199,9 @@ public:
     virtual bool time_of_day(uintptr_t /*world*/, double* /*hours*/) { return false; }
     virtual bool attribute_add(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int32_t /*delta*/) { return false; }
     virtual bool damage(uintptr_t /*world*/, uint32_t /*attacker*/, uint32_t /*target*/, int32_t /*amount*/) { return false; }
+    // a rule for entity hits before they land: its id, 0 when refused (FlameKit's hook is not there)
+    virtual uint32_t hit_rule_add(const HitRule& /*r*/) { return 0; }
+    virtual bool hit_rule_remove(uint32_t /*id*/) { return false; }
 
     // the game's own "E <verb>" prompt on an entity of the server world (EMF v25); a press comes back as
     // Host::offer_used(world, player, entity). verb: a loca id (0 = Use); sequence: 0 touch, 1 button; flags: 1 low

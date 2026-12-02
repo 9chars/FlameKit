@@ -33,6 +33,7 @@
 #include "emf/emf.hpp"
 #include "emf/keys.hpp"
 #include "emf/storage.hpp"
+#include "core_hits.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
 
@@ -532,6 +533,25 @@ public:
         wh.user = reinterpret_cast<void*>(token);
         return emf::api()->wheel_open(&wh);
     }
+    uint32_t hit_rule_add(const fklua::HitRule& h) override {  // FlameKit's own hook (core_hits.cpp)
+        fkhits::Rule r;
+        r.from = h.from;
+        r.to = h.to;
+        r.from_id = h.from_id;
+        r.to_id = h.to_id;
+        r.crit = h.crit;
+        r.backstab = h.backstab;
+        r.weakspot = h.weakspot;
+        r.healing = h.healing;
+        r.types = h.types;
+        r.attacks = h.attacks;
+        r.cancel = h.cancel;
+        r.scale = h.scale;
+        r.add = h.add;
+        r.min_health = h.min_health;
+        return fkhits::add(r);
+    }
+    bool hit_rule_remove(uint32_t id) override { return fkhits::remove(id); }
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);
@@ -563,6 +583,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fklua::Options o;
     o.mod_dir = utf8(dir);
     g_host = new fklua::Host(g_backend, o);
+    fkhits::install();  // hits before they land (emf.hit_rule): FlameKit's own hook, before the Lua adds its rules
     // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
     g_world_file.attach();
     if (FK_HAS(on_player))

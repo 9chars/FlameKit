@@ -7,8 +7,7 @@
 //   emf.take(world, entity, item, count [, fn] [, {slot, exact}])
 //   emf.tell(world, id, text [, {system = true}]) / emf.time_of_day([world])
 //   emf.attribute_add(world, id, attr, delta) / emf.damage(world, attacker, target, amount)
-//   emf.hit_rule{...} / emf.hit_rule_remove(id): refused for now (nil / false, said once), as EMF does on game builds
-//   where its hook before hits is off
+//   emf.hit_rule{...} / emf.hit_rule_remove(id): entity hits through FlameKit's own hook (core_hits.cpp)
 // First live test (2026-12-02 14:43-14:47): without these the Auto Junk List showed nothing (no item names) and junk
 // was never taken out, and companions were not spawned.
 #include <cmath>
@@ -350,16 +349,105 @@ int l_damage(lua_State* L) {  // damage(world, attacker, target, amount): true /
     lua_pushboolean(L, impl(L)->be.damage(w, a, t, static_cast<int32_t>(n)));
     return 1;
 }
-int l_hit_rule(lua_State* L) {  // refused: nil (lua.md: "nil when refused (the log says why)")
+// who a rule is from / for: an entity id, "players", "creatures" or "objects" (lua.dll's texts)
+void rule_who(lua_State* L, int idx, const char* key, int* who, uint32_t* id) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        if (!lua_isinteger(L, idx) || lua_tointeger(L, idx) <= 0 || lua_tointeger(L, idx) > 0xffffffffll)
+            luaL_error(L, "emf.hit_rule: %s = %s is not an entity id", key, lua_tostring(L, idx));
+        *who = 1;
+        *id = static_cast<uint32_t>(lua_tointeger(L, idx));
+        return;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        const char* v = lua_tostring(L, idx);
+        if (std::strcmp(v, "players") == 0) *who = 2;
+        else if (std::strcmp(v, "creatures") == 0) *who = 3;
+        else if (std::strcmp(v, "objects") == 0) *who = 4;
+        else luaL_error(L, "emf.hit_rule: %s = '%s': use an entity id, 'players', 'creatures' or 'objects'", key, v);
+        return;
+    }
+    luaL_error(L, "emf.hit_rule: %s must be an entity id or 'players', 'creatures' or 'objects'", key);
+}
+// a name or a list of names into bits (names[i] = bit i; "" = no bit)
+uint32_t rule_names(lua_State* L, int idx, const char* key, const char* const* names, int n) {
+    auto one = [&](const char* v) -> uint32_t {
+        for (int i = 0; i < n; ++i)
+            if (names[i][0] && std::strcmp(names[i], v) == 0) return 1u << i;
+        return static_cast<uint32_t>(luaL_error(L, "emf.hit_rule: %s has no '%s'", key, v));
+    };
+    if (lua_type(L, idx) == LUA_TSTRING) return one(lua_tostring(L, idx));
+    if (!lua_istable(L, idx)) return static_cast<uint32_t>(luaL_error(L, "emf.hit_rule: %s takes a name or a list of names", key));
+    uint32_t bits = 0;
+    const lua_Integer len = static_cast<lua_Integer>(lua_rawlen(L, idx));
+    if (len == 0) luaL_error(L, "emf.hit_rule: %s takes a list of names", key);
+    for (lua_Integer i = 1; i <= len; ++i) {
+        lua_rawgeti(L, idx, i);
+        if (lua_type(L, -1) != LUA_TSTRING) luaL_error(L, "emf.hit_rule: %s takes names", key);
+        bits |= one(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    }
+    return bits;
+}
+int l_hit_rule(lua_State* L) {  // hit_rule{...}: its id, or nil when refused (the log says why)
     luaL_checktype(L, 1, LUA_TTABLE);
-    note_missing(impl(L), "emf.hit_rule: refused (nil): hit rules are not in FlameKit's Lua host yet (EMF refuses them on this "
-                          "game build too: its hook before hits is off)");
+    HitRule r;
+    static const char* const kTypes[] = {"cut", "pierce", "blunt", "fire", "ice", "shroud", "lightning", "", "poison", "wood", "stone", "metal", "explosion"};
+    static const char* const kAttacks[] = {"melee", "ranged", "magic", "tool", "other", "aoe", "skillshot"};
+    static const char* const kKinds[] = {"hit", "fall", "shroud", "cold", "drowning"};
+    uint32_t kinds = 1;  // without kinds: entity hits only
     lua_pushnil(L);
+    while (lua_next(L, 1)) {
+        const int v = lua_gettop(L);
+        const char* k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+        auto flag = [&]() { return lua_toboolean(L, v) != 0; };
+        if (std::strcmp(k, "from") == 0) rule_who(L, v, "from", &r.from, &r.from_id);
+        else if (std::strcmp(k, "to") == 0) rule_who(L, v, "to", &r.to, &r.to_id);
+        else if (std::strcmp(k, "crit") == 0) r.crit = flag();
+        else if (std::strcmp(k, "backstab") == 0) r.backstab = flag();
+        else if (std::strcmp(k, "weakspot") == 0) r.weakspot = flag();
+        else if (std::strcmp(k, "healing") == 0) r.healing = flag();
+        else if (std::strcmp(k, "cancel") == 0) r.cancel = flag();
+        else if (std::strcmp(k, "types") == 0) r.types = static_cast<uint16_t>(rule_names(L, v, "types", kTypes, 13));
+        else if (std::strcmp(k, "attack") == 0) r.attacks = static_cast<uint8_t>(rule_names(L, v, "attack", kAttacks, 7));
+        else if (std::strcmp(k, "kinds") == 0) {
+            if (lua_type(L, v) == LUA_TSTRING && std::strcmp(lua_tostring(L, v), "all") == 0) kinds = 0x1f;
+            else kinds = rule_names(L, v, "kinds", kKinds, 5);
+        } else if (std::strcmp(k, "scale") == 0) {
+            r.scale = luaL_checknumber(L, v);
+            if (!std::isfinite(r.scale) || r.scale < 0) return luaL_error(L, "emf.hit_rule: scale must be 0 or more");
+        } else if (std::strcmp(k, "add") == 0) {
+            r.add = luaL_checkinteger(L, v);
+            if (r.add < INT32_MIN || r.add > INT32_MAX) return luaL_error(L, "emf.hit_rule: add must be -2147483648 to 2147483647");
+        } else if (std::strcmp(k, "min_health") == 0) {
+            r.min_health = luaL_checkinteger(L, v);
+            if (r.min_health < 0 || r.min_health > INT32_MAX) return luaL_error(L, "emf.hit_rule: min_health must be 0 to 2147483647");
+        } else {
+            return luaL_error(L, "emf.hit_rule: unknown field '%s' (from, to, crit, backstab, weakspot, types, attack, healing, scale, add, "
+                                 "min_health, cancel)", k);
+        }
+        lua_settop(L, v - 1);
+    }
+    Host::Impl* I = impl(L);
+    if (!(kinds & 1)) {  // fall, shroud, cold, drowning only
+        note_missing(I, "emf.hit_rule: fall, shroud, cold and drowning are not in FlameKit yet (such a rule is refused: nil)");
+        lua_pushnil(L);
+        return 1;
+    }
+    if (kinds & ~1u)
+        note_missing(I, "emf.hit_rule: a rule with kinds beyond \"hit\" works for entity hits only so far (fall, shroud, cold and "
+                        "drowning are not in FlameKit yet)");
+    const uint32_t id = I->be.hit_rule_add(r);
+    if (!id) {
+        note_missing(I, "emf.hit_rule: refused (nil): FlameKit's hook before hits is not there (see \"hits before they land\" in the log)");
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, id);
     return 1;
 }
-int l_hit_rule_remove(lua_State* L) {  // only the script's own rules: none
-    luaL_checkany(L, 1);
-    lua_pushboolean(L, 0);
+int l_hit_rule_remove(lua_State* L) {  // hit_rule_remove(id): true for one of the script's rules
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    lua_pushboolean(L, id > 0 && id <= 0xffffffffll && impl(L)->be.hit_rule_remove(static_cast<uint32_t>(id)));
     return 1;
 }
 

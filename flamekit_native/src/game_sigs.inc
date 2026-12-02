@@ -153,3 +153,11 @@ FK_SIG(kWorldStep, kBoth, "world step (own world discovery)",
 // cmp [rdi+map+0x54],esi; je; mov r11,[rdi+map+0x08] (map = 0x7462F8 in 1269579, 1287369 and 1313305)
 FK_SIG(kSingletonMap, kBoth, "singleton map (own game access)",
        "4C 8B 8F [08 63 74 00] 39 B7 [4C 63 74 00] 74 ?? 4C 8B 9F [00 63 74 00]", 0, false)
+
+// ---- (2026-12-02 16:30) hits before they land (core_hits.cpp: FlameKit's own EMF hit rules) ----
+// applyHitToEntity(ctx, ?, accessors, keen::ecs::HitCandidate*): called by the program impact_hit_conclusion (3 call
+// sites in 1313305: 0x140199ce9, ...fbe, ...1f0). EMF 0.6.19's own function pattern (it still matches on 1313305, server
+// 0x140194190, game file 0x3f4250; EMF's CALL-SITE pattern no longer does: the caller's frame moved).
+FK_SIG(kApplyHit, kBoth, "apply hit to entity (hit rules)",
+       "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D AC 24 78 FF FF FF 48 81 EC 88 01 00 00 49 8B 38 "
+       "4C 8B E1 49 8B 48 38 4D 8B E9 48 89 7C 24 60 4D 8B F8 4C 8B F2 E8 ?? ?? ?? ?? 84 C0 75 ?? 0F 10 05 ?? ?? ?? ?? 45 33 C9", 0, false)
