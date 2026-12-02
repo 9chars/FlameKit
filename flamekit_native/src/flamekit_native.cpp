@@ -503,12 +503,52 @@ bool peek(uint64_t at, void* into, size_t bytes) {
 // near the player, so the ones seen are remembered until the game closes.
 void read_custom_names(emf::World w, std::unordered_map<uint64_t, std::string>& names) {
     const uint64_t sys = reinterpret_cast<uint64_t>(w.singleton("CustomPlayerStringsSystem"));
+    if (!sys) return;
+    // these reads do not wait for g_layouts_ok (off on every build but 1287369): every entry proves itself (its text
+    // pointer points at its own +0x38), so a moved layout gives no names rather than wrong ones
+    auto peek_checked = [](uint64_t at_, void* into, size_t bytes) {
+        SIZE_T got = 0;
+        return at_ > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at_), into, bytes, &got) && got == bytes;
+    };
+    // (2026-12-02, owner: the flame altar names are gone from the minimap) a game update can move the pool's place in
+    // the system: {u32 size; ...; pointer} is looked for in its first 0x800 bytes (an entry that points its text at
+    // its own +0x38 proves it), +0x1e0 first. Said in the log when it is found somewhere else, or not at all.
+    static int64_t at = -1;   // the size's offset found (the pointer 8 bytes after it); -2: looked, not found
+    static int looks = 0;
+    auto pool_at = [&](uint64_t off, uint32_t* cap, uint64_t* pool) {
+        if (!peek_checked(sys + off, cap, 4) || !peek_checked(sys + off + 8, pool, 8)) return false;
+        if (*cap == 0 || *cap > 8192 || *pool < sys || *pool > sys + 0x4000) return false;
+        for (uint32_t i = 0; i < *cap && i < 64; ++i) {  // one real entry proves it
+            uint64_t key = 0, text = 0;
+            if (!peek_checked(*pool + uint64_t(i) * 0x140 + 0x10, &key, 8) || !peek_checked(*pool + uint64_t(i) * 0x140 + 0x18, &text, 8)) return false;
+            if (key && text == *pool + uint64_t(i) * 0x140 + 0x38) return true;
+        }
+        return false;
+    };
     uint32_t capacity = 0;
     uint64_t pool = 0;
-    if (!sys || !peek(sys + 0x1e0, &capacity, 4) || !peek(sys + 0x1e8, &pool, 8)) return;
+    if (at < 0 && looks < 20) {  // until found (the pool may be empty early on): at most 20 looks
+        ++looks;
+        if (pool_at(0x1e0, &capacity, &pool)) {
+            at = 0x1e0;
+        } else {
+            for (uint64_t off = 0; off < 0x800; off += 8)
+                if (pool_at(off, &capacity, &pool)) {
+                    at = static_cast<int64_t>(off);
+                    EMF_LOG(kMod, "minimap: the names players gave things are at CustomPlayerStringsSystem +0x%llx now (was +0x1e0)",
+                            static_cast<unsigned long long>(off));
+                    break;
+                }
+            if (at < 0 && looks == 20)
+                EMF_LOG(kMod, "minimap: the names players gave things (flame altars, chests) were NOT found in CustomPlayerStringsSystem "
+                              "(a game update moved them?): no names on the minimap");
+        }
+    }
+    if (at < 0) return;
+    if (!peek_checked(sys + at, &capacity, 4) || !peek_checked(sys + at + 8, &pool, 8)) return;
     if (capacity == 0 || capacity > 8192 || pool < sys || pool > sys + 0x4000) return;
     std::vector<uint8_t> all(static_cast<size_t>(capacity) * 0x140);
-    if (!peek(pool, all.data(), all.size())) return;
+    if (!peek_checked(pool, all.data(), all.size())) return;
     for (uint32_t i = 0; i < capacity; ++i) {
         const uint8_t* e = &all[static_cast<size_t>(i) * 0x140];
         uint64_t key, text, length;
@@ -3151,6 +3191,7 @@ struct PartyLayer : PinnedLayer {
     struct Member {
         bool you = false;
         int hp = -1, hp_max = -1, mana = -1, mana_max = -1, level = -1;
+        int stamina = -1, stamina_max = -1;  // (2026-12-02) the "s" line under the player
         float x = -1, z = -1;  // where (metres, x east, z north); -1: not known
         std::string name;
         std::wstring where;    // the location line, made when the list is read
@@ -3161,7 +3202,7 @@ struct PartyLayer : PinnedLayer {
     std::vector<Member> members;
     bool server = false;  // the list came from FlameKit's server half (else: what this game knows itself)
     uint64_t stamp = 0, next_read = 0;
-    static constexpr int kRow = 76;
+    static constexpr int kRow = 88;  // (2026-12-02) 76 + the stamina bar
     // the buffs (since 0.15.52 on the name line, behind the name; 0.15.54: 30 px, the time left inside, the tile 10 px
     // taller while that player has buffs): a badge per buff (the game's icon on its slot's colour), as many as fit
     // before the level; the last one says "+N" when there are more. Name, kind and exact time in the tooltip.
@@ -3268,6 +3309,10 @@ struct PartyLayer : PinnedLayer {
             }
             if (std::strncmp(line, "source ", 7) == 0) {
                 from_server = std::strcmp(line + 7, "server") == 0;
+                continue;
+            }
+            if (line[0] == 's' && line[1] == '\t') {  // (2026-12-02, owner) the stamina of the player above: now, maximum
+                if (!list.empty()) sscanf_s(line + 2, "%d\t%d", &list.back().stamina, &list.back().stamina_max);
                 continue;
             }
             if (line[0] == 'b' && line[1] == '\t') {  // a buff of the player above (since 0.15.49)
@@ -3455,7 +3500,7 @@ struct PartyLayer : PinnedLayer {
             const bool tracked = !g_tracked.empty() && m.name == g_tracked;
             const bool down = m.hp == 0 && m.hp_max > 0;
             if (tracked) {  // followed on the minimap: a gold frame
-                // the mana bar ends at y + 71: the bottom line one pixel under it (y + 73), as the top line is above the name
+                // the stamina bar ends at y + 84: the bottom line one pixel under it (kRow 88 - 3), as the top line is above the name
                 box(3, y - 2, width - 3, y - 1, 255, 214, 90, 1.0f);
                 box(3, y + mh - 3, width - 3, y + mh - 2, 255, 214, 90, 1.0f);
                 box(3, y - 2, 4, y + mh - 2, 255, 214, 90, 1.0f);
@@ -3522,6 +3567,7 @@ struct PartyLayer : PinnedLayer {
             if (!m.where.empty()) little.draw(canvas, 30, y + 23 + extra, m.where, 170, 175, 185);  // where they are
             bar(10, y + 42 + extra, width - 20, 16, m.hp, m.hp_max, 120, 200, 110);       // health: green
             bar(10, y + 60 + extra, width - 20, 12, m.mana, m.mana_max, 80, 150, 225);    // mana: blue, thinner
+            bar(10, y + 74 + extra, width - 20, 10, m.stamina, m.stamina_max, 215, 70, 60);  // (2026-12-02, owner) stamina: red
             y += mh;
         }
         if (!tip.empty()) {  // the tooltip of the badge under the pointer: name, kind and time left (or the "+N" list)

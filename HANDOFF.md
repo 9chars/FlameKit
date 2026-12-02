@@ -2,7 +2,27 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 15:12 STEP 6 INSTALLED AND TESTED (newest; read first)
+## 2026-12-02 15:50 STAMINA BAR, ALTAR NAMES (newest; read first. BUILT, NOT INSTALLED)
+- Owner 15:41-15:46: party HP and mana shown; Fast Dive, Glider Sprint, Super B Jump work again; flame altar names
+  still missing on the minimap; FlameKit's new blocks / ground materials have no icon in the junk list (owner: probably
+  broken before); owner 15:42: "add the stamina (red) bar".
+- Stamina: features/party.lua sends "s\t<now>\t<max>" after each "p" line (an older DLL skips it); the host's
+  emf.attribute "stamina" / "max_stamina" (and health / max_health) fall back to the server's Stamina / Health
+  dataStorage (slot 0 / slot 7; Stamina's maximum slot is a GUESS, storage_pair logs the slots while they change);
+  PartyLayer: Member.stamina, the "s" line, a red bar (10 px) under the mana bar, kRow 76 -> 88. lua_data_test 61/61.
+- Altar names: the client log says "game build 0 (not known to EMF): FlameKit's own memory reads are OFF (they were
+  found on build 1287369)" - g_layouts_ok gates peek(), so since the game update the minimap has had no altar names,
+  no own markers and no quest marks (NOT the Lua host). read_custom_names now reads without that gate (every entry
+  proves itself: its text pointer = its own +0x38) and looks for the pool's {size, pointer} in the first 0x800 bytes
+  of CustomPlayerStringsSystem if +0x1e0 does not hold it (logged once where; or "NOT found" after 20 looks). Own
+  markers and quest marks stay off until their layouts are checked on 1313305.
+- Junk list icons of FlameKit's own items: WindowLayer::picture draws only icons found in the game's data files by
+  the item's GUID; FlameKit's blocks / ground materials are not in them (their pictures are in block_icons.h for the
+  game's own UI). Not done: a next task (use custom_blocks' kIcons for FlameKit items in the panel).
+- Built 15:49: DLL 7a39a5ccc39846c9d1f2b06d58cd09c5 (stamina bar, altar names, + everything of step 6d);
+  party.lua 189e0c2a in the work folder only.
+
+## 2026-12-02 15:12 STEP 6 INSTALLED AND TESTED (read after the section above)
 - Owner 15:01 "yes": serverstop 15:01:24 (world saved), DLL 6457a5ec installed on server and game (backups
   flamekit_native.dll.bb57_before_step6_1502 on both), serverstart 15:05:23. "on lua_host" still on both sides.
 - Works now: Auto Junk List shows items again (owner 15:09; ui_list.dat 97 lines), level in the party list (50, from

@@ -533,19 +533,32 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
                 lua_pushinteger(L, static_cast<lua_Integer>(lv));
                 return 1;
             }
-            lua_pushnil(L);
-            return 1;
+            if (std::strcmp(s.name, "level") == 0) {
+                lua_pushnil(L);
+                return 1;
+            }
+            break;  // health, stamina: the server's attribute storage below
         }
         lua_pushinteger(L, static_cast<lua_Integer>(v));
         return 1;
     }
-    if (attr && (std::strcmp(attr, "mana") == 0 || std::strcmp(attr, "max_mana") == 0)) {
-        // the server's own Mana. A player (15:22): [483,483,80,800,500,0,420,63] at full mana: slot 0 now, slot 1 the
-        // maximum (a guess: the slots are logged while they change, to confirm)
-        int64_t c = 0, m = 0;
-        if (storage_pair(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 0, 1, &c, &m)) {
-            lua_pushinteger(L, static_cast<lua_Integer>(attr[0] == 'm' && attr[1] == 'a' && attr[2] == 'x' ? m : c));
-            return 1;
+    if (attr) {
+        // the server's own attribute storage (a player on 1313305 has no NetworkHealth / NetworkStamina): Health and
+        // Stamina slot 0 now, slot 7 the maximum (Health at full: [2605,0,1400,1205,0,800,104,2605]); Mana slot 0 /
+        // slot 1 (at full: [483,483,80,800,500,0,420,63]). Stamina's and Mana's maximum slots are guesses: storage_pair
+        // logs the slots while they change
+        struct St { const char* now; const char* max; const char* type; uint32_t cs, ms; };
+        static const St kSt[] = {{"health", "max_health", "keen::ecs::Health", 0, 7},
+                                 {"stamina", "max_stamina", "keen::ecs::Stamina", 0, 7},
+                                 {"mana", "max_mana", "keen::ecs::Mana", 0, 1}};
+        for (const St& st : kSt) {
+            const bool is_max = std::strcmp(attr, st.max) == 0;
+            if (!is_max && std::strcmp(attr, st.now) != 0) continue;
+            int64_t c = 0, m = 0;
+            if (storage_pair(L, w, static_cast<uint32_t>(id), st.type, st.cs, st.ms, &c, &m)) {
+                lua_pushinteger(L, static_cast<lua_Integer>(is_max ? m : c));
+                return 1;
+            }
         }
     }
     {

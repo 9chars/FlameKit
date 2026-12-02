@@ -264,6 +264,12 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
         CHECK(tick_r("local c, m = emf.health(world, 7) return c .. '/' .. m") == "2400/2605", "emf.health: the server's Health (slot 0 / slot 7)");
         CHECK(tick_r("return emf.attribute(world, 7, 'mana') .. '/' .. emf.attribute(world, 7, 'max_mana')") == "300/483", "mana: slot 0 / slot 1");
         CHECK(be.logged("keen::ecs::Health of entity 7: [2400,0,1400,1205,0,800,104,2605]"), "the slots logged");
+        static Comp pst = make("Stamina");
+        const int32_t ss[8] = {90, 0, 100, 20, 0, 0, 0, 120};
+        std::memcpy(pst.bytes.data() + gt::field("keen::ecs::Stamina", "dataStorage"), ss, sizeof ss);
+        be.comps[{gt::hash(pst.t), 7}] = &pst;
+        CHECK(tick_r("return emf.attribute(world, 7, 'stamina') .. '/' .. emf.attribute(world, 7, 'max_stamina') .. ' ' .. emf.attribute(world, 7, 'health')") ==
+                  "90/120 2400", "stamina (slot 0 / slot 7) and health from the server's storage");
     }
     eval(h, "tick_fn = function(world) r_c = tostring(emf.attribute(world, 5, 'stamina')) .. ' ' .. tostring((emf.health(world, 5))) end");
     h.tick(0x2000);
