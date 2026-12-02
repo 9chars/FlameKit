@@ -328,6 +328,7 @@ function roster_loaded(world, text)
   roster.loaded = true
   log(string.format("roster: loaded, %d NPC(s)", #roster.list))
   for _, r in ipairs(roster.list) do if r.chest and inv.adopt then pcall(inv.adopt, world, r) end end
+  inv.sweep_due = true  -- (12-02) chests an earlier server run left: at the next step (inv.sweep)
   for _, r in ipairs(roster.list) do
     local ent = r.ent
     r.ent = nil

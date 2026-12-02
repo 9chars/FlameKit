@@ -2,7 +2,26 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 18:00 PART 3 BUILT: FLAMEKIT'S OWN emf.put / emf.take (newest; read first. BUILT, NOT INSTALLED)
+## 2026-12-02 17:25 COMPANION CHEST LEFT FROM AN EARLIER SERVER RUN (newest; read first. Lua only; INSTALLED on server + game, takes effect at the next start)
+- Owner 17:20: items in the companion chest now save (part 3 works live), but "it left the pets chest there from the
+  previous restart ... the chest was open when you closed the client, so now there is just a chest on the ground".
+  Cause: the world's save KEPT the spawned chest (the old note "spawned entities are not saved" no longer holds), and
+  inv.adopt only forgot a chest of an earlier session.
+- Fix (features/companions 04_roster / 05_inventory / 10_tick; md5 5d53cb3c / 48f29841 / b77cd0c5):
+  (1) the chest spawns with the game's DoNotSave tag ({CustomPlayerString, DoNotSave}; refused -> label only -> none,
+  each logged), and "chest N has DoNotSave (left out of the world's save)" / "has NO DoNotSave" is logged at the open;
+  (2) r.chest saves x, y, z; (3) inv.sweep once at the first step after the roster loaded: every container
+  (Inventory + InventorySetup, no Health/Faction/PlayerState, not an open chest or a body of this run) whose
+  CustomPlayerString key is a companion's name key (key_is: float keys >= 2^63 compared within 1e5) or that stands
+  within 0.3 m of an earlier run's saved chest spot is destroyed; log "a chest an earlier server run left (...) removed",
+  then "leftover chests checked: N container(s), M removed (ms)". His items are in r.inv (the last save) either way.
+- Not a loot spot: core/loot_spots needs DestroyOnLoot + DefaultInventory too, the chest has neither.
+- Tested in the container: syntax (Lua 5.4.9 loadfile) and a mock sweep (labelled float key and saved-spot chests
+  removed; a player's chest, an unlabelled chest, a body and the open chest kept).
+- To check at the next start: the sweep line (the 17:1x leftover chest should go by its label), and at the next
+  Inventory open the DoNotSave line; then a restart with the chest open must leave nothing on the ground.
+
+## 2026-12-02 18:00 PART 3 BUILT: FLAMEKIT'S OWN emf.put / emf.take (BUILT; later installed, works live 17:20)
 - New src/core_items.cpp/.hpp: requests queued by the Lua host (core_lua.cpp items_put / items_take use it when
   fkitems::available(), else EMF's) run in the game's program swap_equipment_set_actions (else actor_pay_usage_cost),
   right after it ran (FlameKit's own hook_program, post): IterBegin/IterNext into a view of the size its update
