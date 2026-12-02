@@ -26,6 +26,8 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   with slot 2 staying 592: stamina = slot 0 / slot 2 (slot 7 was wrong: the bar always read full). Fixed in
   fk_lua_data.cpp; built 15:57 (NOT installed): DLL 7e5533ea998961dfb1b20628c3dc6674. No "CustomPlayerStringsSystem"
   line in the client log: the names pool was found at +0x1e0 (or is still being looked for).
+- Owner 15:59: "flame alter names look good, stamina bar is there and working" (the installed 7a39a5cc still reads
+  stamina's maximum from slot 7: the bar shows full until 7e5533ea is installed).
 
 ## 2026-12-02 15:12 STEP 6 INSTALLED AND TESTED (read after the section above)
 - Owner 15:01 "yes": serverstop 15:01:24 (world saved), DLL 6457a5ec installed on server and game (backups
