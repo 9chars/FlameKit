@@ -21,6 +21,7 @@
 
 #include <cfloat>
 #include <cstring>
+#include <map>
 
 #include "game_types.hpp"
 
@@ -452,6 +453,30 @@ bool read_storage(lua_State* L, uintptr_t w, uint32_t id, const char* type, uint
     return true;
 }
 
+// slots `cs` (now) and `ms` (the maximum) of an attribute component's dataStorage on the server; false if there is none.
+// Each entity's slots are logged when they change, at most 12 lines per component (to confirm which slot is which).
+bool storage_pair(lua_State* L, uintptr_t w, uint32_t id, const char* type, uint32_t cs, uint32_t ms, int64_t* c, int64_t* m) {
+    std::string slots;
+    int64_t v[8] = {};
+    uint32_t n = 0;
+    for (; n < 8 && read_storage(L, w, id, type, n, &v[n]); ++n) slots += (n ? "," : "") + std::to_string(v[n]);
+    if (n <= cs || n <= ms) return false;
+    static std::map<std::string, std::string> last;
+    static std::map<std::string, int> lines;
+    const std::string key = std::string(type) + "|" + std::to_string(id);
+    if (last[key] != slots && lines[type] < 12) {
+        ++lines[type];
+        impl(L)->log(std::string("health/attributes: ") + type + " of entity " + std::to_string(id) + ": [" + slots + "] (slot " +
+                     std::to_string(cs) + " now, slot " + std::to_string(ms) + " the maximum; logged when it changes, 12 lines at most)");
+    }
+    last[key] = slots;
+    *c = v[cs];
+    *m = v[ms];
+    if (*c < 0 || *m <= 0) return false;
+    if (*c > *m) *m = *c;
+    return true;
+}
+
 int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when the entity has none
     const uintptr_t w = world_of(L);
     const lua_Integer id = luaL_checkinteger(L, 2);
@@ -462,33 +487,13 @@ int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when t
         lua_pushinteger(L, static_cast<lua_Integer>(max));
         return 2;
     }
-    // the server's own Health: slot 0 the current health (EMF's kill note: a mini-boss held 1498,0,1498,...), slot 2
-    // the maximum where it is set (not proven for players yet: logged once)
+    // the server's own Health. A player on 1313305 (15:22): [2605,0,1400,1205,0,800,104,2605] at full health, a
+    // mini-boss (EMF): [1498,0,1498,0,0,0,0,1498]: slot 0 now, slot 7 the maximum (= slot 2 + slot 3 in both)
     int64_t c = 0, m = 0;
-    if (impl(L)->be.world_kind(w) == 0 && read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 0, &c) &&
-        read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 2, &m) && c >= 0 && m > 0 && m >= c) {
-        note_missing(impl(L), "emf.health: from the server's Health component (slot 0 now, slot 2 the maximum), "
-                              "NetworkHealth was not there (said once; first: entity " + std::to_string(id) + " " +
-                              std::to_string(c) + "/" + std::to_string(m) + ")");
+    if (impl(L)->be.world_kind(w) == 0 && storage_pair(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 0, 7, &c, &m)) {
         lua_pushinteger(L, static_cast<lua_Integer>(c));
         lua_pushinteger(L, static_cast<lua_Integer>(m));
         return 2;
-    }
-    if (impl(L)->be.world_kind(w) == 0) {  // what the Health component holds, once (to learn its slots on players)
-        std::string slots;
-        for (uint32_t i = 0; i < 8; ++i) {
-            int64_t v = 0;
-            if (!read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", i, &v)) break;
-            slots += (i ? "," : "") + std::to_string(v);
-        }
-        std::string mana;
-        for (uint32_t i = 0; i < 8; ++i) {
-            int64_t v = 0;
-            if (!read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", i, &v)) break;
-            mana += (i ? "," : "") + std::to_string(v);
-        }
-        note_missing(impl(L), "emf.health: no health for entity " + std::to_string(id) + " (said once): its Health slots [" + slots +
-                                  "], Mana slots [" + mana + "]");
     }
     lua_pushnil(L);
     return 1;
@@ -535,12 +540,10 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
         return 1;
     }
     if (attr && (std::strcmp(attr, "mana") == 0 || std::strcmp(attr, "max_mana") == 0)) {
-        // the server's own Mana: slot 0 now, slot 2 the maximum (as the companions read Health: dataStorage[1], [3])
+        // the server's own Mana. A player (15:22): [483,483,80,800,500,0,420,63] at full mana: slot 0 now, slot 1 the
+        // maximum (a guess: the slots are logged while they change, to confirm)
         int64_t c = 0, m = 0;
-        if (read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 0, &c) &&
-            read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 2, &m) && c >= 0 && m > 0 && m >= c) {
-            note_missing(I, "emf.attribute: mana from the server's Mana component (slot 0 now, slot 2 the maximum; said once; first: entity " +
-                                std::to_string(id) + " " + std::to_string(c) + "/" + std::to_string(m) + ")");
+        if (storage_pair(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", 0, 1, &c, &m)) {
             lua_pushinteger(L, static_cast<lua_Integer>(attr[0] == 'm' && attr[1] == 'a' && attr[2] == 'x' ? m : c));
             return 1;
         }

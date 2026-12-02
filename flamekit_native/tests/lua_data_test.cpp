@@ -252,6 +252,19 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
           "734 1200 95 140 27", "emf.attribute: health, stamina, level");
     CHECK(tick_r("return tostring(emf.attribute(world, 5, 'mana'))") == "nil" && be.logged("emf.attribute: 'mana' is not readable"), "mana: nil, said once");
     CHECK(has(tick_r("return emf.attribute(world, 5, 'manna')"), "unknown attribute 'manna'"), "an unknown attribute name: EMF's error");
+    {  // a player on 1313305: no NetworkHealth, the server's Health / Mana storage (15:22 live values)
+        static Comp ph = make("Health"), pm = make("Mana");
+        const int32_t hs[8] = {2400, 0, 1400, 1205, 0, 800, 104, 2605};
+        const int32_t ms[8] = {300, 483, 80, 800, 500, 0, 420, 63};
+        const int ho = gt::field("keen::ecs::Health", "dataStorage"), mo = gt::field("keen::ecs::Mana", "dataStorage");
+        std::memcpy(ph.bytes.data() + ho, hs, sizeof hs);
+        std::memcpy(pm.bytes.data() + mo, ms, sizeof ms);
+        be.comps[{gt::hash(ph.t), 7}] = &ph;
+        be.comps[{gt::hash(pm.t), 7}] = &pm;
+        CHECK(tick_r("local c, m = emf.health(world, 7) return c .. '/' .. m") == "2400/2605", "emf.health: the server's Health (slot 0 / slot 7)");
+        CHECK(tick_r("return emf.attribute(world, 7, 'mana') .. '/' .. emf.attribute(world, 7, 'max_mana')") == "300/483", "mana: slot 0 / slot 1");
+        CHECK(be.logged("keen::ecs::Health of entity 7: [2400,0,1400,1205,0,800,104,2605]"), "the slots logged");
+    }
     eval(h, "tick_fn = function(world) r_c = tostring(emf.attribute(world, 5, 'stamina')) .. ' ' .. tostring((emf.health(world, 5))) end");
     h.tick(0x2000);
     CHECK(eval(h, "r = r_c") == "nil 734", "on a client world: attribute nil (host only), health given");

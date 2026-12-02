@@ -23,7 +23,16 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   -> EMF_VERB_* loca ids; Host::offer_used, Host::wheel_done; the wheel's fn runs on the client step, choice 1..n or nil).
 - Owner 15:12: party list: level yes, health and mana no. Mana: emf.attribute "mana" / "max_mana" now from the server's
   Mana.dataStorage slot 0 / slot 2 (the companions read Health that way: dataStorage[1], [3]); said once with values.
-- Built 15:16 (NOT installed): DLL ae1f1fe5952baebbab957a129acd8619 (offers, wheel, mana, the Health/Mana slot line);
+- 15:16 owner "go ahead": serverstop 15:16:40, DLL ae1f1fe5 + experimental.lua 413d2cab installed on both (backups
+  flamekit_native.dll.6457_before_step6b_1517, experimental.lua.before_sprint54_1517), serverstart 15:20:22.
+  The slot line (15:22:40): player Health [2605,0,1400,1205,0,800,104,2605], Mana [483,483,80,800,500,0,420,63], both
+  at full. So health = slot 0 / slot 7 (slot 7 = slot 2 + slot 3 for the player and EMF's mini-boss); mana = slot 0 /
+  slot 1 (a guess). fk_lua_data.cpp storage_pair: reads them, and logs an entity's slots each time they change (12
+  lines per component at most) to confirm which slot is which. lua_data_test 60/60 both exes (Health/Mana fallback).
+  Built 15:25 (NOT installed): DLL c0026385f8c044137c011f75d36d4add.
+  NOTE: device_commit_files with a stagedPath reused from earlier in the session (outputs/fk_lua_data.cpp) wrote the
+  OLD content (15:23); always use a new file name and check the md5 on the PC.
+- Built 15:16: DLL ae1f1fe5952baebbab957a129acd8619 (offers, wheel, mana, the Health/Mana slot line);
   lua_host_test 157/157 (container), 158 on the PC; lua_data_test 57/57 both exes. experimental.lua 413d2cab in the
   work folder (installed ones still 4678b3e3).
 
