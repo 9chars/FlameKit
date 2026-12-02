@@ -1,3 +1,8 @@
+0.15.568 Dec 1, 2026
+- Building: blocks kept in magic chests show in the build menu again on servers with remembered Free build spots far from any flame altar (0.15.566 brought that back). Needs FlameKit Native 0.15.568 on the server.
+- Building: for now, what you build with Free build outside flame altar areas is temporary again: it is gone after the next server restart (the price of the magic chest fix; being worked on). The Free build switch's tooltip says so.
+- Players' games no longer search their memory for the altar sizes while sitting in the main menu (less CPU at the start). Needs FlameKit Native 0.15.568 in your game.
+
 0.15.567 Dec 1, 2026
 - Building: Free build now starts OFF for every player each time the server (or your hosted game) starts; switch it on in the Building tab when you want it. Needs FlameKit 0.15.567 on the server.
 

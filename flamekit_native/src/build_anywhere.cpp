@@ -220,6 +220,8 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
 // 120, 160, 160 m in 1313305's data), found by its values in the process memory (a thread, from the start until found,
 // at most 180 s) and multiplied by the factor (orig * factor, so changing the factor never compounds). While the list
 // was found, addZone's box is left as the game makes it. "off ba.altar_table" in fk_switches.txt = the old stretching.
+std::atomic<bool> g_voxel_hook{false};  // (0.15.568) the voxel container hook is on (see voxel_create_detour)
+std::atomic<int> g_voxel_seen{0};       // (0.15.568) voxel containers made so far (a world loads)
 constexpr float kAltarSizes[18] = {0, 0, 0, 40, 40, 40, 80, 80, 80, 120, 120, 120, 160, 160, 160, 160, 160, 160};
 std::mutex g_tab_mx;
 std::vector<float*> g_tabs;              // the copies found (written only under g_tab_mx)
@@ -289,7 +291,11 @@ void start_altar_table_search() {
     }
     // (0.15.566) the list is normally found by the hook on the game's altar size function (altar_size_detour) within a
     // second; this memory search (as tested on 2026-12-01) only starts when that has not happened after 20 s
+    // (0.15.568, owner 22:39) in a player's game the size function is only used in a world, so the 20 s count from the
+    // first voxel container (a world loading), not from the game's start: no search while the player sits in the menu.
+    // Without the container hook (switch ba.pool or no signature) they count from the start as before.
     std::thread([] {
+        while (!g_tab_found.load() && g_voxel_hook.load() && g_voxel_seen.load() == 0) Sleep(200);
         for (int i = 0; i < 200 && !g_tab_found.load(); ++i) Sleep(100);
         if (g_tab_found.load()) return;
         EMF_LOG(kMod, "bigger altar areas: the altar size function did not show the list in 20 s: searching the memory");
@@ -379,6 +385,7 @@ void* voxel_create_detour(void* p, void* a2, void* a3, void* a4) {
         g_pool_bytes = kPoolBytes;
     }
     void* r = g_voxel_create(p, a2, a3, a4);
+    g_voxel_seen.fetch_add(1);
     EMF_LOG(kMod, "map chunk memory: a voxel container got %llu MiB (the game's: %llu MiB)", (unsigned long long)((size ? *size : 0) >> 20),
             (unsigned long long)(before >> 20));
     return r;
@@ -857,10 +864,8 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
             }
         }
         g_add_zone(bzs, 0, flag, 0, b, z_entity, z_abandoned, no_base);
-        if (z_entity != 0 && g_zone_diff) {  // (0.15.563) kept out of the game's diff (see g_zone_diff)
-            std::lock_guard<std::mutex> lk(g_box_owner_mx);
-            g_box_owners[bzs].insert(z_entity);
-        }
+        // (0.15.568) the moving area is NOT kept out of the gatherings any more: since game build 1313305 a hidden moving
+        // area is refused (tested 2026-12-01 20:24-20:31). Only the remembered spots are (see the spots above).
         g_boxes.fetch_add(1);
         if (w.is_server()) {  // (0.15.466) for the speed log
             std::lock_guard<std::mutex> lk(g_seen_mx);
@@ -1949,16 +1954,17 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    start_altar_table_search();  // (0.15.566) the game's own altar size list (see kAltarSizes)
-    {
-        const bool as = g_tab_mode.load() && sig::hook(sig::kAltarSize, reinterpret_cast<void*>(&altar_size_detour), reinterpret_cast<void**>(&g_altar_size));
-        EMF_LOG(kMod, "bigger altar areas: hook on the game's altar size function %s", as ? "installed" : "NOT installed (the memory search finds the list)");
-    }
     if (!fksw::off("ba.pool")) {  // (0.15.566) the map's chunk memory (see kPoolBytes)
         const bool vc = sig::hook(sig::kVoxelCreate, reinterpret_cast<void*>(&voxel_create_detour), reinterpret_cast<void**>(&g_voxel_create));
         const bool sl = sig::hook(sig::kChunkSlot, reinterpret_cast<void*>(&slot_detour), reinterpret_cast<void**>(&g_slot));
         EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s", vc ? "on" : "NOT on (the game's 38 MiB)", sl ? "on" : "NOT on");
         if (sl) start_pool_status();
+        g_voxel_hook = vc;  // (0.15.568) before the altar size search starts (it waits for a world)
+    }
+    start_altar_table_search();  // (0.15.566) the game's own altar size list (see kAltarSizes)
+    {
+        const bool as = g_tab_mode.load() && sig::hook(sig::kAltarSize, reinterpret_cast<void*>(&altar_size_detour), reinterpret_cast<void**>(&g_altar_size));
+        EMF_LOG(kMod, "bigger altar areas: hook on the game's altar size function %s", as ? "installed" : "NOT installed (the memory search finds the list)");
     }
     // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
     // ba.protect, ba.tick
@@ -1967,10 +1973,12 @@ bool fk_build_anywhere_load(bool dedicated) {
     EMF_LOG(kMod, "free build and bigger altar areas (up to x%.1f, the world's option): hook on addZone %s", kMaxFactor,
             al ? "installed" : "NOT installed");
     {  // (0.15.563) the game's zone diff (see g_zone_diff)
-        // (0.15.566, owner 2026-12-01 20:49 "use the old way, but it can't flood the server") since game build 1313305 a
-        // Free build area that is kept out of what the server sends is refused (tested 20:24-20:31: blocks only went down
-        // with these hooks off). They stay off; the area moves less often instead (kAimMargin, kAimMinMs).
-        const bool zd = false && sig::hook(sig::kZoneDiff,
+        // (0.15.566) since game build 1313305 a moving Free build area kept out of what the server sends is refused
+        // (tested 2026-12-01 20:24-20:31), so the moving area is no longer hidden; it moves less often instead (kAimMargin,
+        // kAimMinMs). (0.15.568, owner 22:45-22:59: with the hooks off, G-Portal's 48 remembered spots made every base's
+        // magic chest blocks count 0 again, reproduced locally; gone after "Forget all spots") the hooks are back for the
+        // REMEMBERED SPOTS only, as in 0.15.564.
+        const bool zd = !fksw::off("ba.zones") && sig::hook(sig::kZoneDiff,
             reinterpret_cast<void*>(&zone_diff_detour), reinterpret_cast<void**>(&g_zone_diff));
         if (!zd) g_zone_diff = nullptr;
         const bool ga = zd && sig::hook(sig::kGather,
@@ -1981,7 +1989,7 @@ bool fk_build_anywhere_load(bool dedicated) {
         if (!gb) g_gather2 = nullptr;
         EMF_LOG(kMod, "free build: hooks on the zone gatherings: %s, %s", ga ? "installed" : "NOT installed", gb ? "installed" : "NOT installed");
         EMF_LOG(kMod, "free build: hook on the zone diff %s", zd ? "installed (it forgets each rebuild's moving areas)"
-                                                                 : "NOT installed (the moving areas are not kept out of the gatherings)");
+                                                                 : "NOT installed (the remembered spots are not kept out of the gatherings)");
     }
     if (dedicated) {  // (0.15.537) the animal hold's hooks (see g_raid_hold)
         const bool c = !fksw::off("ba.paths") && sig::hook(sig::kPathCreate, reinterpret_cast<void*>(&path_create_detour),
