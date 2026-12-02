@@ -1,3 +1,13 @@
+0.15.567 Dec 1, 2026
+- Building: Free build now starts OFF for every player each time the server (or your hosted game) starts; switch it on in the Building tab when you want it. Needs FlameKit 0.15.567 on the server.
+
+0.15.566 Dec 1, 2026
+- Building: Bigger altar areas is back on and works with the game update of Dec 1. The real cause of the scrambled bases was found: since the update the game has room for about 35,000 map chunks and silently dropped every chunk beyond that, so on maps with big bases random parts of every base went missing and placed blocks vanished. FlameKit Native gives the game twice the room. Needs FlameKit Native 0.15.566 on the server AND in every player's game: without it your game still drops chunks and bases look scrambled.
+- Building: the altar areas are made bigger through the game's own altar sizes now, so the yellow area outline shows the full bigger area. Needs FlameKit Native 0.15.566 on the server and in your game.
+- Building: new Map memory lines in the Building tab: how many map chunks the server and your game hold, of about how many. If the game ever drops chunks again, everyone is told at once, so an admin can restart the server before it saves the damage.
+- Building: Free build works again since the game update (blocks were refused outside altar areas). The area around you moves only when you get near its edge, at most once every 3 seconds, so it does not flood the server. Needs FlameKit Native 0.15.566 on the server and in your game.
+- Building: remembered Free build spots keep their blocks through restarts again.
+
 0.15.565 Dec 1, 2026
 - Works with the game update of Dec 1, 2026: FlameKit Native now finds the game's data and code by name and by pattern instead of fixed places, so it follows game updates better. Needs FlameKit Native 0.15.565 on the server and in your game.
 - Building: Bigger altar areas is turned off for everyone for now. Since the game update it breaks placing blocks (blocks vanish or come out in other shapes). Flame altar areas are their normal size again; it comes back once that is fixed. Needs FlameKit 0.15.565 on the server.

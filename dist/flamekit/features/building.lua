@@ -60,7 +60,7 @@ local TIP = "Build anywhere outside flame altar areas. What you build is remembe
 -- ---- the server's half (where the world is hosted) ----
 
 local S = { saved = nil, altars = nil, world = nil, spots = nil, written = {}, said = {}, full_told = {}, steps = 0, notes = {},
-            admin_seen = {}, no_altar_since = nil }
+            admin_seen = {}, no_altar_since = nil, pool = nil, pool_told = 0 }
 
 -- Writes `text` to file `name` beside the Lua part for FlameKit Native, only when it changed. (0.15.453) Through a
 -- temporary file put in its place, so FlameKit Native never reads half a file (while the name is missing for a moment it
@@ -81,24 +81,43 @@ local function write_file(name, text, what)
   if what then emf.log("building: " .. what .. " now " .. (text ~= "" and text:gsub("\n", " ") or "(nobody)")) end
 end
 
+-- (0.15.566) The map's chunk memory as FlameKit Native last wrote it (fk_pool_status.txt beside this Lua part, every 10 s):
+-- { chunks, limit, dropped, pool } or nil. Since game build 1313305 the game's pool fits about 35,000 map chunks; FlameKit
+-- Native gives it twice the room. When it is full the game silently DROPS chunks: parts of bases go missing, and a save
+-- made then keeps them missing.
+local function pool_read()
+  local f = io.open(emf.dir .. "\\fk_pool_status.txt", "r")
+  if not f then return nil end
+  local line = f:read("*l") or ""
+  f:close()
+  local c, l, d, m = line:match("chunks (%d+) limit (%d+) dropped (%d+) pool_mib (%d+)")
+  if not c then return nil end
+  return { chunks = tonumber(c), limit = tonumber(l), dropped = tonumber(d), pool = tonumber(m) }
+end
+
+-- One line about it for the Building tab ("" when unknown).
+local function pool_text(p, who)
+  if not p then return "" end
+  local pct = p.limit > 0 and math.floor(p.chunks * 100 / p.limit + 0.5) or 0
+  return string.format("%s: %d of about %d map chunks (%d%%)%s", who, p.chunks, p.limit, pct,
+    p.dropped > 0 and string.format(", %d DROPPED", p.dropped) or "")
+end
+
 -- Every player's Free build switch (account -> true), loaded once; the first time copied from experimental.json.
 local function saved()
   if S.saved then return S.saved end
   local ok, t = pcall(kit.store.load, "building", nil)
+  -- (0.15.566, owner 2026-12-01 21:58 "free build needs to be default off every time the mod loads. I don't want to
+  -- encourage users to have that on until its tested more") every player's Free build starts OFF at each load: the saved
+  -- switches are not read back (each player switches it on again in the Building tab when wanted)
   if ok and type(t) == "table" then
-    S.saved = type(t.freebuild) == "table" and t.freebuild or {}
+    S.saved = {}
     S.altars = type(t.altars) == "table" and t.altars or {}
     S.unlimited = type(t.unlimited) == "table" and t.unlimited or {}
     return S.saved
   end
-  S.saved, S.altars, S.unlimited = {}, {}, {}
-  local okx, x = pcall(kit.store.load, "experimental", {})
-  local n = 0
-  for account, set in pairs(okx and type(x) == "table" and x or {}) do
-    if type(set) == "table" and set.freebuild == true then S.saved[account] = true n = n + 1 end
-  end
+  S.saved, S.altars, S.unlimited = {}, {}, {}  -- (0.15.566) Free build is not copied from experimental.json either
   pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars, unlimited = S.unlimited })
-  emf.log(string.format("building: Free build switches copied from experimental.json: %d player(s)", n))
   return S.saved
 end
 
@@ -196,12 +215,8 @@ local function big_on()
     local ok, w = pcall(kit.store.load, "experimental_world", {})
     S.world = (ok and type(w) == "table") and w or {}
   end
-  -- (0.15.565, owner 2026-12-01 13:50) TURNED OFF FOR EVERYONE: since the game update of Dec 1, 2026 (build 1313305)
-  -- bigger altar areas break placing blocks (blocks vanish or come out in other shapes). The saved world option is kept,
-  -- so it can come back once that is fixed.
-  return false
+  return S.world.bigaltars ~= false
 end
-local BIG_OFF_WHY = "Bigger altar areas is turned off for now: since the game update of Dec 1, 2026 it breaks placing blocks."
 
 -- The remembered spots (cell key -> { x, y, z } centre in m), loaded once.
 local function spots()
@@ -340,7 +355,8 @@ local function state(world, account, entity, from)
                altars = S.altars[account] == true or nil, altars_on = altars_on(account) or nil,
                unlimited = unlimited_on(account) or nil,
                bigaltars = big_on() or nil, admin = admin or nil, spot = spot_info(world, account, entity),
-               noaltars = (S.no_altar_since ~= nil and os.time() - S.no_altar_since >= 60) or nil, note = S.notes[account] }
+               noaltars = (S.no_altar_since ~= nil and os.time() - S.no_altar_since >= 60) or nil, note = S.notes[account],
+               pool = S.pool }
   S.notes[account] = nil
   return st
 end
@@ -383,7 +399,6 @@ local function handle(world, account, entity, msg, from)
     end
   elseif msg.op == "set" and msg.key == "bigaltars" then
     if not is_admin(account, from) then return refused("Only FlameKit admins can switch Bigger altar areas.") end
-    if true then return refused(BIG_OFF_WHY) end  -- (0.15.565) turned off for everyone, see big_on
     big_on()
     if msg.on == true then S.world.bigaltars = nil else S.world.bigaltars = false end  -- only "off" is kept
     pcall(kit.store.save, "experimental_world", S.world)
@@ -426,6 +441,16 @@ function F.tick(world)
   local altars = altar_count()
   if altars == 0 and needs_altar() then S.no_altar_since = S.no_altar_since or os.time() else S.no_altar_since = nil end
   write_file("free_build_server.txt", table.concat(ids, "\n") .. (#ids > 0 and "\n" or ""), "free build: server list")
+  -- (0.15.566, owner 2026-12-01 #1) the map's chunk memory; dropped chunks are told to everyone at once (and again when more
+  -- are dropped, at most every 5 minutes): the admins must restart the server with a fix before a save keeps the damage
+  local okp, p = pcall(pool_read)
+  S.pool = okp and p or nil
+  if S.pool and S.pool.dropped > 0 and S.pool.dropped > S.pool_told and os.time() - (S.pool_told_at or 0) >= 300 then
+    S.pool_told, S.pool_told_at = S.pool.dropped, os.time()
+    emf.log(string.format("building: MAP CHUNK MEMORY FULL: the server dropped %d map chunks (%d in use)", S.pool.dropped, S.pool.chunks))
+    announce(world, string.format("FlameKit WARNING for admins: the server's map memory is full, %d map chunks were dropped "
+      .. "(parts of bases missing). Restart the server before it saves; tell the FlameKit maker.", S.pool.dropped))
+  end
   write_file("altar_size_server.txt", (big_on() and ALTAR_FACTOR or "1") .. "\n", "bigger altar areas: altar_size_server.txt")
   spots_write(false)
 end
@@ -494,8 +519,7 @@ function F.client_tick(world)
   local me = emf.local_player()
   local on = v and v.freebuild == true and not v.pvp and me and me ~= 0
   write_file("free_build_client.txt", on and (tostring(me) .. (v.altars_on and " a" or "") .. "\n") or "", "free build: this game's list")
-  -- (0.15.565) always 1: Bigger altar areas is turned off for everyone (also with an older server that still says on)
-  write_file("altar_size_client.txt", "1\n", "bigger altar areas: altar_size_client.txt")
+  write_file("altar_size_client.txt", ((v and v.bigaltars == true) and ALTAR_FACTOR or "1") .. "\n", "bigger altar areas: altar_size_client.txt")
 end
 
 -- The Building tab's rows.
@@ -530,14 +554,32 @@ function F.panel(world)
     selected = v.unlimited == true,
     tooltip = "Keep building with the same block without crafting more: each time you place a block, your bag is filled back "
       .. "up to a full stack of it (5000), as long as you still have some. Only for you. Needs FlameKit on the server too." }
+  local on = v.bigaltars == true
   rows[#rows + 1] = { heading = "Flame altars" }
-  -- (0.15.565) turned off for everyone (see big_on): shown, not clickable
-  rows[#rows + 1] = { button = "b:big", text = "Off   Bigger altar areas (turned off for now)", disabled = true,
-    tooltip = "Turned off for now: since the game update of Dec 1, 2026 bigger altar areas break placing blocks (blocks vanish or "
-      .. "come out in other shapes). It comes back once that is fixed. When on, every flame altar's building area is 1.5 times as wide, high and deep; an altar's level still sets its size (40 m becomes "
+  rows[#rows + 1] = { button = "b:big", text = (on and "On    " or "Off   ") .. "Bigger altar areas (1.5x)" .. only,
+    selected = on, disabled = (not admin) or nil,
+    tooltip = "Every flame altar's building area is 1.5 times as wide, high and deep; an altar's level still sets its size (40 m becomes "
       .. "60 m, 160 m becomes 240 m). For the whole server: everyone's altars. What you build in the bigger area is kept like anything "
       .. "inside an altar's area. Players need this FlameKit version in their own game to see and use the bigger area. On unless an "
       .. "admin switches it off. Only FlameKit admins can switch it; everyone on the server is told." }
+  -- (0.15.566, owner 2026-12-01 #2) how full the map's chunk memory is, on the server and in this game
+  rows[#rows + 1] = { heading = "Map memory" }
+  local okm, mine = pcall(pool_read)
+  mine = okm and mine or nil
+  local lines = {}
+  if v.pool then lines[#lines + 1] = { v.pool, "Server" } end
+  if mine and not (hosting(world) and v.pool) then lines[#lines + 1] = { mine, "Your game" } end
+  if #lines == 0 then
+    rows[#rows + 1] = { dim = true, text = "Map memory: not known yet (FlameKit Native writes it every 10 seconds)." }
+  end
+  for _, l in ipairs(lines) do
+    local p = l[1]
+    rows[#rows + 1] = { dim = p.dropped == 0 or nil, color = p.dropped > 0 and "#ff6040" or nil, text = pool_text(p, l[2]),
+      tooltip = "Since the game update of Dec 1, 2026 the game keeps every map chunk (16 m cube of buildings and dug ground) in a "
+        .. "memory pool that fits about 35,000; FlameKit gives it twice the room (" .. p.pool .. " MiB). When it is full the game "
+        .. "silently drops chunks: parts of bases go missing and placed blocks vanish. Big bases, bigger altar areas and "
+        .. "remembered spots all use it." .. (p.dropped > 0 and " DROPPED chunks: restart before the world saves." or "") }
+  end
   local sp = v.spot or { total = 0 }
   local total = sp.total or 0
   rows[#rows + 1] = { heading = "Remembered spots" }
