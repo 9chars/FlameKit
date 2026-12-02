@@ -17,8 +17,12 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   unique in both) takes a param struct (rcx): +0x2c 0x1000000 or 0x10000, +0x30 0xa0 (160), +0x34 0x10, +0x38 pool
   bytes 0x2600000 (same constant old and new, both exes). It makes the 'Terraforming' allocator (0x1408c4b70) of that
   size; the node pool (0x138-byte nodes, 0x400 per block) and the chunk maps (+0x120, +0x1f0) live in it.
-- POSSIBLE FIX (NOT built/tested yet): hook the container create and raise +0x38 before the original runs (in memory
-  only, client and server), e.g. 2x = 0x4C00000. To be tested locally on the scrambled map first.
+- FIX TESTED LOCALLY (19:40-19:48): test DLL claude_scratch\re\flamekit_native_pooltest6_3df4b4b3.dll (source
+  /tmp/ba_diag6.cpp + game_sigs_diag6.inc in the session, NOT in the repo yet; FK_SIG kVoxelCreate with the signature
+  above; detour raises param +0x38 from 0x2600000 to 0x4C00000 when it is exactly 0x2600000; a second container with
+  0x1400000 is left alone). Fresh copy of the fully scrambled map (world0.ksd.run_0035_240): server and client both
+  "45167 new slots, 0 GAVE UP" (before: capped 34,816 / 36,864). Owner 19:48: "it looks complete, blocks are going
+  down normal". Still to do: placed blocks after a restart; the owner's pre-update backup-5; then a release (owner).
 
 ## 2026-12-01 AFTERNOON: BIGGER ALTAR AREAS, WRECKED MAPS, THE SAVE CONVERTER (newest; read first)
 - RELEASED 0.15.565 (owner 13:50 "push to stable", 13:56 "yes push it" G-Portal): Stable + Development + G-Portal.
