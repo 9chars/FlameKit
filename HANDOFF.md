@@ -100,6 +100,20 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   Result: ebcd99fb mostly there with a few spots of missing texture; ANOTHER 240 m base that had many missing
   pieces (untouched in this save!) "looks fairly complete again". Differences from the scrambled runs at 17:50-18:20:
   fresh cache (last move 17:23) and the save (full240_1500 + edit, instead of the world0.ksd the server re-saved).
+  FOLLOW-UP (18:42-19:20, all local, DLL diag3, saves in claude_scratch\re):
+  - 18:42 client-only restart, same cache: still complete -> NOT the cache.
+  - 18:49 server re-saved map (savegame\world0.ksd.run_0035_240) + the good cache: SCRAMBLED -> the save.
+  - 15:00 save vs the re-saved one: every base's CELLS identical; only base tails (water) differ, plus
+    entity_chunk00 / snapping / custom_strings ('Midevil' gone) / small world records.
+  - 18:53 test_bad_goodwater.ksd (bad + good water): SCRAMBLED. 18:57 test_bad_goodwater_goodent.ksd (+ good
+    entities and custom strings): SCRAMBLED. 19:04 test_good_badrest.ksd (= the scrambled map except ebcd99fb's
+    outer 40 m emptied): "not scrambled" but pieces still missing (a tower with its middle gone), less than before.
+    => Emptying ONE base's outer ring (~1.1 MB of cells) makes ALL bases much better: something scales with the total.
+    Base material tables: every base has the same 206 GUIDs (total 987 distinct incl. non-base records) in good and
+    bad -> not a material count.
+  - 19:16-19:19 placing blocks (bigger areas on): nothing appears / a different shape appears. Chunk store log: the
+    server AND the client store the placement IDENTICALLY (8 cells per block, same lengths, same order). So the client
+    has the right cells; what it DRAWS is wrong. Not solved.
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
