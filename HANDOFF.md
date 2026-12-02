@@ -41,9 +41,10 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   emf.on_world_data, emf.on_player_joined, emf.emits, emf.on_player_left, emf.on_player_died, emf.on_hit; then
   emf.session in the first ticks.
 - SOURCE FILES (md5): fk_lua_all.c 98355f4f..., fk_lua_host.cpp adcccd4f..., fk_lua_host.hpp 06c51f8f...,
-  fk_lua_json.cpp b4d0c8ce..., tests/lua_host_test.cpp 0cda34f3..., build.cmd cca1e868.... NOT ON GITHUB YET: this
-  session could not push (13:03 the app refused attaching 9chars/FlameKit with push access; read worked). They are in
-  the PC work folder and committed in the container clone only. Push them (and this HANDOFF) in the next session that can.
+  fk_lua_json.cpp b4d0c8ce..., tests/lua_host_test.cpp 0cda34f3..., build.cmd cca1e868.... ON GITHUB since 13:26
+  (commit 13e8c2d). 13:03 the app's auto-mode check refused push access ("Unauthorized Access"); after the owner wrote
+  "push to GitHub 9chars/FlameKit" (13:25) it was allowed. Lesson: the check passes a push or a folder only when the
+  owner's own words in the chat name it.
 - NEXT (owner picks, rule 0p): (1) the glue in flamekit_native.cpp: a Backend over core_shadow.cpp (world kind, tick)
   and EMF's EmfApi (log, setting_text/setting_set, on_setting_changed), on_tick from FlameKit's own tick dispatch
   (core.ticks), behind a switch, off by default; (2) THE SWITCH-OVER NEEDS THE OWNER'S DECISION: while FlameKit's host
