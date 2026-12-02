@@ -41,6 +41,10 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   FlameKit's on_tick (run_deferred; as EMF's lua.dll must do); 04_roster.lua calm / stay_at leave a pet's missing AI
   state alone (md5 286ba82b, work folder only). Commands still run at once (their reply must be inside the command).
   Built 15:33 (NOT installed): DLL 672a02fe0343f4285d4dfe0ec16a7c5d (has the health/mana change too).
+- 15:35 owner "go ahead": serverstop 15:35:54, DLL 672a02fe + 04_roster.lua 286ba82b installed on both (backups
+  flamekit_native.dll.ae1f_before_6d_1536, 04_roster.lua.before_pets_1536), serverstart 15:39:40. Party list
+  15:41: "p 1 2630 2630 483 483 50 ..." - owner 15:41 "party player list shows HP and mana now". Still to confirm with
+  damage / a spell: which slot is the maximum (the slot lines in emf_core.log show the change).
 - Built 15:16: DLL ae1f1fe5952baebbab957a129acd8619 (offers, wheel, mana, the Health/Mana slot line);
   lua_host_test 157/157 (container), 158 on the PC; lua_data_test 57/57 both exes. experimental.lua 413d2cab in the
   work folder (installed ones still 4678b3e3).
