@@ -1,0 +1,2 @@
+312b9efaa1061c2c4cad08554dbc1351c3270eef Fri Aug 7 15:59:21 2026 -0300
+https://github.com/lua/lua tag v5.4.9 (Lua's official repository; MIT license, Lua.org PUC-Rio). Library files only (lua.c, onelua.c, ltests.* left out).
