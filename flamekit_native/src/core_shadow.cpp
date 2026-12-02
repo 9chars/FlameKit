@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "emf/emf.hpp"
@@ -424,6 +425,32 @@ bool sh_write_memory(void* dst, const void* src, uint64_t n) {
 // SHADOW: every hook FlameKit asks EMF for (sig::hook and emf::hook_address) is first PLANNED by FlameKit's engine (read
 // only: which instructions it would move, or why it would refuse), then EMF installs it as before. The log compares the
 // two: FlameKit's plan ok <-> EMF hooked.
+// (10:50) TAKEOVER (core.hooks): FlameKit's engine installs the hook itself; only if it refuses does EMF install it.
+bool g_hooks_own = false;
+// (11:05) each hook request has a number (#1, #2, ... in the order they are asked; logged): "off core.hook.N" in
+// fk_switches.txt gives hook N to EMF instead (to find which hook a problem comes from).
+std::atomic<int> g_hook_no{0};
+bool own_hook_address(const char* name, void* address, void* detour, void** original) {
+    const int no = g_hook_no.fetch_add(1) + 1;
+    char sw[32];
+    std::snprintf(sw, sizeof sw, "core.hook.%d", no);
+    if (fksw::off(sw)) {
+        const bool emf = g_emf.hook_address(name, address, detour, original);
+        EMF_LOG(kMod, "hook #%d '%s' at %p: given to EMF (%s): EMF %s", no, name ? name : "?", address, sw, emf ? "installed it" : "refused");
+        return emf;
+    }
+    fkhook::Plan pl;
+    fkhook::plan(address, pl);
+    if (fkhook::install(name, address, detour, original)) {
+        EMF_LOG(kMod, "hook #%d '%s' at %p: installed by FlameKit (%u bytes, %u instructions%s%s)", no, name ? name : "?", address, pl.steal,
+                pl.count, pl.relocates ? ", relocated" : "", pl.chained ? ", in front of another hook" : "");
+        return true;
+    }
+    const bool emf = g_emf.hook_address(name, address, detour, original);
+    EMF_LOG(kMod, "hook #%d '%s' at %p: FlameKit's engine REFUSED (%s), EMF %s", no, name ? name : "?", address, pl.ok ? "no memory near it" : pl.why,
+            emf ? "installed it" : "refused too");
+    return emf;
+}
 bool sh_hook_address(const char* name, void* address, void* detour, void** original) {
     fkhook::Plan pl;
     const bool ours = fkhook::plan(address, pl);
@@ -481,6 +508,13 @@ void fk_core_shadow_load() {
     g_tick_off = static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 0));
     const bool off_ok = sig::ok(sig::kGetComponent) && sig::ok(sig::kWorldUpdate) && g_storage_off == static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 1));
     const bool hooked = off_ok && sig::hook(sig::kSimStep, reinterpret_cast<void*>(&simstep_detour), reinterpret_cast<void**>(&g_simstep));
+    // (10:50) hooks asked of EMF from here on: FlameKit's own engine (core.hooks), else the plan shadow (core.shadow.hooks).
+    // Set before the world hooks below so those go through it too.
+    if (emf::api() == &g_own_api) {
+        g_hooks_own = !fksw::off("core.hooks");
+        if (g_hooks_own) g_own_api.hook_address = own_hook_address;
+        else if (!fksw::off("core.shadow.hooks")) g_own_api.hook_address = sh_hook_address;
+    }
     // (10:05) step 4: the world update hook (core.worlds): FlameKit's own way to the worlds
     bool wu = false, ws = false;
     if (off_ok && !fksw::off("core.worlds")) {
@@ -520,7 +554,6 @@ void fk_core_shadow_load() {
     if (!fksw::off("core.shadow.write_memory")) g_own_api.write_memory = sh_write_memory;
     // (10:50) step 6: the hook engine. The shadow plans every hook asked of EMF from here on; the self-test hooks one of
     // FlameKit's own functions.
-    if (!fksw::off("core.shadow.hooks")) g_own_api.hook_address = sh_hook_address;
     if (!fksw::off("core.hook.selftest")) hook_selftest();
     EMF_LOG(kMod, "shadow world functions %s (tick length storage +0x%llx), write_memory %s", step5_worlds ? "on" : "OFF",
             (unsigned long long)kTickLenInStorage, g_own_api.write_memory == sh_write_memory ? "on" : "OFF");

@@ -58,6 +58,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   SHADOW (core.shadow.hooks): every hook asked of EMF is planned first: server 19/19, client 38/38 SAME, 0 DIFFERENT.
   NOTE: the client exe copy in the container (uploads/Enshrouded/enshrouded.exe) is OLDER than the installed client: do not
   use it for offline client checks.
+- STEP 7 (10:46-11:40) TAKEOVER: core.hooks (default on in the test builds): every hook FlameKit asks for is installed
+  by FlameKit's own engine (falls back to EMF only if it refuses). Server 21, client 40 hooks, 0 refused; game runs.
+  Each request is numbered (#1 world update, #2 world step, then FlameKit's in order; client #37 item icons, #38 content
+  index, #39 drawing table textures, #40 renderer texture lookup); "off core.hook.N" gives hook N to EMF (bisecting).
+  10:56 owner: bag icons missing except Amethyst / Amethyst Obsidian (all hooks own). Bisect: EMF 37-40 ok, EMF 37+38
+  ok, EMF 37 only ok; 11:37 ALL OWN AGAIN: icons ok (owner 11:40). So the 10:47 miss was the OLDER intermittent bag icon
+  problem (11-30 20:43 history), NOT the engine. OPEN: that intermittent bag icon miss.
+- OPEN BUG (owner 11:13, pre-existing: also with ALL hooks by EMF, 11:19): 1000 ice blocks in the bag + 1000 in a magic
+  chest: the build tool list shows 2000 (right), selecting the block shows 4000. Only FlameKit's new blocks.
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
