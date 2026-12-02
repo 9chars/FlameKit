@@ -59,6 +59,7 @@ WorldTime g_seen_ms[3];
 using WorldUpdateFn = void (*)(void* world, void* a2, void* a3, void* a4);
 WorldUpdateFn g_world_update = nullptr;
 void world_update_detour(void* world, void* a2, void* a3, void* a4) {
+    g_world_update(world, a2, a3, a4);  // (10:33) note the world AFTER its step: a world counts once it has stepped (EMF's rule)
     if (world && g_storage_off) {
         const uint8_t kind = *(static_cast<const uint8_t*>(world) + g_storage_off + 8);
         if (kind < 3) {
@@ -67,12 +68,12 @@ void world_update_detour(void* world, void* a2, void* a3, void* a4) {
             g_seen_ms[kind].ms = GetTickCount64();
         }
     }
-    g_world_update(world, a2, a3, a4);
 }
 // (10:10) the dedicated server ticks its world through the game's "world step" (kWorldStep, "(world)"), not the world
 // update: both are hooked, both note the world the same way.
 WorldUpdateFn g_world_step = nullptr;
 void world_step_detour(void* world, void* a2, void* a3, void* a4) {
+    g_world_step(world, a2, a3, a4);  // (10:33) note the world AFTER its step: a world counts once it has stepped (EMF's rule)
     if (world && g_storage_off) {
         const uint8_t kind = *(static_cast<const uint8_t*>(world) + g_storage_off + 8);
         if (kind < 3) {
@@ -81,7 +82,6 @@ void world_step_detour(void* world, void* a2, void* a3, void* a4) {
             g_seen_ms[kind].ms = GetTickCount64();
         }
     }
-    g_world_step(world, a2, a3, a4);
 }
 bool g_own_worlds = false;  // true when the world update and world step hooks are in
 // The world of a kind if it updated in the last 2 s, else 0.
@@ -122,6 +122,16 @@ void shadow_tick(emf::World w) {
         if (ok && kind < 3) g_seen[kind].world = emf_handle;  // (09:40) for local_player's shadow until FlameKit finds worlds itself
         ours = emf_handle;
         mine = t;
+    }
+    // (10:33) FlameKit notes a world after its step, EMF during it: on a world's FIRST step FlameKit has none yet. Up to 3
+    // steps in a row like that are "first step", not a difference.
+    static std::atomic<int> first_run[3];
+    const bool first = g_own_worlds && !ok && ours == 0 && kind < 3 && first_run[kind].fetch_add(1) < 3;
+    if (ours && kind < 3) first_run[kind] = 0;
+    if (first) {
+        EMF_LOG(kMod, "shadow worlds: kind %u | EMF handle %p tick %u | FlameKit: none yet (its first step) | not counted", kind,
+                reinterpret_cast<void*>(emf_handle), emf_tick);
+        return;
     }
     (ok ? same : differ).fetch_add(1);
     static std::atomic<int> said{0};
@@ -295,6 +305,119 @@ uint32_t sh_local_player() {
                 reinterpret_cast<void*>(live_world(2)), ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
     return emf;
 }
+
+// ---- step 5 (10:30): the world functions and write_memory, in shadow ----
+// A small shadow helper: count, log the first ones, every 100000th, and the first 20 differences.
+struct Tally {
+    std::atomic<uint64_t> same{0}, differ{0};
+    bool note(bool ok, uint64_t& n, uint64_t& d) {
+        d = ok ? differ.load() : differ.fetch_add(1) + 1;
+        n = ok ? same.fetch_add(1) + 1 : same.load();
+        return (!ok && d <= 20) || (ok && (n <= 2 || n % 100000 == 0));
+    }
+};
+// server_world / client_world: "the most recently ticking world of a kind" = FlameKit's live world of that kind.
+EmfWorld* sh_world_of(uint8_t kind, EmfWorld* emf, Tally& t, const char* what) {
+    const uintptr_t ours = live_world(kind);
+    const bool ok = reinterpret_cast<uintptr_t>(emf) == ours;
+    uint64_t n, d;
+    if (t.note(ok, n, d))
+        EMF_LOG(kMod, "shadow %s: EMF %p, FlameKit %p: %s (same %llu, differ %llu)", what, static_cast<void*>(emf),
+                reinterpret_cast<void*>(ours), ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+    return emf;
+}
+EmfWorld* sh_server_world() {
+    static Tally t;
+    return sh_world_of(0, g_emf.server_world(), t, "server_world");
+}
+EmfWorld* sh_client_world() {
+    static Tally t;
+    return sh_world_of(2, g_emf.client_world(), t, "client_world");
+}
+// world_kind: the byte at storage + 8. world_tick: u32 at world + tick offset (= storage + 0x4DC). ecs_time_ns: the tick
+// times the tick length, an int64 at storage + 0x4C0 (the world update multiplies the two: 1313305 0x1406c0421).
+constexpr uintptr_t kTickLenInStorage = 0x4C0;
+static bool read_kind_tick_time(uintptr_t w, uint8_t& kind, uint32_t& tick, int64_t& t) {
+    __try {
+        kind = *reinterpret_cast<const uint8_t*>(w + g_storage_off + 8);
+        tick = *reinterpret_cast<const uint32_t*>(w + g_tick_off);
+        t = static_cast<int64_t>(tick) * *reinterpret_cast<const int64_t*>(w + g_storage_off + kTickLenInStorage);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+uint8_t sh_world_kind(EmfWorld* world) {
+    const uint8_t emf = g_emf.world_kind(world);
+    uint8_t k = 0xff;
+    uint32_t tk = 0;
+    int64_t t = 0;
+    const bool ok = world ? (read_kind_tick_time(reinterpret_cast<uintptr_t>(world), k, tk, t) && k == emf) : true;
+    static Tally ta;
+    uint64_t n, d;
+    if (ta.note(ok, n, d))
+        EMF_LOG(kMod, "shadow world_kind %p: EMF %u, FlameKit %u: %s (same %llu, differ %llu)", static_cast<void*>(world), emf, k,
+                ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+    return emf;
+}
+uint32_t sh_world_tick(EmfWorld* world) {
+    const uint32_t emf = g_emf.world_tick(world);
+    uint8_t k = 0;
+    uint32_t tk = 0;
+    int64_t t = 0;
+    const bool ok = world ? (read_kind_tick_time(reinterpret_cast<uintptr_t>(world), k, tk, t) && tk == emf) : emf == 0;
+    static Tally ta;
+    uint64_t n, d;
+    if (ta.note(ok, n, d))
+        EMF_LOG(kMod, "shadow world_tick %p: EMF %u, FlameKit %u: %s (same %llu, differ %llu)", static_cast<void*>(world), emf, tk,
+                ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+    return emf;
+}
+int64_t sh_ecs_time_ns(EmfWorld* world) {
+    const int64_t emf = g_emf.ecs_time_ns(world);
+    uint8_t k = 0;
+    uint32_t tk = 0;
+    int64_t t = 0;
+    const bool ok = world ? (read_kind_tick_time(reinterpret_cast<uintptr_t>(world), k, tk, t) && t == emf) : emf == 0;
+    static Tally ta;
+    uint64_t n, d;
+    if (ta.note(ok, n, d))
+        EMF_LOG(kMod, "shadow ecs_time_ns %p: EMF %lld, FlameKit %lld (tick %u): %s (same %llu, differ %llu)", static_cast<void*>(world),
+                (long long)emf, (long long)t, tk, ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+    return emf;
+}
+// write_memory (EMF: copy into game DATA; only private memory is unlocked: code, EXE/DLL constants, file views, no-access or
+// unmapped memory are refused, nothing written). FlameKit's own rule, checked BEFORE EMF writes (so nothing is written
+// twice): every page of [dst, dst+n) must be committed MEM_PRIVATE and not PAGE_NOACCESS/PAGE_GUARD. Afterwards the bytes
+// must equal src when EMF said yes.
+static bool our_write_allowed(const void* dst, uint64_t n) {
+    if (!dst || n == 0) return false;
+    uintptr_t a = reinterpret_cast<uintptr_t>(dst);
+    const uintptr_t end = a + n;
+    if (end < a) return false;
+    while (a < end) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (!VirtualQuery(reinterpret_cast<const void*>(a), &mbi, sizeof mbi)) return false;
+        if (mbi.State != MEM_COMMIT || mbi.Type != MEM_PRIVATE) return false;
+        if ((mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || mbi.Protect == 0) return false;
+        if (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) return false;
+        a = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+    }
+    return true;
+}
+bool sh_write_memory(void* dst, const void* src, uint64_t n) {
+    const bool ours = our_write_allowed(dst, n);
+    const bool emf = g_emf.write_memory(dst, src, n);
+    const bool landed = !emf || std::memcmp(dst, src, n) == 0;
+    const bool ok = ours == emf && landed;
+    static Tally ta;
+    uint64_t c, d;
+    if (ta.note(ok, c, d))
+        EMF_LOG(kMod, "shadow write_memory %p (%llu B): EMF %s, FlameKit %s%s: %s (same %llu, differ %llu)", dst, (unsigned long long)n,
+                emf ? "wrote" : "refused", ours ? "allows" : "refuses", landed ? "" : " (bytes NOT as asked)", ok ? "SAME" : "DIFFERENT",
+                (unsigned long long)c, (unsigned long long)d);
+    return emf;
+}
 }  // namespace
 
 // The own copy of EMF's table for emf::init (core.api). The copy is what FlameKit's code calls from now on.
@@ -340,6 +463,18 @@ void fk_core_shadow_load() {
     // (09:40) step 3: entities (needs the storage offset) and the local player (needs the singleton map)
     if (off_ok && !fksw::off("core.shadow.entities")) g_own_api.for_each_entity = sh_for_each_entity;
     if (g_smap && !fksw::off("core.shadow.local_player")) g_own_api.local_player = sh_local_player;
+    // (10:30) step 5: the world functions (need FlameKit's own worlds and offsets) and write_memory
+    const bool step5_worlds = off_ok && g_own_worlds && !fksw::off("core.shadow.world_fns");
+    if (step5_worlds) {
+        g_own_api.server_world = sh_server_world;
+        g_own_api.client_world = sh_client_world;
+        g_own_api.world_kind = sh_world_kind;
+        g_own_api.world_tick = sh_world_tick;
+        g_own_api.ecs_time_ns = sh_ecs_time_ns;
+    }
+    if (!fksw::off("core.shadow.write_memory")) g_own_api.write_memory = sh_write_memory;
+    EMF_LOG(kMod, "shadow world functions %s (tick length storage +0x%llx), write_memory %s", step5_worlds ? "on" : "OFF",
+            (unsigned long long)kTickLenInStorage, g_own_api.write_memory == sh_write_memory ? "on" : "OFF");
     EMF_LOG(kMod, "shadow singletons %s (map +0x%llx), components %s, entities %s (map storage +0x%llx), local player %s",
             g_own_api.singleton == sh_singleton ? "on" : "OFF", (unsigned long long)g_smap,
             g_own_api.get_component == sh_get_component ? "on" : "OFF", g_own_api.for_each_entity == sh_for_each_entity ? "on" : "OFF",

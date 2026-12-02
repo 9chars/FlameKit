@@ -38,6 +38,14 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   step, 0x1406c8790 (storage-0x140, sets the tick: a load/catch-up path, not hooked). A world counts as alive if it
   updated in the last 2 s (local_player uses that). Switch core.worlds. Results: server world SAME 3,600+, client world
   SAME 7,200+, entities SAME both sides, local player SAME on FlameKit's own client world, 0 DIFFERENT.
+- STEP 5 (10:24-10:35, DLL 7d2943b9 = coreshadow9): shadows for server_world/client_world (FlameKit's live world of
+  the kind), world_kind (storage+8), world_tick, ecs_time_ns (tick x int64 tick length at storage+0x4C0) and write_memory
+  (FlameKit's rule checked BEFORE EMF writes: every page committed MEM_PRIVATE, not no-access/guard/executable; then the
+  bytes must equal src). 10:27 one client difference at the join: FlameKit noted the new world during its first step,
+  EMF after it. Fixed: the world update/step hooks note the world AFTER the original; the world shadow logs EMF's first
+  step as "none yet (its first step) | not counted" (up to 3 in a row). Results 10:32-10:35: all SAME, 0 DIFFERENT on
+  server and client. ecs_time_ns was not called in that time (no comparison yet). Switches core.shadow.world_fns,
+  core.shadow.write_memory.
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
