@@ -31,6 +31,13 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   shadow). Results: server entities SAME (39,250 and 65,701 ids), client entities SAME (17,405 ids), components SAME
   incl. found ones (client 2M checks, 147,907 found; server 12M, 53,370 found), local player SAME, 0 DIFFERENT anywhere.
   Switches core.shadow.entities / core.shadow.local_player.
+- STEP 4 (10:03-10:20, DLL 9f61dcca = coreshadow7): FlameKit FINDS THE WORLDS ITSELF. Hooks the game's world update
+  (kWorldUpdate, rcx = world; the CLIENT ticks through it) and the new kWorldStep ("40 53 57 48 83 EC 38 80 39 02 ...",
+  rcx = world, 1313305 server 0x1406cc960 / client 0x140a32be0; the DEDICATED SERVER ticks through it: with only the
+  world update hook the server saw 0 updates, 10:04). The 3 callers of the sim step (server exe): world update, world
+  step, 0x1406c8790 (storage-0x140, sets the tick: a load/catch-up path, not hooked). A world counts as alive if it
+  updated in the last 2 s (local_player uses that). Switch core.worlds. Results: server world SAME 3,600+, client world
+  SAME 7,200+, entities SAME both sides, local player SAME on FlameKit's own client world, 0 DIFFERENT.
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
