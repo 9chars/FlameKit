@@ -59,6 +59,17 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   LEAD: the server streams voxel updates to clients; if it treats part of an enlarged base as plain terrain it would
   overwrite the client's view (server keeps it intact). Next: hook the server's voxel replication and log which
   chunks of an enlarged base it sends.
+- 2026-12-01 18:05 CHUNK STORE TEST (local test only; DLLs claude_scratch\re\flamekit_native_diag_bb906223.dll and
+  flamekit_native_diag2_4dd5b3bd.dll, source NOT in the repo; built on top of the test4 source; logs
+  fk_chunk_store_server.bin / fk_chunk_store_client.bin in each flamekit Lua folder; 84-byte records x y z level f9 f7
+  ok5 ok6 a5[32] a6[32]). Hooked store 0x140848f80 / client 0x1410e2010 (FK_SIG kChunkStore, signature in the
+  code map above). The calls are per CELL (8 units), not per chunk. f9 = the cell's uniform value (1, 3, 4, 67), or 0
+  = a detailed cell (server: a5 = pointer + length; client: a5+16 = first 16 bytes of the cell's data). The client
+  also writes every cell a second time with f9=0 everywhere in the world (open terrain and small bases too): normal.
+  RESULT for the scrambled 240 m base ebcd99fb on full240_1500: the client stores all 4,096 chunks, all 262,144
+  cells; uniform cells match the save 204,334 / 204,670 and detailed cells 21,615 / 21,618 (the few differences
+  sit at the same spots the server's own differences do: live changes). So the voxel data reaches the client's store
+  complete, correct and at the right positions; the scramble happens AFTER this store (not in loading/transfer).
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
