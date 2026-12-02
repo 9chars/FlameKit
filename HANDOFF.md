@@ -67,6 +67,19 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   problem (11-30 20:43 history), NOT the engine. OPEN: that intermittent bag icon miss.
 - OPEN BUG (owner 11:13, pre-existing: also with ALL hooks by EMF, 11:19): 1000 ice blocks in the bag + 1000 in a magic
   chest: the build tool list shows 2000 (right), selecting the block shows 4000. Only FlameKit's new blocks.
+- FRAME PAUSE FIXED (owner 11:57 "a brief pause in the frame rate", ~every second; 12:05 "needs to be addressed
+  quickly"). NOT today's EMF work: still there with "off core.api" on server AND client (12:12). Found by timing the
+  client Lua (test-only edits, removed): native_ui write_list -> loot_filter/client.lua C.ui_lists looked up the id and
+  display name of every junk list name (47 names: 48-54 ms) on every refresh, ~3x a second. Fix (flamekit/features/
+  loot_filter/client.lua junk_name_info): kept per name; a name not found / without a real display name is looked up
+  again after 30 s, at most ONE per refresh (all at once still gave a 77-80 ms step each minute). Tested on the local
+  client: owner 12:30 "smooth again"; 12:33-12:36 no slow steps (only one at the join). NOT RELEASED yet (owner's word).
+  Other finds: the party file is rewritten 2x a second while buffs count down (not the cause, 12:17); EMF's perf /
+  lua.perf commands do not run on a client of someone else's game. Leftovers on the PC: emf\mods\flamekit\features\
+  loot_filter\client.lua.pausefix (copy, not loaded; delete not permitted), *.before_pausetest backups next to
+  party.lua, native_ui.lua, kit.lua, client.lua. Local switches NOW: "off core.api" on server and client (pause test):
+  set back before the next EMF-replacement test. Restart helper: client starts 5 s after the world loads (owner 12:09,
+  was 30 s); server starts took 48 s mostly, 3-3.5 min at 11:14/11:32/11:59 (cause not looked at yet).
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file

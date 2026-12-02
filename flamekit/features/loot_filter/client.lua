@@ -302,6 +302,23 @@ end
 -- What the window shows. bag: the items you carry that are not junk and can be ({item, count, debug_name, name});
 -- junk: the junk list ({item or nil when the game does not know the name, count you carry, debug_name, name}); both
 -- sorted by name; opts: auto (true/false), action ("drop"/"delete"). nil when the bag cannot be read.
+-- (2026-12-02 12:28, owner: "a brief pause ... every 1 second") A junk list name's id and display name, kept: looking up
+-- all of them (47 names: 48-54 ms) on every refresh of FlameKit's window (3 times a second) paused the game's frames.
+-- A name not found or with no proper display name yet is looked up again after 30 s, at most ONE such name per refresh
+-- (12:31: all of them again at once still made a 77-80 ms step once a minute).
+local name_info = {}  -- debug name -> { id, name, final, retry_at }
+local relook_budget = 0
+local function junk_name_info(debug_name)
+  local now = os.time()
+  local c = name_info[debug_name]
+  if c and (c.final or now < c.retry_at or relook_budget <= 0) then return c.id, c.name end
+  if c then relook_budget = relook_budget - 1 end
+  local id, name = items.id(debug_name), items.name(debug_name)
+  local ok_real, _, real = pcall(emf.item_name, debug_name)
+  name_info[debug_name] = { id = id, name = name, final = id ~= nil and ok_real and real == true, retry_at = now + 30 }
+  return id, name
+end
+
 function C.ui_lists(world)
   local list, _, _, readable = bag_list(world)
   if not readable then return nil end
@@ -316,8 +333,10 @@ function C.ui_lists(world)
     end
   end
   local shown = {}
+  relook_budget = 1
   for i, name in ipairs(sorted_names()) do
-    shown[i] = { debug_name = name, item = items.id(name), name = items.name(name), count = carried[name] or 0 }
+    local id, shown_name = junk_name_info(name)
+    shown[i] = { debug_name = name, item = id, name = shown_name, count = carried[name] or 0 }
   end
   table.sort(shown, function(a, b)
     if a.name ~= b.name then return a.name < b.name end

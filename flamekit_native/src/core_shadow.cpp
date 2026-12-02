@@ -592,16 +592,21 @@ void* find_simstep() {
 
 // The own copy of EMF's table for emf::init (core.api). The copy is what FlameKit's code calls from now on.
 const EmfApi* fk_core_own_api(const EmfApi* api) {
-    if (!api || fksw::off("core.api")) return api;
+    if (!api) return api;
     const size_t n = api->size < sizeof(EmfApi) ? api->size : sizeof(EmfApi);
+    std::memcpy(&g_emf, api, n);  // (11:59) always: the shadows call EMF through it, also with core.api off (it faulted)
+    if (fksw::off("core.api")) return api;
     std::memcpy(&g_own_api, api, n);
-    std::memcpy(&g_emf, api, n);
     return &g_own_api;
 }
 
 // After emf::init: the world shadow (core.shadow).
 void fk_core_shadow_load() {
-    if (fksw::off("core.shadow")) return;
+    // (11:59) "off core.api" (or "off core.shadow") = none of the EMF replacement's parts at all: no own hooks, no shadows
+    if (fksw::off("core.shadow") || emf::api() != &g_own_api) {
+        EMF_LOG(kMod, "EMF replacement parts: all OFF (fk_switches.txt)");
+        return;
+    }
     g_storage_off = static_cast<uintptr_t>(sig::cap(sig::kGetComponent, 0));
     g_tick_off = static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 0));
     const bool off_ok = sig::ok(sig::kGetComponent) && sig::ok(sig::kWorldUpdate) && g_storage_off == static_cast<uintptr_t>(sig::cap(sig::kWorldUpdate, 1));
@@ -626,7 +631,7 @@ void fk_core_shadow_load() {
             ws ? "installed" : "NOT installed");
     // (09:14) with or without the sim step hook. (11:50) Registered with EMF's own on_tick on purpose: it counts EMF's
     // calls for step 8's comparison, also when FlameKit's own on_tick is on.
-    if (off_ok) g_emf.on_tick([](EmfWorld* w, void*) { shadow_tick(emf::World(w)); }, nullptr);
+    if (off_ok && g_emf.on_tick) g_emf.on_tick([](EmfWorld* w, void*) { shadow_tick(emf::World(w)); }, nullptr);
     // (11:45) step 8: FlameKit's own sim step hook, in front of EMF's (core.simstep)
     if (off_ok && !fksw::off("core.simstep")) {
         void* ss = find_simstep();
