@@ -70,6 +70,13 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   cells; uniform cells match the save 204,334 / 204,670 and detailed cells 21,615 / 21,618 (the few differences
   sit at the same spots the server's own differences do: live changes). So the voxel data reaches the client's store
   complete, correct and at the right positions; the scramble happens AFTER this store (not in loading/transfer).
+  v3 (18:08, claude_scratch\re\flamekit_native_diag3_08cb1f5b.dll; record = 104 bytes '<iiiIBBBB32s32s4xQQ', + container
+  rcx and caller RVA; small bases 9d32f943 / 41848c1c logged as a comparison): server and client each put the big
+  base into ONE container, the same one the small bases use (server callers 0x83b7bf/0x849ccc uniform,
+  0x83bcdb/0x849ead detailed; client 0x10eb3dd first pass, 0x10eb443 second pass on every cell). The only extra:
+  at the very end, 30 chunks at x 233-236 y 51-54 z 82-84 went into a second container, the same on server AND
+  client. No difference between the big and the small bases at this layer: the scramble is further downstream
+  (what the client builds from the stored cells), not in storage.
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
