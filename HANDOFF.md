@@ -23,6 +23,26 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   Spire" do nothing: they use emf.teleport (not in the Lua host; EMF's own teleport is off on 1313305: "its command-
   buffer layout was checked on build 1273043 only") and the map waypoint (emf.marker, not in the host). PART 4 after
   part 2: FlameKit's own teleport.
+- 16:46 owner "continue". FOUND (17:20) the program descriptor lists ({name ptr, len} entries; tools/re/prog.py lists()):
+  +0x38 / +0x48 / +0x58 / +0x68 the program's own component lists, +0x98 singletons read, +0xb0 singletons written,
+  +0xd0 template, +0xe0 other_read, +0xf0 other_write, +0x170 events out. The programs that use the transaction declare
+  other_write {Inventory, InventoryEmptyState, ItemState, OwnerRelationship, SlotSelection} (+Fuel, Level,
+  WeaponGemSlot ...), other_read InventorySetup, singletons BalancingRegistry + g38_items::ItemRegistry:
+  actor_pay_usage_cost (remove; view 0x140), interaction_loot_refill (add; view 0xc0), equipment_actions (add +
+  remove), player_building_undo (add + remove), factory_station, player_skilltree.
+  THE ITERATOR VIEW: update(ctx): IterBegin(ctx, view, size) = 0x140667760, IterNext(ctx, view, size) = 0x140662220
+  (EMF's IterBegin / IterNext); the view ENDS with the singletons (declared order), then other_read, then other_write,
+  one qword each. The transaction setup (TxInit's 2nd argument) = {+0 word 0, +8 the program ctx, +0x10 ItemRegistry,
+  +0x18 BalancingRegistry, +0x20 0, +0x28 InventorySetup (other_read), +0x30 Inventory, +0x38 SlotSelection, +0x40
+  ItemState, +0x48 OwnerRelationship, +0x50 0, +0x58 InventoryEmptyState} (accessors) - the same in both programs.
+  AddItems(out, tx, r8d = *0x14065f480(ctx, &x), r9 = [rip global], [rsp+0x20] 0, [rsp+0x28] count, [rsp+0x30] &a,
+  [rsp+0x38] &b, [rsp+0x40] &c) (interaction_loot_refill 0x1400a880d); out byte +0 = 0 ok; then Commit(tx) or
+  Rollback(tx). Still to work out: the meaning of AddItems' / RemoveItems' arguments (item, slot, level, rarity) and
+  0x14065f480 (r8d).
+- PLAN for FlameKit's own put / take: either (a) its own program (EMF register_program_def with those singletons /
+  other_read / other_write; the view size for IterBegin to be worked out) or (b) the game's actor_pay_usage_cost (Actors
+  are always there with players) hooked post: IterBegin/IterNext into a 0x140 view, the setup as above, then the
+  queued transactions; results to the Lua at the next step (run_deferred), not from the worker thread.
 - NEXT: which components those accessors are (the program's declared component list in its descriptor, prog.py),
   then FlameKit's own ECS program declaring the same ones (EMF register_program_def or FlameKit's own), building the
   setup from ITS context, and FlameKit's own put / take (EMF's API semantics: put_items_ex / take_items, the callbacks

@@ -41,3 +41,12 @@ def callers_chain(addr, P, depth=4):
                 nxt.append((func_start(c),path+[hex(f)]))
         frontier=nxt
     return res
+def lists(name, P):
+    f=[k for k,v in P.items() if v[0]==name][0]; d=P[f][1]
+    out=[]
+    for k in range(0x18,0x180,8):
+        v,n=struct.unpack_from('<QQ',img,d-base+k)
+        if base<=v<base+len(img) and 0<n<64:
+            names=[strat(struct.unpack_from('<Q',img,v-base+16*j)[0]) for j in range(n)]
+            if all(names): out.append((k,names))
+    return f,d,out
