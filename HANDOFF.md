@@ -22,7 +22,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   above; detour raises param +0x38 from 0x2600000 to 0x4C00000 when it is exactly 0x2600000; a second container with
   0x1400000 is left alone). Fresh copy of the fully scrambled map (world0.ksd.run_0035_240): server and client both
   "45167 new slots, 0 GAVE UP" (before: capped 34,816 / 36,864). Owner 19:48: "it looks complete, blocks are going
-  down normal". Still to do: placed blocks after a restart; the owner's pre-update backup-5; then a release (owner).
+  down normal". 19:51 restart (server saved first; copy world0.ksd.pooltest_saved_0151): 0 dropped, owner 19:56
+  "new blocks are still there". 19:57 copy of the owner's pre-update backup-5 (md5 db682a38): server and client 45,167
+  slots, 0 dropped; owner 20:01 "it looks normal". TESTED SETUP = pooltest6 DLL (test4 base: altar size list x1.5 on
+  server and client, client fast watcher) + test Lua building_tstest3 (big_on true) + altar_size files 1.5.
+  Still to do: a release (owner decides).
 
 ## 2026-12-01 AFTERNOON: BIGGER ALTAR AREAS, WRECKED MAPS, THE SAVE CONVERTER (newest; read first)
 - RELEASED 0.15.565 (owner 13:50 "push to stable", 13:56 "yes push it" G-Portal): Stable + Development + G-Portal.
