@@ -87,6 +87,19 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   records changes into a grow-able 0x68-byte array at +0x100; client refs 0x140e98cd7/0x140e98e34), plus
   DownloadBase_PrepareSave/SaveToSlot/WaitSaveFinished, baseSharingInfo, totalBaseReports, totalBaseVersions (a new
   base sharing / download feature). The message is in no local log.
+- 18:36 RUN THAT LOOKED ALMOST ENTIRELY COMPLETE (owner 18:40 "it looks like its mostly there", 18:41 "whatever you
+  did this last time, remember, because it looks almost entirely complete"). Exactly what was done:
+  1. Server stopped (helper serverstop, it saves first); world0.ksd moved aside as world0.ksd.run_0036_240.
+  2. world0.ksd = claude_scratch\re\test240_inner_only.ksd (md5 0a64c5d1): full240_1500.ksd with ONLY base
+     ebcd99fb changed: box kept 240 m, all 4096 chunks kept, cells outside the inner 160 m emptied (conv.crop_chunk
+     with nb = box +/-80, value 0); every other base untouched (240 m, full content).
+  3. Client cache moved aside: C:\ProgramData\keen_games\Enshrouded\cache -> cache_old_0036 (UTC name; the
+     game made a new one). (This breaks the 'cache' mount until the owner re-adds it.)
+  4. DLL on server and client: diag3 08cb1f5b (test4 base + chunk store log; size list 1.5x on both).
+  5. Helper 'both' (server, 30 s, client).
+  Result: ebcd99fb mostly there with a few spots of missing texture; ANOTHER 240 m base that had many missing
+  pieces (untouched in this save!) "looks fairly complete again". Differences from the scrambled runs at 17:50-18:20:
+  fresh cache (last move 17:23) and the save (full240_1500 + edit, instead of the world0.ksd the server re-saved).
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
