@@ -80,6 +80,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   party.lua, native_ui.lua, kit.lua, client.lua. Local switches NOW: "off core.api" on server and client (pause test):
   set back before the next EMF-replacement test. Restart helper: client starts 5 s after the world loads (owner 12:09,
   was 30 s); server starts took 48 s mostly, 3-3.5 min at 11:14/11:32/11:59 (cause not looked at yet).
+- STEPS 8-10 (11:45-12:42): (8) own sim step hook IN FRONT OF EMF's (address from the world step's "mov dl,1; lea
+  rcx,[rdi+storage]; call"; our engine relocates EMF's jmp); FlameKit's step counts = EMF's on_tick counts, except the
+  PREDICTION world (kind 1): EMF never reports it (bursts of ~20 re-run steps), so FlameKit leaves it out too. (9) own
+  on_tick / run_on_world (core.ticks) dispatched from that hook after the step; WITHOUT EMF (phase 5) FlameKit must wait
+  for the server world's jobs itself before them (EMF's hook does it now). (10) own hook_program (core_programs.cpp,
+  core.programs): program descriptors are static in .rdata (+0 name ptr,len; +0x10 update fn): one scan, hook the update
+  fn with fk_hook, pre/post per slot (48 slots). Server 9 and client 11 programs at exactly EMF's addresses; a name
+  not in this exe (client programs on the server) is accepted like EMF. BUG FIXED on the way: "off core.api" made
+  flamekit_native's load fault (g_emf empty): g_emf is filled always now, and "off core.api" turns every new part off.
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file

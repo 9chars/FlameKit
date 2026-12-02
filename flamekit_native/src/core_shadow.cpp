@@ -590,6 +590,8 @@ void* find_simstep() {
 }
 }  // namespace
 
+bool fk_own_hook_program(const char* name, EmfProgramCallback pre, EmfProgramCallback post, void* user);  // core_programs.cpp
+
 // The own copy of EMF's table for emf::init (core.api). The copy is what FlameKit's code calls from now on.
 const EmfApi* fk_core_own_api(const EmfApi* api) {
     if (!api) return api;
@@ -650,6 +652,9 @@ void fk_core_shadow_load() {
         EMF_LOG(kMod, "on_tick / run_on_world: %s", g_ticks_own ? "FlameKit's own" : "EMF's");
     }
     if (emf::api() != &g_own_api) return;  // the shadows below sit in FlameKit's own table
+    // (12:40) step 10: FlameKit's own program hooks (core_programs.cpp; core.programs)
+    if (!fksw::off("core.programs")) g_own_api.hook_program = fk_own_hook_program;
+    EMF_LOG(kMod, "hook_program: %s", g_own_api.hook_program == fk_own_hook_program ? "FlameKit's own" : "EMF's");
     // (09:20) step 2: singletons and components
     const int64_t c0 = sig::cap(sig::kSingletonMap, 0), c1 = sig::cap(sig::kSingletonMap, 1), c2 = sig::cap(sig::kSingletonMap, 2);
     const bool sm_ok = sig::ok(sig::kSingletonMap) && c0 - 0x10 == c1 - 0x54 && c0 - 0x10 == c2 - 0x08;
