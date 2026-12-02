@@ -18,7 +18,9 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - G-Portal 0.15.568: owner stopped it 23:42, 5 files uploaded 23:43 (ftplist sizes right), started 23:44: spot hooks
   installed, pool 76 MiB, altar sizes x1.5 23:44:27. Owner 23:46 on G-Portal: "magic chest counts seem right".
 - NEW GOAL (owner 23:47): "we need to replace EMF with own own version of it". Not started; scope to be agreed with the
-  owner first (the standing rule "stay on EMF 0.6.19" holds until then). Context: most features still off since
+  owner first (the standing rule "stay on EMF 0.6.19" holds until then). Owner 23:48: "I say replace ALL of it"
+  (loader, hooks, Lua host, UI, console, messaging: everything FlameKit gets from EMF). First step: an inventory of
+  every EMF function, hook, Lua call and file FlameKit uses (native + Lua), then a plan for the owner. Context: most features still off since
   1313305 are EMF 0.6.19 parts whose signatures no longer match (hits, teleport, put_items, path_find, UI scope hooks,
   on_save, attribute_get, change_component).
 - OPEN for next time: nightly logs (dropped chunks, "Build zones changed", "Could not prune");
