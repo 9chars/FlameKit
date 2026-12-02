@@ -2,7 +2,21 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 15:30 EMF REPLACEMENT, PHASE 2 STEP 5: THE LAST CALLS FLAMEKIT HITS (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+## 2026-12-02 14:40 FIRST TEST WITH "on lua_host" (newest; read first. LOCAL SERVER AND GAME RUN FLAMEKIT'S OWN LUA HOST NOW)
+- Owner 14:34 "go ahead". Helper serverstop 14:34:25 (world saved; the game was not running). Backups: server
+  emf\config\flamekit_backup_before_luaon_1435\ (0001.txt, 0001.players.txt), emf\config\flamekit.ini.before_luaon_1435
+  (server and game), flamekit_native.dll.1e4e_before_luaon_1435 and fk_switches.txt.before_luaon_1435 (both sides).
+  Installed DLL bb57e419 (step 5) on both; main.lua 906cc6a4 already there; "on lua_host" appended to both
+  fk_switches.txt (with a comment line). serverstart 14:34:45, world loaded 14:38:07, game started 14:38:16.
+- Server: "[flamekit] FlameKit's Lua host: ON ... from EMF: player events yes, hits yes, players' chat yes", main.lua 37
+  ms, 21 features, "on lua_host: ... EMF's Lua host leaves it out"; companions roster loaded (2 NPCs: WorldFile
+  works); bases scan found 13 altars with the SAME positions/ranges as EMF printed on G-Portal 04:13 (decoder =
+  EMF's output). The spawn nodes scan at 14:37:22 saw 0 entities: before the world had any (22,450 at 14:37:34).
+  Game: host ON, main.lua 18 ms, 21 features, "start: FlameKit's Lua runs on FlameKit's own Lua host".
+- Calls the live server met that the offline test did not: emf.find_wall, emf.time_of_day, emf.send_marker (nil now).
+- TO GO BACK: remove the "on lua_host" line from both emf\mods\flamekit_native\fk_switches.txt, restart both.
+
+## 2026-12-02 15:30 EMF REPLACEMENT, PHASE 2 STEP 5: THE LAST CALLS FLAMEKIT HITS (read after the test above. Installed 14:35)
 - Owner 14:24 "continue" (to: the five missing calls).
 - world:name, world:character_name (EMF player_name / player_character_name), emf.buff_types, emf.buff_type, emf.buffs
   (EMF buff_types / buff_type / buffs_of / buff_text; EmfBuffType and EmfBuff are byte-identical in EMF 0.6.6 and
