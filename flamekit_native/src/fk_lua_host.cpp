@@ -575,6 +575,8 @@ bool Host::Impl::open() {
     lua_setfield(L, -2, "id");
     lua_pushlstring(L, opt.mod_dir.data(), opt.mod_dir.size());
     lua_setfield(L, -2, "dir");
+    lua_pushliteral(L, "FlameKit");  // only FlameKit's host has it: main.lua tells by it which host runs it (core_lua.cpp)
+    lua_setfield(L, -2, "host");
     const luaL_Reg fns[] = {{"log", l_log},
                             {"reply", l_reply},
                             {"on_tick", l_on_tick},

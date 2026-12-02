@@ -2,7 +2,7 @@
 // instead of EMF's lua.dll. Lua 5.4.9 is compiled into flamekit_native.dll (fk_lua_all.c).
 //
 // It gives the Lua EMF's names, with the rules of EMF 0.6.19's docs/modding/lua.md (so feature code does not change):
-// the `emf` table (id, dir, log/print, reply, json, setting, set_setting, on_setting_changed, on_tick so far), `world`
+// the `emf` table (id, dir, host = "FlameKit" (not in EMF's), log/print, reply, json, setting, set_setting, on_setting_changed, on_tick so far), `world`
 // objects for the callbacks, `require` from the mod's folder (Lua source only), the sandbox (no os.exit/os.execute/
 // io.popen/package.loadlib, debug = {traceback}), the 256 MB memory cap, the 250 ms stop that pcall cannot catch, and
 // the client step that leaves the mod out while its server step is busy (at most 30 in a row).

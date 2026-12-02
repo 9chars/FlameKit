@@ -179,6 +179,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
 
     std::printf("-- require, the sandbox\n");
     CHECK(eval(h, "r = emf.id .. '|' .. tostring(emf.dir == require('core.a').dir)") == "fk_test|true", "emf.id, emf.dir");
+    CHECK(eval(h, "r = rawget(emf, 'host')") == "FlameKit", "emf.host: only FlameKit's host has it (main.lua's guard)");
     CHECK(eval(h, "local ok, m = pcall(require, 'bad') r = m").find("fk_test/bad.lua:1:") != std::string::npos, "a module that does not compile: named error");
     CHECK(eval(h, "local ok, m = pcall(require, 'nothere') r = m").find("no file 'fk_test/nothere.lua'") != std::string::npos, "a missing module");
     CHECK(eval(h, "r = tostring(os.exit) .. tostring(os.execute) .. tostring(io.popen) .. tostring(package.loadlib) .. tostring(debug.getinfo) .. type(debug.traceback) .. package.cpath") ==
@@ -277,9 +278,15 @@ static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
     fklua::Host h(be, o);
     const fs::path cwd = fs::current_path();
     fs::current_path(scratch);  // FlameKit writes emf.dir .. "\\file": off Windows such a name lands in the current folder
+    {  // "on lua_host" where main.lua's guard looks: FlameKit's host must run FlameKit anyway (it has emf.host)
+        // main.lua opens emf.dir .. "\\..\\flamekit_native\\fk_switches.txt": on Windows the folder beside the copy
+        // (inside obj\lua_host_test), elsewhere one file with that name in the copy's parent folder
+        write(fs::path(copy.string() + "\\..\\flamekit_native\\fk_switches.txt"), "on lua_host\n");
+    }
     const bool ok = h.load();
     if (ok) { h.tick(0x1000); h.tick(0x2000); }
     fs::current_path(cwd);
+    CHECK(ok && be.logged("feature(s) loaded") && !be.logged("EMF's Lua host leaves it out"), "FlameKit's main.lua runs in FlameKit's host with \"on lua_host\"");
     std::printf("  main.lua %s; %zu log lines. Not in the host yet, in the order met:\n", ok ? "ran" : "stopped", be.lines.size());
     for (const auto& l : be.lines)
         if (l.find("not in FlameKit's Lua host yet") != std::string::npos || l.find("FAILED") != std::string::npos ||
