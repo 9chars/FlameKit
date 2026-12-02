@@ -2,6 +2,28 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
+## 2026-12-01 NIGHT: 0.15.566 / 0.15.567 ON DEVELOPMENT (newest; read first)
+- 0.15.566 (2c3f69b, DLL md5 89b90c1c, sig good): map chunk memory 2x (kVoxelCreate: param +0x38 0x2600000 ->
+  0x4C00000 when exactly the game's), dropped-chunk watch (kChunkSlot: give-ups counted; fk_pool_status.txt "chunks N
+  limit L dropped D pool_mib M" every 10 s in each side's flamekit folder; Building tab "Map memory" lines; Lua tells
+  everyone when dropped > 0, at most every 5 min), bigger altar areas ON again through the game's altar size list
+  (kAltarSize hook on getBuildzoneSize finds the list via ctx+0x20 -> +0x1c8/+0x1cc; the tested memory search runs only
+  if that has not happened after 20 s; the PC-specific fast watcher is gone; no addZone stretching while the list
+  mode is on; switch ba.altar_table), Free build zones NOT hidden from the sync any more (kZoneDiff/kGather hooks not
+  installed: since 1313305 a hidden area is refused) and the moving area keeps its centre until the player is within
+  4 m of its edge, at most one move per 3 s. Limit estimate = 34,816 + (pool - 38 MiB) / (1024 x 312) x 1024 = 161,792.
+- 0.15.567 (da20178, same DLL 89b90c1c, sig good): Free build starts OFF for every player at each load (owner 21:58;
+  saved switches not read back, not copied from experimental.json).
+- Local test 21:40 (fresh backup-5 copy, 0.15.566): server and client 40,485 chunks, 0 dropped; altar areas 240 m / 60 m;
+  client found the list through the size function (server: memory search, 2.5 s). Owner 21:58 "the map seems fine".
+- NOT YET: Stable, G-Portal (owner's word). Owner 21:32: the current G-Portal map can be dropped; put backup-5
+  (claude_scratch\re\world0.ksd.backup-5, md5 db682a38) on G-Portal ONLY AFTER G-Portal runs 0.15.566+ (on 0.15.565
+  the game trims bigger areas and the next save keeps that). Back up the G-Portal map first anyway.
+- Still off since the game update (EMF 0.6.19 signatures / FlameKit layouts, logged at start): hit rules (no shroud /
+  fall damage, invincible, damage bonus), fast dive and super jump (PlayerInput 1480 bytes, FlameKit expects 1472),
+  teleport (travel buttons), put_items, path_find, minimap marker drawing (UI scope hooks), attribute_get,
+  change_component, on_save hook, 8 m blocks' preview (4 m collider).
+
 ## 2026-12-01 EVENING: ROOT CAUSE OF THE SCRAMBLED BASES FOUND (MEASURED 19:33) (newest; read first)
 - CAUSE (measured, test DLL claude_scratch\re\flamekit_native_diag5_9f6d641f.dll, fully scrambled map
   world0.ksd.run_0035_240): the game's voxel chunk store (client 0x1410e2010 -> find-or-make-slot 0x1410e2a20) gives
