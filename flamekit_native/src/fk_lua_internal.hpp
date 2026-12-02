@@ -2,8 +2,9 @@
 //   fk_lua_host.cpp  the state, the sandbox, require, the 250 ms stop, settings, on_tick, worlds
 //   fk_lua_game.cpp  the emf calls that go to the game through the Backend: session, commands, mod messages (emf.net),
 //                    world and player data, player events, hits, chat, keys
+//   fk_lua_data.cpp  the game's data by field name (world:get, world:template, events): the decoder
 //   fk_lua_json.cpp  emf.json
-// Lua raises errors with longjmp: a C function that can raise never has a C++ object with a destructor alive then.
+// Lua is compiled as C++ (fk_lua_all.cpp): a Lua error is a C++ exception, so objects with destructors are fine.
 #pragma once
 
 #include <atomic>
@@ -18,11 +19,9 @@
 
 #include "fk_lua_host.hpp"
 
-extern "C" {
 #include "../third_party/lua-5.4.9/lua.h"
 #include "../third_party/lua-5.4.9/lauxlib.h"
 #include "../third_party/lua-5.4.9/lualib.h"
-}
 
 namespace fklua {
 
@@ -65,6 +64,12 @@ struct Host::Impl {
     int next_command = 0;
     struct Channel { uint32_t version = 0; bool to_server = false, to_players = false; };
     std::map<std::string, Channel> channels;  // the first definition of each (the game keeps it until a restart)
+    // fk_lua_data.cpp
+    uint32_t gen = 1;  // the callback generation: data views (world:get) work only during the call that made them
+    int next_event = 0;
+    std::map<std::string, int> emits;          // "<kind>|<short name>" the mod declared with emf.emits
+    uint32_t accounts_session = 0;             // world:account: player entity -> account, from the player events
+    std::map<uint32_t, uint64_t> accounts;
     bool data_loaded = false;                 // the world's data came (on_world_data)
     std::string data_text;
     uint64_t data_gen = 0;
@@ -116,6 +121,10 @@ void push_world(lua_State* L, uintptr_t world);           // the one userdata of
 void note_missing(Host::Impl* I, const std::string& what);  // a line in the log, once per text
 // fk_lua_game.cpp: puts the game's emf calls into the table on the top of the stack (emf), and the lists they use
 void open_game(lua_State* L);
+// fk_lua_data.cpp: the data calls into emf (on_event, emits, emit) and the world methods (get, template, position,
+// account) into the world methods table on the top of the stack
+void open_data(lua_State* L);
+void open_world_data(lua_State* L);
 // "0x" + 16 hex digits, as EMF gives an account
 std::string account_text(uint64_t account);
 

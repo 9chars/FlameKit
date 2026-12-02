@@ -9,7 +9,10 @@
 //    ones EMF's Mods tab, EMF.exe and this DLL's emf::setting_* read;
 //  - its log lines go into emf_core.log as "[flamekit] ...", as EMF's lua.dll writes them;
 //  - (step 3) commands, mod messages, world and player data (EMF's WorldFile of "flamekit": the same files), player
-//    events, hits, players' chat, keys and the entity list go to EMF's native functions (the Backend below).
+//    events, hits, players' chat, keys and the entity list go to EMF's native functions (the Backend below);
+//  - (step 4) the game's data: components and template halves by EMF's get_component / get_template_component (the
+//    LAYOUT comes from the game's own reflection, fk_lua_data.cpp), engine events by EMF's on_event, the Lua's own
+//    events by one ECS program per emf.emits call (register_program_def + emit_event).
 // main.lua returns at once when EMF's lua.dll runs it while "on lua_host" is set (it checks emf.host, which only
 // FlameKit's host has), so FlameKit's Lua never runs twice.
 #include <windows.h>
@@ -18,8 +21,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
 #include <deque>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -61,6 +67,36 @@ const char* keep(const std::string& s) {
 }
 struct ChannelRec { std::string short_name; };
 std::deque<ChannelRec> g_channels;
+
+// emf.emits / emf.emit: one ECS program per emits call, on its world kind; each step it sends what the Lua queued,
+// writing only the bytes the Lua gave over the event EMF hands out (EMF sets the timeStamp)
+struct EmitProgram {
+    struct Pending { const char* name; std::string bytes, mask; };
+    std::vector<const char*> out;  // the events it sends, NULL-terminated
+    std::mutex mu;
+    std::vector<Pending> queue;
+};
+std::deque<EmitProgram> g_programs;            // a deque: the programs never move (EMF keeps their address)
+std::map<std::string, EmitProgram*> g_emit_by;  // "<kind>|<event>" -> its program
+std::atomic<int> g_emit_waiting{0};
+int g_program_n = 0;
+
+void emit_program(void* ctx, void* user) {
+    auto* p = static_cast<EmitProgram*>(user);
+    std::vector<EmitProgram::Pending> take;
+    {
+        std::lock_guard<std::mutex> l(p->mu);
+        take.swap(p->queue);
+    }
+    if (take.empty()) return;
+    g_emit_waiting -= static_cast<int>(take.size());
+    for (const EmitProgram::Pending& e : take) {
+        auto* ev = static_cast<uint8_t*>(emf::api()->emit_event(ctx, e.name, static_cast<uint32_t>(e.bytes.size())));
+        if (!ev) continue;  // EMF logged why
+        for (size_t i = 0; i < e.bytes.size(); ++i)
+            if (e.mask[i]) ev[i] = static_cast<uint8_t>(e.bytes[i]);
+    }
+}
 
 void net_cb(EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, void* user, bool server_side) {
     if (!g_host || !f) return;
@@ -214,6 +250,62 @@ public:
     uint32_t key_code(const std::string& name) override { return emf::keys::parse_key(widen(name)); }
     bool key_held(uint32_t code) override { return emf::keys::down(code); }
     bool hosts_server() override { return FK_HAS(server_world) && emf::api()->server_world() != nullptr; }
+    // ---- the game's data (fk_lua_data.cpp) ----
+    void* component(uintptr_t w, uint32_t hash, uint32_t entity, uint64_t* size) override {
+        return FK_HAS(get_component) && w ? emf::api()->get_component(raw(w), hash, entity, size) : nullptr;
+    }
+    const void* template_component(uintptr_t w, uint32_t hash, uint32_t entity, uint64_t* size) override {
+        return FK_HAS(get_template_component) && w ? emf::api()->get_template_component(raw(w), hash, entity, size) : nullptr;
+    }
+    bool event_listen(int kind, const std::string& name, uint32_t size, int id) override {
+        if (!FK_HAS(on_event)) return false;
+        return emf::api()->on_event(kind == 2 ? EMF_WORLD_CLIENT : EMF_WORLD_SERVER, keep(name), size,
+                                    [](EmfWorld* w, const void* ev, uint32_t sz, void* u) {
+                                        if (g_host) g_host->event(static_cast<int>(reinterpret_cast<intptr_t>(u)), reinterpret_cast<uintptr_t>(w), ev, sz);
+                                    },
+                                    reinterpret_cast<void*>(static_cast<intptr_t>(id)));
+    }
+    bool emits_add(int kind, const std::vector<std::string>& names) override {
+        if (!FK_HAS(register_program_def) || !FK_HAS(emit_event)) return false;
+        std::vector<std::string> fresh;
+        for (const std::string& n : names)
+            if (!g_emit_by.count(std::to_string(kind) + "|" + n)) fresh.push_back(n);
+        if (fresh.empty()) return true;
+        g_programs.emplace_back();
+        EmitProgram& p = g_programs.back();
+        for (const std::string& n : fresh) p.out.push_back(keep(n));
+        p.out.push_back(nullptr);
+        EmfProgramDef d{};
+        d.size = sizeof d;
+        d.name = keep("flamekit_lua_emits_" + std::to_string(++g_program_n));
+        d.world_kind = kind == 2 ? EMF_WORLD_CLIENT : EMF_WORLD_SERVER;
+        d.fn = emit_program;
+        d.user = &p;
+        d.events_out = p.out.data();
+        if (!emf::api()->register_program_def(&d)) return false;  // EMF logged why
+        for (const std::string& n : fresh) g_emit_by[std::to_string(kind) + "|" + n] = &p;
+        return true;
+    }
+    bool emit_queue(int kind, const std::string& name, const std::string& bytes, const std::string& mask) override {
+        const auto it = g_emit_by.find(std::to_string(kind) + "|" + name);
+        if (it == g_emit_by.end()) return false;
+        if (bytes.size() >= 256) {  // EMF: "Events of 256 bytes or more cannot be sent"
+            log("emf.emit: " + name + " has " + std::to_string(bytes.size()) + " bytes: events of 256 bytes or more cannot be sent");
+            return false;
+        }
+        if (g_emit_waiting.load() >= 256) {
+            log("emf.emit: too many events waiting (more than 256)");
+            return false;
+        }
+        EmitProgram& p = *it->second;
+        const char* stored = nullptr;
+        for (const char* o : p.out)
+            if (o && name == o) stored = o;
+        std::lock_guard<std::mutex> l(p.mu);
+        p.queue.push_back(EmitProgram::Pending{stored, bytes, mask});
+        ++g_emit_waiting;
+        return true;
+    }
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);

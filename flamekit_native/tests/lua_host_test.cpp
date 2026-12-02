@@ -1,7 +1,8 @@
 // lua_host_test.cpp (2026-12-02): offline tests of FlameKit's own Lua host (src/fk_lua_host.*, fk_lua_json.cpp, Lua 5.4.9),
 // with a fake Backend (no game, no EMF). Linux or Windows:
-//   g++ -std=c++20 -O1 -I src tests/lua_host_test.cpp src/fk_lua_host.cpp src/fk_lua_json.cpp fk_lua_all.o -o lua_host_test
-//   (fk_lua_all.o: gcc -std=c99 -O1 -DLUA_USE_LINUX -c src/fk_lua_all.c)
+//   g++ -std=c++20 -O1 -DGT_TEST -I ../tools/gamedata/gt_test -I src tests/lua_host_test.cpp src/fk_lua_host.cpp src/fk_lua_json.cpp
+//       src/fk_lua_game.cpp src/fk_lua_data.cpp src/game_types.cpp fk_lua_all.o -o lua_host_test
+//   (fk_lua_all.o: g++ -std=c++20 -O1 -DLUA_USE_LINUX -c src/fk_lua_all.cpp: Lua compiled as C++)
 //   ./lua_host_test <a scratch folder> [<a COPY of the flamekit folder>]
 // The second argument: FlameKit's real main.lua is loaded once, to list the emf calls the host does not have yet.
 // Prints "LUA HOST TESTS: ALL PASSED" or the failures.
@@ -17,11 +18,12 @@
 
 #include "fk_lua_host.hpp"
 
-extern "C" {
 #include "../third_party/lua-5.4.9/lua.h"
-}
 
 namespace fs = std::filesystem;
+#ifdef GT_TEST
+const void* g_test_base = nullptr;  // game_types.cpp off Windows: no exe mapped here, so no game types (lua_data_test has them)
+#endif
 
 static int g_fail = 0, g_pass = 0;
 #define CHECK(cond, what)                                              \
@@ -266,7 +268,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     eval(h, "order = {}");
     h.tick(0x3000);
     CHECK(eval(h, "r = tostring(#order)") == "0", "the prediction world gets no on_tick");
-    CHECK(eval(h, "local ok, m = pcall(function() return last_world:get('X', 1) end) r = m").find("world:get is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
+    CHECK(eval(h, "local ok, m = pcall(function() return last_world:character_name(1) end) r = m").find("world:character_name is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
     CHECK(eval(h, "r = tostring(emf.spawn)") == "nil" && be.logged("emf.spawn is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
 
     std::printf("-- the 250 ms stop, memory\n");
@@ -482,7 +484,7 @@ emf.on_hit(function(world, hit) got.allk = (got.allk or 0) + 1 end, {kinds = "al
 static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
     std::printf("-- FlameKit's own main.lua (a copy), to list what the host lacks\n");
     FakeBackend be;
-    be.quiet = true;
+    be.quiet = false;  // every line as it comes (a crash leaves the last one)
     be.kinds = {{0x1000, 0}, {0x2000, 2}};
     fklua::Options o;
     o.mod_dir = copy.string();
@@ -494,8 +496,11 @@ static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
         // (inside obj\lua_host_test), elsewhere one file with that name in the copy's parent folder
         write(fs::path(copy.string() + "\\..\\flamekit_native\\fk_switches.txt"), "on lua_host\n");
     }
+    std::printf("  loading FlameKit's main.lua ...\n");
     const bool ok = h.load();
-    if (ok) { h.tick(0x1000); h.tick(0x2000); }
+    std::printf("  loaded: %s; a server step ...\n", ok ? "yes" : "no");
+    if (ok) { h.tick(0x1000); std::printf("  a client step ...\n"); h.tick(0x2000); }
+    std::printf("  steps done\n");
     fs::current_path(cwd);
     CHECK(ok && be.logged("feature(s) loaded") && !be.logged("EMF's Lua host leaves it out"), "FlameKit's main.lua runs in FlameKit's host with \"on lua_host\"");
     std::printf("  main.lua %s; %zu log lines. Not in the host yet, in the order met:\n", ok ? "ran" : "stopped", be.lines.size());
@@ -505,7 +510,41 @@ static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
             std::printf("    %s\n", l.substr(0, 300).c_str());
 }
 
+#if defined(_WIN32)
+#include <windows.h>
+static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
+    HMODULE m = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       static_cast<LPCWSTR>(e->ExceptionRecord->ExceptionAddress), &m);
+    std::printf("CRASH: exception 0x%08lx at %p (module %p, +0x%llx), address 0x%llx\n", e->ExceptionRecord->ExceptionCode,
+                e->ExceptionRecord->ExceptionAddress, static_cast<void*>(m),
+                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(e->ExceptionRecord->ExceptionAddress) - reinterpret_cast<uintptr_t>(m)),
+                static_cast<unsigned long long>(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0));
+    // the stack (return addresses as module offsets: look them up in obj\lua_host_test.map)
+    CONTEXT c = *e->ContextRecord;
+    for (int i = 0; i < 24; ++i) {
+        DWORD64 image = 0;
+        PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(c.Rip, &image, nullptr);
+        std::printf("  frame %2d: +0x%llx\n", i, static_cast<unsigned long long>(c.Rip - image));
+        if (!f) {  // a leaf function: the return address is on the stack
+            c.Rip = *reinterpret_cast<DWORD64*>(c.Rsp);
+            c.Rsp += 8;
+        } else {
+            void* handler_data = nullptr;
+            DWORD64 establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, c.Rip, f, &c, &handler_data, &establisher, nullptr);
+        }
+        if (!c.Rip) break;
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#endif
+
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // every line reaches the log even if the test crashes
+#if defined(_WIN32)
+    SetUnhandledExceptionFilter(on_crash);
+#endif
     if (argc < 2) { std::printf("usage: lua_host_test <scratch folder> [<copy of the flamekit folder>]\n"); return 2; }
     const fs::path scratch = fs::absolute(argv[1]);
     fs::create_directories(scratch);

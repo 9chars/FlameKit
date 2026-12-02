@@ -1,11 +1,12 @@
 // fk_lua_host.hpp (2026-12-02, EMF replacement phase 2): FlameKit's OWN Lua host, to run FlameKit's Lua (emf\mods\flamekit)
-// instead of EMF's lua.dll. Lua 5.4.9 is compiled into flamekit_native.dll (fk_lua_all.c).
+// instead of EMF's lua.dll. Lua 5.4.9 is compiled into flamekit_native.dll (fk_lua_all.cpp, as C++).
 //
 // It gives the Lua EMF's names, with the rules of EMF 0.6.19's docs/modding/lua.md (so feature code does not change):
 // the `emf` table (id, dir, host = "FlameKit" (not in EMF's), log/print, reply, json, setting, set_setting,
 // on_setting_changed, on_tick, session, session_token, local_player, request_save, command, sender, net.*,
 // on_world_data, save_world_data, player_data, save_player_data, on_player_joined/left/died, on_hit, on_chat, on_key,
-// key_down so far), `world`
+// key_down, on_event, emits, emit so far), `world` (tick, is_server, is_client, entities, get, template, position,
+// account)
 // objects for the callbacks, `require` from the mod's folder (Lua source only), the sandbox (no os.exit/os.execute/
 // io.popen/package.loadlib, debug = {traceback}), the 256 MB memory cap, the 250 ms stop that pcall cannot catch, and
 // the client step that leaves the mod out while its server step is busy (at most 30 in a row).
@@ -125,6 +126,18 @@ public:
     virtual bool hosts_server() { return false; }
     // every entity id of the world (world:entities)
     virtual void entities(uintptr_t /*world*/, std::vector<uint32_t>* /*out*/) {}
+
+    // ---- the game's data (fk_lua_data.cpp: the decoder; types from the game's own reflection, game_types.cpp) ----
+    // a component's data / its template half (hash: the type's FNV-1a-32 hash; size: the game's size), nullptr if none
+    virtual void* component(uintptr_t /*world*/, uint32_t /*hash*/, uint32_t /*entity*/, uint64_t* /*size*/) { return nullptr; }
+    virtual const void* template_component(uintptr_t /*world*/, uint32_t /*hash*/, uint32_t /*entity*/, uint64_t* /*size*/) { return nullptr; }
+    // engine events: listen (kind 0 server, 2 client; the game calls Host::event(id, ...) for each), declare the ones the
+    // mod sends, and queue one (its bytes, laid out by the game's own type) for the next step of that world kind
+    virtual bool event_listen(int /*kind*/, const std::string& /*short_name*/, uint32_t /*size*/, int /*id*/) { return false; }
+    virtual bool emits_add(int /*kind*/, const std::vector<std::string>& /*short_names*/) { return false; }
+    // bytes: the event laid out by the game's type; mask: 1 for each byte the mod gave (the rest stays what the game
+    // set, e.g. the timeStamp EMF fills in)
+    virtual bool emit_queue(int /*kind*/, const std::string& /*short_name*/, const std::string& /*bytes*/, const std::string& /*mask*/) { return false; }
 };
 
 struct Options {
@@ -163,6 +176,7 @@ public:
     void player_event(uintptr_t world, const PlayerEvent& e);
     void hit(uintptr_t world, const Hit& h);
     void chat(uintptr_t world, uint64_t account, uint32_t entity, const std::string& text);
+    void event(int id, uintptr_t world, const void* data, uint32_t size);
 
     // Tests: run a chunk in the mod's state; false and `error` when it fails.
     bool run(const std::string& code, std::string* error = nullptr);

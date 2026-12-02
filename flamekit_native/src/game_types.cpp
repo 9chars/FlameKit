@@ -14,6 +14,7 @@
 
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -60,7 +61,7 @@ uint32_t fnv1a(const char* s) {
     for (; *s; ++s) h = (h ^ static_cast<uint8_t>(*s)) * 0x01000193u;
     return h;
 }
-void find() {
+void find_table() {
     const auto* base = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
     if (!base) return;
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
@@ -137,10 +138,117 @@ bool field_in(uintptr_t t, const char* name, size_t name_len, uint32_t* off, uin
     }
     return false;
 }
+std::once_flag g_short_once;
+std::unordered_map<std::string, uintptr_t> g_by_short;  // short name -> the one type with it (0: more than one)
+void index_short() {
+    if (!g_ok) return;
+    for (uint64_t k = 0; k < g_count; ++k) {
+        uint64_t n = 0;
+        const char* nm = text(g_list[k], &n);
+        if (!nm) continue;
+        auto r = g_by_short.emplace(std::string(nm, n), g_list[k]);
+        if (!r.second) r.first->second = 0;
+    }
+}
+bool derives_from(uintptr_t t, const char* const* bases, int nb) {
+    for (int depth = 0; t && depth < 24 && looks_like_type(t); ++depth) {
+        uint64_t n = 0;
+        const char* qn = text(t + 0x20, &n);
+        for (int b = 0; qn && b < nb; ++b)
+            if (std::strlen(bases[b]) == n && std::memcmp(qn, bases[b], n) == 0) return true;
+        if ((u32(t + 0x4c) & 0xff) != 0x12) return false;
+        t = q(t + 0x38);
+    }
+    return false;
+}
 }  // namespace
 
+Type find(const char* name) {
+    if (!init() || !name || !*name) return 0;
+    if (std::strstr(name, "::")) return type_of(name);
+    for (const char* ns : {"keen::ecs::", "keen::"}) {
+        const std::string full = std::string(ns) + name;
+        if (const uintptr_t t = type_of(full.c_str())) return t;
+    }
+    std::call_once(g_short_once, index_short);
+    const auto it = g_by_short.find(name);
+    return it == g_by_short.end() ? 0 : it->second;
+}
+Type by_hash(uint32_t h) {
+    if (!init()) return 0;
+    const auto it = g_by_hash.find(h);
+    return it == g_by_hash.end() ? 0 : it->second;
+}
+uint8_t kind(Type t) { return looks_like_type(t) ? static_cast<uint8_t>(u32(t + 0x4c) & 0xff) : 0; }
+uint32_t size(Type t) { return looks_like_type(t) ? u32(t + 0x40) : 0; }
+uint32_t elements(Type t) { return looks_like_type(t) ? u32(t + 0x48) : 0; }
+Type inner(Type t) {
+    if (!looks_like_type(t)) return 0;
+    const uintptr_t i = q(t + 0x38);
+    return looks_like_type(i) ? i : 0;
+}
+uint32_t hash(Type t) { return looks_like_type(t) ? u32(t + 0x50) : 0; }
+const char* name(Type t, size_t* len) {
+    uint64_t n = 0;
+    const char* s = looks_like_type(t) ? text(t, &n) : nullptr;
+    if (len) *len = s ? static_cast<size_t>(n) : 0;
+    return s;
+}
+const char* qname(Type t, size_t* len) {
+    uint64_t n = 0;
+    const char* s = looks_like_type(t) ? text(t + 0x20, &n) : nullptr;
+    if (len) *len = s ? static_cast<size_t>(n) : 0;
+    return s;
+}
+Type resolve(Type t) { return untypedef(t); }
+bool member(Type t, const char* nm, size_t len, uint32_t* offset, Type* field_type) {
+    if (!looks_like_type(t)) return false;
+    return field_in(t, nm, len, offset, field_type);
+}
+uint32_t count_fields(Type t) {
+    uint32_t n = 0;
+    t = untypedef(t);
+    for (int depth = 0; t && depth < 16 && looks_like_type(t) && (u32(t + 0x4c) & 0xff) == 0x12; ++depth) {
+        n += u32(t + 0x48);
+        t = q(t + 0x38);
+    }
+    return n;
+}
+bool field_at(Type t, uint32_t i, const char** nm, size_t* len, uint32_t* offset, Type* field_type) {
+    t = untypedef(t);
+    uintptr_t chain[16];  // the struct and its bases, the base first
+    int depth = 0;
+    for (; t && depth < 16 && looks_like_type(t) && (u32(t + 0x4c) & 0xff) == 0x12; ++depth) {
+        chain[depth] = t;
+        t = q(t + 0x38);
+    }
+    for (int d = depth - 1; d >= 0; --d) {
+        const uint32_t n = u32(chain[d] + 0x48);
+        if (i < n) {
+            const uintptr_t f = q(chain[d] + 0x58) + 0x30 * uint64_t(i);
+            if (!readable(f, 0x30)) return false;
+            uint64_t l = 0;
+            *nm = text(f, &l);
+            *len = static_cast<size_t>(l);
+            *offset = u32(f + 0x18);
+            *field_type = q(f + 0x10);
+            return *nm && looks_like_type(*field_type);
+        }
+        i -= n;
+    }
+    return false;
+}
+bool is_component(Type t) {
+    static const char* const b[] = {"keen::ecs::Component"};
+    return derives_from(t, b, 1);
+}
+bool is_event(Type t) {
+    static const char* const b[] = {"keen::ecs::Event", "keen::ecs::GameEvent"};
+    return derives_from(t, b, 2);
+}
+
 bool init() {
-    std::call_once(g_once, find);
+    std::call_once(g_once, find_table);
     return g_ok;
 }
 bool ok() { return g_ok; }

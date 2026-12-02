@@ -2,17 +2,15 @@
 // The rules copied here are EMF 0.6.19's docs/modding/lua.md (sections named in the comments) and the texts in EMF's
 // lua.dll 1.40.0. No Windows and no EMF code: the Backend does that.
 //
-// Lua raises errors with longjmp. So a C function below that can raise never has a C++ object with a destructor alive
-// at that moment: such work is done in a helper that returns first (or with Lua's own luaL_Buffer).
+// Lua is compiled as C++ (fk_lua_all.cpp): a Lua error is a C++ exception, so C++ objects in these functions are
+// destroyed properly when a script error passes through (the helpers below still keep them out of the error paths).
 #include "fk_lua_internal.hpp"
 
 #include <cstdlib>
 #include <cstring>
 
-extern "C" {
-// fk_lua_all.c: fopen with a UTF-8 file name (EMF: "File names are UTF-8 text (as emf.dir is)"); plain fopen off Windows
-FILE* fklua_fopen(const char* name, const char* mode);
-}
+// fk_lua_all.cpp: fopen with a UTF-8 file name (EMF: "File names are UTF-8 text (as emf.dir is)"); plain fopen off Windows
+extern "C" FILE* fklua_fopen(const char* name, const char* mode);
 
 namespace fklua {
 namespace {
@@ -351,6 +349,7 @@ bool Host::Impl::call(int nargs, const char* what) {
         in_call = false;
         stopped = stopping;
         stopping = false;
+        ++gen;  // game data views from this call end with it (world:get: "keep ids, not components")
     }
     bool good = status == LUA_OK && !stopped;
     if (!good) {
@@ -499,6 +498,7 @@ bool Host::Impl::open() {
     const luaL_Reg methods[] = {{"tick", w_tick}, {"is_server", w_is_server}, {"is_client", w_is_client},
                                {"entities", w_entities}, {nullptr, nullptr}};
     luaL_setfuncs(L, methods, 0);
+    open_world_data(L);  // fk_lua_data.cpp: get, template, position, account
     lua_pushcclosure(L, w_index, 1);
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, w_tostring);
@@ -523,6 +523,7 @@ bool Host::Impl::open() {
                             {nullptr, nullptr}};
     luaL_setfuncs(L, fns, 0);
     open_game(L);  // fk_lua_game.cpp: session, commands, emf.net, world and player data, player events, hits
+    open_data(L);  // fk_lua_data.cpp: on_event, emits, emit
     open_json(L);
     lua_setfield(L, -2, "json");
     lua_newtable(L);
@@ -671,6 +672,7 @@ bool Host::run(const std::string& code, std::string* error) {
     I.call_start = I.be.now_ms();
     const int st = lua_pcall(I.L, 0, 0, 1);
     I.depth = 0;
+    ++I.gen;
     I.in_call = false;
     const bool stopped = I.stopping;
     I.stopping = false;

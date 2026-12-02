@@ -1,7 +1,10 @@
 /* (2026-12-02, EMF replacement phase 2) Lua 5.4.9 inside flamekit_native.dll: one file that compiles Lua's library
  * (third_party/lua-5.4.9, the official lua/lua tag v5.4.9 = the version in EMF's lua.dll; MIT, see its LICENSE.txt).
  * FlameKit's own Lua host (fk_lua_host.cpp) runs FlameKit's Lua on it instead of EMF's lua.dll.
- * Compiled as C (Lua raises errors with longjmp); the C++ side includes the headers inside extern "C". */
+ * Compiled as C++ (14:45): a Lua error is then a C++ exception (Lua's luaconf: LUAI_THROW = throw), so every C++ object
+ * in the host's functions is destroyed properly when a script error passes through them. As C, errors were longjmps,
+ * and MSVC's /EHsc ran a destructor of a string not yet made (the crash in l_emits, lua_host_test 14:40). Lua's headers
+ * are included as C++ everywhere (no extern "C"). */
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
 #endif
@@ -14,8 +17,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
-__declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n,
-                                                        wchar_t* out, int size);
+extern "C" __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n,
+                                                                   wchar_t* out, int size);
 static wchar_t* fklua_widen(const char* s) {
     int n;
     wchar_t* w;
@@ -26,7 +29,7 @@ static wchar_t* fklua_widen(const char* s) {
     if (w && MultiByteToWideChar(65001, 8, s, -1, w, n) != n) { free(w); w = NULL; }
     return w;
 }
-FILE* fklua_fopen(const char* name, const char* mode) {
+extern "C" FILE* fklua_fopen(const char* name, const char* mode) {
     wchar_t* wn = fklua_widen(name);
     wchar_t* wm = fklua_widen(mode);
     FILE* f = (wn && wm) ? _wfopen(wn, wm) : NULL;
@@ -34,7 +37,7 @@ FILE* fklua_fopen(const char* name, const char* mode) {
     free(wm);
     return f;
 }
-FILE* fklua_freopen(const char* name, const char* mode, FILE* old) {
+static FILE* fklua_freopen(const char* name, const char* mode, FILE* old) {
     wchar_t* wn = fklua_widen(name);
     wchar_t* wm = fklua_widen(mode);
     FILE* f = (wn && wm) ? _wfreopen(wn, wm, old) : NULL;
@@ -42,13 +45,13 @@ FILE* fklua_freopen(const char* name, const char* mode, FILE* old) {
     free(wm);
     return f;
 }
-int fklua_remove(const char* name) {
+static int fklua_remove(const char* name) {
     wchar_t* wn = fklua_widen(name);
     int r = wn ? _wremove(wn) : -1;
     free(wn);
     return r;
 }
-int fklua_rename(const char* from, const char* to) {
+static int fklua_rename(const char* from, const char* to) {
     wchar_t* wf = fklua_widen(from);
     wchar_t* wt = fklua_widen(to);
     int r = (wf && wt) ? _wrename(wf, wt) : -1;
@@ -97,7 +100,7 @@ int fklua_rename(const char* from, const char* to) {
 #include "../third_party/lua-5.4.9/linit.c"
 
 #if !defined(_WIN32)
-FILE* fklua_fopen(const char* name, const char* mode) { return fopen(name, mode); }
+extern "C" FILE* fklua_fopen(const char* name, const char* mode) { return fopen(name, mode); }
 #endif
 
 #if defined(_MSC_VER)

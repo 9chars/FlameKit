@@ -16,10 +16,8 @@
 #include <vector>
 #include <algorithm>
 
-extern "C" {
 #include "../third_party/lua-5.4.9/lua.h"
 #include "../third_party/lua-5.4.9/lauxlib.h"
-}
 
 #include "fk_lua_host.hpp"
 

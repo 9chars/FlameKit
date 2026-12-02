@@ -2,7 +2,44 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 14:15 EMF REPLACEMENT, PHASE 2 STEP 3: THE STARTUP CALLS IN THE LUA HOST (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+## 2026-12-02 14:55 EMF REPLACEMENT, PHASE 2 STEP 4: THE DECODER (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+- Owner 14:02 "yes" (to: start on the decoder: the game's data by field name).
+- src/fk_lua_data.cpp (new): world:get / world:template (views of the game's data: fields by name, nested structs,
+  static arrays with # and [1..n], writes range-checked with lua.dll's texts, template read-only, valid only during the
+  callback that got them: Impl::gen, raised at the end of every outer call), world:position (CurrentTransform position
+  / 2^32), world:account (from the player events, per session: EMF has no C function; lua.dll reads its own
+  BasicPlayerInfos, not in the reflection), emf.on_event (the event as a table, unknown names an error, rawget without),
+  emf.emits / emf.emit (bytes laid out by the game's type + a MASK of the bytes the Lua gave: EMF's emit_event sets the
+  timeStamp, which must not be overwritten with 0). Plain numbers: EntityId, Time, HashKey32, HashKey64 (one-field
+  structs) and typedefs (ItemId -> HashKey32). Not readable yet: ds/blob arrays and strings, optionals, variants (an error
+  naming the field).
+- THE LAYOUTS COME FROM THE RUNNING GAME'S OWN REFLECTION (game_types.cpp, extended: gt::find by full or short name,
+  kind/size/inner/elements/hash, member and field_at with bases, is_component/is_event). PlayerInput is 1480 bytes in
+  both exes of 1313305 (EMF's lua.dll expects 1472: the fast dive / super jump break): the decoder uses 1480.
+- core_lua.cpp: component / template_component = EMF get_component / get_template_component; event_listen = EMF on_event
+  (at most 24 events per world kind across all mods: EMF's limit); emits = one ECS program per emits call
+  (register_program_def, events_out), its fn copies only the masked bytes into emit_event's event; at most 256 waiting;
+  events of 256 bytes or more refused (EMF's limit).
+- LUA IS COMPILED AS C++ NOW (src/fk_lua_all.c -> fk_lua_all.cpp; PC: the .c moved to flamekit_native\_to_delete\).
+  Found 14:40-14:50: with Lua as C, a script error is a longjmp; MSVC (/EHsc assumes C functions never throw) ran the
+  destructor of a std::string not yet made in l_emits while unwinding -> access violation in _Tidy_deallocate
+  (lua_host_test crashed in the smoke part; stack from a crash handler + the linker map). As C++, Lua's errors are C++
+  exceptions and every destructor runs right. Lua's headers are included without extern "C" now.
+- build.cmd: the Lua host test's exit code must be exactly 0 (a crash's negative code passed "if errorlevel 1" at 14:28:
+  "TESTS OK" with no output); the test prints unbuffered, has a crash handler (exception, offset, stack offsets) and
+  the linker writes obj\lua_host_test.map.
+- tests/lua_data_test.cpp (new, Linux only: maps the exe as tools/gamedata/gt_test does): 51 checks against the REAL
+  types: server exe (11,238 types) and the installed client exe (12,719 types), both 51/51. With a copy of the flamekit
+  folder it also runs FlameKit's real Lua 400 server + client steps on the real types: NO errors; still missing there:
+  world:name, world:character_name, emf.health, emf.attribute, emf.buffs. tools/gamedata/gt_test/types_main.cpp (new):
+  prints a type's tree from an exe.
+- PC build 14:55: BUILD OK, lua_host_test 124 passed (smoke included, no crash), EMF UPDATE TESTS ALL PASSED, no warning
+  in the new files. DLL out\ md5 b8d5214c4cb7b567886eb5e8c0a73a07.
+- NEXT: the missing calls (world:name, character_name, health, attribute, buffs first: what FlameKit hits at once; EMF's
+  attribute_get is one of the 8 broken parts on 1313305, so health/attribute want FlameKit's own reading), keys quiet
+  while the game's chat is open, then a test with "on lua_host" on both sides.
+
+## 2026-12-02 14:15 EMF REPLACEMENT, PHASE 2 STEP 3: THE STARTUP CALLS IN THE LUA HOST (read after step 4 above. Built and tested on the PC; NOT installed)
 - Owner 13:45 "the game looks the same so far, go ahead" (to: teach the host the calls the features need at startup).
 - New src/fk_lua_internal.hpp (the host's inside, shared by its files) and src/fk_lua_game.cpp: emf.session,
   session_token, local_player, request_save, command (+ sender, reply: a command's answer, outside a command a log

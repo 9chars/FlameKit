@@ -1,0 +1,677 @@
+// fk_lua_data.cpp (2026-12-02, EMF replacement phase 2, step 4): the game's data for FlameKit's Lua by field name, read
+// and written through the game's OWN reflection (game_types.cpp: the type descriptors in the exe). EMF's lua.dll uses
+// layouts built into it (its generated headers of one game build), which is why a game update broke it (PlayerInput
+// 1472 -> 1480 bytes on 1313305); these follow the running game's own types.
+//
+// As EMF 0.6.19's lua.md says ("Worlds and components", "Engine events"), with the error texts of its lua.dll:
+//   world:get(component, id)      a view of the component's data: fields by their real names, nested structs, arrays
+//                                 (# and [1..n]); assigning a field writes the game's data, range-checked; reading or
+//                                 writing a name the type does not have is an error. Valid only during the callback
+//                                 that got it ("keep ids, not components").
+//   world:template(component, id) the same for the template half, read-only
+//   world:position(id)            CurrentTransform's position in metres (the game: 1 m = 2^32)
+//   world:account(id)             the account of a player entity, from the player events (server world only)
+//   emf.on_event(name, fn [,kind]) fn(world, event): the event as a table of its fields (nested tables); an unknown
+//                                 name read from it is an error (rawget reads without the check)
+//   emf.emits(names [,kind]), emf.emit(kind, name, fields): the mod's own events, sent at the next step of that world
+// Ids, times and hashes (EntityId, Time, HashKey32, HashKey64) read and write as plain numbers; a typedef reads as what
+// it names; an unsigned 64-bit value at or above 2^63 reads as a float.
+#include "fk_lua_internal.hpp"
+
+#include <cfloat>
+#include <cstring>
+
+#include "game_types.hpp"
+
+namespace fklua {
+namespace {
+
+constexpr const char* kRefMeta = "fklua.data";      // a view of game data (struct or array)
+constexpr const char* kEvents = "fklua.on_event";   // id -> fn
+constexpr const char* kStructMetas = "fklua.struct_metas";  // type -> metatable for event tables
+constexpr const char* kEventTypes = "fklua.event_types";    // id -> the event's type (an integer)
+
+struct Ref {
+    uint8_t* p;
+    gt::Type t;     // a struct or a static array (typedefs resolved)
+    uint32_t gen;
+    uint8_t ro;     // template data
+};
+
+std::string type_name(gt::Type t) {
+    size_t n = 0;
+    const char* s = gt::name(t, &n);
+    return s ? std::string(s, n) : std::string("?");
+}
+
+// ids, times and hashes: one-field structs read as their field
+bool plain_struct(gt::Type t) {
+    static gt::Type plain[4] = {0, 0, 0, 0};
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        plain[0] = gt::find("keen::ecs::EntityId");
+        plain[1] = gt::find("keen::Time");
+        plain[2] = gt::find("keen::HashKey32");
+        plain[3] = gt::find("keen::HashKey64");
+    }
+    for (gt::Type x : plain)
+        if (x && x == t) return true;
+    return false;
+}
+// the one field of a plain struct
+bool plain_field(gt::Type t, uint32_t* off, gt::Type* ft) {
+    const char* n;
+    size_t len;
+    return gt::count_fields(t) == 1 && gt::field_at(t, 0, &n, &len, off, ft);
+}
+
+int64_t read_signed(const uint8_t* p, uint32_t size) {
+    switch (size) {
+        case 1: { int8_t v; std::memcpy(&v, p, 1); return v; }
+        case 2: { int16_t v; std::memcpy(&v, p, 2); return v; }
+        case 4: { int32_t v; std::memcpy(&v, p, 4); return v; }
+        default: { int64_t v; std::memcpy(&v, p, 8); return v; }
+    }
+}
+uint64_t read_unsigned(const uint8_t* p, uint32_t size) {
+    uint64_t v = 0;
+    std::memcpy(&v, p, size > 8 ? 8 : size);  // little-endian
+    return v;
+}
+void push_u64(lua_State* L, uint64_t v) {
+    if (v < (uint64_t(1) << 63)) lua_pushinteger(L, static_cast<lua_Integer>(v));
+    else lua_pushnumber(L, static_cast<lua_Number>(v));
+}
+void push_guid(lua_State* L, const uint8_t* b) {
+    char s[40];
+    std::snprintf(s, sizeof s, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1], b[2], b[3], b[4],
+                  b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+    lua_pushstring(L, s);
+}
+
+Host::Impl* impl(lua_State* L) { return Host::Impl::of(L); }
+
+// the type's short name as a C string (the descriptor keeps it NUL-terminated): for errors, which must not have a C++
+// object alive when they are raised
+const char* cname(gt::Type t) {
+    size_t n = 0;
+    const char* s = gt::name(t, &n);
+    return s ? s : "?";
+}
+
+void push_ref(lua_State* L, uint8_t* p, gt::Type t, bool ro) {
+    auto* r = static_cast<Ref*>(lua_newuserdatauv(L, sizeof(Ref), 0));
+    r->p = p;
+    r->t = t;
+    r->gen = impl(L)->gen;
+    r->ro = ro ? 1 : 0;
+    luaL_setmetatable(L, kRefMeta);
+}
+
+// pushes a value of type t at p: a number, boolean, text, or a view (struct, array). Returns false (nothing pushed)
+// for a kind a script cannot read yet.
+bool push_value(lua_State* L, uint8_t* p, gt::Type t, bool ro) {
+    t = gt::resolve(t);
+    const uint8_t k = gt::kind(t);
+    switch (k) {
+        case gt::kBool: lua_pushboolean(L, *p != 0); return true;
+        case gt::kU8: case gt::kU16: case gt::kU32: lua_pushinteger(L, static_cast<lua_Integer>(read_unsigned(p, gt::size(t)))); return true;
+        case gt::kS8: case gt::kS16: case gt::kS32: case gt::kS64: lua_pushinteger(L, static_cast<lua_Integer>(read_signed(p, gt::size(t)))); return true;
+        case gt::kU64: push_u64(L, read_unsigned(p, 8)); return true;
+        case gt::kF32: { float v; std::memcpy(&v, p, 4); lua_pushnumber(L, v); return true; }
+        case gt::kF64: { double v; std::memcpy(&v, p, 8); lua_pushnumber(L, v); return true; }
+        case gt::kEnum: {
+            const uint8_t ik = gt::kind(gt::resolve(gt::inner(t)));
+            const bool sgn = ik == gt::kS8 || ik == gt::kS16 || ik == gt::kS32 || ik == gt::kS64;
+            if (sgn) lua_pushinteger(L, static_cast<lua_Integer>(read_signed(p, gt::size(t))));
+            else push_u64(L, read_unsigned(p, gt::size(t)));
+            return true;
+        }
+        case gt::kBits8: case gt::kBits16: case gt::kBits32: case gt::kBits64: push_u64(L, read_unsigned(p, gt::size(t))); return true;
+        case gt::kGuid: case gt::kObjectReference: push_guid(L, p); return true;
+        case gt::kStruct: {
+            if (plain_struct(t)) {
+                uint32_t off = 0;
+                gt::Type ft = 0;
+                return plain_field(t, &off, &ft) && push_value(L, p + off, ft, ro);
+            }
+            push_ref(L, p, t, ro);
+            return true;
+        }
+        case gt::kStaticArray: push_ref(L, p, t, ro); return true;
+        default: return false;  // dynamic arrays, strings, optionals, variants, blobs: not yet
+    }
+}
+
+// ---- writing a value: EMF's checks and texts --------------------------------------------------------------------------
+
+// writes the Lua value at idx into p as type t; an error text or "" (written)
+std::string write_value(lua_State* L, int idx, uint8_t* p, gt::Type t) {
+    t = gt::resolve(t);
+    const uint8_t k = gt::kind(t);
+    const uint32_t size = gt::size(t);
+    if (k == gt::kBool) {
+        if (!lua_isboolean(L, idx)) return "needs true or false";
+        *p = lua_toboolean(L, idx) ? 1 : 0;
+        return "";
+    }
+    if (k == gt::kF32 || k == gt::kF64) {
+        if (lua_type(L, idx) != LUA_TNUMBER) return "needs a number";
+        const double v = lua_tonumber(L, idx);
+        if (!std::isfinite(v)) return "needs a finite number (not NaN or infinity)";
+        if (k == gt::kF32) {
+            if (std::fabs(v) > FLT_MAX) return "too big for a 32-bit float";
+            const float f = static_cast<float>(v);
+            std::memcpy(p, &f, 4);
+        } else {
+            std::memcpy(p, &v, 8);
+        }
+        return "";
+    }
+    if (k == gt::kStruct && plain_struct(t)) {
+        uint32_t off = 0;
+        gt::Type ft = 0;
+        if (!plain_field(t, &off, &ft)) return " field cannot be written from a script";
+        return write_value(L, idx, p + off, ft);
+    }
+    bool sgn = false;
+    uint32_t bytes = size;
+    switch (k) {
+        case gt::kU8: case gt::kU16: case gt::kU32: case gt::kU64: case gt::kBits8: case gt::kBits16: case gt::kBits32: case gt::kBits64: break;
+        case gt::kS8: case gt::kS16: case gt::kS32: case gt::kS64: sgn = true; break;
+        case gt::kEnum: {
+            const uint8_t ik = gt::kind(gt::resolve(gt::inner(t)));
+            sgn = ik == gt::kS8 || ik == gt::kS16 || ik == gt::kS32 || ik == gt::kS64;
+            break;
+        }
+        case gt::kStruct: return "is a struct: write its fields";
+        case gt::kStaticArray: return "is an array: write its elements";
+        default: return " field cannot be written from a script";
+    }
+    static const char* const kRangeU[9] = {"", "0 to 255", "0 to 65535", "", "0 to 4294967295", "", "", "", "0 to 2^64 - 1"};
+    static const char* const kRangeS[9] = {"", "-128 to 127", "-32768 to 32767", "", "a 32-bit integer", "", "", "", "a 64-bit integer"};
+    if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) return " field cannot be written from a script";
+    const std::string range = sgn ? kRangeS[bytes] : kRangeU[bytes];
+    if (lua_type(L, idx) != LUA_TNUMBER) return "needs a whole number (" + range + ")";
+    if (lua_isinteger(L, idx)) {
+        const lua_Integer v = lua_tointeger(L, idx);
+        if (sgn) {
+            const int64_t lo = bytes == 8 ? INT64_MIN : -(int64_t(1) << (bytes * 8 - 1)), hi = bytes == 8 ? INT64_MAX : (int64_t(1) << (bytes * 8 - 1)) - 1;
+            if (v < lo || v > hi) return "out of range (" + range + ")";
+        } else {
+            if (v < 0 || (bytes < 8 && static_cast<uint64_t>(v) > (uint64_t(1) << (bytes * 8)) - 1)) return "out of range (" + range + ")";
+        }
+        std::memcpy(p, &v, bytes);  // little-endian: the low bytes
+        return "";
+    }
+    const double d = lua_tonumber(L, idx);  // a float: whole and in range (a u64 above 2^63 comes as one)
+    if (!std::isfinite(d) || std::floor(d) != d) return "needs a whole number (" + range + ")";
+    if (!sgn && bytes == 8) {
+        if (d < 0 || d >= 18446744073709551616.0) return "out of range (" + range + ")";
+        const uint64_t v = static_cast<uint64_t>(d);
+        std::memcpy(p, &v, 8);
+        return "";
+    }
+    if (d < -9223372036854775808.0 || d >= 9223372036854775808.0) return "out of range (" + range + ")";
+    lua_pushinteger(L, static_cast<lua_Integer>(d));
+    std::string e = write_value(L, lua_gettop(L), p, t);
+    lua_pop(L, 1);
+    return e;
+}
+
+// ---- the views (struct, array) ----------------------------------------------------------------------------------------
+
+Ref* check_ref(lua_State* L) {
+    Ref* r = static_cast<Ref*>(luaL_checkudata(L, 1, kRefMeta));
+    if (r->gen != impl(L)->gen)
+        luaL_error(L, "%s: game data can only be used during the callback that got it (keep ids, not components)", cname(r->t));
+    return r;
+}
+
+// the element of an array view, or a field of a struct view: its address and type; an error text or ""
+std::string locate(lua_State* L, Ref* r, int key, uint8_t** p, gt::Type* t, std::string* label) {
+    const std::string tn = type_name(r->t);
+    if (gt::kind(r->t) == gt::kStaticArray) {
+        const uint32_t n = gt::elements(r->t);
+        if (!lua_isinteger(L, key)) return tn + ": an array takes the indexes 1.." + std::to_string(n);
+        const lua_Integer i = lua_tointeger(L, key);
+        if (i < 1 || i > static_cast<lua_Integer>(n)) {
+            char b[96];
+            std::snprintf(b, sizeof b, "index %lld is outside 1..%u", static_cast<long long>(i), n);
+            return b;
+        }
+        const gt::Type et = gt::inner(r->t);
+        *p = r->p + static_cast<size_t>(i - 1) * gt::size(et);
+        *t = et;
+        *label = tn + "[" + std::to_string(static_cast<long long>(i)) + "]";
+        return "";
+    }
+    size_t len = 0;
+    const char* name = lua_type(L, key) == LUA_TSTRING ? lua_tolstring(L, key, &len) : nullptr;
+    uint32_t off = 0;
+    gt::Type ft = 0;
+    if (!name || !gt::member(r->t, name, len, &off, &ft)) {
+        const char* shown = name ? name : luaL_typename(L, key);
+        return tn + " has no field " + shown;
+    }
+    *p = r->p + off;
+    *t = ft;
+    *label = tn + "." + std::string(name, len);
+    return "";
+}
+
+int ref_index(lua_State* L) {
+    Ref* r = check_ref(L);
+    uint8_t* p = nullptr;
+    gt::Type t = 0;
+    bool pushed = false;
+    bool raise = false;
+    {
+        std::string label;
+        const std::string err = locate(L, r, 2, &p, &t, &label);
+        if (!err.empty()) {
+            lua_pushlstring(L, err.data(), err.size());
+            raise = true;
+        } else if (push_value(L, p, t, r->ro != 0)) {
+            pushed = true;
+        } else {
+            const std::string e = label + ": a " + type_name(gt::resolve(t)) + " cannot be read from a script yet";
+            lua_pushlstring(L, e.data(), e.size());
+            raise = true;
+        }
+    }
+    if (raise) return lua_error(L);
+    return pushed ? 1 : 0;
+}
+
+int ref_newindex(lua_State* L) {
+    Ref* r = check_ref(L);
+    bool raise = false;
+    {
+        uint8_t* p = nullptr;
+        gt::Type t = 0;
+        std::string label;
+        std::string err = locate(L, r, 2, &p, &t, &label);
+        if (err.empty() && r->ro) err = "template data is read-only (" + label + ")";
+        if (err.empty()) {
+            const std::string w = write_value(L, 3, p, t);
+            if (w == "is a struct: write its fields") err = label + " is a struct: write its fields";
+            else if (w == "is an array: write its elements") err = label + " is an array: write its elements (" + label + "[1] = ...)";
+            else if (w == " field cannot be written from a script") err = label + ": this" + w;
+            else if (!w.empty()) err = label + " " + w;
+        }
+        if (!err.empty()) {
+            lua_pushlstring(L, err.data(), err.size());
+            raise = true;
+        }
+    }
+    if (raise) return lua_error(L);
+    return 0;
+}
+
+int ref_len(lua_State* L) {
+    Ref* r = check_ref(L);
+    if (gt::kind(r->t) != gt::kStaticArray) return luaL_error(L, "%s is a struct, not an array", cname(r->t));
+    lua_pushinteger(L, gt::elements(r->t));
+    return 1;
+}
+
+int ref_tostring(lua_State* L) {
+    Ref* r = static_cast<Ref*>(luaL_checkudata(L, 1, kRefMeta));
+    lua_pushfstring(L, "%s (%s)", cname(r->t), r->ro ? "template data" : "game data");
+    return 1;
+}
+
+// ---- world methods -----------------------------------------------------------------------------------------------------
+
+uintptr_t world_of(lua_State* L) {
+    struct WorldUd { uintptr_t handle; };
+    return static_cast<WorldUd*>(luaL_checkudata(L, 1, "fklua.world"))->handle;
+}
+
+// a component type by name; raises EMF's errors
+gt::Type component_type(lua_State* L, int idx) {
+    const char* name = luaL_checkstring(L, idx);
+    const gt::Type t = gt::find(name);
+    if (!t) luaL_error(L, "no type named %s", name);
+    if (!gt::is_component(t)) luaL_error(L, "%s is not a component", name);
+    return t;
+}
+
+int get_or_template(lua_State* L, bool tmpl) {
+    const uintptr_t w = world_of(L);
+    const gt::Type t = component_type(L, 2);
+    const lua_Integer id = luaL_checkinteger(L, 3);
+    uint64_t size = 0;
+    Backend& be = impl(L)->be;
+    void* p = tmpl ? const_cast<void*>(be.template_component(w, gt::hash(t), static_cast<uint32_t>(id), &size))
+                   : be.component(w, gt::hash(t), static_cast<uint32_t>(id), &size);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (size && size != gt::size(t))
+        return luaL_error(L, "%s has %d bytes in the game, not %d (a game update?)", cname(t), static_cast<int>(size), static_cast<int>(gt::size(t)));
+    push_ref(L, static_cast<uint8_t*>(p), t, tmpl);
+    return 1;
+}
+int w_get(lua_State* L) { return get_or_template(L, false); }
+int w_template(lua_State* L) { return get_or_template(L, true); }
+
+int w_position(lua_State* L) {  // x, y, z in metres, or nil
+    const uintptr_t w = world_of(L);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    static const gt::Type ct = gt::find("keen::ecs::CurrentTransform");
+    static const int ox = gt::field("keen::ecs::CurrentTransform", "transform.position.x");
+    static const int oy = gt::field("keen::ecs::CurrentTransform", "transform.position.y");
+    static const int oz = gt::field("keen::ecs::CurrentTransform", "transform.position.z");
+    if (!ct || ox < 0 || oy < 0 || oz < 0) return luaL_error(L, "world:position: CurrentTransform's position is not in this game's types");
+    uint64_t size = 0;
+    const uint8_t* p = static_cast<const uint8_t*>(impl(L)->be.component(w, gt::hash(ct), static_cast<uint32_t>(id), &size));
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    constexpr double kMetre = 4294967296.0;  // the game's fixed point: 1 m = 2^32
+    lua_pushnumber(L, static_cast<double>(read_signed(p + ox, 8)) / kMetre);
+    lua_pushnumber(L, static_cast<double>(read_signed(p + oy, 8)) / kMetre);
+    lua_pushnumber(L, static_cast<double>(read_signed(p + oz, 8)) / kMetre);
+    return 3;
+}
+
+int w_account(lua_State* L) {  // a player entity's account, server world only
+    const uintptr_t w = world_of(L);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    Host::Impl* I = impl(L);
+    if (I->be.world_kind(w) != 0 || I->accounts_session != I->be.session()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const auto it = I->accounts.find(static_cast<uint32_t>(id));
+    if (it == I->accounts.end()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const std::string a = account_text(it->second);
+    lua_pushlstring(L, a.data(), a.size());
+    return 1;
+}
+
+// ---- events as tables ---------------------------------------------------------------------------------------------------
+
+int struct_index_error(lua_State* L) {  // upvalue 1: the type's name
+    if (lua_type(L, 2) == LUA_TSTRING)
+        return luaL_error(L, "%s has no field %s", lua_tostring(L, lua_upvalueindex(1)), lua_tostring(L, 2));
+    return 0;
+}
+void push_struct_meta(lua_State* L, gt::Type t) {  // one metatable per type: an unknown name is an error
+    lua_getfield(L, LUA_REGISTRYINDEX, kStructMetas);
+    lua_rawgetp(L, -1, reinterpret_cast<void*>(t));
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        const std::string n = type_name(t);
+        lua_createtable(L, 0, 2);
+        lua_pushlstring(L, n.data(), n.size());
+        lua_pushcclosure(L, struct_index_error, 1);
+        lua_setfield(L, -2, "__index");
+        lua_pushfstring(L, "emf.struct.%s", n.c_str());
+        lua_setfield(L, -2, "__name");
+        lua_pushvalue(L, -1);
+        lua_rawsetp(L, -3, reinterpret_cast<void*>(t));
+    }
+    lua_remove(L, -2);
+}
+
+// pushes a copy of the value at p as plain Lua: tables for structs and arrays
+void push_copy(lua_State* L, const uint8_t* p, gt::Type t, int depth) {
+    t = gt::resolve(t);
+    const uint8_t k = gt::kind(t);
+    if (depth > 32 || !lua_checkstack(L, 8)) {
+        lua_pushnil(L);
+        return;
+    }
+    if (k == gt::kStruct && !plain_struct(t)) {
+        const uint32_t n = gt::count_fields(t);
+        lua_createtable(L, 0, static_cast<int>(n));
+        for (uint32_t i = 0; i < n; ++i) {
+            const char* fn;
+            size_t len;
+            uint32_t off;
+            gt::Type ft;
+            if (!gt::field_at(t, i, &fn, &len, &off, &ft)) continue;
+            push_copy(L, p + off, ft, depth + 1);
+            lua_pushlstring(L, fn, len);
+            lua_insert(L, -2);
+            lua_rawset(L, -3);
+        }
+        push_struct_meta(L, t);
+        lua_setmetatable(L, -2);
+        return;
+    }
+    if (k == gt::kStaticArray) {
+        const uint32_t n = gt::elements(t);
+        const gt::Type et = gt::inner(t);
+        const uint32_t es = gt::size(et);
+        lua_createtable(L, static_cast<int>(n), 0);
+        for (uint32_t i = 0; i < n; ++i) {
+            push_copy(L, p + size_t(i) * es, et, depth + 1);
+            lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+        }
+        return;
+    }
+    if (!push_value(L, const_cast<uint8_t*>(p), t, true)) lua_pushnil(L);
+}
+
+int l_on_event(lua_State* L) {  // on_event(name, fn [, "server"/"client"])
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    int kind = 0;
+    if (!lua_isnoneornil(L, 3)) {
+        const char* k = luaL_checkstring(L, 3);
+        if (std::strcmp(k, "server") == 0) kind = 0;
+        else if (std::strcmp(k, "client") == 0) kind = 2;
+        else return luaL_error(L, "the world kind is \"server\" or \"client\", not \"%s\"", k);
+    }
+    const gt::Type t = gt::find(name);
+    if (!t || !gt::is_event(t)) return luaL_error(L, "%s is not an engine event", name);
+    Host::Impl* I = impl(L);
+    const int id = ++I->next_event;
+    lua_getfield(L, LUA_REGISTRYINDEX, kEvents);
+    lua_pushvalue(L, 2);
+    lua_rawseti(L, -2, id);
+    lua_pop(L, 1);
+    lua_getfield(L, LUA_REGISTRYINDEX, kEventTypes);
+    lua_pushinteger(L, static_cast<lua_Integer>(t));
+    lua_rawseti(L, -2, id);
+    lua_pop(L, 1);
+    bool ok;
+    {
+        ok = I->be.event_listen(kind, type_name(t), gt::size(t), id);
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
+// the event kinds argument: "server" (default) / "client"
+int kind_arg(lua_State* L, int idx) {
+    if (lua_isnoneornil(L, idx)) return 0;
+    const char* k = luaL_checkstring(L, idx);
+    if (std::strcmp(k, "server") == 0) return 0;
+    if (std::strcmp(k, "client") == 0) return 2;
+    return luaL_error(L, "the world kind is \"server\" or \"client\", not \"%s\"", k);
+}
+
+int l_emits(lua_State* L) {  // emits(names [, kind])
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const int kind = kind_arg(L, 2);
+    const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, 1));
+    for (lua_Integer i = 1; i <= n; ++i) {  // all checked first
+        lua_rawgeti(L, 1, i);
+        const char* name = lua_tostring(L, -1);
+        const gt::Type t = name ? gt::find(name) : 0;
+        if (!t || !gt::is_event(t)) return luaL_error(L, "%s is not an engine event", name ? name : "?");
+        lua_pop(L, 1);
+    }
+    Host::Impl* I = impl(L);
+    bool ok;
+    {
+        std::vector<std::string> names;
+        for (lua_Integer i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 1, i);
+            names.push_back(type_name(gt::find(lua_tostring(L, -1))));
+            lua_pop(L, 1);
+        }
+        ok = I->be.emits_add(kind, names);
+        if (ok)
+            for (const std::string& s : names) I->emits[std::to_string(kind) + "|" + s] = 1;
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
+// fills the zeroed bytes at p (type t) from the table at idx, marking each written byte in the mask (the same layout,
+// at mask + (p - base)); an error text or ""
+struct Marks { uint8_t* base; uint8_t* mask; };
+std::string fill(lua_State* L, int idx, uint8_t* p, gt::Type t, const std::string& label, int depth, const Marks& mk) {
+    t = gt::resolve(t);
+    if (depth > 16) return label + ": nested too deep";
+    idx = lua_absindex(L, idx);
+    const bool array = gt::kind(t) == gt::kStaticArray;
+    lua_pushnil(L);
+    while (lua_next(L, idx)) {
+        uint8_t* fp = nullptr;
+        gt::Type ft = 0;
+        std::string fl;
+        if (array) {
+            const lua_Integer i = lua_isinteger(L, -2) ? lua_tointeger(L, -2) : 0;
+            if (i < 1 || i > static_cast<lua_Integer>(gt::elements(t))) {
+                lua_pop(L, 2);
+                return label + ": index outside 1.." + std::to_string(gt::elements(t));
+            }
+            ft = gt::inner(t);
+            fp = p + size_t(i - 1) * gt::size(ft);
+            fl = label + "[" + std::to_string(static_cast<long long>(i)) + "]";
+        } else {
+            if (lua_type(L, -2) != LUA_TSTRING) {
+                lua_pop(L, 2);
+                return label + ": the keys are field names";
+            }
+            size_t len = 0;
+            const char* fname = lua_tolstring(L, -2, &len);
+            uint32_t off = 0;
+            if (!gt::member(t, fname, len, &off, &ft)) {
+                const std::string e = label + " has no field " + std::string(fname, len);
+                lua_pop(L, 2);
+                return e;
+            }
+            fp = p + off;
+            fl = label + "." + std::string(fname, len);
+        }
+        const gt::Type rt = gt::resolve(ft);
+        const bool nested = (gt::kind(rt) == gt::kStruct && !plain_struct(rt)) || gt::kind(rt) == gt::kStaticArray;
+        std::string e;
+        if (nested) {
+            if (!lua_istable(L, -1)) e = fl + " is a struct: give a table of its fields";
+            else e = fill(L, -1, fp, rt, fl, depth + 1, mk);
+        } else {
+            const int vt = lua_type(L, -1);
+            if (vt != LUA_TBOOLEAN && vt != LUA_TNUMBER && vt != LUA_TSTRING) e = "field " + fl + ": give a boolean, number or text";
+            else {
+                const std::string w = write_value(L, -1, fp, ft);
+                if (!w.empty()) e = fl + (w[0] == ' ' ? ":" + w : " " + w);
+                else std::memset(mk.mask + (fp - mk.base), 1, gt::size(gt::resolve(ft)));
+            }
+        }
+        lua_pop(L, 1);
+        if (!e.empty()) {
+            lua_pop(L, 1);
+            return e;
+        }
+    }
+    return "";
+}
+
+int l_emit(lua_State* L) {  // emit(kind, name, fields)
+    const int kind = kind_arg(L, 1);
+    const char* name = luaL_checkstring(L, 2);
+    luaL_checktype(L, 3, LUA_TTABLE);
+    const gt::Type t = gt::find(name);
+    if (!t || !gt::is_event(t)) return luaL_error(L, "%s is not an engine event", name);
+    Host::Impl* I = impl(L);
+    bool raise = false;
+    bool ok = false;
+    {
+        const std::string short_name = type_name(t);
+        if (!I->emits.count(std::to_string(kind) + "|" + short_name)) {
+            const std::string e = short_name + " is not in emf.emits (call emf.emits({'" + short_name + "'}) at the start of main.lua)";
+            lua_pushlstring(L, e.data(), e.size());
+            raise = true;
+        } else {
+            std::string bytes(gt::size(t), '\0'), mask(gt::size(t), '\0');
+            const Marks mk{reinterpret_cast<uint8_t*>(bytes.data()), reinterpret_cast<uint8_t*>(mask.data())};
+            const std::string e = fill(L, 3, mk.base, t, short_name, 0, mk);
+            if (!e.empty()) {
+                lua_pushlstring(L, e.data(), e.size());
+                raise = true;
+            } else {
+                ok = I->be.emit_queue(kind, short_name, bytes, mask);  // false: too many waiting (the DLL logs it)
+            }
+        }
+    }
+    if (raise) return lua_error(L);
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
+}  // namespace
+
+void open_data(lua_State* L) {  // emf is on the top of the stack
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, kEvents);
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, kStructMetas);
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, kEventTypes);
+    luaL_newmetatable(L, kRefMeta);
+    const luaL_Reg meta[] = {{"__index", ref_index}, {"__newindex", ref_newindex}, {"__len", ref_len}, {"__tostring", ref_tostring},
+                             {nullptr, nullptr}};
+    luaL_setfuncs(L, meta, 0);
+    lua_pushliteral(L, "game data");
+    lua_setfield(L, -2, "__name");
+    lua_pop(L, 1);
+    const luaL_Reg fns[] = {{"on_event", l_on_event}, {"emits", l_emits}, {"emit", l_emit}, {nullptr, nullptr}};
+    luaL_setfuncs(L, fns, 0);
+}
+
+void open_world_data(lua_State* L) {  // the world methods table is on the top of the stack
+    const luaL_Reg fns[] = {{"get", w_get}, {"template", w_template}, {"position", w_position}, {"account", w_account}, {nullptr, nullptr}};
+    luaL_setfuncs(L, fns, 0);
+}
+
+void Host::event(int id, uintptr_t world, const void* data, uint32_t size) {
+    Impl& I = *impl_;
+    if (!I.ok || !data) return;
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
+    lua_State* L = I.L;
+    lua_getfield(L, LUA_REGISTRYINDEX, kEvents);
+    lua_rawgeti(L, -1, id);
+    lua_remove(L, -2);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    lua_getfield(L, LUA_REGISTRYINDEX, kEventTypes);  // the type the listener asked for
+    lua_rawgeti(L, -1, id);
+    const gt::Type t = static_cast<gt::Type>(lua_tointeger(L, -1));
+    lua_pop(L, 2);
+    if (!t || size < gt::size(t)) {
+        lua_pop(L, 1);
+        return;
+    }
+    push_world(L, world);
+    push_copy(L, static_cast<const uint8_t*>(data), t, 0);
+    I.call(2, "on_event");
+}
+
+}  // namespace fklua

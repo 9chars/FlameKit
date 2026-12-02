@@ -20,7 +20,7 @@ if not exist "%SDK%\emf\emf.hpp" goto :nosdk
 if not exist "%OUT%" mkdir "%OUT%"
 if not exist "%~dp0obj" mkdir "%~dp0obj"
 echo Compiling %ID% ...
-cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /LD /DMOD_ID=\"%ID%\" /I"%SDK%" /Fo"%~dp0obj/" /Fe"%OUT%\%ID%.dll" "%~dp0src\*.cpp" "%~dp0src\zstddeclib.c" "%~dp0src\fk_lua_all.c" /link /NOLOGO user32.lib gdi32.lib winhttp.lib
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /LD /DMOD_ID=\"%ID%\" /I"%SDK%" /Fo"%~dp0obj/" /Fe"%OUT%\%ID%.dll" "%~dp0src\*.cpp" "%~dp0src\zstddeclib.c" /link /NOLOGO user32.lib gdi32.lib winhttp.lib
 if errorlevel 1 goto :failed
 copy /y "%~dp0mod.json" "%OUT%\mod.json" >nul
 echo BUILD OK: %OUT%\%ID%.dll
@@ -30,11 +30,12 @@ if not exist "%~dp0tests\lua_host_test.cpp" goto :nohosttest
 if exist "%~dp0obj\lua_host_test" rmdir /s /q "%~dp0obj\lua_host_test"
 mkdir "%~dp0obj\lua_host_test\obj"
 echo Compiling lua_host_test ...
-cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\lua_host_test\obj/" /Fe"%~dp0obj\lua_host_test.exe" "%~dp0tests\lua_host_test.cpp" "%~dp0src\fk_lua_host.cpp" "%~dp0src\fk_lua_json.cpp" "%~dp0src\fk_lua_game.cpp" "%~dp0src\fk_lua_all.c" /link /NOLOGO
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\lua_host_test\obj/" /Fe"%~dp0obj\lua_host_test.exe" /Fm"%~dp0obj\lua_host_test.map" "%~dp0tests\lua_host_test.cpp" "%~dp0src\fk_lua_host.cpp" "%~dp0src\fk_lua_json.cpp" "%~dp0src\fk_lua_game.cpp" "%~dp0src\fk_lua_data.cpp" "%~dp0src\game_types.cpp" "%~dp0src\fk_lua_all.cpp" /link /NOLOGO
 if errorlevel 1 goto :hosttestfailed
 if exist "%~dp0..\flamekit\main.lua" xcopy "%~dp0..\flamekit" "%~dp0obj\lua_host_test\flamekit_copy\" /E /I /Q /Y >nul
 "%~dp0obj\lua_host_test.exe" "%~dp0obj\lua_host_test\scratch" "%~dp0obj\lua_host_test\flamekit_copy"
-if errorlevel 1 goto :hosttestfailed
+rem any exit code but 0 fails it: a crash gives a negative one, which "if errorlevel 1" does not see
+if not "%errorlevel%"=="0" goto :hosttestfailed
 echo TESTS OK: lua_host_test
 :nohosttest
 rem (0.15.454) the test of EMF's own update (src\emf_update.hpp), in obj\emf_update_test only: needs both EMF packages

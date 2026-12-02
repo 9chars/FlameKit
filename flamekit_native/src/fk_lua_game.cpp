@@ -685,6 +685,13 @@ void Host::player_event(uintptr_t world, const PlayerEvent& e) {
     const char* list = e.kind == PlayerEvent::Joined ? kJoined : e.kind == PlayerEvent::Left ? kLeft : e.kind == PlayerEvent::Died ? kDied : nullptr;
     if (!list) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    // world:account (fk_lua_data.cpp): the player entities' accounts, from these events, per session
+    if (I.accounts_session != I.be.session()) {
+        I.accounts.clear();
+        I.accounts_session = I.be.session();
+    }
+    if (e.kind == PlayerEvent::Joined) I.accounts[e.player] = e.account;
+    else if (e.kind == PlayerEvent::Left) I.accounts.erase(e.player);
     lua_State* L = I.L;
     lua_getfield(L, LUA_REGISTRYINDEX, list);
     const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, -1));
