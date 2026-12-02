@@ -3,6 +3,9 @@
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
 ## 2026-12-02 13:45 EMF REPLACEMENT, PHASE 2 STEP 2: THE LUA HOST CONNECTED TO THE GAME, SWITCHED OFF (newest; read first. Built and tested on the PC; NOT copied to the game or the server; no restart)
+- OWNER 13:34, STANDING PERMISSION: "you have permission to push to GitHub 9chars/FlameKit as much as you need to, when
+  you need to". (The app's auto-mode check refused a push at 13:03 and again at 13:30 until his words named it.) Still:
+  Stable (dist) and G-Portal only on his word for that version (rule 0g).
 - Owner 13:26 "I have no idea what you're asking me" (Claude's question about "the glue" was too technical: say it
   plainly, e.g. "connect the new engine to the game, switched off"); 13:27 "proceed with what makes the most sense".
 - src/core_lua.cpp (new): fk_lua_host_load(flamekit_dir), called from emf_mod_load in BOTH processes (dedicated server
