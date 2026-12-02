@@ -8,6 +8,7 @@
 //   emf.on_player_joined/left/died                      (1.20)
 //   emf.on_hit                                          ("Hits", 1.23; the rules come later)
 //   emf.on_chat (1.6), emf.on_key, emf.key_down (1.3)
+//   world:name (1.6), world:character_name (1.22), emf.buff_types, emf.buff_type, emf.buffs (1.24)
 #include "fk_lua_internal.hpp"
 
 #include <cstring>
@@ -484,7 +485,124 @@ int l_key_down(lua_State* L) {
     return 1;
 }
 
+// ---- players' names (1.6, 1.22) ---------------------------------------------------------------------------------------
+
+uintptr_t world_self(lua_State* L) {
+    struct WorldUd { uintptr_t handle; };
+    return static_cast<WorldUd*>(luaL_checkudata(L, 1, "fklua.world"))->handle;
+}
+int name_of(lua_State* L, bool character) {
+    const uintptr_t w = world_self(L);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    bool found = false;
+    {
+        std::string n;
+        Backend& be = Host::Impl::of(L)->be;
+        found = character ? be.character_name(w, static_cast<uint32_t>(id), &n) : be.player_name(w, static_cast<uint32_t>(id), &n);
+        if (found) lua_pushlstring(L, n.data(), n.size());
+    }
+    if (!found) lua_pushnil(L);
+    return 1;
+}
+int w_name(lua_State* L) { return name_of(L, false); }
+int w_character_name(lua_State* L) { return name_of(L, true); }
+
+// ---- buffs (lua.md "Buffs", 1.24) --------------------------------------------------------------------------------------
+
+constexpr const char* kSlots[5] = {"food", "buff", "debuff", "rested", "terrain"};
+
+void push_buff_type(lua_State* L, const BuffType& t) {
+    lua_createtable(L, 0, 10);
+    set_int(L, "id", t.id);
+    lua_pushstring(L, t.slot < 5 ? kSlots[t.slot] : "buff");
+    lua_setfield(L, -2, "slot");
+    if (t.has_text) {
+        set_str(L, "name", t.name);
+        set_str(L, "description", t.description);
+    }
+    set_bool(L, "hidden", (t.flags & 0x01u) != 0);
+    set_bool(L, "saved", (t.flags & 0x02u) != 0);
+    set_bool(L, "ends_on_death", (t.flags & 0x04u) != 0);
+    lua_pushnumber(L, static_cast<double>(t.default_ns) / 1e9);
+    lua_setfield(L, -2, "seconds");
+    lua_pushstring(L, t.apply == 0 ? "once" : t.apply == 1 ? "reset" : "replace");
+    lua_setfield(L, -2, "apply");
+    set_int(L, "follow_up", t.follow_up);
+}
+
+int slot_arg(lua_State* L, int idx) {  // -1: every slot
+    if (lua_isnoneornil(L, idx)) return -1;
+    const char* s = luaL_checkstring(L, idx);
+    for (int i = 0; i < 5; ++i)
+        if (std::strcmp(s, kSlots[i]) == 0) return i;
+    return luaL_error(L, "the slot is \"food\", \"buff\", \"debuff\", \"rested\" or \"terrain\", not \"%s\"", s);
+}
+
+int l_buff_types(lua_State* L) {  // buff_types(world [, slot])
+    const uintptr_t w = world_arg(L, 1);
+    const int slot = slot_arg(L, 2);
+    {
+        std::vector<BuffType> all;
+        Host::Impl::of(L)->be.buff_types(w, &all);
+        lua_createtable(L, static_cast<int>(all.size()), 0);
+        lua_Integer n = 0;
+        for (const BuffType& t : all) {
+            if (slot >= 0 && t.slot != slot) continue;
+            push_buff_type(L, t);
+            lua_rawseti(L, -2, ++n);
+        }
+    }
+    return 1;
+}
+int l_buff_type(lua_State* L) {  // buff_type(world, id): a type table or nil
+    const uintptr_t w = world_arg(L, 1);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    bool found = false;
+    {
+        BuffType t;
+        found = Host::Impl::of(L)->be.buff_type(w, static_cast<uint32_t>(id), &t);
+        if (found) push_buff_type(L, t);
+    }
+    if (!found) lua_pushnil(L);
+    return 1;
+}
+int l_buffs(lua_State* L) {  // buffs(world, entity): the active buffs, in slot order
+    const uintptr_t w = world_arg(L, 1);
+    const lua_Integer e = luaL_checkinteger(L, 2);
+    {
+        std::vector<Buff> list;
+        Host::Impl::of(L)->be.buffs(w, static_cast<uint32_t>(e), &list);
+        lua_createtable(L, static_cast<int>(list.size()), 0);
+        lua_Integer n = 0;
+        for (const Buff& b : list) {
+            lua_createtable(L, 0, 8);
+            set_int(L, "type", b.type);
+            if (b.has_name) set_str(L, "name", b.name);
+            lua_pushstring(L, b.slot < 5 ? kSlots[b.slot] : "buff");
+            lua_setfield(L, -2, "slot");
+            set_int(L, "entity", b.entity);
+            set_int(L, "level", b.level);
+            if (b.total_ns >= 0) {
+                lua_pushnumber(L, static_cast<double>(b.total_ns) / 1e9);
+                lua_setfield(L, -2, "seconds");
+            }
+            if (b.remaining_ns >= 0) {
+                lua_pushnumber(L, static_cast<double>(b.remaining_ns) / 1e9);
+                lua_setfield(L, -2, "seconds_left");
+            }
+            set_bool(L, "cleansed", b.cleansed);
+            lua_rawseti(L, -2, ++n);
+        }
+    }
+    return 1;
+}
+
 }  // namespace
+
+void open_world_game(lua_State* L) {
+    const luaL_Reg fns[] = {{"name", w_name}, {"character_name", w_character_name}, {nullptr, nullptr}};
+    luaL_setfuncs(L, fns, 0);
+}
 
 uint32_t Host::Impl::key_of(const std::string& name) {
     if (key_settings.count(name)) {  // one of the mod's keybind settings: the player's choice, as it is now
@@ -582,6 +700,9 @@ void open_game(lua_State* L) {  // emf is on the top of the stack
                             {"on_chat", l_on_chat},
                             {"on_key", l_on_key},
                             {"key_down", l_key_down},
+                            {"buff_types", l_buff_types},
+                            {"buff_type", l_buff_type},
+                            {"buffs", l_buffs},
                             {nullptr, nullptr}};
     luaL_setfuncs(L, fns, 0);
     const luaL_Reg net[] = {{"channel", l_net_channel},

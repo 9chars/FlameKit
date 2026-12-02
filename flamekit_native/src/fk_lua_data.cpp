@@ -14,6 +14,7 @@
 //   emf.on_event(name, fn [,kind]) fn(world, event): the event as a table of its fields (nested tables); an unknown
 //                                 name read from it is an error (rawget reads without the check)
 //   emf.emits(names [,kind]), emf.emit(kind, name, fields): the mod's own events, sent at the next step of that world
+//   emf.health(world, id), emf.attribute(world, id, attr): the game's replicated values (see below)
 // Ids, times and hashes (EntityId, Time, HashKey32, HashKey64) read and write as plain numbers; a typedef reads as what
 // it names; an unsigned 64-bit value at or above 2^63 reads as a float.
 #include "fk_lua_internal.hpp"
@@ -398,6 +399,83 @@ int w_account(lua_State* L) {  // a player entity's account, server world only
     return 1;
 }
 
+// ---- health and attributes (lua.md 1.5): the game's replicated values ---------------------------------------------------
+// EMF reads health through the game's attribute registry (attribute_get) and falls back to the replicated
+// NetworkHealth; on game build 1313305 its attribute functions are one of the broken parts, so EMF gives NetworkHealth
+// today and nil for every other attribute. FlameKit reads the game's own replicated components: NetworkHealth (health,
+// healthMax), NetworkStamina (stamina, staminaMax), NetworkLevel (level). Mana and XP have no replicated copy: their
+// slots in the attribute storage (Mana, Experience) are not known yet, so they read nil, as under EMF now.
+
+// an unsigned field (one level: "health") of a component of the entity; false if the entity has none
+bool read_component_u(lua_State* L, uintptr_t w, uint32_t id, const char* type, const char* field, uint64_t* out) {
+    const gt::Type t = gt::find(type);
+    uint32_t off = 0;
+    gt::Type ft = 0;
+    if (!t || !gt::member(t, field, std::strlen(field), &off, &ft)) return false;
+    uint64_t size = 0;
+    const auto* p = static_cast<const uint8_t*>(impl(L)->be.component(w, gt::hash(t), id, &size));
+    if (!p || (size && size != gt::size(t))) return false;
+    *out = read_unsigned(p + off, gt::size(gt::resolve(ft)));
+    return true;
+}
+
+int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when the entity has none
+    const uintptr_t w = world_of(L);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    uint64_t cur = 0, max = 0;
+    if (!read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "health", &cur) ||
+        !read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "healthMax", &max)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(cur));
+    lua_pushinteger(L, static_cast<lua_Integer>(max));
+    return 2;
+}
+
+int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
+    const uintptr_t w = world_of(L);
+    const lua_Integer id = luaL_checkinteger(L, 2);
+    static const char* const kNames[] = {"health", "max_health", "stamina", "max_stamina", "mana", "max_mana", "xp_pending", "xp", "xp_required", "level"};
+    const char* attr = nullptr;
+    if (lua_type(L, 3) == LUA_TSTRING) {
+        attr = lua_tostring(L, 3);
+        bool known = false;
+        for (const char* n : kNames) known = known || std::strcmp(n, attr) == 0;
+        if (!known)
+            return luaL_error(L, "unknown attribute '%s' (health, max_health, stamina, max_stamina, mana, max_mana, xp_pending, xp, "
+                                 "xp_required, level, or an attribute id)", attr);
+    } else {
+        luaL_checkinteger(L, 3);  // an attribute id
+    }
+    Host::Impl* I = impl(L);
+    if (I->be.world_kind(w) != 0) {  // host only
+        lua_pushnil(L);
+        return 1;
+    }
+    struct Src { const char* name; const char* type; const char* field; };
+    static const Src kSrc[] = {{"health", "keen::ecs::NetworkHealth", "health"},     {"max_health", "keen::ecs::NetworkHealth", "healthMax"},
+                               {"stamina", "keen::ecs::NetworkStamina", "stamina"}, {"max_stamina", "keen::ecs::NetworkStamina", "staminaMax"},
+                               {"level", "keen::ecs::NetworkLevel", "level"}};
+    for (const Src& s : kSrc) {
+        if (!attr || std::strcmp(attr, s.name) != 0) continue;
+        uint64_t v = 0;
+        if (!read_component_u(L, w, static_cast<uint32_t>(id), s.type, s.field, &v)) {
+            lua_pushnil(L);
+            return 1;
+        }
+        lua_pushinteger(L, static_cast<lua_Integer>(v));
+        return 1;
+    }
+    {
+        const std::string what = std::string("emf.attribute: '") + (attr ? attr : "(an attribute id)") +
+                                 "' is not readable in FlameKit's Lua host yet (nil; EMF's attribute functions do not work on this game build either)";
+        note_missing(I, what);
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
 // ---- events as tables ---------------------------------------------------------------------------------------------------
 
 int struct_index_error(lua_State* L) {  // upvalue 1: the type's name
@@ -640,7 +718,8 @@ void open_data(lua_State* L) {  // emf is on the top of the stack
     lua_pushliteral(L, "game data");
     lua_setfield(L, -2, "__name");
     lua_pop(L, 1);
-    const luaL_Reg fns[] = {{"on_event", l_on_event}, {"emits", l_emits}, {"emit", l_emit}, {nullptr, nullptr}};
+    const luaL_Reg fns[] = {{"on_event", l_on_event}, {"emits", l_emits}, {"emit", l_emit}, {"health", l_health}, {"attribute", l_attribute},
+                            {nullptr, nullptr}};
     luaL_setfuncs(L, fns, 0);
 }
 

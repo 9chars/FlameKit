@@ -499,6 +499,7 @@ bool Host::Impl::open() {
                                {"entities", w_entities}, {nullptr, nullptr}};
     luaL_setfuncs(L, methods, 0);
     open_world_data(L);  // fk_lua_data.cpp: get, template, position, account
+    open_world_game(L);  // fk_lua_game.cpp: name, character_name
     lua_pushcclosure(L, w_index, 1);
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, w_tostring);

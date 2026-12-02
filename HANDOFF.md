@@ -2,7 +2,29 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 14:55 EMF REPLACEMENT, PHASE 2 STEP 4: THE DECODER (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+## 2026-12-02 15:30 EMF REPLACEMENT, PHASE 2 STEP 5: THE LAST CALLS FLAMEKIT HITS (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+- Owner 14:24 "continue" (to: the five missing calls).
+- world:name, world:character_name (EMF player_name / player_character_name), emf.buff_types, emf.buff_type, emf.buffs
+  (EMF buff_types / buff_type / buffs_of / buff_text; EmfBuffType and EmfBuff are byte-identical in EMF 0.6.6 and
+  0.6.19's headers, so the arrays are safe), in fk_lua_game.cpp + core_lua.cpp.
+- emf.health and emf.attribute (fk_lua_data.cpp) from the game's OWN replicated components: NetworkHealth (health,
+  healthMax), NetworkStamina (stamina, staminaMax), NetworkLevel (level). EMF's health falls back to NetworkHealth too
+  (emf.hpp health_with), and its attribute functions are broken on 1313305 (attribute gives nil under EMF today), so:
+  health = EMF's answer today; stamina, max_stamina, level, health, max_health from emf.attribute = NEW (nil under EMF
+  on 1313305); mana, max_mana, xp_pending, xp, xp_required, attribute ids = nil + one log line (their slots in the Mana /
+  Experience attribute storage are not known yet). attribute stays host only (lua.md); health any world.
+- KEYS DURING CHAT: nothing to do. EMF's core hooks GetAsyncKeyState for mods ("chat key gate: on (mods' keys read as up
+  while the game's chat or rename box is open)", client emf_core.log 13:39:08), and the host's keys::down goes through
+  it. (The step 3 note "NOT yet quiet" below was wrong.)
+- FlameKit's real Lua in lua_data_test (a player with a body, 400 server + client steps on the real types of both
+  exes): NO errors and NO missing calls now. lua_data_test 57/57 on both exes; lua_host_test 129/129 (container and
+  PC). PC build 15:28: BUILD OK, EMF UPDATE TESTS ALL PASSED, no warnings in the new files; DLL out\ md5
+  bb57e419a3fb9facf80595392d8095d0.
+- NEXT: the first test with "on lua_host" on the local server AND the game (both: the mod messages are
+  "flamekit_native/<name>" then). Needs the owner's yes (rule 0x). Before it: copy emf\config\flamekit\ (the world's
+  FlameKit data: companion roster, junk lists) on the server aside.
+
+## 2026-12-02 14:55 EMF REPLACEMENT, PHASE 2 STEP 4: THE DECODER (read after step 5 above. Built and tested on the PC; NOT installed)
 - Owner 14:02 "yes" (to: start on the decoder: the game's data by field name).
 - src/fk_lua_data.cpp (new): world:get / world:template (views of the game's data: fields by name, nested structs,
   static arrays with # and [1..n], writes range-checked with lua.dll's texts, template read-only, valid only during the

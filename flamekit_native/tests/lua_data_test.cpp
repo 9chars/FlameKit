@@ -240,6 +240,22 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
     CHECK(has(tick_r("world:template('ModelResource', 5).model = 'x'"), "template data is read-only (ModelResource.model)"), "template data is read-only");
     CHECK(tick_r("return tostring(world:get('ModelResource', 5))") == "nil", "the instance half is not the template half");
 
+    std::printf("-- health and attributes (the game's replicated values)\n");
+    Comp nh = make("NetworkHealth"), ns = make("NetworkStamina"), nl = make("NetworkLevel");
+    nh.set<uint32_t>("health", 734); nh.set<uint32_t>("healthMax", 1200);
+    ns.set<uint16_t>("stamina", 95); ns.set<uint16_t>("staminaMax", 140);
+    nl.set<uint16_t>("level", 27);
+    for (auto* c : {&nh, &ns, &nl}) be.comps[{gt::hash(c->t), 5}] = c;
+    CHECK(tick_r("local c, m = emf.health(world, 5) return c .. '/' .. m") == "734/1200", "emf.health: NetworkHealth");
+    CHECK(tick_r("return tostring(emf.health(world, 6))") == "nil", "emf.health: nil without one");
+    CHECK(tick_r("return emf.attribute(world, 5, 'health') .. ' ' .. emf.attribute(world, 5, 'max_health') .. ' ' .. emf.attribute(world, 5, 'stamina') .. ' ' .. emf.attribute(world, 5, 'max_stamina') .. ' ' .. emf.attribute(world, 5, 'level')") ==
+          "734 1200 95 140 27", "emf.attribute: health, stamina, level");
+    CHECK(tick_r("return tostring(emf.attribute(world, 5, 'mana'))") == "nil" && be.logged("emf.attribute: 'mana' is not readable"), "mana: nil, said once");
+    CHECK(has(tick_r("return emf.attribute(world, 5, 'manna')"), "unknown attribute 'manna'"), "an unknown attribute name: EMF's error");
+    eval(h, "tick_fn = function(world) r_c = tostring(emf.attribute(world, 5, 'stamina')) .. ' ' .. tostring((emf.health(world, 5))) end");
+    h.tick(0x2000);
+    CHECK(eval(h, "r = r_c") == "nil 734", "on a client world: attribute nil (host only), health given");
+
     std::printf("-- world:account\n");
     fklua::PlayerEvent pe;
     pe.kind = fklua::PlayerEvent::Joined; pe.player = 3; pe.account = 0x485890b753e75ad1ull;

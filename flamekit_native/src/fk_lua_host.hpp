@@ -5,8 +5,8 @@
 // the `emf` table (id, dir, host = "FlameKit" (not in EMF's), log/print, reply, json, setting, set_setting,
 // on_setting_changed, on_tick, session, session_token, local_player, request_save, command, sender, net.*,
 // on_world_data, save_world_data, player_data, save_player_data, on_player_joined/left/died, on_hit, on_chat, on_key,
-// key_down, on_event, emits, emit so far), `world` (tick, is_server, is_client, entities, get, template, position,
-// account)
+// key_down, on_event, emits, emit, health, attribute (read), buff_types, buff_type, buffs so far), `world` (tick,
+// is_server, is_client, entities, get, template, position, account, name, character_name)
 // objects for the callbacks, `require` from the mod's folder (Lua source only), the sandbox (no os.exit/os.execute/
 // io.popen/package.loadlib, debug = {traceback}), the 256 MB memory cap, the 250 ms stop that pcall cannot catch, and
 // the client step that leaves the mod out while its server step is busy (at most 30 in a row).
@@ -75,6 +75,25 @@ struct Hit {  // EMF's EmfHit (lua.md "Hits" says what each becomes in Lua)
     float position[3] = {0, 0, 0};
 };
 
+struct BuffType {  // EMF's EmfBuffType (+ its texts) (lua.md "Buffs": the type table)
+    uint32_t id = 0;
+    uint8_t slot = 0;        // 0 food, 1 buff, 2 debuff, 3 rested, 4 terrain
+    uint8_t apply = 0;       // given again: 0 refused ("once"), 1 timer again ("reset"), 2/3 a new one ("replace")
+    uint32_t flags = 0;      // 0x01 hidden, 0x02 saved, 0x04 ends on death
+    int64_t default_ns = 0;
+    uint32_t follow_up = 0;
+    bool has_text = false;   // false on a dedicated server (no game text)
+    std::string name, description;
+};
+struct Buff {  // EMF's EmfBuff (lua.md "Buffs": the list emf.buffs gives)
+    uint32_t type = 0, entity = 0, level = 0;
+    uint8_t slot = 0;
+    bool cleansed = false;
+    int64_t total_ns = -1, remaining_ns = -1;  // -1: not known yet
+    bool has_name = false;
+    std::string name;
+};
+
 // What the host needs from the rest of FlameKit Native. Called with the host's lock held (one Lua call at a time).
 class Backend {
 public:
@@ -119,13 +138,21 @@ public:
     // players' chat lines (Host::chat), where players' chat is on
     virtual bool chat_available() { return false; }
     // keys: a key's code from its name ("G", "F7", "Space", "0xba"; 0 = not a key) and whether it is held now (EMF's
-    // keys::down: only while the game is in front and EMF's console or a wheel does not have the keys)
+    // keys::down: only while the game is in front; EMF's core reads mods' keys as up while its console or a wheel has
+    // them and, with its "chat key gate" on (emf_core.log), while the game's chat or rename box is open)
     virtual uint32_t key_code(const std::string& /*name*/) { return 0; }
     virtual bool key_held(uint32_t /*code*/) { return false; }
     // whether this process hosts a server world now (on_key runs after the server world's step then, else the client's)
     virtual bool hosts_server() { return false; }
     // every entity id of the world (world:entities)
     virtual void entities(uintptr_t /*world*/, std::vector<uint32_t>* /*out*/) {}
+    // a player's chat name (players' chat on) / character name (the Social tab's); false: not known (nil)
+    virtual bool player_name(uintptr_t /*world*/, uint32_t /*player*/, std::string* /*out*/) { return false; }
+    virtual bool character_name(uintptr_t /*world*/, uint32_t /*player*/, std::string* /*out*/) { return false; }
+    // buffs (EMF v32): the types (all), one type, an entity's active buffs in slot order
+    virtual void buff_types(uintptr_t /*world*/, std::vector<BuffType>* /*out*/) {}
+    virtual bool buff_type(uintptr_t /*world*/, uint32_t /*id*/, BuffType* /*out*/) { return false; }
+    virtual void buffs(uintptr_t /*world*/, uint32_t /*entity*/, std::vector<Buff>* /*out*/) {}
 
     // ---- the game's data (fk_lua_data.cpp: the decoder; types from the game's own reflection, game_types.cpp) ----
     // a component's data / its template half (hash: the type's FNV-1a-32 hash; size: the game's size), nullptr if none

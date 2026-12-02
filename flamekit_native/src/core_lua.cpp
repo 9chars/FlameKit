@@ -306,6 +306,71 @@ public:
         ++g_emit_waiting;
         return true;
     }
+    bool player_name(uintptr_t w, uint32_t player, std::string* out) override {
+        char buf[256] = {};
+        if (!FK_HAS(player_name) || !w || !emf::api()->player_name(raw(w), player, buf, sizeof buf) || !buf[0]) return false;
+        *out = buf;
+        return true;
+    }
+    bool character_name(uintptr_t w, uint32_t player, std::string* out) override {
+        char buf[256] = {};
+        if (!FK_HAS(player_character_name) || !w || !emf::api()->player_character_name(raw(w), player, buf, sizeof buf) || !buf[0]) return false;
+        *out = buf;
+        return true;
+    }
+    // a buff type's name (0) or description (1) in the player's language; false on a dedicated server (no game text)
+    static bool buff_text(uint32_t id, uint32_t which, std::string* out) {
+        char buf[512] = {};
+        if (!FK_HAS(buff_text) || !emf::api()->buff_text(id, which, buf, sizeof buf)) return false;
+        *out = buf;
+        return true;
+    }
+    static fklua::BuffType convert(const EmfBuffType& t) {
+        fklua::BuffType b;
+        b.id = t.id;
+        b.slot = t.slot;
+        b.apply = t.apply_type;
+        b.flags = t.flags;
+        b.default_ns = t.default_ns;
+        b.follow_up = t.follow_up;
+        b.has_text = buff_text(t.id, 0, &b.name);
+        if (b.has_text) buff_text(t.id, 1, &b.description);
+        return b;
+    }
+    void buff_types(uintptr_t w, std::vector<fklua::BuffType>* out) override {  // the EmfBuffType of 0.6.6 = 0.6.19's
+        if (!FK_HAS(buff_types) || !w) return;
+        const uint32_t n = emf::api()->buff_types(raw(w), nullptr, 0);
+        std::vector<EmfBuffType> v(n);
+        for (EmfBuffType& t : v) t.size = sizeof t;
+        const uint32_t got = n ? emf::api()->buff_types(raw(w), v.data(), n) : 0;
+        for (uint32_t i = 0; i < got && i < n; ++i) out->push_back(convert(v[i]));
+    }
+    bool buff_type(uintptr_t w, uint32_t id, fklua::BuffType* out) override {
+        if (!FK_HAS(buff_type) || !w) return false;
+        EmfBuffType t{};
+        t.size = sizeof t;
+        if (!emf::api()->buff_type(raw(w), id, &t)) return false;
+        *out = convert(t);
+        return true;
+    }
+    void buffs(uintptr_t w, uint32_t entity, std::vector<fklua::Buff>* out) override {  // at most 40 (lua.md)
+        if (!FK_HAS(buffs_of) || !w) return;
+        EmfBuff v[40] = {};
+        for (EmfBuff& b : v) b.size = sizeof b;
+        const uint32_t n = emf::api()->buffs_of(raw(w), entity, v, 40);
+        for (uint32_t i = 0; i < n && i < 40; ++i) {
+            fklua::Buff b;
+            b.type = v[i].type;
+            b.entity = v[i].entity;
+            b.slot = v[i].slot;
+            b.cleansed = v[i].cleansed != 0;
+            b.level = v[i].level;
+            b.total_ns = v[i].total_ns;
+            b.remaining_ns = v[i].remaining_ns;
+            b.has_name = buff_text(v[i].type, 0, &b.name);
+            out->push_back(b);
+        }
+    }
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);

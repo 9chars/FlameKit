@@ -125,6 +125,7 @@ void open_game(lua_State* L);
 // account) into the world methods table on the top of the stack
 void open_data(lua_State* L);
 void open_world_data(lua_State* L);
+void open_world_game(lua_State* L);  // fk_lua_game.cpp: world:name, world:character_name into the world methods
 // "0x" + 16 hex digits, as EMF gives an account
 std::string account_text(uint64_t account);
 

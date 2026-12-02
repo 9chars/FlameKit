@@ -109,6 +109,26 @@ struct FakeBackend : fklua::Backend {
     bool key_held(uint32_t c) override { return held[c]; }
     bool hosts_server() override { return server_here; }
     void entities(uintptr_t, std::vector<uint32_t>* out) override { *out = {1, 2, 900, 65000}; }
+    bool player_name(uintptr_t w, uint32_t p, std::string* out) override { if (w != 0x1000 || p != 3) return false; *out = "SteamName"; return true; }
+    bool character_name(uintptr_t w, uint32_t p, std::string* out) override { if (w != 0x1000 || p != 3) return false; *out = "Midevil"; return true; }
+    std::vector<fklua::BuffType> types_list() {
+        fklua::BuffType wet; wet.id = 0xAC13C6C3u; wet.slot = 2; wet.apply = 1; wet.flags = 0x02; wet.default_ns = 600000000000ll; wet.follow_up = 0;
+        wet.has_text = true; wet.name = "Wet"; wet.description = "You are wet.";
+        fklua::BuffType stew; stew.id = 0x5555; stew.slot = 0; stew.apply = 2; stew.flags = 0x05; stew.default_ns = 1800000000000ll; stew.follow_up = 7;
+        return {wet, stew};
+    }
+    void buff_types(uintptr_t, std::vector<fklua::BuffType>* out) override { *out = types_list(); }
+    bool buff_type(uintptr_t, uint32_t id, fklua::BuffType* out) override {
+        for (auto& t : types_list()) if (t.id == id) { *out = t; return true; }
+        return false;
+    }
+    void buffs(uintptr_t, uint32_t e, std::vector<fklua::Buff>* out) override {
+        if (e != 3) return;
+        fklua::Buff a; a.type = 0xAC13C6C3u; a.entity = 7001; a.slot = 2; a.level = 0; a.total_ns = 600000000000ll; a.remaining_ns = 812400000000ll / 2;
+        a.has_name = true; a.name = "Wet";
+        fklua::Buff b; b.type = 0x5555; b.entity = 7002; b.slot = 0; b.cleansed = true; b.level = 12;  // times not known yet
+        *out = {b, a};
+    }
     bool logged(const std::string& part) const {
         for (const auto& l : lines) if (l.find(part) != std::string::npos) return true;
         return false;
@@ -268,7 +288,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     eval(h, "order = {}");
     h.tick(0x3000);
     CHECK(eval(h, "r = tostring(#order)") == "0", "the prediction world gets no on_tick");
-    CHECK(eval(h, "local ok, m = pcall(function() return last_world:character_name(1) end) r = m").find("world:character_name is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
+    CHECK(eval(h, "local ok, m = pcall(function() return last_world:permissions(1) end) r = m").find("world:permissions is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
     CHECK(eval(h, "r = tostring(emf.spawn)") == "nil" && be.logged("emf.spawn is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
 
     std::printf("-- the 250 ms stop, memory\n");
@@ -477,6 +497,24 @@ emf.on_hit(function(world, hit) got.allk = (got.allk or 0) + 1 end, {kinds = "al
     CHECK(eval(h, "emf.on_tick(function(world) if ents then ents = false local e = world:entities() got.ents = #e .. ':' .. e[4] end end) ents = true r = ''") == "", "");
     h.tick(0x1000);
     CHECK(eval(h, "r = got.ents") == "4:65000", "world:entities");
+    // names, buffs
+    eval(h, "emf.on_tick(function(world) if names then names = false got.n = tostring(world:name(3)) .. '|' .. tostring(world:character_name(3)) .. '|' .. tostring(world:name(4)) end end) names = true");
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.n") == "SteamName|Midevil|nil", "world:name, world:character_name, nil when not known");
+    eval(h, R"(emf.on_tick(function(world) if bt then bt = false
+      local all, food = emf.buff_types(world), emf.buff_types(world, 'food')
+      local w = emf.buff_type(world, 0xAC13C6C3)
+      got.bt = #all .. ' ' .. #food .. ' ' .. w.name .. ' ' .. w.slot .. ' ' .. w.apply .. ' ' .. tostring(w.saved) .. ' ' .. tostring(w.hidden) .. ' ' .. w.seconds .. ' ' .. tostring(emf.buff_type(world, 1))
+      local s = emf.buff_type(world, 0x5555)
+      got.bt2 = tostring(s.name) .. ' ' .. tostring(s.hidden) .. ' ' .. tostring(s.ends_on_death) .. ' ' .. s.apply .. ' ' .. s.follow_up
+      local b = emf.buffs(world, 3)
+      got.b = #b .. ' ' .. b[1].slot .. ' ' .. tostring(b[1].cleansed) .. ' ' .. tostring(b[1].seconds) .. ' ' .. b[1].level .. ' ' .. tostring(b[1].name) .. ' ' .. b[2].name .. ' ' .. b[2].seconds .. ' ' .. b[2].seconds_left .. ' ' .. b[2].entity .. ' ' .. #emf.buffs(world, 4)
+    end end) bt = true)");
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.bt") == "2 1 Wet debuff reset true false 600.0 nil", "buff_types (and by slot), buff_type");
+    CHECK(eval(h, "r = got.bt2") == "nil true true replace 7", "a type without text (a dedicated server): no name");
+    CHECK(eval(h, "r = got.b") == "2 food true nil 12 nil Wet 600.0 406.2 7001 0", "buffs: slot order, times nil when not known yet");
+    CHECK(eval(h, "local ok, m = pcall(emf.buff_types, nil, 'snacks') r = m").find("the slot is") != std::string::npos, "buff_types: a bad slot");
     CHECK(eval(h, "local ok, m = pcall(emf.on_hit, function() end, {kinds = {}}) r = m").find("at least one name") != std::string::npos &&
           eval(h, "local ok, m = pcall(emf.on_hit, function() end, {kinds = 'lava'}) r = m").find("unknown kind 'lava'") != std::string::npos, "kinds: an empty list or an unknown name is an error");
 }
