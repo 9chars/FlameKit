@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <vector>
 
 #include "emf/emf.hpp"
 #include "fk_hook.hpp"
@@ -108,7 +110,9 @@ static bool read_world(uintptr_t world, uint8_t& kind, uint32_t& tick) {
     }
 }
 
+std::atomic<uint64_t> g_emf_ticks[3];  // (11:45) EMF's on_tick calls per world kind (step 8 compares FlameKit's sim steps)
 void shadow_tick(emf::World w) {
+    if (w.kind() < 3) g_emf_ticks[w.kind()].fetch_add(1);
     static std::atomic<uint64_t> calls{0}, same{0}, differ{0};
     const uint64_t n = calls.fetch_add(1) + 1;
     const uint8_t kind = w.kind();
@@ -490,6 +494,100 @@ void hook_selftest() {
             pass ? "PASS" : "FAIL", pl.ok ? "ok" : pl.why, pl.steal, pl.count, pl.relocates ? ", relocated" : "", in ? ", installed" : ", NOT installed",
             before, after, orig);
 }
+
+// ---- step 8 (11:45): FlameKit's own place in every simulation step (for its own on_tick / run_on_world) ----
+// EMF's on_tick runs "after every simulation step of every world": EMF hooks the sim step. FlameKit hooks it too, IN
+// FRONT of EMF's hook (FlameKit's engine moves EMF's jump into its trampoline). The sim step's address comes from the
+// game's world step, which calls it: "mov dl,1; lea rcx,[rdi+storage]; call sim_step" (1313305: world step +0x35,
+// sim step 0x1406cca30 on the server). SHADOW: after each step FlameKit counts its steps per world kind and compares
+// with the number of EMF's on_tick calls of that kind (EMF's run inside the step, so the two must be equal).
+SimStepFn g_simstep_chain = nullptr;
+std::atomic<uint64_t> g_our_steps[3];
+Tally g_step_tally;
+// ---- step 9 (11:50): FlameKit's OWN on_tick and run_on_world (core.ticks) ----
+// on_tick: the callback runs after every simulation step of every world. run_on_world: once, after the next step of a
+// world of that kind (from any thread). Both run from FlameKit's sim step hook, after the step (and after EMF's own
+// work in it: while EMF is there, its hook waits for the server world's jobs before returning; WITHOUT EMF (phase 5)
+// FlameKit must wait for them itself (the game's waitForWorldJobs) before these callbacks run on the server world).
+struct TickCb {
+    EmfWorldCallback cb;
+    void* user;
+};
+std::mutex g_tick_mx;
+std::vector<TickCb> g_on_tick;               // registered at start; copied out under the lock before calling
+std::vector<std::pair<uint8_t, TickCb>> g_run_once;
+std::atomic<bool> g_run_once_any{false};
+bool g_ticks_own = false;
+void own_on_tick(EmfWorldCallback cb, void* user) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> l(g_tick_mx);
+    g_on_tick.push_back({cb, user});
+}
+void own_run_on_world(uint8_t kind, EmfWorldCallback cb, void* user) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> l(g_tick_mx);
+    g_run_once.push_back({kind, {cb, user}});
+    g_run_once_any = true;
+}
+void dispatch_ticks(EmfWorld* world, uint8_t kind) {
+    TickCb fixed[64];
+    size_t n = 0;
+    std::vector<TickCb> more, once;
+    {
+        std::lock_guard<std::mutex> l(g_tick_mx);
+        for (const TickCb& t : g_on_tick)
+            if (n < 64) fixed[n++] = t;
+            else more.push_back(t);
+        if (g_run_once_any.load()) {
+            for (size_t i = 0; i < g_run_once.size();)
+                if (g_run_once[i].first == kind) {
+                    once.push_back(g_run_once[i].second);
+                    g_run_once.erase(g_run_once.begin() + static_cast<ptrdiff_t>(i));
+                } else {
+                    ++i;
+                }
+            g_run_once_any = !g_run_once.empty();
+        }
+    }
+    for (size_t i = 0; i < n; ++i) fixed[i].cb(world, fixed[i].user);
+    for (const TickCb& t : more) t.cb(world, t.user);
+    for (const TickCb& t : once) t.cb(world, t.user);
+}
+// (11:48) The PREDICTION world (kind 1) re-runs steps in bursts (20 in one ms seen); EMF's on_tick never reports them
+// (0 calls of kind 1 in every log, 11:46 client). FlameKit's on_tick and run_on_world leave them out the same way.
+uint64_t simstep_own_detour(void* storage, uint64_t ticked) {
+    const uint64_t r = g_simstep_chain(storage, ticked);
+    const uint8_t kind = storage ? *(static_cast<const uint8_t*>(storage) + 8) : 0xff;
+    if (kind == 1) return r;
+    if (storage && g_ticks_own && kind < 3) dispatch_ticks(reinterpret_cast<EmfWorld*>(static_cast<uint8_t*>(storage) - g_storage_off), kind);
+    if (storage) {
+        if (kind < 3) {
+            const uint64_t ours = g_our_steps[kind].fetch_add(1) + 1, emf = g_emf_ticks[kind].load();
+            const bool ok = ours == emf;
+            uint64_t n, d;
+            if (g_step_tally.note(ok, n, d))
+                EMF_LOG(kMod, "shadow sim steps: kind %u, ticked %u | FlameKit %llu steps, EMF %llu on_tick calls: %s (same %llu, differ %llu)", kind,
+                        static_cast<unsigned>(ticked & 0xff), (unsigned long long)ours, (unsigned long long)emf, ok ? "SAME" : "DIFFERENT",
+                        (unsigned long long)n, (unsigned long long)d);
+        }
+    }
+    return r;
+}
+// The sim step's address from the world step's call (nullptr if the bytes are not as expected).
+void* find_simstep() {
+    const auto* ws = reinterpret_cast<const uint8_t*>(sig::addr(sig::kWorldStep));
+    if (!ws || !g_storage_off) return nullptr;
+    for (int i = 0; i < 0x80; ++i) {
+        if (ws[i] != 0xB2 || ws[i + 1] != 0x01 || ws[i + 2] != 0x48 || ws[i + 3] != 0x8D || ws[i + 4] != 0x8F || ws[i + 9] != 0xE8) continue;
+        uint32_t disp;
+        int32_t rel;
+        std::memcpy(&disp, ws + i + 5, 4);
+        std::memcpy(&rel, ws + i + 10, 4);
+        if (disp != g_storage_off) return nullptr;
+        return const_cast<uint8_t*>(ws + i + 14 + rel);
+    }
+    return nullptr;
+}
 }  // namespace
 
 // The own copy of EMF's table for emf::init (core.api). The copy is what FlameKit's code calls from now on.
@@ -526,7 +624,26 @@ void fk_core_shadow_load() {
             emf::api() == &g_own_api ? "ON" : "off", (unsigned long long)g_storage_off, (unsigned long long)g_tick_off,
             off_ok ? "agree" : "NOT agreeing", hooked ? "installed" : "NOT installed", wu ? "installed" : "NOT installed",
             ws ? "installed" : "NOT installed");
-    if (off_ok) emf::on_tick(shadow_tick);  // (09:14) with or without the sim step hook
+    // (09:14) with or without the sim step hook. (11:50) Registered with EMF's own on_tick on purpose: it counts EMF's
+    // calls for step 8's comparison, also when FlameKit's own on_tick is on.
+    if (off_ok) g_emf.on_tick([](EmfWorld* w, void*) { shadow_tick(emf::World(w)); }, nullptr);
+    // (11:45) step 8: FlameKit's own sim step hook, in front of EMF's (core.simstep)
+    if (off_ok && !fksw::off("core.simstep")) {
+        void* ss = find_simstep();
+        fkhook::Plan pl;
+        fkhook::plan(ss, pl);
+        const bool in = ss && fkhook::install("flamekit: sim step (own tick)", ss, reinterpret_cast<void*>(&simstep_own_detour),
+                                              reinterpret_cast<void**>(&g_simstep_chain));
+        EMF_LOG(kMod, "own sim step hook at %p: %s (%u bytes, %u instructions%s%s%s)", ss, in ? "installed" : "NOT installed", pl.steal, pl.count,
+                pl.chained ? ", in front of EMF's hook" : "", pl.relocates ? ", relocated" : "", pl.ok ? "" : pl.why);
+        // (11:50) step 9: FlameKit's own on_tick / run_on_world (core.ticks), only with its own sim step hook in
+        if (in && emf::api() == &g_own_api && !fksw::off("core.ticks")) {
+            g_own_api.on_tick = own_on_tick;
+            g_own_api.run_on_world = own_run_on_world;
+            g_ticks_own = true;
+        }
+        EMF_LOG(kMod, "on_tick / run_on_world: %s", g_ticks_own ? "FlameKit's own" : "EMF's");
+    }
     if (emf::api() != &g_own_api) return;  // the shadows below sit in FlameKit's own table
     // (09:20) step 2: singletons and components
     const int64_t c0 = sig::cap(sig::kSingletonMap, 0), c1 = sig::cap(sig::kSingletonMap, 1), c2 = sig::cap(sig::kSingletonMap, 2);
