@@ -2,7 +2,20 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 15:00 EMF REPLACEMENT, PHASE 2 STEP 6: FIXES FROM THE FIRST LIVE TEST (newest; read first. BUILT, NOT INSTALLED)
+## 2026-12-02 15:12 STEP 6 INSTALLED AND TESTED (newest; read first)
+- Owner 15:01 "yes": serverstop 15:01:24 (world saved), DLL 6457a5ec installed on server and game (backups
+  flamekit_native.dll.bb57_before_step6_1502 on both), serverstart 15:05:23. "on lua_host" still on both sides.
+- Works now: Auto Junk List shows items again (owner 15:09; ui_list.dat 97 lines), level in the party list (50, from
+  Level.dataStorage[0]), fast dive and super jump (15:10), hit_rule refused with one line.
+- Health: the player (entity 1) has NO NetworkHealth on the server NOR on the client world, and no NetworkLevel /
+  NetworkStamina on the server (logged by the new lines), and the Health fallback (slot 0 / slot 2) did not pass its
+  checks. So party health is probably broken on 1313305 under EMF as well (EMF's health = NetworkHealth too). Built
+  15:11 (NOT installed): DLL 86c147f428fe4c859d226cb791a71992 logs once the player's Health and Mana slots when no
+  health is found, to learn which slot is current / maximum.
+- Owner 15:09: the junk list lacks icons for FlameKit's new blocks and ground materials; owner thinks this was broken
+  before (not the Lua host). Not looked at yet.
+
+## 2026-12-02 15:00 EMF REPLACEMENT, PHASE 2 STEP 6: FIXES FROM THE FIRST LIVE TEST (read after the test above. INSTALLED 15:05)
 - Owner's reports 14:43-14:49 with "on lua_host" on: (1) the Auto Junk List shows nothing from the bag or the junk list;
   (2) the party list has no health and no level (buffs and the name are there); (3) /flamekit.junk list answers with
   "[EMF]" in front; (4) P (call a companion) says it spawned one, none appeared; (5) the minimap lacks the altar names

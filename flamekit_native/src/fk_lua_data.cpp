@@ -474,6 +474,22 @@ int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when t
         lua_pushinteger(L, static_cast<lua_Integer>(m));
         return 2;
     }
+    if (impl(L)->be.world_kind(w) == 0) {  // what the Health component holds, once (to learn its slots on players)
+        std::string slots;
+        for (uint32_t i = 0; i < 8; ++i) {
+            int64_t v = 0;
+            if (!read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", i, &v)) break;
+            slots += (i ? "," : "") + std::to_string(v);
+        }
+        std::string mana;
+        for (uint32_t i = 0; i < 8; ++i) {
+            int64_t v = 0;
+            if (!read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Mana", i, &v)) break;
+            mana += (i ? "," : "") + std::to_string(v);
+        }
+        note_missing(impl(L), "emf.health: no health for entity " + std::to_string(id) + " (said once): its Health slots [" + slots +
+                                  "], Mana slots [" + mana + "]");
+    }
     lua_pushnil(L);
     return 1;
 }
