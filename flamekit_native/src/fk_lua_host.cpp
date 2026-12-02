@@ -4,21 +4,12 @@
 //
 // Lua raises errors with longjmp. So a C function below that can raise never has a C++ object with a destructor alive
 // at that moment: such work is done in a helper that returns first (or with Lua's own luaL_Buffer).
-#include "fk_lua_host.hpp"
+#include "fk_lua_internal.hpp"
 
-#include <atomic>
-#include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
-#include <unordered_map>
-#include <vector>
 
 extern "C" {
-#include "../third_party/lua-5.4.9/lua.h"
-#include "../third_party/lua-5.4.9/lauxlib.h"
-#include "../third_party/lua-5.4.9/lualib.h"
 // fk_lua_all.c: fopen with a UTF-8 file name (EMF: "File names are UTF-8 text (as emf.dir is)"); plain fopen off Windows
 FILE* fklua_fopen(const char* name, const char* mode);
 }
@@ -26,19 +17,10 @@ FILE* fklua_fopen(const char* name, const char* mode);
 namespace fklua {
 namespace {
 
-#if defined(_WIN32)
-constexpr char kSep = '\\';
-#else
-constexpr char kSep = '/';
-#endif
-
 constexpr const char* kTicks = "fklua.on_tick";
 constexpr const char* kChanged = "fklua.on_setting_changed";
 constexpr const char* kWorlds = "fklua.worlds";
 constexpr const char* kWorldMeta = "fklua.world";
-constexpr const char* kStopText = "the script ran longer than ";
-
-enum class Kind { Bool, Int, Float, Text };
 
 bool read_file(const std::string& path, std::string* out) {
     FILE* f = fklua_fopen(path.c_str(), "rb");
@@ -55,65 +37,6 @@ bool read_file(const std::string& path, std::string* out) {
 bool whole(double v) { return std::isfinite(v) && std::floor(v) == v; }
 
 }  // namespace
-
-struct Host::Impl {
-    Backend& be;
-    Options opt;
-    lua_State* L = nullptr;
-    std::string id, main_file;
-    bool ok = false;
-
-    std::mutex mu;                       // one Lua call at a time
-    std::atomic<int> client_skips{0};
-    size_t mem_used = 0;
-
-    // the call running now (the 250 ms stop)
-    bool in_call = false;
-    bool stopping = false;
-    double call_start = 0;
-
-    std::unordered_map<std::string, Kind> kinds;  // the settings in mod.json
-    std::mutex queue_mu;
-    std::vector<std::string> changed;  // keys EMF reported changed, for the next tick
-
-    struct Seen { double at = -1e18; unsigned skipped = 0; };
-    std::unordered_map<std::string, Seen> errors;   // the same error again within a minute: counted, not logged
-    std::unordered_map<std::string, bool> missing;  // emf.X / world:X not in this host yet: logged once
-    double last_slow = -1e18;
-
-    Impl(Backend& b, Options o) : be(b), opt(std::move(o)) {}
-
-    static Impl* of(lua_State* L) { return *static_cast<Impl**>(lua_getextraspace(L)); }
-
-    std::string chunk_name(const std::string& rel) const {  // "@flamekit/core/kit.lua" (EMF: "hello_lua/main.lua:12")
-        std::string n = "@" + id + "/" + rel;
-        for (char& c : n) if (c == '\\') c = '/';
-        return n;
-    }
-
-    void log(const std::string& line) { be.log(line); }
-
-    void report(const char* what, const std::string& msg) {
-        const std::string first = msg.substr(0, msg.find('\n'));
-        Seen& s = errors[std::string(what) + "|" + first];
-        const double now = be.now_ms();
-        if (now - s.at < 60000.0) {
-            ++s.skipped;
-            return;
-        }
-        std::string line = std::string(what) + ": " + msg;
-        if (s.skipped) line += "\n(the same error " + std::to_string(s.skipped) + " more time(s) in the minute before)";
-        s.at = now;
-        s.skipped = 0;
-        log(line);
-    }
-
-    // Calls the function under `nargs` arguments on the stack; pops them. False: it failed (logged).
-    bool call(int nargs, const char* what);
-
-    bool open();
-    bool read_mod_json();
-};
 
 namespace {
 
@@ -182,12 +105,6 @@ int l_print(lua_State* L) {  // lua.md: "emf.log(...) / print(...)": a line in e
     return 0;
 }
 
-int l_reply(lua_State* L) {
-    join_args(L, " ");
-    Host::Impl::of(L)->be.reply(lua_tostring(L, -1));
-    return 0;
-}
-
 // ---- callbacks --------------------------------------------------------------------------------------------------------
 
 int add_callback(lua_State* L, const char* list) {
@@ -217,9 +134,6 @@ bool push_setting(lua_State* L, Host::Impl* I, const char* key) {
     return true;
 }
 
-void note_missing(Host::Impl* I, const std::string& what) {
-    if (I->missing.emplace(what, true).second) I->log(what);
-}
 
 int l_setting(lua_State* L) {
     Host::Impl* I = Host::Impl::of(L);
@@ -288,6 +202,19 @@ int w_is_client(lua_State* L) {
     lua_pushboolean(L, Host::Impl::of(L)->be.world_kind(check_world(L)) == 2);
     return 1;
 }
+int w_entities(lua_State* L) {  // every entity id (a table)
+    const uintptr_t w = check_world(L);
+    {
+        std::vector<uint32_t> ids;
+        Host::Impl::of(L)->be.entities(w, &ids);
+        lua_createtable(L, static_cast<int>(ids.size()), 0);
+        for (size_t i = 0; i < ids.size(); ++i) {
+            lua_pushinteger(L, ids[i]);
+            lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+        }
+    }
+    return 1;
+}
 int w_missing(lua_State* L) {  // upvalue 1: the method's name
     return luaL_error(L, "world:%s is not in FlameKit's Lua host yet", lua_tostring(L, lua_upvalueindex(1)));
 }
@@ -308,21 +235,6 @@ int w_index(lua_State* L) {  // upvalue 1: the methods
 int w_tostring(lua_State* L) {
     lua_pushfstring(L, "world(%p)", reinterpret_cast<void*>(check_world(L)));
     return 1;
-}
-
-// the one userdata for this world handle (the same object every step: a mod may key a table by it)
-void push_world(lua_State* L, uintptr_t world) {
-    lua_getfield(L, LUA_REGISTRYINDEX, kWorlds);
-    lua_rawgetp(L, -1, reinterpret_cast<void*>(world));
-    if (lua_isnil(L, -1)) {
-        lua_pop(L, 1);
-        auto* ud = static_cast<WorldUd*>(lua_newuserdatauv(L, sizeof(WorldUd), 0));
-        ud->handle = world;
-        luaL_setmetatable(L, kWorldMeta);
-        lua_pushvalue(L, -1);
-        lua_rawsetp(L, -3, reinterpret_cast<void*>(world));
-    }
-    lua_remove(L, -2);
 }
 
 // ---- emf: a name the host does not have yet ---------------------------------------------------------------------------
@@ -405,17 +317,41 @@ int l_searcher(lua_State* L) {
 
 }  // namespace
 
+void note_missing(Host::Impl* I, const std::string& what) {
+    if (I->missing.emplace(what, true).second) I->log(what);
+}
+
+// the one userdata for this world handle (the same object every step: a mod may key a table by it)
+void push_world(lua_State* L, uintptr_t world) {
+    lua_getfield(L, LUA_REGISTRYINDEX, kWorlds);
+    lua_rawgetp(L, -1, reinterpret_cast<void*>(world));
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        auto* ud = static_cast<WorldUd*>(lua_newuserdatauv(L, sizeof(WorldUd), 0));
+        ud->handle = world;
+        luaL_setmetatable(L, kWorldMeta);
+        lua_pushvalue(L, -1);
+        lua_rawsetp(L, -3, reinterpret_cast<void*>(world));
+    }
+    lua_remove(L, -2);
+}
+
 bool Host::Impl::call(int nargs, const char* what) {
     const int base = lua_gettop(L) - nargs;  // the function's slot
     lua_pushcfunction(L, l_msgh);
     lua_insert(L, base);
-    in_call = true;
-    stopping = false;
-    call_start = be.now_ms();
+    if (depth++ == 0) {  // a nested call (a Backend call that came straight back) runs inside the outer call's time
+        in_call = true;
+        stopping = false;
+        call_start = be.now_ms();
+    }
     const int status = lua_pcall(L, nargs, 0, base);
-    in_call = false;
-    const bool stopped = stopping;
-    stopping = false;
+    bool stopped = false;
+    if (--depth == 0) {
+        in_call = false;
+        stopped = stopping;
+        stopping = false;
+    }
     bool good = status == LUA_OK && !stopped;
     if (!good) {
         std::string msg;
@@ -491,6 +427,7 @@ bool Host::Impl::read_mod_json() {
                                : Kind::Float;
                 }
                 if (!key.empty()) kinds[key] = kind;
+                if (!key.empty() && (type == "keybind" || type == "key")) key_settings[key] = true;
             }
             lua_pop(L, 1);
         }
@@ -559,7 +496,8 @@ bool Host::Impl::open() {
     // world objects
     luaL_newmetatable(L, kWorldMeta);
     lua_newtable(L);
-    const luaL_Reg methods[] = {{"tick", w_tick}, {"is_server", w_is_server}, {"is_client", w_is_client}, {nullptr, nullptr}};
+    const luaL_Reg methods[] = {{"tick", w_tick}, {"is_server", w_is_server}, {"is_client", w_is_client},
+                               {"entities", w_entities}, {nullptr, nullptr}};
     luaL_setfuncs(L, methods, 0);
     lua_pushcclosure(L, w_index, 1);
     lua_setfield(L, -2, "__index");
@@ -578,13 +516,13 @@ bool Host::Impl::open() {
     lua_pushliteral(L, "FlameKit");  // only FlameKit's host has it: main.lua tells by it which host runs it (core_lua.cpp)
     lua_setfield(L, -2, "host");
     const luaL_Reg fns[] = {{"log", l_log},
-                            {"reply", l_reply},
                             {"on_tick", l_on_tick},
                             {"setting", l_setting},
                             {"set_setting", l_set_setting},
                             {"on_setting_changed", l_on_setting_changed},
                             {nullptr, nullptr}};
     luaL_setfuncs(L, fns, 0);
+    open_game(L);  // fk_lua_game.cpp: session, commands, emf.net, world and player data, player events, hits
     open_json(L);
     lua_setfield(L, -2, "json");
     lua_newtable(L);
@@ -603,7 +541,7 @@ Host::~Host() {
 
 bool Host::load(const std::string& prelude) {
     Impl& I = *impl_;
-    std::lock_guard<std::mutex> lock(I.mu);
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
     if (I.L) return I.ok;
     // mod.json first, in a state of its own (its id goes into emf.id)
     {
@@ -662,7 +600,7 @@ void Host::tick(uintptr_t world) {
     if (!I.ok) return;
     const int kind = I.be.world_kind(world);
     if (kind != 0 && kind != 2) return;  // on_tick: "after every world step (server, client)"
-    std::unique_lock<std::mutex> lock(I.mu, std::defer_lock);
+    std::unique_lock<std::recursive_mutex> lock(I.mu, std::defer_lock);
     if (kind == 2) {  // a client step leaves the mod out while its server step is busy, at most 30 in a row
         if (!lock.try_lock()) {
             if (I.client_skips.load() < I.opt.client_skips_max) {
@@ -677,6 +615,7 @@ void Host::tick(uintptr_t world) {
     }
     lua_State* L = I.L;
     const double t0 = I.be.now_ms();
+    if (kind == 0) I.world_data_step(world);  // on_world_data (lua.md "Saving data": on the server world's step)
 
     std::vector<std::string> keys;
     {
@@ -693,6 +632,8 @@ void Host::tick(uintptr_t world) {
         }
         lua_pop(L, 1);
     }
+
+    I.keys_step(world, kind);  // on_key: "after the next step" of its world
 
     lua_getfield(L, LUA_REGISTRYINDEX, kTicks);
     const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, -1));  // ones added during this step run from the next
@@ -714,7 +655,7 @@ void Host::tick(uintptr_t world) {
 
 bool Host::run(const std::string& code, std::string* error) {
     Impl& I = *impl_;
-    std::lock_guard<std::mutex> lock(I.mu);
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
     if (!I.L) return false;
     if (luaL_loadbufferx(I.L, code.data(), code.size(), "=(test)", "t") != LUA_OK) {
         if (error) *error = lua_tostring(I.L, -1);
@@ -724,10 +665,12 @@ bool Host::run(const std::string& code, std::string* error) {
     // the message handler and the result, without the logging of call()
     lua_pushcfunction(I.L, l_msgh);
     lua_insert(I.L, 1);
+    I.depth = 1;
     I.in_call = true;
     I.stopping = false;
     I.call_start = I.be.now_ms();
     const int st = lua_pcall(I.L, 0, 0, 1);
+    I.depth = 0;
     I.in_call = false;
     const bool stopped = I.stopping;
     I.stopping = false;

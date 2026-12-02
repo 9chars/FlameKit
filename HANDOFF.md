@@ -2,7 +2,36 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 13:45 EMF REPLACEMENT, PHASE 2 STEP 2: THE LUA HOST CONNECTED TO THE GAME, SWITCHED OFF (newest; read first. Installed on the local server and the game 13:35, switched off; runs as before)
+## 2026-12-02 14:15 EMF REPLACEMENT, PHASE 2 STEP 3: THE STARTUP CALLS IN THE LUA HOST (newest; read first. Built and tested on the PC; NOT installed: the 13:35 DLL still runs, switched off)
+- Owner 13:45 "the game looks the same so far, go ahead" (to: teach the host the calls the features need at startup).
+- New src/fk_lua_internal.hpp (the host's inside, shared by its files) and src/fk_lua_game.cpp: emf.session,
+  session_token, local_player, request_save, command (+ sender, reply: a command's answer, outside a command a log
+  line), net.channel/send/send_to/send_all/peer, on_world_data, save_world_data, player_data, save_player_data,
+  on_player_joined/left/died, on_hit (+ kinds), on_chat, on_key, key_down; world:entities (fk_lua_host.cpp). Each as
+  EMF 0.6.19's lua.md says, with lua.dll's error texts. The host's lock is recursive now (a nested call runs inside the
+  outer call's 250 ms).
+- core_lua.cpp: each on EMF's native function (FK_HAS checks the core's table size): register_command_ex +
+  command_sender + command_reply; net_channel/net_to_*; emf::WorldFile("flamekit") (THE SAME FILES as EMF's lua.dll:
+  emf\config\flamekit\<slot>.txt and .players.txt: companion roster, junk lists carry over); on_player, on_hit, on_chat
+  registered before the Lua runs ("died" needs it before the first world); emf::keys::parse_key / keys::down (quiet
+  while EMF's console or a wheel has the keys; NOT yet quiet while the game's chat or rename box is open, as lua.md
+  says EMF's lua.dll is: find how before relying on keys); session_token = process id + process start time + session.
+- MOD MESSAGES CHANGE NAME: EMF refuses a DLL a channel outside its own mod id (emf_core.dll texts: "a channel goes
+  under your own mod id", "only the mod that registered the channel sends on it"; only EMF's lua.dll may act for a Lua
+  mod). So the host's "flamekit/<name>" go as "flamekit_native/<name>": with "on lua_host" a game and a server must
+  BOTH have it on (or both off) for FlameKit's messages. Phase 4 (FlameKit's own message link) replaces this anyway.
+- Hits: EMF's on_hit answers false on game build 1313305 (its hit hook is one of the 8 broken parts), so emf.on_hit
+  gives false in the host too, as under EMF.
+- FlameKit's real main.lua in the host (smoke test): ALL 21 features get through setup now (no "stopped in setup").
+  Still missing (the decoder step: the game's data as Lua tables by field name, through game_types.cpp): world:get,
+  world:account (EMF has no C function for it: lua.dll reads a component), emf.on_event, emf.emits/emit; later
+  world:position, template, name, character_name, spawn, destroy, put, take, ... (all not in the host yet are logged once).
+- Tests: container 124/124; PC build 14:14: BUILD OK, lua_host_test 124 passed, EMF UPDATE TESTS ALL PASSED, no
+  warning in the new files. DLL out\ md5 870378cb4a2fe872f26c5c189903b011. md5: core_lua.cpp b726da43, fk_lua_host.cpp
+  329eb12e, fk_lua_host.hpp c91245c2, fk_lua_internal.hpp af7f9738, fk_lua_game.cpp 6694c62e, lua_host_test.cpp
+  f4e6d82a, build.cmd ea09e9bd.
+
+## 2026-12-02 13:45 EMF REPLACEMENT, PHASE 2 STEP 2: THE LUA HOST CONNECTED TO THE GAME, SWITCHED OFF (read after step 3 above. Installed on the local server and the game 13:35, switched off; runs as before)
 - OWNER 13:34, STANDING PERMISSION: "you have permission to push to GitHub 9chars/FlameKit as much as you need to, when
   you need to". (The app's auto-mode check refused a push at 13:03 and again at 13:30 until his words named it.) Still:
   Stable (dist) and G-Portal only on his word for that version (rule 0g).

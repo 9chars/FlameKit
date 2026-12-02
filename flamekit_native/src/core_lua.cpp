@@ -7,21 +7,72 @@
 //    over: core_shadow.cpp);
 //  - its settings are EMF's settings of the mod "flamekit" (setting_text / setting_set / on_setting_changed), the same
 //    ones EMF's Mods tab, EMF.exe and this DLL's emf::setting_* read;
-//  - its log lines go into emf_core.log as "[flamekit] ...", as EMF's lua.dll writes them.
+//  - its log lines go into emf_core.log as "[flamekit] ...", as EMF's lua.dll writes them;
+//  - (step 3) commands, mod messages, world and player data (EMF's WorldFile of "flamekit": the same files), player
+//    events, hits, players' chat, keys and the entity list go to EMF's native functions (the Backend below).
 // main.lua returns at once when EMF's lua.dll runs it while "on lua_host" is set (it checks emf.host, which only
 // FlameKit's host has), so FlameKit's Lua never runs twice.
 #include <windows.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <deque>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "emf/emf.hpp"
+#include "emf/keys.hpp"
+#include "emf/storage.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
 
+// whether the core's table has the function (an older core's table is shorter)
+#define FK_HAS(f) (emf::api() && emf::api()->size >= offsetof(EmfApi, f) + sizeof(emf::api()->f) && emf::api()->f)
+
 namespace {
-constexpr const char* kLuaMod = "flamekit";  // the Lua part's mod id: its log prefix and its settings
+constexpr const char* kLuaMod = "flamekit";  // the Lua part's mod id: its log prefix, its settings, its world data
+// EMF puts a DLL's mod messages under its own mod id ("a channel goes under your own mod id"; only EMF's lua.dll may
+// use a Lua mod's): FlameKit's host sends "flamekit/<name>" as "flamekit_native/<name>". So with "on lua_host" a game and
+// a server must both have it on (or both off) for FlameKit's messages to arrive.
+constexpr const char* kNetPrefix = "flamekit_native/";
+
+fklua::Host* g_host = nullptr;  // lives for the whole process (world steps may come until the very end)
+emf::WorldFile g_world_file(kLuaMod);  // the same files as EMF's lua.dll: emf\config\flamekit\<slot>.txt, .players.txt
+bool g_players = false, g_hits = false, g_chat = false;  // what EMF said when the host asked for them
+thread_local bool t_in_command = false;  // emf.reply goes to the command's answer only inside a command
+
+std::wstring widen(const std::string& s) {
+    if (s.empty()) return std::wstring();
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(n > 0 ? n : 0), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+    return w;
+}
+EmfWorld* raw(uintptr_t w) { return reinterpret_cast<EmfWorld*>(w); }
+
+// names EMF keeps pointers to (commands, channels): they live as long as the process
+std::deque<std::string> g_names;
+const char* keep(const std::string& s) {
+    g_names.push_back(s);
+    return g_names.back().c_str();
+}
+struct ChannelRec { std::string short_name; };
+std::deque<ChannelRec> g_channels;
+
+void net_cb(EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, void* user, bool server_side) {
+    if (!g_host || !f) return;
+    fklua::NetFrom from;
+    from.player = f->player;
+    from.account = f->account;
+    from.version = f->peer_version;
+    from.admin = f->admin != 0;
+    from.local = f->local != 0;
+    g_host->net_message(static_cast<ChannelRec*>(user)->short_name, server_side, reinterpret_cast<uintptr_t>(w), from,
+                        std::string(static_cast<const char*>(data), size));
+}
 
 class EmfBackend : public fklua::Backend {
 public:
@@ -67,10 +118,109 @@ public:
     bool setting_set(const std::string& key, const std::string& value) override {
         return emf::set_setting(kLuaMod, key.c_str(), value);
     }
+
+    // ---- the game's calls (fk_lua_game.cpp), each on EMF's function ----
+    void reply(const std::string& line) override {
+        if (t_in_command && FK_HAS(command_reply)) emf::api()->command_reply("%s", line.c_str());
+        else log(line);
+    }
+    uint32_t session() override { return FK_HAS(server_session) ? emf::api()->server_session() : 0; }
+    std::string session_token() override {  // this process (its id and start time) and its hosted session
+        FILETIME created{}, a{}, b{}, c{};
+        GetProcessTimes(GetCurrentProcess(), &created, &a, &b, &c);
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "%08lx-%08lx%08lx-%u", GetCurrentProcessId(), created.dwHighDateTime, created.dwLowDateTime, session());
+        return buf;
+    }
+    uint32_t local_player() override { return FK_HAS(local_player) ? emf::api()->local_player() : 0; }
+    bool request_save() override { return FK_HAS(request_save) && emf::api()->request_save(); }
+    bool command_add(const std::string& name, const std::string& help, bool players, int id) override {
+        if (!FK_HAS(register_command_ex)) return false;
+        EmfCommandDef d{};
+        d.size = sizeof d;
+        d.flags = players ? EMF_COMMAND_PLAYERS : 0u;
+        d.name = keep(name);
+        d.help = keep(help);
+        d.user = reinterpret_cast<void*>(static_cast<intptr_t>(id));
+        d.cb = [](EmfWorld* w, int argc, const char* const* argv, void* user) {
+            if (!g_host) return;
+            std::vector<std::string> args;
+            for (int i = 1; i < argc; ++i) args.emplace_back(argv[i] ? argv[i] : "");
+            fklua::CommandSender who;
+            if (FK_HAS(command_sender)) {
+                EmfCommandSender s{};
+                s.size = sizeof s;
+                if (emf::api()->command_sender(&s)) {
+                    who.chat = s.from_chat != 0;
+                    who.entity = s.entity;
+                    who.account = s.account;
+                    who.admin = s.admin != 0;
+                }
+            }
+            const bool before = t_in_command;
+            t_in_command = true;
+            g_host->command(static_cast<int>(reinterpret_cast<intptr_t>(user)), reinterpret_cast<uintptr_t>(w), args, who);
+            t_in_command = before;
+        };
+        return emf::api()->register_command_ex(&d);
+    }
+    bool net_channel(const fklua::NetChannel& c) override {
+        if (!FK_HAS(net_channel)) return false;
+        g_channels.push_back(ChannelRec{c.name});
+        EmfNetChannel d{};
+        d.size = sizeof d;
+        d.version = c.version;
+        d.name = keep(kNetPrefix + c.name);
+        d.flags = (c.to_server ? EMF_NET_TO_SERVER : 0u) | (c.to_players ? EMF_NET_TO_PLAYERS : 0u);
+        d.max_size = c.max_size;
+        d.per_10s = c.per_10s;
+        d.on_server = [](EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, void* u) { net_cb(w, f, data, size, u, true); };
+        d.on_player = [](EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, void* u) { net_cb(w, f, data, size, u, false); };
+        d.user = &g_channels.back();
+        return emf::api()->net_channel(&d);
+    }
+    bool net_to_server(const std::string& ch, const std::string& data) override {
+        return FK_HAS(net_to_server) && emf::api()->net_to_server((kNetPrefix + ch).c_str(), data.data(), static_cast<uint32_t>(data.size()));
+    }
+    bool net_to_player(uintptr_t w, uint32_t player, const std::string& ch, const std::string& data) override {
+        return FK_HAS(net_to_player) &&
+               emf::api()->net_to_player(raw(w), player, (kNetPrefix + ch).c_str(), data.data(), static_cast<uint32_t>(data.size()));
+    }
+    uint32_t net_to_players(uintptr_t w, const std::string& ch, const std::string& data) override {
+        return FK_HAS(net_to_players) ? emf::api()->net_to_players(raw(w), (kNetPrefix + ch).c_str(), data.data(), static_cast<uint32_t>(data.size())) : 0;
+    }
+    uint32_t net_peer(uintptr_t w, uint32_t player, const std::string& ch) override {
+        return FK_HAS(net_peer) ? emf::api()->net_peer(raw(w), player, (kNetPrefix + ch).c_str()) : 0;
+    }
+    bool world_data_poll(std::string* text) override {
+        bool got = false;
+        g_world_file.poll([&](const std::string& t) {
+            *text = t;
+            got = true;
+        });
+        return got;
+    }
+    bool world_data_save(const std::string& text) override { return g_world_file.save(text); }
+    bool player_data(uint64_t account, std::string* text) override {
+        const auto t = g_world_file.player(account);
+        if (!t) return false;
+        *text = *t;
+        return true;
+    }
+    bool player_data_save(uint64_t account, const std::string& text) override { return g_world_file.save_player(account, text); }
+    bool players_available() override { return g_players; }
+    bool hits_available() override { return g_hits; }
+    bool chat_available() override { return g_chat; }
+    uint32_t key_code(const std::string& name) override { return emf::keys::parse_key(widen(name)); }
+    bool key_held(uint32_t code) override { return emf::keys::down(code); }
+    bool hosts_server() override { return FK_HAS(server_world) && emf::api()->server_world() != nullptr; }
+    void entities(uintptr_t w, std::vector<uint32_t>* out) override {
+        if (!FK_HAS(for_each_entity) || !w) return;
+        emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);
+    }
 };
 
 EmfBackend g_backend;
-fklua::Host* g_host = nullptr;  // lives for the whole process (world steps may come until the very end)
 
 std::string utf8(const std::wstring& w) {
     if (w.empty()) return std::string();
@@ -93,6 +243,37 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fklua::Options o;
     o.mod_dir = utf8(dir);
     g_host = new fklua::Host(g_backend, o);
+    // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
+    g_world_file.attach();
+    if (FK_HAS(on_player))
+        g_players = emf::api()->on_player([](EmfWorld* w, const EmfPlayerEvent* e, void*) {
+            if (!g_host || !e) return;
+            fklua::PlayerEvent p;
+            p.kind = static_cast<int>(e->kind);
+            p.account = e->account;
+            p.player = e->player;
+            p.killer = e->killer;
+            p.host = e->host != 0;
+            p.name.assign(e->name, strnlen(e->name, sizeof e->name));
+            g_host->player_event(reinterpret_cast<uintptr_t>(w), p);
+        }, nullptr);
+    if (FK_HAS(on_hit))
+        g_hits = emf::api()->on_hit([](EmfWorld* w, const EmfHit* h, void*) {
+            if (!g_host || !h) return;
+            fklua::Hit x;
+            x.attacker = h->attacker; x.source = h->source; x.target = h->target; x.part = h->part;
+            x.amount = h->amount; x.stamina = h->stamina; x.flags = h->flags;
+            x.damage_types = h->damage_types; x.attacks = h->attacks; x.kind = h->kind;
+            x.weapon_category = h->weapon_category; x.weapon_item = h->weapon_item; x.program = h->program; x.impact = h->impact;
+            x.reaction = h->reaction; x.from_mod = h->from_mod != 0;
+            x.health_before = h->health_before; x.health_after = h->health_after;
+            x.position[0] = h->position[0]; x.position[1] = h->position[1]; x.position[2] = h->position[2];
+            g_host->hit(reinterpret_cast<uintptr_t>(w), x);
+        }, nullptr);
+    if (FK_HAS(on_chat))
+        g_chat = emf::api()->on_chat([](EmfWorld* w, uint64_t account, uint32_t entity, const char* text, void*) {
+            if (g_host) g_host->chat(reinterpret_cast<uintptr_t>(w), account, entity, text ? text : "");
+        }, nullptr);
     if (!g_host->load()) {
         EMF_LOG(kLuaMod, "FlameKit's Lua host: FlameKit's Lua did NOT start (the lines above say why); EMF's lua.dll leaves "
                          "it out while \"on lua_host\" is set, so FlameKit's Lua does not run in this process");
@@ -105,6 +286,8 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     emf::api()->on_tick([](EmfWorld* world, void*) {
         if (g_host) g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
-    EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out)");
+    EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "
+                     "hits %s, players' chat %s; mod messages go as \"%s<name>\"", g_players ? "yes" : "NO", g_hits ? "yes" : "NO",
+            g_chat ? "yes" : "NO", kNetPrefix);
     return true;
 }

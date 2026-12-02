@@ -60,6 +60,53 @@ struct FakeBackend : fklua::Backend {
         settings[key] = v;
         return true;
     }
+    // the game's calls (fk_lua_game.cpp)
+    std::vector<std::string> commands, sent;
+    std::vector<fklua::NetChannel> channels;
+    std::string data_pending;  // the next world_data_poll hands it over once
+    bool data_ready = false;
+    std::vector<std::string> data_saved;
+    std::map<uint64_t, std::string> pdata;
+    uint32_t session() override { return 7; }
+    std::string session_token() override { return "tok-7"; }
+    uint32_t local_player() override { return 42; }
+    bool request_save() override { return true; }
+    bool command_add(const std::string& name, const std::string& help, bool players, int id) override {
+        commands.push_back(name + "|" + help + "|" + (players ? "players" : "admins") + "|" + std::to_string(id));
+        return name != "fk_test.taken";
+    }
+    bool net_channel(const fklua::NetChannel& c) override { channels.push_back(c); return true; }
+    bool net_to_server(const std::string& ch, const std::string& d) override { sent.push_back("server " + ch + " " + d); return true; }
+    bool net_to_player(uintptr_t w, uint32_t p, const std::string& ch, const std::string& d) override {
+        sent.push_back("player " + std::to_string(w) + " " + std::to_string(p) + " " + ch + " " + std::to_string(d.size()));
+        return true;
+    }
+    uint32_t net_to_players(uintptr_t, const std::string& ch, const std::string&) override { sent.push_back("all " + ch); return 3; }
+    uint32_t net_peer(uintptr_t w, uint32_t p, const std::string& ch) override { return w == 0 && p == 0 && ch == "ch" ? 5 : 2; }
+    bool world_data_poll(std::string* text) override {
+        if (!data_ready) return false;
+        data_ready = false;
+        *text = data_pending;
+        return true;
+    }
+    bool world_data_save(const std::string& text) override { data_saved.push_back(text); return true; }
+    bool player_data(uint64_t a, std::string* text) override {
+        auto it = pdata.find(a);
+        if (it == pdata.end()) { text->clear(); return true; }  // "" when none
+        *text = it->second;
+        return true;
+    }
+    bool player_data_save(uint64_t a, const std::string& text) override { pdata[a] = text; return true; }
+    bool players_available() override { return true; }
+    bool hits_available() override { return false; }  // as EMF 0.6.19 on game build 1313305: the hit hook is off
+    bool chat_available() override { return true; }
+    std::map<std::string, uint32_t> key_codes = {{"F7", 0x76}, {"G", 0x47}, {"Space", 0x20}, {"P", 0x50}};
+    std::map<uint32_t, bool> held;
+    bool server_here = true;
+    uint32_t key_code(const std::string& n) override { auto it = key_codes.find(n); return it == key_codes.end() ? 0 : it->second; }
+    bool key_held(uint32_t c) override { return held[c]; }
+    bool hosts_server() override { return server_here; }
+    void entities(uintptr_t, std::vector<uint32_t>* out) override { *out = {1, 2, 900, 65000}; }
     bool logged(const std::string& part) const {
         for (const auto& l : lines) if (l.find(part) != std::string::npos) return true;
         return false;
@@ -174,7 +221,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     CHECK(h.load(), "the test mod loads");
     CHECK(h.id() == "fk_test", "id from mod.json (with a UTF-8 BOM)");
     CHECK(be.logged("main ran 1 true nil") && be.logged("printed\t2"), "emf.log joins with spaces, print with tabs");
-    CHECK(be.replies.size() == 1 && be.replies[0] == "replied", "emf.reply");
+    CHECK(be.replies.empty() && be.logged("replied"), "emf.reply outside a command: a log line");
     CHECK(be.logged("main.lua ran in"), "the load line");
 
     std::printf("-- require, the sandbox\n");
@@ -219,7 +266,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     eval(h, "order = {}");
     h.tick(0x3000);
     CHECK(eval(h, "r = tostring(#order)") == "0", "the prediction world gets no on_tick");
-    CHECK(eval(h, "local ok, m = pcall(function() return last_world:entities() end) r = m").find("world:entities is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
+    CHECK(eval(h, "local ok, m = pcall(function() return last_world:get('X', 1) end) r = m").find("world:get is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
     CHECK(eval(h, "r = tostring(emf.spawn)") == "nil" && be.logged("emf.spawn is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
 
     std::printf("-- the 250 ms stop, memory\n");
@@ -268,6 +315,170 @@ emf.on_tick(function(world) if spin2 then spin2 = false pcall(function() while t
     CHECK(eval(h, "r = tostring(client_steps)") == "1", "then the client step runs again");
 }
 
+static void test_game(const fs::path& scratch) {
+    std::printf("-- the game's calls (session, commands, emf.net, data, players, hits)\n");
+    const fs::path dir = scratch / "gamemod";
+    fs::remove_all(dir);
+    write(dir / "mod.json", R"({"id": "fk_test", "main": "main.lua", "settings": [
+      {"key": "dump_key", "type": "keybind", "default": "F7"}, {"key": "none_key", "type": "keybind", "default": ""}]})");
+    write(dir / "main.lua", R"(
+got = {}
+emf.on_key("dump_key", function(world) got.dump = (got.dump or 0) + 1 got.dump_server = world:is_server() end)
+emf.on_key("P", function(world) got.p = (got.p or 0) + 1 end, "client")
+emf.on_key("none_key", function(world) got.none = true end)
+got.chat_ok = emf.on_chat(function(world, account, entity, text) got.chat = account .. "|" .. entity .. "|" .. text end)
+ok_junk = emf.command("junk", "<add|remove>: your list", function(world, args)
+  got.args = table.concat(args, ",")
+  got.sender = emf.sender()
+  emf.reply("reply in a command", 1)
+end, {players = true})
+ok_bare = emf.command("fk_test", ": the bare one", function(world, args) got.bare = #args end)
+ok_long = emf.command("this_name_is_much_too_long_to_fit", "", function() end)
+ok_taken = emf.command("taken", "", function() end)
+ok_ch = emf.net.channel("ch", {version = 2, to = "both", max = 8000, per_10s = 50,
+  on_server = function(world, from, data) got.server = {from = from, data = data, server = world:is_server()} end,
+  on_player = function(world, from, data) got.player = data end})
+emf.on_world_data(function(world, text) got.data = (got.data or "") .. "[" .. text .. "]" end)
+got.joined_ok = emf.on_player_joined(function(world, p) got.joined = p end)
+emf.on_player_died(function(world, p) got.died = p end)
+got.hit_ok = emf.on_hit(function(world, hit) got.hits = (got.hits or 0) + 1 got.hit = hit end)
+emf.on_hit(function(world, hit) got.shroud = (got.shroud or 0) + 1 end, {kinds = {"shroud", "fall"}})
+emf.on_hit(function(world, hit) got.allk = (got.allk or 0) + 1 end, {kinds = "all"})
+)");
+    FakeBackend be;
+    be.quiet = true;
+    be.kinds = {{0x1000, 0}, {0x2000, 2}};
+    be.settings = {{"dump_key", "F7"}, {"none_key", ""}};
+    fklua::Options o;
+    o.mod_dir = dir.string();
+    fklua::Host h(be, o);
+    CHECK(h.load(), "the mod loads");
+    CHECK(eval(h, "r = emf.session() .. ' ' .. emf.session_token() .. ' ' .. emf.local_player() .. ' ' .. tostring(emf.request_save())") == "7 tok-7 42 true", "session, session_token, local_player, request_save");
+
+    // commands
+    CHECK(eval(h, "r = tostring(ok_junk) .. tostring(ok_bare) .. tostring(ok_long) .. tostring(ok_taken)") == "truetruefalsefalse", "emf.command answers");
+    CHECK(be.commands.size() == 3 && be.commands[0] == "fk_test.junk|<add|remove>: your list|players|1" && be.commands[1] == "fk_test|: the bare one|admins|2",
+          "command names: <id>.<name>, the bare <id>, the players option");
+    CHECK(be.logged("fk_test.this_name_is_much_too_long_to_fit (41 characters) is not added: command names are 1-32"), "a name too long: EMF's line");
+    fklua::CommandSender who;
+    who.chat = true; who.entity = 3; who.account = 0x05891a85470cffe2ull; who.admin = false;
+    h.command(1, 0x1000, {"add", "Wood"}, who);
+    CHECK(eval(h, "r = got.args .. ' ' .. tostring(got.sender.chat) .. got.sender.entity .. got.sender.account .. tostring(got.sender.admin)") ==
+              "add,Wood true30x05891a85470cffe2false", "the command's args and emf.sender()");
+    CHECK(be.replies.size() == 1 && be.replies[0] == "reply in a command 1", "emf.reply inside a command");
+    CHECK(eval(h, "r = tostring(emf.sender())") == "nil", "emf.sender() outside commands: nil");
+    eval(h, "emf.reply('outside')");
+    CHECK(be.replies.size() == 1 && be.logged("outside"), "emf.reply outside a command: the log");
+    h.command(4, 0x1000, {}, who);  // the refused one: nothing
+    h.command(2, 0x1000, {}, who);
+    CHECK(eval(h, "r = tostring(got.bare)") == "0", "the bare command, no args");
+
+    // emf.net
+    CHECK(eval(h, "r = tostring(ok_ch)") == "true" && be.channels.size() == 1 && be.channels[0].name == "ch" && be.channels[0].version == 2 &&
+              be.channels[0].to_server && be.channels[0].to_players && be.channels[0].max_size == 8000 && be.channels[0].per_10s == 50, "emf.net.channel");
+    CHECK(eval(h, "local ok, m = pcall(emf.net.channel, 'x', {version = 1, to = 'nowhere'}) r = m").find("to is \"server\", \"players\" or \"both\", not nowhere") != std::string::npos, "a bad 'to': EMF's error");
+    CHECK(eval(h, "local ok, m = pcall(emf.net.channel, 'x', {to = 'server'}) r = m").find("version is a whole number") != std::string::npos, "no version: an error");
+    CHECK(eval(h, "r = tostring(emf.net.channel('ch', {version = 3, to = 'both'}))") == "true" && be.channels.size() == 1 &&
+              be.logged("emf.net.channel: ch changed its version or directions"), "a changed definition: kept, logged");
+    eval(h, R"(emf.net.channel('ch', {version = 2, to = 'both',
+      on_server = function(world, from, data) got.server = {from = from, data = data, server = world:is_server()} end,
+      on_player = function(world, from, data) got.player = data end}))");
+    CHECK(eval(h, "r = tostring(emf.net.send('ch', 'hi'))") == "true" && be.sent.back() == "server ch hi", "emf.net.send");
+    eval(h, "emf.on_tick(function(world) if send_now then send_now = false got.to = emf.net.send_to(world, 9, 'ch', 'a\\0b') got.all = emf.net.send_all(world, 'ch', 'x') got.peer = emf.net.peer(world, 9, 'ch') end end)");
+    eval(h, "send_now = true");
+    h.tick(0x1000);
+    CHECK(be.sent.size() >= 3 && be.sent[be.sent.size() - 2] == "player 4096 9 ch 3" && be.sent.back() == "all ch", "send_to (binary data), send_all");
+    CHECK(eval(h, "r = tostring(got.to) .. got.all .. got.peer .. emf.net.peer(nil, 0, 'ch')") == "true325", "answers; peer(nil, 0, name): the server's");
+    fklua::NetFrom from;
+    from.player = 9; from.account = 0x485890b753e75ad1ull; from.version = 2; from.admin = true; from.local = false;
+    h.net_message("ch", true, 0x1000, from, std::string("d\0z", 3));
+    CHECK(eval(h, "local s = got.server r = s.from.player .. s.from.account .. tostring(s.from.admin) .. tostring(s.from.is_local) .. s.from.version .. #s.data .. tostring(s.server)") ==
+              "90x485890b753e75ad1truefalse23true", "a message to the server side: from, data");
+    h.net_message("ch", false, 0x2000, from, "down");
+    CHECK(eval(h, "r = got.player") == "down", "a message to the player side");
+    h.net_message("nothere", true, 0x1000, from, "x");  // no such channel: nothing
+
+    // world and player data
+    h.tick(0x1000);
+    CHECK(eval(h, "r = tostring(got.data)") == "nil", "no data before the world's data came");
+    be.data_pending = "kills=5";
+    be.data_ready = true;
+    h.tick(0x2000);
+    CHECK(eval(h, "r = tostring(got.data)") == "nil", "a client step does not read the world's data");
+    h.tick(0x1000);
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.data") == "[kills=5]", "on_world_data once per world load, on the server step");
+    eval(h, "emf.on_world_data(function(world, text) got.late = text end)");
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.late .. got.data") == "kills=5[kills=5]", "registered later: the current text on the next server step");
+    be.data_pending = "kills=0";
+    be.data_ready = true;
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.data .. got.late") == "[kills=5][kills=0]kills=0", "another world load: every fn again");
+    CHECK(eval(h, "r = tostring(emf.save_world_data('kills=6'))") == "true" && be.data_saved.back() == "kills=6", "save_world_data");
+    CHECK(eval(h, "r = '[' .. emf.player_data('0x05891A85470CFFE2') .. ']'") == "[]", "player_data: \"\" when none");
+    CHECK(eval(h, "r = tostring(emf.save_player_data('0x05891a85470cffe2', 'v=1')) .. emf.player_data('0x05891a85470cffe2')") == "truev=1", "save_player_data, read back");
+    CHECK(eval(h, "r = tostring(emf.player_data('0x0')) .. tostring(emf.save_player_data('0x0000', 'x'))") == "nilfalse", "the all-zero account: nil and false");
+    CHECK(eval(h, "local ok, m = pcall(emf.player_data, '12345') r = m").find("an account is \"0x\" and up to 16 hex digits") != std::string::npos, "a bad account: an error");
+
+    // player events
+    CHECK(eval(h, "r = tostring(got.joined_ok)") == "true", "on_player_joined: true when the game tells");
+    fklua::PlayerEvent pe;
+    pe.kind = fklua::PlayerEvent::Joined; pe.account = 0x3c7d90b3165e75f8ull; pe.player = 2; pe.host = false; pe.name = "SuperB";
+    h.player_event(0x1000, pe);
+    CHECK(eval(h, "local p = got.joined r = p.player .. p.account .. p.name .. tostring(p.host) .. tostring(p.killer)") == "20x3c7d90b3165e75f8SuperBfalsenil", "joined: p");
+    pe.kind = fklua::PlayerEvent::Died; pe.killer = 900;
+    h.player_event(0x1000, pe);
+    CHECK(eval(h, "r = got.died.killer") == "900", "died: the killer");
+
+    // hits
+    CHECK(eval(h, "r = tostring(got.hit_ok)") == "false", "on_hit: false while the game's hit hook is off (as EMF on 1313305)");
+    fklua::Hit hit;
+    hit.attacker = 1; hit.source = 5000; hit.target = 77; hit.part = 77; hit.amount = 120; hit.flags = 0x8u | 0x2000u;
+    hit.damage_types = (1 << 0) | (1 << 3) | (1 << 8); hit.attacks = 2 | 32; hit.kind = 0; hit.weapon_item = 0xabcd;
+    hit.health_before = 500; hit.health_after = 0; hit.position[0] = 1.5f; hit.position[1] = 2; hit.position[2] = -3;
+    h.hit(0x1000, hit);
+    CHECK(eval(h, "local x = got.hit r = x.attacker .. x.target .. x.amount .. tostring(x.crit) .. tostring(x.killed) .. tostring(x.blocked) .. table.concat(x.types, ',') .. x.attack .. table.concat(x.attacks, ',') .. tostring(x.health_before) .. x.health_after .. x.kind .. x.position.x .. x.position.z .. x.weapon_item") ==
+              "177120truetruefalsecut,fire,poisonrangedranged,aoenil0hit1.5-3.043981", "the hit table (lua.md 'Hits')");
+    hit.kind = 2; hit.health_before = 40; hit.health_after = 39; hit.flags = 0x01000000u;
+    h.hit(0x1000, hit);
+    CHECK(eval(h, "r = got.hits .. got.shroud .. got.allk .. got.hit.kind") == "112hit", "kinds: entity hits by default, shroud only where asked, all");
+    // keys
+    be.held[0x76] = true;  // F7, the dump_key setting's key
+    h.tick(0x2000);        // a client step while this game hosts: not the key's world
+    CHECK(eval(h, "r = tostring(got.dump)") == "nil", "on_key: not on the client step while this game hosts a server");
+    h.tick(0x1000);
+    h.tick(0x1000);        // still held: no second press
+    CHECK(eval(h, "r = got.dump .. tostring(got.dump_server)") == "1true", "on_key: once per press, after the server step");
+    be.held[0x76] = false;
+    h.tick(0x1000);
+    be.settings["dump_key"] = "G";  // the player changed the key while the game runs
+    be.held[0x47] = true;
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.dump") == "2", "on_key: the player's choice now");
+    be.held[0x50] = true;
+    h.tick(0x1000);
+    CHECK(eval(h, "r = tostring(got.p)") == "nil", "on_key 'client': not on a server step");
+    h.tick(0x2000);
+    CHECK(eval(h, "r = tostring(got.p) .. tostring(got.none)") == "1nil", "on_key 'client' on the client step; a keybind set to none never fires");
+    be.server_here = false;
+    be.held[0x47] = false;
+    h.tick(0x2000);
+    be.held[0x47] = true;
+    h.tick(0x2000);
+    CHECK(eval(h, "r = got.dump .. tostring(got.dump_server)") == "3false", "on_key: the client step when this game hosts no server");
+    CHECK(eval(h, "r = tostring(emf.key_down('dump_key')) .. tostring(emf.key_down('Space')) .. tostring(emf.key_down('none_key')) .. tostring(emf.key_down('nokey'))") == "truefalsefalsefalse", "key_down");
+    CHECK(eval(h, "local ok, m = pcall(emf.on_key, 'G', function() end, 'moon') r = m").find("the world kind is \"server\" or \"client\", not \"moon\"") != std::string::npos, "on_key: a bad kind, EMF's error");
+    // chat, entities
+    h.chat(0x1000, 0x485890b753e75ad1ull, 4, "hello there");
+    CHECK(eval(h, "r = tostring(got.chat_ok) .. got.chat") == "true0x485890b753e75ad1|4|hello there", "on_chat");
+    CHECK(eval(h, "emf.on_tick(function(world) if ents then ents = false local e = world:entities() got.ents = #e .. ':' .. e[4] end end) ents = true r = ''") == "", "");
+    h.tick(0x1000);
+    CHECK(eval(h, "r = got.ents") == "4:65000", "world:entities");
+    CHECK(eval(h, "local ok, m = pcall(emf.on_hit, function() end, {kinds = {}}) r = m").find("at least one name") != std::string::npos &&
+          eval(h, "local ok, m = pcall(emf.on_hit, function() end, {kinds = 'lava'}) r = m").find("unknown kind 'lava'") != std::string::npos, "kinds: an empty list or an unknown name is an error");
+}
+
 static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
     std::printf("-- FlameKit's own main.lua (a copy), to list what the host lacks\n");
     FakeBackend be;
@@ -311,6 +522,7 @@ int main(int argc, char** argv) {
         test_json(h);
     }
     test_mod(scratch);
+    test_game(scratch);
     if (argc >= 3) smoke_flamekit(scratch, fs::absolute(argv[2]));
     std::printf("%d checks passed, %d failed\n", g_pass, g_fail);
     std::printf(g_fail ? "LUA HOST TESTS: FAILED\n" : "LUA HOST TESTS: ALL PASSED\n");

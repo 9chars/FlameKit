@@ -2,7 +2,10 @@
 // instead of EMF's lua.dll. Lua 5.4.9 is compiled into flamekit_native.dll (fk_lua_all.c).
 //
 // It gives the Lua EMF's names, with the rules of EMF 0.6.19's docs/modding/lua.md (so feature code does not change):
-// the `emf` table (id, dir, host = "FlameKit" (not in EMF's), log/print, reply, json, setting, set_setting, on_setting_changed, on_tick so far), `world`
+// the `emf` table (id, dir, host = "FlameKit" (not in EMF's), log/print, reply, json, setting, set_setting,
+// on_setting_changed, on_tick, session, session_token, local_player, request_save, command, sender, net.*,
+// on_world_data, save_world_data, player_data, save_player_data, on_player_joined/left/died, on_hit, on_chat, on_key,
+// key_down so far), `world`
 // objects for the callbacks, `require` from the mod's folder (Lua source only), the sandbox (no os.exit/os.execute/
 // io.popen/package.loadlib, debug = {traceback}), the 256 MB memory cap, the 250 ms stop that pcall cannot catch, and
 // the client step that leaves the mod out while its server step is busy (at most 30 in a row).
@@ -21,10 +24,55 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 struct lua_State;
 
 namespace fklua {
+
+// What the game hands the host (plain data: the DLL copies EMF's structs into these)
+struct CommandSender {  // EMF's EmfCommandSender (lua.md emf.sender: {chat, entity, account, admin})
+    bool chat = false;  // a player typed it in the game's chat
+    uint32_t entity = 0;
+    uint64_t account = 0;
+    bool admin = false;
+};
+struct NetFrom {  // EMF's EmfNetFrom (lua.md emf.net.channel: from = {player, account, admin, is_local, version})
+    uint32_t player = 0;
+    uint64_t account = 0;
+    uint32_t version = 0;  // the channel version the other side has
+    bool admin = false;
+    bool local = false;
+};
+struct NetChannel {  // a channel as emf.net.channel defines it; the DLL puts its own mod id in front of the name
+    std::string name;
+    uint32_t version = 0;
+    bool to_server = false, to_players = false;
+    uint32_t max_size = 0, per_10s = 0;  // 0: EMF's defaults (4096 bytes, 100 messages)
+};
+struct PlayerEvent {  // EMF's EmfPlayerEvent
+    enum Kind { Joined = 1, Left = 2, Died = 3 };
+    int kind = 0;
+    uint64_t account = 0;
+    uint32_t player = 0;
+    uint32_t killer = 0;  // died: the last hitter within 10 s, else 0
+    bool host = false;
+    std::string name;
+};
+struct Hit {  // EMF's EmfHit (lua.md "Hits" says what each becomes in Lua)
+    uint32_t attacker = 0, source = 0, target = 0, part = 0;
+    int32_t amount = 0, stamina = 0;
+    uint32_t flags = 0;          // EMF_HIT_*: 0x1 blocked, 0x2 parried, 0x8 crit, 0x20 backstab, 0x40 weakspot,
+                                 // 0x2000 killed, 0x4000 healing, 0x01000000 instant
+    uint16_t damage_types = 0;   // a bit per type (0 cut ... 12 explosion)
+    uint8_t attacks = 0;         // a bit per attack kind (1 melee ... 64 skill shot)
+    uint8_t kind = 0;            // 0 hit, 1 fall, 2 shroud, 3 cold, 4 drowning
+    uint32_t weapon_category = 0, weapon_item = 0, program = 0, impact = 0;
+    uint16_t reaction = 0;
+    bool from_mod = false;
+    int32_t health_before = -1, health_after = -1;  // -1: not known
+    float position[3] = {0, 0, 0};
+};
 
 // What the host needs from the rest of FlameKit Native. Called with the host's lock held (one Lua call at a time).
 class Backend {
@@ -44,6 +92,39 @@ public:
     // Host::setting_changed (EMF's on_setting_changed).
     virtual bool setting_text(const std::string& key, std::string* value) = 0;
     virtual bool setting_set(const std::string& key, const std::string& value) = 0;
+
+    // ---- the game's calls (fk_lua_game.cpp). The defaults: "not here" (an offline test overrides what it tests) ----
+    virtual uint32_t session() { return 0; }                // EMF server_session: changes when a world loads
+    virtual std::string session_token() { return std::string(); }  // this run of the game and its hosted session
+    virtual uint32_t local_player() { return 0; }
+    virtual bool request_save() { return false; }
+    // a console / chat command; the game calls Host::command(id, ...) when it is typed
+    virtual bool command_add(const std::string& /*full_name*/, const std::string& /*help*/, bool /*players*/, int /*id*/) { return false; }
+    // mod messages (EMF v27); the game calls Host::net_message for each one that arrives
+    virtual bool net_channel(const NetChannel& /*c*/) { return false; }
+    virtual bool net_to_server(const std::string& /*channel*/, const std::string& /*data*/) { return false; }
+    virtual bool net_to_player(uintptr_t /*world*/, uint32_t /*player*/, const std::string& /*channel*/, const std::string& /*data*/) { return false; }
+    virtual uint32_t net_to_players(uintptr_t /*world*/, const std::string& /*channel*/, const std::string& /*data*/) { return 0; }
+    virtual uint32_t net_peer(uintptr_t /*world*/, uint32_t /*player*/, const std::string& /*channel*/) { return 0; }
+    // the world's data (EMF's WorldFile of this mod: <game>\emf\config\<id>\<slot>.txt and .players.txt), from the server
+    // world's step: true once per world load, with its text
+    virtual bool world_data_poll(std::string* /*text*/) { return false; }
+    virtual bool world_data_save(const std::string& /*text*/) { return false; }
+    virtual bool player_data(uint64_t /*account*/, std::string* /*text*/) { return false; }  // false: not readable now (nil)
+    virtual bool player_data_save(uint64_t /*account*/, const std::string& /*text*/) { return false; }
+    // whether the game tells the host about players (Host::player_event) and hits (Host::hit) on this core and build
+    virtual bool players_available() { return false; }
+    virtual bool hits_available() { return false; }
+    // players' chat lines (Host::chat), where players' chat is on
+    virtual bool chat_available() { return false; }
+    // keys: a key's code from its name ("G", "F7", "Space", "0xba"; 0 = not a key) and whether it is held now (EMF's
+    // keys::down: only while the game is in front and EMF's console or a wheel does not have the keys)
+    virtual uint32_t key_code(const std::string& /*name*/) { return 0; }
+    virtual bool key_held(uint32_t /*code*/) { return false; }
+    // whether this process hosts a server world now (on_key runs after the server world's step then, else the client's)
+    virtual bool hosts_server() { return false; }
+    // every entity id of the world (world:entities)
+    virtual void entities(uintptr_t /*world*/, std::vector<uint32_t>* /*out*/) {}
 };
 
 struct Options {
@@ -73,6 +154,15 @@ public:
 
     // EMF's on_setting_changed for this mod: queued, given to the Lua (emf.on_setting_changed) at the next tick.
     void setting_changed(const std::string& key);
+
+    // From the game, on the world's thread (fk_lua_game.cpp): a command typed (args without the command's name), a mod
+    // message that arrived (`server_side`: on the server world, else on a player's client world), a player who joined,
+    // left or died, a hit that landed.
+    void command(int id, uintptr_t world, const std::vector<std::string>& args, const CommandSender& who);
+    void net_message(const std::string& channel, bool server_side, uintptr_t world, const NetFrom& from, const std::string& data);
+    void player_event(uintptr_t world, const PlayerEvent& e);
+    void hit(uintptr_t world, const Hit& h);
+    void chat(uintptr_t world, uint64_t account, uint32_t entity, const std::string& text);
 
     // Tests: run a chunk in the mod's state; false and `error` when it fails.
     bool run(const std::string& code, std::string* error = nullptr);

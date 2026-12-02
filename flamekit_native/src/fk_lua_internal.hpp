@@ -1,0 +1,122 @@
+// fk_lua_internal.hpp (2026-12-02): the inside of FlameKit's Lua host, shared by its files (not for the rest of the DLL):
+//   fk_lua_host.cpp  the state, the sandbox, require, the 250 ms stop, settings, on_tick, worlds
+//   fk_lua_game.cpp  the emf calls that go to the game through the Backend: session, commands, mod messages (emf.net),
+//                    world and player data, player events, hits, chat, keys
+//   fk_lua_json.cpp  emf.json
+// Lua raises errors with longjmp: a C function that can raise never has a C++ object with a destructor alive then.
+#pragma once
+
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "fk_lua_host.hpp"
+
+extern "C" {
+#include "../third_party/lua-5.4.9/lua.h"
+#include "../third_party/lua-5.4.9/lauxlib.h"
+#include "../third_party/lua-5.4.9/lualib.h"
+}
+
+namespace fklua {
+
+#if defined(_WIN32)
+constexpr char kSep = '\\';
+#else
+constexpr char kSep = '/';
+#endif
+
+constexpr const char* kStopText = "the script ran longer than ";
+
+enum class Kind { Bool, Int, Float, Text };
+
+struct Host::Impl {
+    Backend& be;
+    Options opt;
+    lua_State* L = nullptr;
+    std::string id, main_file;
+    bool ok = false;
+
+    // One Lua call at a time. Recursive: a Backend call made from Lua may (in some EMF paths) hand something straight
+    // back to the host on the same thread; the nested call then runs inside the outer one's 250 ms.
+    std::recursive_mutex mu;
+    std::atomic<int> client_skips{0};
+    size_t mem_used = 0;
+
+    // the call running now (the 250 ms stop); depth > 1 inside a nested call
+    int depth = 0;
+    bool in_call = false;
+    bool stopping = false;
+    double call_start = 0;
+
+    std::unordered_map<std::string, Kind> kinds;  // the settings in mod.json
+    std::unordered_map<std::string, bool> key_settings;  // its keybind settings (on_key, key_down take their names)
+    std::mutex queue_mu;
+    std::vector<std::string> changed;  // keys EMF reported changed, for the next tick
+
+    // fk_lua_game.cpp
+    const CommandSender* sender = nullptr;  // inside a command: who typed it (emf.sender, emf.reply)
+    int next_command = 0;
+    struct Channel { uint32_t version = 0; bool to_server = false, to_players = false; };
+    std::map<std::string, Channel> channels;  // the first definition of each (the game keeps it until a restart)
+    bool data_loaded = false;                 // the world's data came (on_world_data)
+    std::string data_text;
+    uint64_t data_gen = 0;
+
+    struct Seen { double at = -1e18; unsigned skipped = 0; };
+    std::unordered_map<std::string, Seen> errors;   // the same error again within a minute: counted, not logged
+    std::unordered_map<std::string, bool> missing;  // emf.X / world:X not in this host yet: logged once
+    double last_slow = -1e18;
+
+    Impl(Backend& b, Options o) : be(b), opt(std::move(o)) {}
+
+    static Impl* of(lua_State* L) { return *static_cast<Impl**>(lua_getextraspace(L)); }
+
+    std::string chunk_name(const std::string& rel) const {  // "@flamekit/core/kit.lua" (EMF: "hello_lua/main.lua:12")
+        std::string n = "@" + id + "/" + rel;
+        for (char& c : n) if (c == '\\') c = '/';
+        return n;
+    }
+
+    void log(const std::string& line) { be.log(line); }
+
+    void report(const char* what, const std::string& msg) {
+        const std::string first = msg.substr(0, msg.find('\n'));
+        Seen& s = errors[std::string(what) + "|" + first];
+        const double now = be.now_ms();
+        if (now - s.at < 60000.0) {
+            ++s.skipped;
+            return;
+        }
+        std::string line = std::string(what) + ": " + msg;
+        if (s.skipped) line += "\n(the same error " + std::to_string(s.skipped) + " more time(s) in the minute before)";
+        s.at = now;
+        s.skipped = 0;
+        log(line);
+    }
+
+    // Calls the function under `nargs` arguments on the stack; pops them. False: it failed (logged).
+    bool call(int nargs, const char* what);
+
+    bool open();
+    bool read_mod_json();
+    void world_data_step(uintptr_t world);  // fk_lua_game.cpp: the server step's world data (on_world_data)
+    void keys_step(uintptr_t world, int kind);  // fk_lua_game.cpp: on_key presses, after the step of their world
+    uint32_t key_of(const std::string& name);   // a keybind setting's key (the player's choice now) or a key name
+};
+
+// fk_lua_host.cpp
+void push_world(lua_State* L, uintptr_t world);           // the one userdata of that world handle
+void note_missing(Host::Impl* I, const std::string& what);  // a line in the log, once per text
+// fk_lua_game.cpp: puts the game's emf calls into the table on the top of the stack (emf), and the lists they use
+void open_game(lua_State* L);
+// "0x" + 16 hex digits, as EMF gives an account
+std::string account_text(uint64_t account);
+
+}  // namespace fklua
