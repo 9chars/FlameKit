@@ -16,9 +16,8 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   has none). Free build tooltip + changes.txt say Free build is temporary for now. RESEARCH LATER: spots that save without
   breaking the chests (a spot zone with a real base's id far from it = the chest bug; own/zero ids broke chests on 11-28).
 - G-Portal 0.15.568: owner stopped it 23:42, 5 files uploaded 23:43 (ftplist sizes right), started 23:44: spot hooks
-  installed, pool 76 MiB, altar sizes x1.5 23:44:27. NOT yet checked in game on G-Portal: magic chest counts (owner
-  called it a night 23:46).
-- OPEN for next time: check G-Portal chests + nightly logs (dropped chunks, "Build zones changed", "Could not prune");
+  installed, pool 76 MiB, altar sizes x1.5 23:44:27. Owner 23:46 on G-Portal: "magic chest counts seem right".
+- OPEN for next time: nightly logs (dropped chunks, "Build zones changed", "Could not prune");
   remembered spots that save without breaking chests (research); #1 tell players on an old FlameKit to restart (owner
   unsure it matters); #5 PC clutter to _to_delete (approved after 2 and 4; #4 dead code CANCELLED: the hiding code is
   needed for the spots); the features still off since the game update (list above).
