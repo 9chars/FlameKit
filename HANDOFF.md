@@ -2,7 +2,27 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 17:05 PART 3 STARTED: THE GAME'S INVENTORY TRANSACTION (newest; read first)
+## 2026-12-02 18:00 PART 3 BUILT: FLAMEKIT'S OWN emf.put / emf.take (newest; read first. BUILT, NOT INSTALLED)
+- New src/core_items.cpp/.hpp: requests queued by the Lua host (core_lua.cpp items_put / items_take use it when
+  fkitems::available(), else EMF's) run in the game's program swap_equipment_set_actions (else actor_pay_usage_cost),
+  right after it ran (FlameKit's own hook_program, post): IterBegin/IterNext into a view of the size its update
+  function gives ("mov r8d, size"), the accessors taken from the view's tail as the program's DESCRIPTOR declares them
+  (singletons +0x98, singletons written +0xb0, template +0xd0, other_read +0xe0, other_write +0xf0, events out +0x170;
+  tail order exactly that), the setup filled as the game's programs fill it, then ctor -> init -> add / remove (or the
+  one-slot lookup + slotRemove for {exact = true}) -> commit or rollback -> free. put: added = count - out+8; take:
+  all or nothing. Checks: the first time, the view's ItemRegistry and BalancingRegistry must be the world's own
+  singletons (logged both), else off; any fault (SEH) turns it off until the game restarts (logged). At most 32 per
+  step; no player in the world = the requests wait. Answers go to the Lua at the next step (fkitems::drain in on_tick).
+  "off core.items" turns it off.
+- game_sigs.inc: kInvTxCtor (the NEW constructor pattern), kInvTxInit, kInvAdd, kInvRemove, kInvCommit, kInvRollback,
+  kInvTxDtor, kInvLookup / kInvSlotRemove (calls inside removeItems), kIterBegin, kIterNext; all found exactly once in
+  BOTH exes (tools/gamedata/check_update.py: 0 not found). FIXED: kRayCast / kWalkSearch had offset 20 (the E8) instead
+  of 21 (the rel32 after it: fk_sig reads the rel32 AT match + offset).
+- PC build 17:58: BUILD OK, no new warnings, lua_host_test 163. DLL cf5cb2b33c44970199435c8e18289ce7 (has part 1 + the
+  chest names + part 3). TEST: a companion's Inventory chest (its items come back in), Auto Junk List taking junk,
+  chest overflow; the lines "items: FlameKit's own put / take ON", "items: ...'s view", "names: setString at".
+
+## 2026-12-02 17:05 PART 3 STARTED: THE GAME'S INVENTORY TRANSACTION (read after the section above)
 - Owner 16:40 "it does not look like it's keeping the stamina full" (= part 2: attribute code); 16:41 "do one big fix
   first" = finish the inventory part, then install everything in ONE restart (the 16:52 DLL e6c200e5 with the chest
   names is built, NOT installed; it will go in with part 3).

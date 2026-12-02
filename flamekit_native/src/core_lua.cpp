@@ -34,6 +34,7 @@
 #include "emf/keys.hpp"
 #include "emf/storage.hpp"
 #include "core_hits.hpp"
+#include "core_items.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
 
@@ -468,8 +469,24 @@ public:
         q.user = reinterpret_cast<void*>(token);
         return q;
     }
+    // FlameKit's own put / take (core_items.cpp) where it works, else EMF's (off on 1313305)
+    static bool own_items(uintptr_t w, const fklua::ItemsRequest& r, uint64_t token, bool take) {
+        fkitems::Request q;
+        q.take = take;
+        q.entity = r.entity;
+        q.item = r.item;
+        q.count = r.count;
+        q.level = r.level;
+        q.rarity = r.rarity;
+        q.slot = r.slot;
+        q.exact = r.exact;
+        q.token = token;
+        q.world = raw(w);
+        return fkitems::queue(q);
+    }
     bool items_put(uintptr_t w, const fklua::ItemsRequest& r, uint64_t token) override {
         if (!w) return false;
+        if (fkitems::available()) return own_items(w, r, token, false);
         if (FK_HAS(put_items_ex)) {
             const EmfItemsRequest q = request(r, token);
             return emf::api()->put_items_ex(raw(w), &q);
@@ -477,7 +494,9 @@ public:
         return FK_HAS(put_items) && emf::api()->put_items(raw(w), r.entity, r.item, r.count, items_cb, reinterpret_cast<void*>(token));
     }
     bool items_take(uintptr_t w, const fklua::ItemsRequest& r, uint64_t token) override {
-        if (!w || !FK_HAS(take_items)) return false;
+        if (!w) return false;
+        if (fkitems::available()) return own_items(w, r, token, true);
+        if (!FK_HAS(take_items)) return false;
         const EmfItemsRequest q = request(r, token);
         return emf::api()->take_items(raw(w), &q);
     }
@@ -584,6 +603,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     o.mod_dir = utf8(dir);
     g_host = new fklua::Host(g_backend, o);
     fkhits::install();  // hits before they land (emf.hit_rule): FlameKit's own hook, before the Lua adds its rules
+    fkitems::install();  // emf.put / emf.take: FlameKit's own, through the game's inventory transaction
     // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
     g_world_file.attach();
     if (FK_HAS(on_player))
@@ -638,6 +658,9 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     on_tick([](EmfWorld* world, void*) {
         if (!g_host) return;
         run_deferred(world);  // mod messages, E presses, player events, hits, chat since the last step (spawn allowed here)
+        fkitems::drain(world, [](void* w, uint64_t token, uint32_t done) {  // FlameKit's own put / take answers
+            if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), token, done);
+        });
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "

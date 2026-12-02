@@ -170,8 +170,30 @@ FK_SIG(kSetString, kBoth, "custom player string set (chest names)",
 // the game's ray cast (companions: chest ground, fkcomp.ground): was the fixed RVA 0x9300b0; the call in the program
 // check_line_above_sensor (1313305 server: call at 0x1400f2f33 -> 0x1409413a0; game -> 0x140ea9390)
 FK_SIG(kRayCast, kBoth, "ray cast (companions: ground under chests)",
-       "44 24 70 0F 28 C5 0F 14 C3 F2 0F 11 45 80 F3 0F 11 54 24 78 E8", 20, true)
+       "44 24 70 0F 28 C5 0F 14 C3 F2 0F 11 45 80 F3 0F 11 54 24 78 E8", 21, true)
 // the walkable-ground search (fkcomp.walk): was the fixed RVA 0x175a20; the call in the teleport program's ground search
 // (1313305 server: call at 0x140092c1a -> 0x140178a60; game -> 0x1403d9940)
 FK_SIG(kWalkSearch, kBoth, "walkable ground search (companions: fkcomp.walk)",
-       "40 01 00 00 F3 0F 11 7C 24 74 F3 0F 11 74 24 78 88 44 24 20 E8", 20, true)
+       "40 01 00 00 F3 0F 11 7C 24 74 F3 0F 11 74 24 78 88 44 24 20 E8", 21, true)
+
+// ---- (2026-12-02 17:40) the game's inventory transaction (core_items.cpp: FlameKit's own emf.put / emf.take) ----
+// EMF 0.6.19's patterns (all still match on 1313305 but the constructor, which gained 4 stores at its start), and two
+// calls inside removeItems: the inventory lookup and the one-slot remove (server: ctor 0x14003fb40, init 0x1401bc540,
+// add 0x1401b51a0, remove 0x1401b3fd0, commit 0x1401b2aa0, rollback 0x1401bb550, dtor 0x14003fc90, lookup 0x1401b91e0,
+// slot remove 0x1401b42b0; IterBegin 0x140667760, IterNext 0x140662220)
+FK_SIG(kInvTxCtor, kBoth, "inventory transaction: constructor",
+       "33 D2 48 8D 81 18 01 00 00 88 91 8C 00 00 00 88 91 B0 00 00 00 48 89 91 E0 00 00 00 48 89 11 48 89 51 08", 0, false)
+FK_SIG(kInvTxInit, kBoth, "inventory transaction: init", "C6 81 A8 71 00 00 00 48 8B 42 08 48", 0, false)
+FK_SIG(kInvAdd, kBoth, "inventory transaction: add items",
+       "4C 89 4C 24 20 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 48 8D AC 24 60 FF FF", 0, false)
+FK_SIG(kInvRemove, kBoth, "inventory transaction: remove items",
+       "48 89 5C 24 08 48 89 74 24 18 48 89 7C 24 20 48 89 54 24 10 55 41 54 41 55 41 56 41 57 48 8D AC 24 20 FF FF", 0, false)
+FK_SIG(kInvCommit, kBoth, "inventory transaction: commit", "40 55 53 41 55 48 8D AC 24 30 FC FF", 0, false)
+FK_SIG(kInvRollback, kBoth, "inventory transaction: rollback", "4C 8B DC 55 56 41 55 41 56 41 57 49", 0, false)
+FK_SIG(kInvTxDtor, kBoth, "inventory transaction: free", "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F9 45 33 C0 48 81 C1 40 71 00 00", 0, false)
+FK_SIG(kInvLookup, kBoth, "inventory transaction: an inventory (exact slot)",
+       "C0 74 72 44 8B 44 24 40 48 8D 4C 24 60 49 8B D6 E8", 17, true)
+FK_SIG(kInvSlotRemove, kBoth, "inventory transaction: remove from one slot (exact slot)",
+       "44 89 7C 24 30 49 8B D6 89 7C 24 28 88 44 24 20 E8", 17, true)
+FK_SIG(kIterBegin, kBoth, "program iterator begin", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 60 4C 8B 09 48", 0, false)
+FK_SIG(kIterNext, kBoth, "program iterator next", "40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00", 0, false)
