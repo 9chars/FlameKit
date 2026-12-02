@@ -39,6 +39,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   [rsp+0x38] &b, [rsp+0x40] &c) (interaction_loot_refill 0x1400a880d); out byte +0 = 0 ok; then Commit(tx) or
   Rollback(tx). Still to work out: the meaning of AddItems' / RemoveItems' arguments (item, slot, level, rarity) and
   0x14065f480 (r8d).
+- AddItems (0x1401b51a0) arguments, read from its body: rcx out, rdx tx, r8d = the inventory's OWNER entity
+  (0x14065f480 = CurrentEntityId(view): the view's entity), r9 = a qword the code tests as ebx (0 in one path: a
+  default from a global in interaction_loot_refill), 5th [rsp+0x20] = the ITEM id (passed to 0x14094c8b0 with
+  tx+8 = ItemRegistry: the item's definition), 6th [rsp+0x28] = the count, 7th-9th three out pointers. The owner
+  must be an entity the view iterates (interaction_loot_refill: the chest itself).
 - PLAN for FlameKit's own put / take: either (a) its own program (EMF register_program_def with those singletons /
   other_read / other_write; the view size for IterBegin to be worked out) or (b) the game's actor_pay_usage_cost (Actors
   are always there with players) hooked post: IterBegin/IterNext into a 0x140 view, the setup as above, then the
