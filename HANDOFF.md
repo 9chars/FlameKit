@@ -35,7 +35,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   interaction_loot_refill; each with its own view layout from its descriptor) and runs the queue in whichever has a
   view first; a request waiting 2 s is answered 0 (as EMF) with a line "the host programs ran N times, M with a view"
   (at most once a minute); the first 8 requests are logged with their result. DLL ab504498fea3527708f273a9afcf11e5.
-- Owner 17:05 "none of the teleport buttons work" (part 4, known).
+- 17:06 owner "yes": DLL ab504498 installed (backups .cf5c_before_items2_1707). Host programs found with the SAME
+  offsets as worked out by hand (actor_pay_usage_cost ItemRegistry +0xf8, Inventory +0x118, InventorySetup +0x108;
+  interaction_loot_refill +0x88 / +0x98 / +0x90). Owner 17:13: items still not saved; log: "a request waited 2 s:
+  answered 0 (the host programs ran 154124 times, 0 with a view)" = IterNext NEVER gives a chunk after the program ran.
+  IterBegin (0x140667760) itself writes view+0 = ctx and copies the program's singletons / template / other accessors /
+  event writers into the tail (memcpy from prog +0xc0, +0x7b0, +0x4c0, +0x1a0, +0xc8; counts at +0x400, +0x800,
+  +0x7a8, +0x1a8, +0x80) - IterNext only fills the per-chunk arrays. FIX: iter_first calls IterBegin only. Built
+  17:17 (NOT installed): DLL 71200e60696caf56352bc7557eb2a6a4.
+- Owner 17:05 "none of the teleport buttons work" (part 4, known); 17:06 stamina / mana not kept full (part 2, known).
 - PC build 17:58: BUILD OK, no new warnings, lua_host_test 163. DLL cf5cb2b33c44970199435c8e18289ce7 (has part 1 + the
   chest names + part 3). TEST: a companion's Inventory chest (its items come back in), Auto Junk List taking junk,
   chest overflow; the lines "items: FlameKit's own put / take ON", "items: ...'s view", "names: setString at".

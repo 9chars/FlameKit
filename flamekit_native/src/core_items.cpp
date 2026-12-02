@@ -21,8 +21,8 @@
 //    slotRemove(out, tx, &handle, inventory, slot index, item, count).
 // FlameKit runs its requests in the game's own program swap_equipment_set_actions (else actor_pay_usage_cost), right
 // after it ran (FlameKit's own hook_program, post), with that program's accessors: the game's scheduler gives that
-// program those components, so nothing else writes them meanwhile. Its iterator runs only with a player in the world
-// (it iterates players). The answers go to the Lua at the next step (drain(), from core_lua's on_tick).
+// program those components, so nothing else writes them meanwhile. Only IterBegin is called (it fills the accessors:
+// see iter_first). The answers go to the Lua at the next step (drain(), from core_lua's on_tick).
 #include <windows.h>
 
 #include <atomic>
@@ -207,11 +207,14 @@ alignas(16) uint8_t g_tx[kTxSize];   // one at a time (g_tx_mx: two host program
 std::mutex g_tx_mx;
 std::atomic<int> g_log_first{0};
 
-// the iterator's first chunk into view (1: there is one, 0: none, -1: a fault)
+// the program's view as IterBegin fills it (1, or -1: a fault). (17:13 live: after the program ran, IterNext never gave
+// a chunk again - 154,124 runs, 0 views - but IterBegin alone already writes everything the transaction needs: view+0
+// = the context, then it copies the program's singletons, template, other-entity accessors and event writers from the
+// program into the view's tail; IterNext only fills the per-chunk component arrays in front of them.)
 int iter_first(void* ctx, uint8_t* view, uint32_t size) {
     __try {
         F.begin(ctx, view, size);
-        return F.next(ctx, view, size) ? 1 : 0;
+        return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return -1;
     }
