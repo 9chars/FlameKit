@@ -99,7 +99,7 @@ void emit_program(void* ctx, void* user) {
     }
 }
 
-// Mod messages and E presses come from EMF outside a world step, where EMF refuses spawn / give / put ("call it from
+// Mod messages, E presses, player events, hits and chat lines come from EMF outside a world step, where EMF refuses spawn / give / put ("call it from
 // an on_tick/run_on_world callback, on the world passed to it"; the first live test 15:27: the companion's Inventory
 // chest). So they are handed to the Lua at the start of that world's next step (inside FlameKit's on_tick), as EMF's
 // lua.dll does.
@@ -551,6 +551,8 @@ std::string utf8(const std::wstring& w) {
 
 // Called by flamekit_native's emf_mod_load once emf::init and core_shadow are set up, in every process.
 // `flamekit_dir`: <game>\emf\mods\flamekit\ (with the slash). True when the host runs FlameKit's Lua.
+const EmfApi* fk_core_emf_api();  // core_shadow.cpp: EMF's own table
+
 bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     if (!fksw::on("lua_host")) {
         EMF_LOG(kLuaMod, "FlameKit's Lua host: off (EMF's lua.dll runs FlameKit; \"on lua_host\" in fk_switches.txt turns it on)");
@@ -573,7 +575,9 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
             p.killer = e->killer;
             p.host = e->host != 0;
             p.name.assign(e->name, strnlen(e->name, sizeof e->name));
-            g_host->player_event(reinterpret_cast<uintptr_t>(w), p);
+            defer(w, [w, p] {  // (16:00 live: companions spawned on a join were refused) at the world's next step
+                if (g_host) g_host->player_event(reinterpret_cast<uintptr_t>(w), p);
+            });
         }, nullptr);
     if (FK_HAS(on_hit))
         g_hits = emf::api()->on_hit([](EmfWorld* w, const EmfHit* h, void*) {
@@ -586,11 +590,16 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
             x.reaction = h->reaction; x.from_mod = h->from_mod != 0;
             x.health_before = h->health_before; x.health_after = h->health_after;
             x.position[0] = h->position[0]; x.position[1] = h->position[1]; x.position[2] = h->position[2];
-            g_host->hit(reinterpret_cast<uintptr_t>(w), x);
+            defer(w, [w, x] {  // (16:00 live: destroy refused from a hit) at the world's next step
+                if (g_host) g_host->hit(reinterpret_cast<uintptr_t>(w), x);
+            });
         }, nullptr);
     if (FK_HAS(on_chat))
         g_chat = emf::api()->on_chat([](EmfWorld* w, uint64_t account, uint32_t entity, const char* text, void*) {
-            if (g_host) g_host->chat(reinterpret_cast<uintptr_t>(w), account, entity, text ? text : "");
+            if (!g_host) return;
+            defer(w, [w, account, entity, t = std::string(text ? text : "")] {
+                if (g_host) g_host->chat(reinterpret_cast<uintptr_t>(w), account, entity, t);
+            });
         }, nullptr);
     if (!g_host->load()) {
         EMF_LOG(kLuaMod, "FlameKit's Lua host: FlameKit's Lua did NOT start (the lines above say why); EMF's lua.dll leaves "
@@ -601,9 +610,13 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         emf::api()->on_setting_changed(kLuaMod, [](EmfWorld*, const char*, const char* key, void*) {
             if (g_host && key) g_host->setting_changed(key);
         }, nullptr);
-    emf::api()->on_tick([](EmfWorld* world, void*) {
+    // EMF's OWN on_tick (as EMF's lua.dll registers it), not FlameKit's own dispatch (core.ticks): EMF refuses spawn,
+    // destroy, give and put outside its own world callbacks ("call it from an on_tick/run_on_world callback")
+    const EmfApi* emf_own = fk_core_emf_api();
+    auto on_tick = emf_own && emf_own->on_tick ? emf_own->on_tick : emf::api()->on_tick;
+    on_tick([](EmfWorld* world, void*) {
         if (!g_host) return;
-        run_deferred(world);  // mod messages and E presses that came since the last step (spawn allowed here)
+        run_deferred(world);  // mod messages, E presses, player events, hits, chat since the last step (spawn allowed here)
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "

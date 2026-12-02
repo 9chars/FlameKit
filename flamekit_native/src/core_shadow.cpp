@@ -625,6 +625,11 @@ const EmfApi* fk_core_own_api(const EmfApi* api) {
     return &g_own_api;
 }
 
+// EMF's own table (what EMF handed to emf_mod_load), or nullptr before fk_core_own_api. FlameKit's Lua host registers
+// its on_tick there: EMF's spawn / destroy / give / put work only inside EMF's own world callbacks, and FlameKit's own
+// on_tick (core.ticks) runs after EMF's step hook (2026-12-02 16:04: companions refused on a join).
+const EmfApi* fk_core_emf_api() { return g_emf_table; }
+
 // After emf::init: the world shadow (core.shadow).
 void fk_core_shadow_load() {
     // (11:59) "off core.api" (or "off core.shadow") = none of the EMF replacement's parts at all: no own hooks, no shadows

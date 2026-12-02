@@ -2,7 +2,25 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 15:50 STAMINA BAR, ALTAR NAMES (newest; read first. BUILT, NOT INSTALLED)
+## 2026-12-02 16:10 EMF'S OWN on_tick FOR THE LUA HOST; WHAT THE EXPERIMENTAL OPTIONS NEED (newest; read first)
+- 16:00 owner "go ahead. many experimental options don't appear to work yet either". Installed 0a6ad0f4 (stamina slot
+  2 + player events / hits / chat deferred to the next step; backups .7a39_before_defer_1604), restarted 16:02.
+  Owner 16:06: stamina bar works.
+- STILL "spawn refused: call it from an on_tick/run_on_world callback" (companions at the join, 16:04:44) and
+  "destroy refused" (15:58-15:59): the host's on_tick came from FlameKit's OWN dispatch (core.ticks: after EMF's step
+  hook returns), and EMF allows spawn / destroy / give / put only inside ITS OWN world callbacks. FIX: core_lua.cpp
+  registers the host's tick with EMF's own on_tick (fk_core_emf_api() = the table EMF handed to emf_mod_load, new in
+  core_shadow.cpp), as EMF's lua.dll does; the deferred messages / presses / events run there too. Built 16:09 (NOT
+  installed): DLL 6c87592370b64bab9830f0f335c3e91f.
+- Experimental options vs this game build (1313305), from the logs: No Shroud Damage, No Fall Damage, Invincible Mode
+  and the damage bonus need hit rules: EMF's hook before hits is off on 1313305 ("ApplyHitToEntity signature is not
+  usable"), so they did nothing under EMF either since the update -> needs FlameKit's own hit hook. Unlimited Stamina
+  (and the mana refill) use emf.attribute_add: EMF's attribute functions are off on 1313305 -> can be done by writing
+  Stamina / Mana dataStorage slot 0 = slot 2 / slot 1 directly (slots now known). The junk list's taking out of the bag
+  (emf.take) and chest overflow: EMF "take_items refused: the inventory transaction is not available on this game
+  build" -> needs FlameKit's own take. Super B Jump, Fast Dive, Glider Sprint work.
+
+## 2026-12-02 15:50 STAMINA BAR, ALTAR NAMES (read after the section above. INSTALLED)
 - Owner 15:41-15:46: party HP and mana shown; Fast Dive, Glider Sprint, Super B Jump work again; flame altar names
   still missing on the minimap; FlameKit's new blocks / ground materials have no icon in the junk list (owner: probably
   broken before); owner 15:42: "add the stamina (red) bar".
