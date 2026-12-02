@@ -53,7 +53,10 @@ local SPOT_HALF = 24           -- m each way: a spot's area (the same as kSpotHa
 local SPOT_EDGE = 2            -- m kept free inside a spot's edge for the piece itself
 local SPOT_NEAR = 64           -- m: the nearest spot within this is the one the tab shows (and Forget this spot forgets)
 
-local TIP = "Build anywhere outside flame altar areas. What you build is remembered and kept through restarts. Inside an "
+-- (0.15.568, owner 2026-12-01 23:36) for now what is built with Free build outside altar areas is NOT kept through a
+-- server restart (the remembered spots are kept out of the zone list the server saves, so the bases' magic chests work)
+local TIP = "Build anywhere outside flame altar areas. FOR NOW what you build there is TEMPORARY: it is gone after the next "
+  .. "server restart (being worked on). Inside an "
   .. "altar's area the game's normal building rules apply. Outside them the hammer uses only the materials in your bag. "
   .. "Needs FlameKit on the server too. Off while you are in PvP. Everyone on the server is told when you switch it."
 
