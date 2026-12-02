@@ -2,7 +2,35 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 16:10 EMF'S OWN on_tick FOR THE LUA HOST; WHAT THE EXPERIMENTAL OPTIONS NEED (newest; read first)
+## 2026-12-02 16:20 NEXT JOB: FLAMEKIT'S OWN HIT HOOK, ATTRIBUTES AND ITEM TAKING (newest; read first)
+- 16:10 owner "go ahead": DLL 6c875923 installed on both (backups .0a6a_before_emftick_1611), restarted 16:12.
+  RESULT 16:14:53: companions spawn at the join again ("roster: Poop Eater spawned as 43493", "Skull Smasher ... 43494"):
+  the host's tick on EMF's own on_tick works.
+- OWNER 16:12: "no I want it fixed and working like it worked before. no hacks or quick fixes" -> NO health/stamina
+  writes as a stand-in. Do it the way EMF did on 1273043, FlameKit's own parts on 1313305:
+  (1) hits before they land (hit rules: shroud, fall, immortal, damage bonus; on_hit_before);
+  (2) the game's attribute code (attribute_get / attribute_add: Unlimited Stamina, mana refill, emf.attribute_add);
+  (3) the inventory transaction (take_items / put_items: Auto Junk List taking junk out, chest overflow);
+  then teleport, path_find, damage if wanted.
+- RE START (container, tools in /tmp/re: pe.py = pefile + capstone, calls_to / dis; scan.py = EMF's patterns): EMF
+  0.6.19's own signatures are plain strings in emf_core.dll (strings -n 6; "name" line then pattern line(s)); saved as
+  PC <work folder>\Claude outputs\emf_sigs_0619.tsv (name<TAB>pattern; a second pattern of the same name shows with
+  the first as its "name"). On the 1313305 SERVER exe:
+  * ApplyHitToEntity: the FUNCTION pattern (4C 89 44 24 18 48 89 54 24 10 55 57 41 54 ... 48 81 EC 88 01 00 00 49 8B 38
+    ...) still matches once: 0x140194190 (file 0x193590). The CALL-SITE pattern (lea r9,[rbp+0x240]; lea r8,[rbp+0x170];
+    lea rcx,[rbp+0x3e8]; call) does NOT: on 1313305 the three callers (0x140199ce9, 0x140199fbe, 0x14019a1f0) use
+    rbp+0x260 / +0x1c0 / +0x408 (rdx = the result of call 0x140652070 with rcx=[rbp+0x400], edx=[rbp+0x2f4]). So the
+    function is the same; the caller's frame moved. Next: what EMF reads from r8 / r9 (the hit) - reflected types that
+    look like it: keen::ecs::HitEvent (248 bytes: rootTargetId, sourceId, ..., healthChange, staminaChange, ...),
+    keen::ecs::BaseHitEvent (160), keen::ecs::HitCandidate (336).
+  * InventoryTxCtor (33 D2 33 C0 48 89 11 ...) no longer matches as EMF wrote it (similar zeroing runs at 0x140ab9390,
+    0x140abaf90, 0x140adafa0); InventoryRemoveItems / AddItems / Commit / Rollback patterns match once each.
+  * AttrFind / AttrAdd / AllocPendingHit: their patterns are not next to their names in the strings (find them).
+- Plan per part: find it on 1313305 (both exes), check its layout against the game's reflection, implement it in
+  FlameKit (core_*.cpp, behind a switch, shadow-compared where EMF still works), put it into the Lua host's Backend
+  (hit_rule, attribute_add, take/put), test in the container, then live with the owner.
+
+## 2026-12-02 16:10 EMF'S OWN on_tick FOR THE LUA HOST; WHAT THE EXPERIMENTAL OPTIONS NEED (read after the section above)
 - 16:00 owner "go ahead. many experimental options don't appear to work yet either". Installed 0a6ad0f4 (stamina slot
   2 + player events / hits / chat deferred to the next step; backups .7a39_before_defer_1604), restarted 16:02.
   Owner 16:06: stamina bar works.
