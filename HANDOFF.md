@@ -32,6 +32,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   Built 15:25 (NOT installed): DLL c0026385f8c044137c011f75d36d4add.
   NOTE: device_commit_files with a stagedPath reused from earlier in the session (outputs/fk_lua_data.cpp) wrote the
   OLD content (15:23); always use a new file name and check the md5 on the PC.
+- Owner 15:27/15:28: the companion's E wheel opens; Put away and Pet work; Inventory, Follow me, Stay here answer
+  "Cannot do that (see the server's log)". Log: (a) Inventory: EMF "spawn refused: call it from an on_tick/run_on_world
+  callback, on the world passed to it" - the wheel's pick arrives as a mod message, which EMF calls OUTSIDE a world
+  step; (b) Follow me / Stay here on the pet: 04_roster.lua calm() / stay_at() indexed DynamicEnemy01BehaviorState,
+  which a pet (an animal) does not have (same under EMF: a FlameKit bug for pets).
+  Fixes: core_lua.cpp defers mod messages and E presses (offer_used) to the start of that world's next step, inside
+  FlameKit's on_tick (run_deferred; as EMF's lua.dll must do); 04_roster.lua calm / stay_at leave a pet's missing AI
+  state alone (md5 286ba82b, work folder only). Commands still run at once (their reply must be inside the command).
+  Built 15:33 (NOT installed): DLL 672a02fe0343f4285d4dfe0ec16a7c5d (has the health/mana change too).
 - Built 15:16: DLL ae1f1fe5952baebbab957a129acd8619 (offers, wheel, mana, the Health/Mana slot line);
   lua_host_test 157/157 (container), 158 on the PC; lua_data_test 57/57 both exes. experimental.lua 413d2cab in the
   work folder (installed ones still 4678b3e3).

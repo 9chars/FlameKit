@@ -5,16 +5,19 @@
 -- No game AI at all: his AI stays off (as while following), his route planner off, and FlameKit gives no target, so
 -- the native hook writes nothing and he stands still where he is.
 CALM = (1 << 8) | (1 << 26)  -- EnemyFeature Roaming, Investigate: also marks the body as ours (still_ours)
+-- (2026-12-02, owner 15:27: some wheel commands did nothing; "Follow me" on the pet failed here) a pet (an animal) has
+-- no enemy AI state: nothing to calm or switch off, so these leave it alone instead of failing
 function calm(world, npc)
   local d = world:get("DynamicEnemy01BehaviorState", npc)
+  if not d then return end
   d.disabledFeatures = (tonumber(d.disabledFeatures) or 0) | CALM
 end
 -- Makes companion `npc` stand at x, y, z: his game AI and path walking off, calmed.
 function stay_at(world, npc, x, y, z)
   local a = world:get("DynamicEnemy01BehaviorState", npc)
-  a.enabled = false
+  if a then a.enabled = false end
   pcall(function() world:get("DynamicPathWalker", npc).isWalkingActive = false end)
-  a.movementTargetIsValid = false
+  if a then a.movementTargetIsValid = false end
   calm(world, npc)
 end
 

@@ -23,6 +23,7 @@
 #include <cstring>
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -98,6 +99,33 @@ void emit_program(void* ctx, void* user) {
     }
 }
 
+// Mod messages and E presses come from EMF outside a world step, where EMF refuses spawn / give / put ("call it from
+// an on_tick/run_on_world callback, on the world passed to it"; the first live test 15:27: the companion's Inventory
+// chest). So they are handed to the Lua at the start of that world's next step (inside FlameKit's on_tick), as EMF's
+// lua.dll does.
+std::mutex g_defer_mu;
+std::vector<std::pair<EmfWorld*, std::function<void()>>> g_deferred;
+void defer(EmfWorld* w, std::function<void()> fn) {
+    std::lock_guard<std::mutex> l(g_defer_mu);
+    if (g_deferred.size() >= 4096) g_deferred.erase(g_deferred.begin());  // a world that stopped stepping: the oldest go
+    g_deferred.emplace_back(w, std::move(fn));
+}
+void run_deferred(EmfWorld* w) {
+    std::vector<std::function<void()>> now;
+    {
+        std::lock_guard<std::mutex> l(g_defer_mu);
+        for (auto it = g_deferred.begin(); it != g_deferred.end();) {
+            if (it->first == w) {
+                now.push_back(std::move(it->second));
+                it = g_deferred.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    for (auto& fn : now) fn();
+}
+
 void net_cb(EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, void* user, bool server_side) {
     if (!g_host || !f) return;
     fklua::NetFrom from;
@@ -106,8 +134,9 @@ void net_cb(EmfWorld* w, const EmfNetFrom* f, const void* data, uint32_t size, v
     from.version = f->peer_version;
     from.admin = f->admin != 0;
     from.local = f->local != 0;
-    g_host->net_message(static_cast<ChannelRec*>(user)->short_name, server_side, reinterpret_cast<uintptr_t>(w), from,
-                        std::string(static_cast<const char*>(data), size));
+    defer(w, [name = static_cast<ChannelRec*>(user)->short_name, server_side, w, from, text = std::string(static_cast<const char*>(data), size)] {
+        if (g_host) g_host->net_message(name, server_side, reinterpret_cast<uintptr_t>(w), from, text);
+    });
 }
 
 class EmfBackend : public fklua::Backend {
@@ -479,7 +508,9 @@ public:
         o.range_m = static_cast<uint8_t>(range);
         o.flags = static_cast<uint8_t>(flags);
         return emf::api()->offer(raw(w), entity, &o, [](EmfWorld* ww, uint32_t player, uint32_t ent, void*) {
-            if (g_host) g_host->offer_used(reinterpret_cast<uintptr_t>(ww), player, ent);
+            defer(ww, [ww, player, ent] {
+                if (g_host) g_host->offer_used(reinterpret_cast<uintptr_t>(ww), player, ent);
+            });
         }, nullptr);
     }
     bool offer_remove(uintptr_t w, uint32_t entity) override { return FK_HAS(offer_remove) && w && emf::api()->offer_remove(raw(w), entity); }
@@ -571,7 +602,9 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
             if (g_host && key) g_host->setting_changed(key);
         }, nullptr);
     emf::api()->on_tick([](EmfWorld* world, void*) {
-        if (g_host) g_host->tick(reinterpret_cast<uintptr_t>(world));
+        if (!g_host) return;
+        run_deferred(world);  // mod messages and E presses that came since the last step (spawn allowed here)
+        g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "
                      "hits %s, players' chat %s; mod messages go as \"%s<name>\"", g_players ? "yes" : "NO", g_hits ? "yes" : "NO",
