@@ -2,6 +2,24 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
+## 2026-12-01 EVENING: ROOT CAUSE OF THE SCRAMBLED BASES FOUND (MEASURED 19:33) (newest; read first)
+- CAUSE (measured, test DLL claude_scratch\re\flamekit_native_diag5_9f6d641f.dll, fully scrambled map
+  world0.ksd.run_0035_240): the game's voxel chunk store (client 0x1410e2010 -> find-or-make-slot 0x1410e2a20) gives
+  up SILENTLY when its node pool is full. Client: "GAVE UP ... map 36864/262144 nodes 36864 room 36864 per-block 1024
+  size 312" (cap 36,864 chunk nodes = 36 blocks of 1024). Server too: cap 34,816 nodes, 64,633 give-ups at load.
+  Dropped chunks = missing / scrambled parts in EVERY base (hash order), placed blocks in a dropped chunk vanish or
+  show wrong. The 18:36 'good' map was simply under the cap (one base's outer ring emptied, -1.1 MB).
+- WHY THE UPDATE BROKE IT: the chunk node grew 0xd8 (216) -> 0x138 (312) bytes in 1313305 (node+0x28 tags -> +0x88,
+  +0x68 -> +0xc8), but the 'Terraforming' memory pool it comes from stayed 0x2600000 (38 MiB): about 30% fewer chunks
+  fit. Normal-size maps stay under it; 1.5x maps go over.
+- WHERE THE SIZE IS SET: container create (client 0x1410d7dd0, server 0x14083ea50; signature
+  "48 89 5C 24 18 57 48 83 EC 60 48 8B D9 33 D2 48 8B 09 E8 ?? ?? ?? ?? 0F 10 43 18 41 B1 01 41 B8 00 02 00 00",
+  unique in both) takes a param struct (rcx): +0x2c 0x1000000 or 0x10000, +0x30 0xa0 (160), +0x34 0x10, +0x38 pool
+  bytes 0x2600000 (same constant old and new, both exes). It makes the 'Terraforming' allocator (0x1408c4b70) of that
+  size; the node pool (0x138-byte nodes, 0x400 per block) and the chunk maps (+0x120, +0x1f0) live in it.
+- POSSIBLE FIX (NOT built/tested yet): hook the container create and raise +0x38 before the original runs (in memory
+  only, client and server), e.g. 2x = 0x4C00000. To be tested locally on the scrambled map first.
+
 ## 2026-12-01 AFTERNOON: BIGGER ALTAR AREAS, WRECKED MAPS, THE SAVE CONVERTER (newest; read first)
 - RELEASED 0.15.565 (owner 13:50 "push to stable", 13:56 "yes push it" G-Portal): Stable + Development + G-Portal.
   Bigger altar areas turned OFF for everyone (Lua big_on() false, admin click refused; FlameKit Native read_factor
