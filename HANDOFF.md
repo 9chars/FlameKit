@@ -2,6 +2,28 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
+## 2026-12-02 EMF REPLACEMENT, PHASE 1 (newest; read first. Own game access, SHADOW MODE; local only, not released)
+- Owner 09:04-09:05: one design, stable and simple: ONE FlameKit DLL + a tiny loader, no hot reload; phases 1-4 are
+  built locally next to EMF 0.6.19, players switch once at the end. Owner 09:16: restarts of the local server and
+  client are free during this testing; keep the owner informed.
+- How: every EMF call goes through one table (emf::api()). flamekit_native.cpp now calls
+  emf::init(fk_core_own_api(api)): FlameKit keeps its OWN copy of the table (core_shadow.cpp) and replaces entries one
+  at a time. SHADOW MODE first: compute ours next to EMF's, log both, keep EMF's answer, take over only when they agree.
+  Switches: core.api, core.shadow.singleton, core.shadow.component.
+- New signatures (game_sigs.inc): kSimStep (not found while EMF runs: EMF already hooks it; the shadow then reads the
+  world through EMF's handle with our offsets), kGetComponent (capture = world storage offset), kWorldUpdate (captures =
+  tick and storage offsets, must agree), kSingletonMap (capture = singleton map, world+0x7462f8).
+- 1313305 facts used: storage world+0xE195C0 (kind byte storage+8), tick u32 world+0xE19A9C; singleton map
+  world+0x7462F8: +0x08 bitset, +0x10 capacity, +0x28 u32 keys (FNV-1a 32), +0x40 u16 values, +0x54 count; singleton
+  array map-0x28, entries 0xE8, object pointer +0xA8. EMF's world handle IS the game world pointer.
+- RESULTS (coreshadow3 DLL cf4337c7, claude_scratch\re\, local server + client, 09:20): server worlds SAME (handle,
+  kind, tick); singletons SAME ('CustomPlayerStringsSystem'); components via the game's own getComponent SAME, 11M+
+  calls, 0 different. Client: not checked yet (it stayed at the main menu; owner asked 09:3x to join).
+- NEXT: client check; then shadows for for_each_entity, local_player, finding the worlds without EMF, settings, keys,
+  console, write_memory, hook_program, own hook engine (sig::hook uses emf::hook_address today). Then phases 2-5 (doc).
+- RELEASE NOTE: the src folder now contains core_shadow.cpp (committed as test code, switches on). Before any release
+  build decide: keep it (shadow only logs) or build 0.15.568's source.
+
 ## 2026-12-01 LATE: 0.15.568 (newest; read first)
 - 22:45 owner on G-Portal (0.15.567): magic chest blocks show with count 0. Reproduced locally 22:50-22:57 with G-Portal's
   48 remembered spots (production_stable_logs\free_build_spots.txt -> local free_build_spots.json/.txt, key

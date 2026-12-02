@@ -7972,6 +7972,8 @@ bool fk_companions_load();  // companions_server.cpp (0.15.364): the companion s
 bool fk_loot_news_load();   // loot_news.cpp (0.15.399): new loose items and containers to the Lua part, as events
 bool fk_build_anywhere_load(bool dedicated);  // build_anywhere.cpp (0.15.413): the build hammer's altar check (test)
 bool fk_custom_blocks_load(bool dedicated);   // custom_blocks.cpp (0.15.563): FlameKit's block items, in memory
+const EmfApi* fk_core_own_api(const EmfApi* api);  // core_shadow.cpp (2026-12-02): FlameKit's own copy of EMF's table
+void fk_core_shadow_load();                         // core_shadow.cpp: phase 1 of replacing EMF, shadow mode
 
 // (0.15.364, owner 2026-11-20 17:39 "lets get everything folded into one DLL") this DLL now also runs on a dedicated
 // server (mod.json side "both"). There only the companion part runs: no window, no updater (a server's FlameKit is
@@ -7989,7 +7991,8 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     g_flamekit_dir = g_game_dir + L"emf\\mods\\flamekit\\";
     fklog::open(g_flamekit_dir);  // FlameKit's own log (fk_log.hpp): first, so everything after is in it
     if (dedicated_server_process()) {
-        if (!emf::init(api)) return false;
+        if (!emf::init(fk_core_own_api(api))) return false;
+    fk_core_shadow_load();
         // (2026-12-01) each can be switched off in fk_switches.txt (fk_switch.hpp)
         const bool ok = !fksw::off("companions") && fk_companions_load();
         const bool news = !fksw::off("loot_news") && fk_loot_news_load();
@@ -8031,7 +8034,8 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
                    done ? "touched" : "could NOT be touched");
         }).detach();
     }
-    if (!emf::init(api)) return false;
+    if (!emf::init(fk_core_own_api(api))) return false;
+    fk_core_shadow_load();
     if (!emf::has_v13()) {
         EMF_LOG(kMod, "needs EMF API v13 or newer");
         FK_LOG(fklog::kError, "start: needs EMF API v13 or newer: FlameKit Native does not run");

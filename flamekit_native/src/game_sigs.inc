@@ -134,3 +134,17 @@ FK_SIG(kPathUpdate, kServer, "path request update (animal hold)",
        "48 89 5C 24 08 57 48 83 EC 30 41 8B 00 49 8B F8 8B DA 89 44 24 20 48 8D 51 10 41 B0 06 41 B9 28 01 00 00 E8", 0, false)
 FK_SIG(kUnpack, kServer, "terrain chunk unpack (counter)",
        "48 89 6C 24 18 48 89 74 24 20 48 89 4C 24 08 57 41 54 41 55 41 56 41 57 49 8B 30 48 8B FA 49 8B 68 08 45 33 D2 45 33 C9", 0, false)
+
+// (2026-12-02) PHASE 1 OF REPLACING EMF (core_shadow.cpp): the game's ECS sim step (storage, ticked) and the world's
+// offsets read from code: getComponent's storage offset, WorldUpdate's tick offset and storage offset (EMF's
+// ENGINE_MAP 1.1/1.2, MIT; 1269579 values 0xE15DC0 / 0xE1629C, 1287369 inside the brackets, 1313305 0xE195C0 / 0xE19A9C)
+FK_SIG(kSimStep, kBoth, "ECS sim step (own game access)",
+       "40 55 53 56 41 55 48 8D AC 24 F8 FF FD FF B8 08 01 02 00 E8", 0, false)
+FK_SIG(kGetComponent, kBoth, "getComponent (world storage offset)",
+       "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D BA [C0 79 E1 00] 44 89", 0, false)
+FK_SIG(kWorldUpdate, kBoth, "world update (tick offset)",
+       "40 53 55 56 57 41 56 48 83 EC 50 8B A9 [9C 7E E1 00] 48 8D 99 [C0 79 E1 00]", 0, false)
+// (2026-12-02 09:20) the singleton map's place in the world, from registerSingleton (0x1409e8ef0 in 1313305): mov r9,[rdi+map+0x10];
+// cmp [rdi+map+0x54],esi; je; mov r11,[rdi+map+0x08] (map = 0x7462F8 in 1269579, 1287369 and 1313305)
+FK_SIG(kSingletonMap, kBoth, "singleton map (own game access)",
+       "4C 8B 8F [08 63 74 00] 39 B7 [4C 63 74 00] 74 ?? 4C 8B 9F [00 63 74 00]", 0, false)
