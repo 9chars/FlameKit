@@ -2,6 +2,21 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
+## 2026-12-01 LATE: 0.15.568 (newest; read first)
+- 22:45 owner on G-Portal (0.15.567): magic chest blocks show with count 0. Reproduced locally 22:50-22:57 with G-Portal's
+  48 remembered spots (production_stable_logs\free_build_spots.txt -> local free_build_spots.json/.txt, key
+  floor(x/32),floor(y/32),floor(z/32)); "Forget all spots" -> counts show again (22:59). Cause: 0.15.566 stopped hiding
+  ALL FlameKit zones from the zone gatherings, so the spots (nearest live altar's base id, see 0.15.563/564) are synced
+  again.
+- 0.15.568 (a1b933d, Stable dd7a800, DLL 08a9a8ff, sig good): the gathering/diff hooks are back for the REMEMBERED SPOTS
+  only; the moving Free build area is never hidden (refused since 1313305). Altar size memory search: its 20 s count
+  from the first voxel container (a world), not from the game's start. Tested 23:10-23:22: chest counts show, Free build
+  places blocks. KNOWN, owner accepted (23:36): while hidden, the spots are not in the saved zone list, so their blocks
+  are NOT kept through a restart (0.15.567's save had the spot as a 48 m base record with base c55203f2's GUID; 0.15.568's
+  has none). Free build tooltip + changes.txt say Free build is temporary for now. RESEARCH LATER: spots that save without
+  breaking the chests (a spot zone with a real base's id far from it = the chest bug; own/zero ids broke chests on 11-28).
+- G-Portal: outbox filled with 0.15.568 (5 files = the local server's); upload needs G-Portal stopped (owner).
+
 ## 2026-12-01 NIGHT: 0.15.566 / 0.15.567 ON DEVELOPMENT (newest; read first)
 - 0.15.566 (2c3f69b, DLL md5 89b90c1c, sig good): map chunk memory 2x (kVoxelCreate: param +0x38 0x2600000 ->
   0x4C00000 when exactly the game's), dropped-chunk watch (kChunkSlot: give-ups counted; fk_pool_status.txt "chunks N
