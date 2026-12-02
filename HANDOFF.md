@@ -15,7 +15,13 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   are NOT kept through a restart (0.15.567's save had the spot as a 48 m base record with base c55203f2's GUID; 0.15.568's
   has none). Free build tooltip + changes.txt say Free build is temporary for now. RESEARCH LATER: spots that save without
   breaking the chests (a spot zone with a real base's id far from it = the chest bug; own/zero ids broke chests on 11-28).
-- G-Portal: outbox filled with 0.15.568 (5 files = the local server's); upload needs G-Portal stopped (owner).
+- G-Portal 0.15.568: owner stopped it 23:42, 5 files uploaded 23:43 (ftplist sizes right), started 23:44: spot hooks
+  installed, pool 76 MiB, altar sizes x1.5 23:44:27. NOT yet checked in game on G-Portal: magic chest counts (owner
+  called it a night 23:46).
+- OPEN for next time: check G-Portal chests + nightly logs (dropped chunks, "Build zones changed", "Could not prune");
+  remembered spots that save without breaking chests (research); #1 tell players on an old FlameKit to restart (owner
+  unsure it matters); #5 PC clutter to _to_delete (approved after 2 and 4; #4 dead code CANCELLED: the hiding code is
+  needed for the spots); the features still off since the game update (list above).
 
 ## 2026-12-01 NIGHT: 0.15.566 / 0.15.567 ON DEVELOPMENT (newest; read first)
 - 0.15.566 (2c3f69b, DLL md5 89b90c1c, sig good): map chunk memory 2x (kVoxelCreate: param +0x38 0x2600000 ->
