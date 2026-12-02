@@ -2,7 +2,7 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 13:45 EMF REPLACEMENT, PHASE 2 STEP 2: THE LUA HOST CONNECTED TO THE GAME, SWITCHED OFF (newest; read first. Built and tested on the PC; NOT copied to the game or the server; no restart)
+## 2026-12-02 13:45 EMF REPLACEMENT, PHASE 2 STEP 2: THE LUA HOST CONNECTED TO THE GAME, SWITCHED OFF (newest; read first. Installed on the local server and the game 13:35, switched off; runs as before)
 - OWNER 13:34, STANDING PERMISSION: "you have permission to push to GitHub 9chars/FlameKit as much as you need to, when
   you need to". (The app's auto-mode check refused a push at 13:03 and again at 13:30 until his words named it.) Still:
   Stable (dist) and G-Portal only on his word for that version (rule 0g).
@@ -22,14 +22,22 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   comment after it) -> returns. run.lua host + joined ALL PASSED (before and after the change).
 - WHEN SWITCHED ON TODAY most features stop in their setup (emf.net, emf.command, ... not in the host yet: list in
   step 1 below), so "on lua_host" is only for testing the connection until those calls exist.
-- PC build 13:44 (restart helper "build"): BUILD OK, lua_host_test 77 passed (new: emf.host; FlameKit's main.lua runs
+- PC build 13:30 (restart helper "build"; DLL md5 1e4e253386307630c35d6da87ab87b40): BUILD OK, lua_host_test 77 passed (new: emf.host; FlameKit's main.lua runs
   in the host with "on lua_host"), EMF UPDATE TESTS ALL PASSED. md5: core_lua.cpp b4caa983, flamekit_native.cpp
   14085b73, fk_switch.hpp 2710868e, fk_lua_host.cpp 3191ab23, fk_lua_host.hpp a077251d, lua_host_test.cpp 02db35d3,
   main.lua 906cc6a4 (work folder only; the server's and the game's main.lua are still 62442e7b).
   PC backup: Claude outputs\main.lua.before_1340.
 - NO VERSION BUMP: local EMF-replacement testing, as phase 1 (not released). Before a release decide the version.
-- NEXT TEST (needs the owner's yes, rule 0x): the new DLL + main.lua onto the local server and the game, switched OFF,
-  restart both, check nothing changed (log "FlameKit's Lua host: off"). Then the missing emf calls.
+- INSTALLED SWITCHED OFF (owner 13:34 "yes"): helper serverstop 13:35 (world saved), the 13:30 DLL (1e4e2533) and
+  main.lua (906cc6a4) copied into the server's and the game's emf\mods (backups beside them:
+  flamekit_native.dll.92e3_before_luahost_1335, main.lua.before_luahost_1335), serverstart 13:35:31 (server up 13:39,
+  about 3.5 min again), game started 13:39:08. Logs: server and game "[flamekit] FlameKit's Lua host: off (EMF's lua.dll
+  runs FlameKit; ...)", "21 feature(s) loaded" on both; FlameKit's game log "start: FlameKit's Lua runs on EMF's
+  lua.dll"; server emf_core.log 0 error/failed lines; game log 0 ERROR, the same WARN lines as the 12:52 start.
+  fk_switches.txt on both: no lua_host line (all EMF-replacement parts on).
+- NEXT: the missing emf calls in the host (setup ones first: emf.net, emf.command, emf.on_event, emf.on_world_data,
+  emf.on_player_joined/left/died, emf.emits, emf.on_hit, emf.session), each from EMF's native function until FlameKit has
+  its own; then a test with "on lua_host".
 
 ## 2026-12-02 13:20 EMF REPLACEMENT, PHASE 2 STEP 1: FlameKit's OWN LUA HOST, the core (read after step 2 above. Built and tested)
 - Owner 13:01: "continue the EMF replacement from HANDOFF: build FlameKit's own Lua host". 13:09 he connected the work
