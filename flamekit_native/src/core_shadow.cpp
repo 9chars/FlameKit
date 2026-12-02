@@ -19,6 +19,7 @@
 #include <cstring>
 
 #include "emf/emf.hpp"
+#include "fk_hook.hpp"
 #include "fk_sig.hpp"
 #include "fk_switch.hpp"
 
@@ -418,6 +419,50 @@ bool sh_write_memory(void* dst, const void* src, uint64_t n) {
                 (unsigned long long)c, (unsigned long long)d);
     return emf;
 }
+
+// ---- step 6 (10:50): FlameKit's own hook engine (fk_hook.*, fk_x64.*) ----
+// SHADOW: every hook FlameKit asks EMF for (sig::hook and emf::hook_address) is first PLANNED by FlameKit's engine (read
+// only: which instructions it would move, or why it would refuse), then EMF installs it as before. The log compares the
+// two: FlameKit's plan ok <-> EMF hooked.
+bool sh_hook_address(const char* name, void* address, void* detour, void** original) {
+    fkhook::Plan pl;
+    const bool ours = fkhook::plan(address, pl);
+    const bool emf = g_emf.hook_address(name, address, detour, original);
+    const bool ok = ours == emf;
+    static Tally ta;
+    uint64_t n, d;
+    ta.note(ok, n, d);
+    EMF_LOG(kMod, "shadow hook '%s' at %p: EMF %s, FlameKit %s (%u bytes, %u instructions%s%s%s%s): %s (same %llu, differ %llu)",
+            name ? name : "?", address, emf ? "hooked" : "refused", ours ? "would hook" : "would refuse", pl.steal, pl.count,
+            pl.relocates ? ", relocated" : "", pl.chained ? ", in front of another hook" : "", ours ? "" : ": ", ours ? "" : pl.why,
+            ok ? "SAME" : "DIFFERENT", (unsigned long long)n, (unsigned long long)d);
+    return emf;
+}
+// SELF-TEST of the real install (core.hook.selftest): FlameKit hooks one of its OWN functions (never the game's), calls
+// it, and checks that the detour ran and that the trampoline still runs the original.
+volatile int g_probe_calls = 0;
+__declspec(noinline) int hook_probe(int a, int b) {
+    g_probe_calls = g_probe_calls + 1;  // first: a [rip+disp32] access, so the self-test also moves a relative instruction
+    volatile int acc = 0;
+    for (int i = 0; i < a; ++i) acc = acc + 7;
+    return acc + b;
+}
+int (*g_probe_orig)(int, int) = nullptr;
+int hook_probe_detour(int a, int b) { return g_probe_orig(a, b) + 1000; }
+void hook_selftest() {
+    int (*volatile call)(int, int) = &hook_probe;
+    const int before = call(3, 4);
+    fkhook::Plan pl;
+    fkhook::plan(reinterpret_cast<void*>(&hook_probe), pl);
+    const bool in = fkhook::install("flamekit: hook engine self-test", reinterpret_cast<void*>(&hook_probe),
+                                    reinterpret_cast<void*>(&hook_probe_detour), reinterpret_cast<void**>(&g_probe_orig));
+    const int after = in ? call(3, 4) : -1;
+    const int orig = in ? g_probe_orig(3, 4) : -1;
+    const bool pass = in && before == 25 && after == 1025 && orig == 25;
+    EMF_LOG(kMod, "hook engine self-test: %s (plan %s, %u bytes, %u instructions%s%s; before %d, hooked %d, original %d)",
+            pass ? "PASS" : "FAIL", pl.ok ? "ok" : pl.why, pl.steal, pl.count, pl.relocates ? ", relocated" : "", in ? ", installed" : ", NOT installed",
+            before, after, orig);
+}
 }  // namespace
 
 // The own copy of EMF's table for emf::init (core.api). The copy is what FlameKit's code calls from now on.
@@ -473,6 +518,10 @@ void fk_core_shadow_load() {
         g_own_api.ecs_time_ns = sh_ecs_time_ns;
     }
     if (!fksw::off("core.shadow.write_memory")) g_own_api.write_memory = sh_write_memory;
+    // (10:50) step 6: the hook engine. The shadow plans every hook asked of EMF from here on; the self-test hooks one of
+    // FlameKit's own functions.
+    if (!fksw::off("core.shadow.hooks")) g_own_api.hook_address = sh_hook_address;
+    if (!fksw::off("core.hook.selftest")) hook_selftest();
     EMF_LOG(kMod, "shadow world functions %s (tick length storage +0x%llx), write_memory %s", step5_worlds ? "on" : "OFF",
             (unsigned long long)kTickLenInStorage, g_own_api.write_memory == sh_write_memory ? "on" : "OFF");
     EMF_LOG(kMod, "shadow singletons %s (map +0x%llx), components %s, entities %s (map storage +0x%llx), local player %s",

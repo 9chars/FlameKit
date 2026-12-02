@@ -46,6 +46,18 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   step as "none yet (its first step) | not counted" (up to 3 in a row). Results 10:32-10:35: all SAME, 0 DIFFERENT on
   server and client. ecs_time_ns was not called in that time (no comparison yet). Switches core.shadow.world_fns,
   core.shadow.write_memory.
+- STEP 6 (10:37-10:46, DLL 82784be1 = coreshadow10): FlameKit's OWN HOOK ENGINE (owner 10:37: "designed in a way where
+  it can be easily modified and added to"). Files, one job each: fk_x64.hpp/.cpp (instruction decoder: length + what is
+  relative; table per opcode map, unknown -> refused), fk_hook_plan.cpp (plan(): which instructions to move, or why not;
+  no Windows code, testable offline), fk_hook.hpp/.cpp (install(): own 4 KB page within 2 GB per hook, RW then RX, never
+  RWX; relay jmp to the detour + trampoline with RIP-relative/rel32 fixed up; 5-byte jmp patch with all other threads
+  paused and moved into the trampoline if they stood in the moved bytes; report()). Offline tests: decoder vs objdump on
+  every instruction of the 1313305 server (3.39M) and client (5.51M): all real code the same length (the only
+  differences are data bytes inside .text; AVX-512/EVEX refused). plan() on all 20 server hook targets: all OK.
+  LIVE: self-test (core.hook.selftest: hooks FlameKit's own hook_probe, never the game) PASS on server and client;
+  SHADOW (core.shadow.hooks): every hook asked of EMF is planned first: server 19/19, client 38/38 SAME, 0 DIFFERENT.
+  NOTE: the client exe copy in the container (uploads/Enshrouded/enshrouded.exe) is OLDER than the installed client: do not
+  use it for offline client checks.
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
