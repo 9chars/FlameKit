@@ -7,7 +7,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   previous restart ... the chest was open when you closed the client, so now there is just a chest on the ground".
   Cause: the world's save KEPT the spawned chest (the old note "spawned entities are not saved" no longer holds), and
   inv.adopt only forgot a chest of an earlier session.
-- Fix (features/companions 04_roster / 05_inventory / 10_tick; md5 5d53cb3c / 48f29841 / b77cd0c5):
+- Fix (features/companions 04_roster / 05_inventory / 10_tick; md5 5d53cb3c / e092595f (17:32) / b77cd0c5):
   (1) the chest spawns with the game's DoNotSave tag ({CustomPlayerString, DoNotSave}; refused -> label only -> none,
   each logged), and "chest N has DoNotSave (left out of the world's save)" / "has NO DoNotSave" is logged at the open;
   (2) r.chest saves x, y, z; (3) inv.sweep once at the first step after the roster loaded: every container
@@ -18,6 +18,10 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - Not a loot spot: core/loot_spots needs DestroyOnLoot + DefaultInventory too, the chest has neither.
 - Tested in the container: syntax (Lua 5.4.9 loadfile) and a mock sweep (labelled float key and saved-spot chests
   removed; a player's chest, an unlabelled chest, a body and the open chest kept).
+- 17:28 restart: "leftover chests checked: 993 container(s), 0 removed". 17:30 the owner stood on the leftover chest:
+  flamekit.lootnear 1 3 showed 11539 under him with InventorySetup + StaticCollider but NO Inventory and no items (the
+  save kept the chest, not its contents); removed with "flamekit.npc remove 11539" (true). So the sweep now needs only
+  InventorySetup (05_inventory md5 e092595f). Whether the save keeps the name label is still unknown.
 - To check at the next start: the sweep line (the 17:1x leftover chest should go by its label), and at the next
   Inventory open the DoNotSave line; then a restart with the chest open must leave nothing on the ground.
 

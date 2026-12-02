@@ -462,7 +462,7 @@ end
 -- the client, so now there is just a chest on the ground") a companion chest the world's save kept from an earlier server
 -- run (one spawned before DoNotSave, or if the game ever saves one anyway) is removed once at the first step after the
 -- roster loaded; his items are in his record (the last save), so nothing is lost. A chest is his when it is a container
--- (Inventory and InventorySetup, no Health, Faction or PlayerState), not an open chest of this run, and either
+-- (InventorySetup, no Health, Faction or PlayerState), not an open chest of this run, and either
 -- (1) its name label (CustomPlayerString) is the key of a companion's name, which a chest a player builds never has, or
 -- (2) it stands where an earlier run's chest of his was spawned (r.chest's x, y, z; within 0.3 m).
 inv.old_spots, inv.sweep_due = {}, false
@@ -488,7 +488,8 @@ function inv.sweep(world)
   end
   local t0, seen, gone = os.clock(), 0, 0
   for _, id in ipairs(world:entities()) do
-    if not mine[id] and has("InventorySetup", id) and has("Inventory", id) then
+    -- (17:30 live) the chest the world's save kept came back with InventorySetup but NO Inventory (empty): InventorySetup is enough
+    if not mine[id] and has("InventorySetup", id) then
       seen = seen + 1
       if not has("Health", id) and not has("Faction", id) and not has("PlayerState", id) then
         local whose, why
