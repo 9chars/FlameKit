@@ -2,7 +2,30 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 16:50 PART 1 WORKS LIVE; COMPANION CHEST NAMES AND GROUND (newest; read first)
+## 2026-12-02 17:05 PART 3 STARTED: THE GAME'S INVENTORY TRANSACTION (newest; read first)
+- Owner 16:40 "it does not look like it's keeping the stamina full" (= part 2: attribute code); 16:41 "do one big fix
+  first" = finish the inventory part, then install everything in ONE restart (the 16:52 DLL e6c200e5 with the chest
+  names is built, NOT installed; it will go in with part 3).
+- EMF 0.6.19's inventory parts on the 1313305 server (file offsets from tools/re/scan.py -> RVA):
+  TxInit 0x1401bc540, AddItems 0x1401b51a0, RemoveItems 0x1401b3fd0, Commit 0x1401b2aa0, Rollback 0x1401bb550,
+  FreeArrays 0x14003fc90 (2nd pattern 0x1406525d0), IterBegin file 0x666b60, IterNext 0x661620, CurrentEntityId
+  0x65e880: ALL match. Only InventoryTxCtor does not: the constructor is 0x14003fb40 and now starts with 4 new stores
+  (xor edx,edx; lea rax,[rcx+0x118]; mov [rcx+0x8c],dl; mov [rcx+0xb0],dl; mov [rcx+0xe0],rdx) before EMF's zeroing
+  run (33 D2 ... 48 89 11 48 89 51 08 ...). So EMF's put / take are off because of ONE moved pattern.
+- A game use (program actor_pay_usage_cost, helper 0x140041b30): ctor(tx = rbp+0xe0) -> TxInit(tx, setup = rbp-0x10)
+  -> RemoveItems(out = rsp+0x30, tx, r8d = an id, r9d = [r12+8], [rsp+0x20] = rbx, [rsp+0x28] = 1) -> out byte +0 == 0
+  and out dword +8 == 0 -> Commit(tx) -> FreeArrays(tx). The setup struct (0x80+ bytes) is filled from the program's
+  context (rsi): [rsi] at -8, [rsi+0xf8] +0, [rsi+0xf0] +8, [rsi+0x108] +0x18, [rsi+0x118] +0x20, [rsi+0x138] +0x28,
+  [rsi+0x128] +0x30, [rsi+0x130] +0x38, [rsi+0x120] +0x48 (the program's component accessors). TxInit copies setup
+  +8/+0x10/+0x18/+0x20/+0x28/+0x30/+0x38/+0x40/+0x48/+0x68/+0x70/+0x78 and bytes +0/+1 into the transaction (0x71b0
+  bytes: TxInit clears +0x71a8).
+- NEXT: which components those accessors are (the program's declared component list in its descriptor, prog.py),
+  then FlameKit's own ECS program declaring the same ones (EMF register_program_def or FlameKit's own), building the
+  setup from ITS context, and FlameKit's own put / take (EMF's API semantics: put_items_ex / take_items, the callbacks
+  after the step) for the Lua host's emf.put / emf.take. tools/re/prog.py: programs() (633 descriptors), func_start,
+  callers_chain.
+
+## 2026-12-02 16:50 PART 1 WORKS LIVE; COMPANION CHEST NAMES AND GROUND (read after the section above)
 - 16:26 owner "go ahead": DLL 59302caa installed on both (backups .6c87_before_hits_1627), restarted 16:26-16:31.
   "hits before they land: ON" on server (+0x194190) and game (+0x3f4e50); at the join Invincible Mode and the damage
   bonus rules were accepted (shroud / fall: refused, part 2). Owner 16:38: "more damage also. I did not take any damage
