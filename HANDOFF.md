@@ -19,6 +19,10 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   [rsi+0x128] +0x30, [rsi+0x130] +0x38, [rsi+0x120] +0x48 (the program's component accessors). TxInit copies setup
   +8/+0x10/+0x18/+0x20/+0x28/+0x30/+0x38/+0x40/+0x48/+0x68/+0x70/+0x78 and bytes +0/+1 into the transaction (0x71b0
   bytes: TxInit clears +0x71a8).
+- Owner 16:45 (to the list): Experimental "Fast Travel by Map Waypoint", "Nearest Flame Altar" and "Nearest Ancient
+  Spire" do nothing: they use emf.teleport (not in the Lua host; EMF's own teleport is off on 1313305: "its command-
+  buffer layout was checked on build 1273043 only") and the map waypoint (emf.marker, not in the host). PART 4 after
+  part 2: FlameKit's own teleport.
 - NEXT: which components those accessors are (the program's declared component list in its descriptor, prog.py),
   then FlameKit's own ECS program declaring the same ones (EMF register_program_def or FlameKit's own), building the
   setup from ITS context, and FlameKit's own put / take (EMF's API semantics: put_items_ex / take_items, the callbacks
