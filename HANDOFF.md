@@ -2,7 +2,24 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 16:45 PART 1: FLAMEKIT'S OWN HIT RULES (newest; read first. BUILT, NOT INSTALLED)
+## 2026-12-02 16:50 PART 1 WORKS LIVE; COMPANION CHEST NAMES AND GROUND (newest; read first)
+- 16:26 owner "go ahead": DLL 59302caa installed on both (backups .6c87_before_hits_1627), restarted 16:26-16:31.
+  "hits before they land: ON" on server (+0x194190) and game (+0x3f4e50); at the join Invincible Mode and the damage
+  bonus rules were accepted (shroud / fall: refused, part 2). Owner 16:38: "more damage also. I did not take any damage
+  from monster"; "no fall damage seems to be working"; "I'm in the shroud and it's keeping my shroud timer full".
+  First "hits (check)" lines: monsters' hits with flags 0x400 (WasIneffective) and healthChange 0 on targets like
+  0xb0e4014f (not entity ids: terrain / building candidates).
+- Owner 16:36 "inventory chests spawned by a pet or companion doesn't have a name label"; 16:37 "it doesn't remember its
+  inventory list either". Causes: (1) companions_server.cpp called setString at the FIXED RVA 0x915b80 ("names:
+  setString is not at +0x915b80 in this game build: no names"): same code moved to server 0x140926e60 (game file
+  0xe8e3f0), same map offsets -> game_sigs.inc kSetString (its 45 start bytes). The ray cast (fixed 0x9300b0: "no ray
+  cast in this build") and the walk search (fixed 0x175a20) the same way -> kRayCast / kWalkSearch, found by their
+  callers (check_line_above_sensor's call -> server 0x1409413a0 / game 0x140ea9390; the teleport program's ground search
+  call -> 0x140178a60 / 0x1403d9940); their start bytes still checked. Built 16:52 (NOT installed): DLL
+  e6c200e5e59c96ac50d9d46cebf3191a. (2) The chest's items: emf.put -> "put_items_ex refused: the inventory transaction
+  is not available on this game build" = PART 3 (now the next job: also the junk list and chest overflow).
+
+## 2026-12-02 16:45 PART 1: FLAMEKIT'S OWN HIT RULES (read after the section above. INSTALLED 16:26)
 - Owner 16:17 "continue". RE (1313305 server; tools/re): applyHitToEntity = 0x140194190 (EMF's own function pattern,
   also in the game exe at file 0x3f4250), called by the program impact_hit_conclusion (descriptor 0x141376550:
   update 0x140199010; other_write Health, Mana, DynamicOnDestroy, Stamina; events out HitEvent, NoiseEvent). Its 4th

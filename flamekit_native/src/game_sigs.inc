@@ -161,3 +161,17 @@ FK_SIG(kSingletonMap, kBoth, "singleton map (own game access)",
 FK_SIG(kApplyHit, kBoth, "apply hit to entity (hit rules)",
        "4C 89 44 24 18 48 89 54 24 10 55 57 41 54 41 55 41 56 41 57 48 8D AC 24 78 FF FF FF 48 81 EC 88 01 00 00 49 8B 38 "
        "4C 8B E1 49 8B 48 38 4D 8B E9 48 89 7C 24 60 4D 8B F8 4C 8B F2 E8 ?? ?? ?? ?? 84 C0 75 ?? 0F 10 05 ?? ?? ?? ?? 45 33 C9", 0, false)
+
+// ---- (2026-12-02 16:40) the floating names on chests (companions_server.cpp: a companion's chest with his name) ----
+// CustomPlayerStringsSystem setString(out, sys, oldKey, text): was a fixed RVA (0x915b80, 2026-11-20 build); on 1313305
+// it moved (server 0x140926e60, game file 0xe8e3f0) with the same code and the same map offsets (+0x198 .. +0x1e4)
+FK_SIG(kSetString, kBoth, "custom player string set (chest names)",
+       "48 89 5C 24 10 55 56 57 41 54 41 57 48 83 EC 30 4D 8B 59 08 45 33 E4 49 8B 39 4D 8B F9 48 8B EA 48 8B F1 48 BB 25 23 22 84 E4 9C F2 CB", 0, false)
+// the game's ray cast (companions: chest ground, fkcomp.ground): was the fixed RVA 0x9300b0; the call in the program
+// check_line_above_sensor (1313305 server: call at 0x1400f2f33 -> 0x1409413a0; game -> 0x140ea9390)
+FK_SIG(kRayCast, kBoth, "ray cast (companions: ground under chests)",
+       "44 24 70 0F 28 C5 0F 14 C3 F2 0F 11 45 80 F3 0F 11 54 24 78 E8", 20, true)
+// the walkable-ground search (fkcomp.walk): was the fixed RVA 0x175a20; the call in the teleport program's ground search
+// (1313305 server: call at 0x140092c1a -> 0x140178a60; game -> 0x1403d9940)
+FK_SIG(kWalkSearch, kBoth, "walkable ground search (companions: fkcomp.walk)",
+       "40 01 00 00 F3 0F 11 7C 24 74 F3 0F 11 74 24 78 88 44 24 20 E8", 20, true)

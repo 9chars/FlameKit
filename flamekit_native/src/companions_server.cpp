@@ -20,6 +20,7 @@
 #include "emf/generated/components.hpp"
 
 #include "emf/emf.hpp"
+#include "fk_sig.hpp"
 #include "emf/query.hpp"
 
 namespace {
@@ -163,7 +164,6 @@ void write_bites(emf::World w) {
 //   +8 / +0x10 = the program's two system pointers (sys-read ecs::ColliderSystem, ecs::VoxelGrid; here from
 //   emf singleton(), NOT CONFIRMED the same pointers), +0x18 0, +0x20 mask bits 0 and 3, +0x24 u16 0x100,
 //   +0x28/+0x2c entity ids to ignore (0), +0x30 0, +0x33 byte 1. Test only: fkcomp.ground.
-constexpr uintptr_t kRayCastRva = 0x9300b0;
 const uint8_t kRayCastStart[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x4C, 0x89, 0x40, 0x18, 0x48, 0x89, 0x50, 0x10};
 using RayCastFn = void (*)(void* out, const float* from, const float* to, const void* query);
 
@@ -196,9 +196,10 @@ void do_ground(emf::World w, void* ctx) {
     std::vector<GroundAsk> todo;
     { std::lock_guard<std::mutex> lk(g_ground_mx); if (g_ground.empty()) return; todo.swap(g_ground); }
     auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kRayCastRva;
-    if (std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0) {
-        EMF_LOG(kMod, "ground: the ray cast function is not at +0x%llx in this game build: not called", (unsigned long long)kRayCastRva);
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kRayCast));  // (2026-12-02) found by its caller, no longer a fixed place
+    (void)base;
+    if (!fnp || std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0) {
+        EMF_LOG(kMod, "ground: the ray cast function was not found in this game build: not called");
         return;
     }
     void* col = w.singleton("ecs::ColliderSystem");
@@ -220,7 +221,6 @@ void do_ground(emf::World w, void* ctx) {
 //   search(out, const float3* pos, bool isPlayer, PathGridSystem* pg, u8 worldFlag)   worldFlag = world byte 0xbb
 //   out: +0 byte status (0 found; 1-3 not ready, ask again next tick; else nothing), +8 float3 the walkable spot.
 // EMF re_teleport.md 1.4: snaps to the nearest walkable cell, about +-10 m vertically. Test only: fkcomp.walk.
-constexpr uintptr_t kWalkSearchRva = 0x175a20;
 const uint8_t kWalkSearchStart[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x70, 0x33, 0xC0};
 using WalkSearchFn = void* (*)(void* out, const float* pos, bool isPlayer, void* pg, uint8_t flag);
 struct WalkAsk { float p[3]; int tries; int layer; int player; };
@@ -246,9 +246,10 @@ void do_walk(emf::World w, void* ctx, void* pg_in = nullptr) {
     std::vector<WalkAsk> todo;
     { std::lock_guard<std::mutex> lk(g_walk_mx); if (g_walk.empty()) return; todo.swap(g_walk); }
     auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kWalkSearchRva;
-    if (std::memcmp(fnp, kWalkSearchStart, sizeof(kWalkSearchStart)) != 0) {
-        EMF_LOG(kMod, "walk: the search function is not at +0x%llx in this game build: not called", (unsigned long long)kWalkSearchRva);
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kWalkSearch));  // (2026-12-02) found by its caller, no longer a fixed place
+    (void)base;
+    if (!fnp || std::memcmp(fnp, kWalkSearchStart, sizeof(kWalkSearchStart)) != 0) {
+        EMF_LOG(kMod, "walk: the search function was not found in this game build: not called");
         return;
     }
     void* pg = pg_in ? pg_in : w.singleton("ecs::PathGridSystem");
@@ -272,9 +273,8 @@ void do_walk(emf::World w, void* ctx, void* pg_in = nullptr) {
 std::atomic<bool> g_ahead{false};
 uint32_t g_ahead_tick = 0;
 void log_ahead(emf::World w, void* ctx, uint32_t id, const emf::gen::ecs::ActorInput* ai, const WorldTransform* tr) {
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kRayCastRva;
-    if (std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0) return;
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kRayCast));  // (2026-12-02) found by its caller
+    if (!fnp || std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0) return;
     void* col = w.singleton("ecs::ColliderSystem");
     void* vox = w.singleton("ecs::VoxelGrid");
     if (!col || !vox) return;
@@ -320,13 +320,12 @@ bool edge_blocked(emf::World w, void* ctx, uint32_t id, const WorldTransform* tr
         if (it != g_edge.end() && it->second.tick == t) return it->second.blocked;
     }
     bool blocked = false;
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kRayCastRva;
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kRayCast));  // (2026-12-02) found by its caller
     void* col = w.singleton("ecs::ColliderSystem");
     void* vox = w.singleton("ecs::VoxelGrid");
     float hy = 0;
     int r = -2;
-    if (std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) == 0 && col && vox) {
+    if (fnp && std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) == 0 && col && vox) {
         const double S = 4294967296.0;
         const double nx = tr->px / S, ny = tr->py / S, nz = tr->pz / S;
         // (22:48 test: he stopped at the edge, shifted a little, the ray 1.5 m ahead met the cliff face 7.25 m down,
@@ -713,11 +712,10 @@ void fight_step(emf::World w, void* ctx, uint32_t id, emf::gen::ecs::DynamicEnem
     if (!target || !ctx) return;
     auto* tt = static_cast<const WorldTransform*>(w.get_raw(0x027ac564u, target));
     if (!tt) return;
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kRayCastRva;
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kRayCast));  // (2026-12-02) found by its caller
     void* col = w.singleton("ecs::ColliderSystem");
     void* vox = w.singleton("ecs::VoxelGrid");
-    if (std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0 || !col || !vox) return;
+    if (!fnp || std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) != 0 || !col || !vox) return;
     const double S = 4294967296.0;
     const float from[3] = {(float)(tr->px / S), (float)(tr->py / S + 0.7), (float)(tr->pz / S)};
     const float to[3] = {(float)(tt->px / S), (float)(tt->py / S + 0.5), (float)(tt->pz / S)};
@@ -794,7 +792,6 @@ void drive_scan(emf::World w) {
 //     name has to be there BEFORE the chest is spawned.
 // FlameKit (Lua) writes the names in emf\mods\flamekit\custom_names.txt, one per line; each new one is registered here
 // once per server run (that reference is ours and is never dropped, so a destroyed chest cannot free the name).
-constexpr uintptr_t kSetStringRva = 0x915b80;
 const uint8_t kSetStringStart[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x57, 0x48, 0x83,
                                    0xEC, 0x30, 0x4D, 0x8B, 0x59, 0x08, 0x45, 0x33, 0xE4, 0x49, 0x8B, 0x39, 0x4D, 0x8B,
                                    0xF9, 0x48, 0x8B, 0xEA, 0x48, 0x8B, 0xF1, 0x48, 0xBB, 0x25, 0x23, 0x22, 0x84, 0xE4,
@@ -891,10 +888,9 @@ void labels_tick(emf::World w) {
         }
     }
     if (g_labels.empty()) return;
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kSetStringRva;
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kSetString));
     void* sys = w.singleton("CustomPlayerStringsSystem");
-    if (!sys || std::memcmp(fnp, kSetStringStart, sizeof(kSetStringStart)) != 0) return;
+    if (!sys || !fnp || std::memcmp(fnp, kSetStringStart, sizeof(kSetStringStart)) != 0) return;
     for (const auto& [id, name] : g_labels) {
         auto* c = w.get<emf::gen::ecs::CustomPlayerString>(id);
         if (!c) continue;
@@ -964,14 +960,20 @@ void names_tick(emf::World w) {
     }
     std::fclose(f);
     g_names_seen = fa.ftLastWriteTime;
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kSetStringRva;
+    // (2026-12-02, owner 16:36: the companions' chests had no name label since the game update) found by its code
+    // (game_sigs.inc kSetString), no longer at a fixed place; the bytes are still checked before it is called
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kSetString));
     void* sys = w.singleton("CustomPlayerStringsSystem");
     static bool said_build = false;
-    if (std::memcmp(fnp, kSetStringStart, sizeof(kSetStringStart)) != 0) {
-        if (!said_build) EMF_LOG(kMod, "names: setString is not at +0x%llx in this game build: no names", (unsigned long long)kSetStringRva);
+    if (!fnp || std::memcmp(fnp, kSetStringStart, sizeof(kSetStringStart)) != 0) {
+        if (!said_build) EMF_LOG(kMod, "names: setString was not found in this game build: no names on the chests");
         said_build = true;
         return;
+    }
+    if (!said_build) {
+        EMF_LOG(kMod, "names: setString at +0x%llx", (unsigned long long)(reinterpret_cast<uintptr_t>(fnp) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))));
+        said_build = true;
+        sig::note_used(sig::kSetString, true);
     }
     if (!sys) { EMF_LOG(kMod, "names: no CustomPlayerStringsSystem"); return; }
     for (const auto& n : names) {
@@ -1013,11 +1015,10 @@ void do_chest_ground(emf::World w, void* ctx) {
     }
     std::fclose(f);
     DeleteFileW(req.c_str());
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* fnp = base + kRayCastRva;
+    auto* fnp = reinterpret_cast<uint8_t*>(sig::addr(sig::kRayCast));  // (2026-12-02) found by its caller
     void* col = w.singleton("ecs::ColliderSystem");
     void* vox = w.singleton("ecs::VoxelGrid");
-    const bool can = std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) == 0 && col && vox;
+    const bool can = fnp && std::memcmp(fnp, kRayCastStart, sizeof(kRayCastStart)) == 0 && col && vox;
     std::string out;
     for (const Ask& a : asks) {
         float hit[3] = {0, 0, 0};
