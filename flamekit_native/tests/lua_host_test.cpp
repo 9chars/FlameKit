@@ -181,6 +181,15 @@ struct FakeBackend : fklua::Backend {
         return true;
     }
     bool time_of_day(uintptr_t, double* h) override { *h = 19.5; return true; }
+    bool attribute_get(uintptr_t, uint32_t e, uint32_t a, int64_t* v) override {  // (part 2) the game's registry: entity 7 only
+        if (e != 7) return false;
+        if (a == 0x04B6AA8Bu) *v = 77;
+        else if (a == 0xF443C410u) *v = 100;
+        else if (a == 0x8EB84995u) *v = 50;
+        else if (a == 0xDC8358BEu) *v = 60;
+        else return false;
+        return true;
+    }
     bool attribute_add(uintptr_t, uint32_t e, uint32_t a, int32_t d) override {
         calls.push_back("attr " + std::to_string(e) + " " + std::to_string(a) + " " + std::to_string(d));
         return false;  // off on this game build (as EMF)
@@ -683,6 +692,10 @@ static void test_world_calls(const fs::path& scratch) {
     CHECK(eval(h, "r = got.aa") == "false false" && std::find(be.calls.begin(), be.calls.end(), "attr 3 2394442133 5") != be.calls.end(),
           "emf.attribute_add: the attribute id to the game");
     CHECK(eval(h, "r = got.aerr").find("unknown attribute 'luck'") != std::string::npos, "emf.attribute_add: an unknown name");
+    in_tick("got.at = tostring(emf.attribute(world, 7, 'stamina')) .. ' ' .. tostring(emf.attribute(world, 7, 'max_stamina')) .. ' ' .. "
+            "tostring(emf.attribute(world, 7, 0x04B6AA8B)) local c, m = emf.health(world, 7) got.hp = tostring(c) .. '/' .. tostring(m)");
+    CHECK(eval(h, "r = got.at") == "77 100 77", "emf.attribute: the game's attribute registry first (name or id)");
+    CHECK(eval(h, "r = got.hp") == "50/60", "emf.health: the game's attribute registry when there is no NetworkHealth");
     CHECK(eval(h, "r = got.hr") == "nilfalse" && be.logged("emf.hit_rule: refused (nil)"), "emf.hit_rule: refused, said once");
     // hit rules: parsed as lua.md says, through the hook when it is there
     be.hooks = true;

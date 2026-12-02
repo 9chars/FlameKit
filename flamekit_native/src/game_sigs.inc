@@ -197,3 +197,8 @@ FK_SIG(kInvSlotRemove, kBoth, "inventory transaction: remove from one slot (exac
        "44 89 7C 24 30 49 8B D6 89 7C 24 28 88 44 24 20 E8", 17, true)
 FK_SIG(kIterBegin, kBoth, "program iterator begin", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 60 4C 8B 09 48", 0, false)
 FK_SIG(kIterNext, kBoth, "program iterator next", "40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00", 0, false)
+
+// ---- (2026-12-02 17:45) the game's attribute add (core_attrs.cpp: FlameKit's own emf.attribute_add) ----
+// add(component*, impact::AttributeRegistry*, int delta, u32 attribute id): the last of its 4 calls in applyHitToEntity
+// (1313305 server: call at 0x1401947cb -> 0x1401939f0; game -> 0x1403f46b0). The same code is also at server 0x14003ddf0.
+FK_SIG(kAttrAdd, kBoth, "attribute add (stamina, mana)", "44 8B 0D ?? ?? ?? ?? 48 8D 4C 24 70 44 8B C3 48 8B D7 E8", 19, true)

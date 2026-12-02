@@ -2,7 +2,30 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 17:25 COMPANION CHEST LEFT FROM AN EARLIER SERVER RUN (newest; read first. Lua only; INSTALLED on server + game, takes effect at the next start)
+## 2026-12-02 17:45 PART 2 BUILT: FLAMEKIT'S OWN emf.attribute_add / attribute reading (newest; read first. INSTALLED on server + game 17:42, NOT restarted yet)
+- Owner 17:31 (after the chest fix): on to stamina / mana. RE (1313305 server, tools/re): applyHitToEntity changes
+  health and stamina with the game's attribute add, add(component*, impact::AttributeRegistry*, int delta, u32 id)
+  (server 0x1401939f0, game 0x1403f46b0; identical copy at server 0x14003ddf0); registry = the view's 3rd singleton
+  read of impact_hit_conclusion (+0x18 = after ctx, BasicPlayerInfos, ColliderSystem) = the world's singleton
+  "impact::AttributeRegistry" (EMF's singleton() gives it). Component (Health / Stamina / Mana, 40 bytes): +0 u32 the
+  attribute set, +4 u16 the values' offset (8 = reflected dataStorage), +6 flags (bit 0 set up), +8 int32 values.
+  add: find(out, id, registry) (its first call, E8 at +0x28; server 0x1409a3170, game 0x14126a540; registry map at
+  +0x68; out +0 status 0 = found, +8 entry; entry +0xc u16 = slot), values[slot] += delta, then the attributes computed
+  from it are recomputed (the set's list via 0x1409a31c0, formula 0x14003e560).
+- New src/core_attrs.cpp/.hpp: fkattrs::install (game_sigs kAttrAdd = its call site in applyHitToEntity, offset 19
+  rel; checks the add's start, the E8 at +0x28 and the find's start; dataStorage int32 at +8), add(world, entity, id,
+  delta) (EMF_ATTR ids -> Health / Stamina / Mana; header checked; SEH; first 6 logged "attributes: ... slot N +d:
+  before -> after"), get(world, entity, id) (the slot from the registry). "off core.attrs" turns it off.
+- core_lua: attribute_add uses fkattrs when available (else EMF's); new Backend::attribute_get -> fkattrs::get.
+  fk_lua_data: emf.attribute (names or ids) and emf.health read the game's registry slot first, then the old paths.
+- Tests: lua_host_test 164 (container) / 165 (PC), lua_data_test 61/61 both exes, check_update.py: kAttrAdd found
+  once in both exes. PC build 17:41 BUILD OK, no new warnings. DLL 5cf1018f291d9284b1ac5e76612203d2 installed on both
+  (backups .7120_before_attrs_1742; the server's running one renamed .7120_run1742).
+- TEST LIVE: Unlimited Stamina (bar stays full), Invincible Mode's mana refill; log lines "attributes: FlameKit's own
+  attribute_add ON", "attributes: attribute 04b6aa8b is slot N of keen::ecs::Stamina", "... +d: a -> b".
+- Still open in part 2: the hit-rule kinds fall / shroud / cold / drowning (refused nil).
+
+## 2026-12-02 17:25 COMPANION CHEST LEFT FROM AN EARLIER SERVER RUN (Lua only; INSTALLED; LIVE OK 17:36: DoNotSave on the chest, nothing left after a restart with it open)
 - Owner 17:20: items in the companion chest now save (part 3 works live), but "it left the pets chest there from the
   previous restart ... the chest was open when you closed the client, so now there is just a chest on the ground".
   Cause: the world's save KEPT the spawned chest (the old note "spawned entities are not saved" no longer holds), and

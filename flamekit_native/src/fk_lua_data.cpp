@@ -487,9 +487,16 @@ int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when t
         lua_pushinteger(L, static_cast<lua_Integer>(max));
         return 2;
     }
+    int64_t c = 0, m = 0;
+    // (part 2) the game's own attribute registry, as EMF did (attribute_get health / max_health)
+    if (impl(L)->be.world_kind(w) == 0 && impl(L)->be.attribute_get(w, static_cast<uint32_t>(id), 0x8EB84995u, &c) &&
+        impl(L)->be.attribute_get(w, static_cast<uint32_t>(id), 0xDC8358BEu, &m) && m > 0) {
+        lua_pushinteger(L, static_cast<lua_Integer>(c));
+        lua_pushinteger(L, static_cast<lua_Integer>(m));
+        return 2;
+    }
     // the server's own Health. A player on 1313305 (15:22): [2605,0,1400,1205,0,800,104,2605] at full health, a
     // mini-boss (EMF): [1498,0,1498,0,0,0,0,1498]: slot 0 now, slot 7 the maximum (= slot 2 + slot 3 in both)
-    int64_t c = 0, m = 0;
     if (impl(L)->be.world_kind(w) == 0 && storage_pair(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 0, 7, &c, &m)) {
         lua_pushinteger(L, static_cast<lua_Integer>(c));
         lua_pushinteger(L, static_cast<lua_Integer>(m));
@@ -518,6 +525,23 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
     if (I->be.world_kind(w) != 0) {  // host only
         lua_pushnil(L);
         return 1;
+    }
+    {  // (part 2) the game's own attribute registry: the attribute's slot in the entity's Health / Stamina / Mana
+        struct A { const char* name; uint32_t id; };
+        static const A kIds[] = {{"health", 0x8EB84995u}, {"max_health", 0xDC8358BEu}, {"stamina", 0x04B6AA8Bu},
+                                 {"max_stamina", 0xF443C410u}, {"mana", 0x6AA2574Eu}, {"max_mana", 0x17536777u}};
+        uint32_t aid = 0;
+        if (attr) {
+            for (const A& a : kIds)
+                if (std::strcmp(a.name, attr) == 0) aid = a.id;
+        } else {
+            aid = static_cast<uint32_t>(lua_tointeger(L, 3));
+        }
+        int64_t v = 0;
+        if (aid && I->be.attribute_get(w, static_cast<uint32_t>(id), aid, &v)) {
+            lua_pushinteger(L, static_cast<lua_Integer>(v));
+            return 1;
+        }
     }
     struct Src { const char* name; const char* type; const char* field; };
     static const Src kSrc[] = {{"health", "keen::ecs::NetworkHealth", "health"},     {"max_health", "keen::ecs::NetworkHealth", "healthMax"},

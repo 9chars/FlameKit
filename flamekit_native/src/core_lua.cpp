@@ -34,6 +34,7 @@
 #include "emf/keys.hpp"
 #include "emf/storage.hpp"
 #include "core_hits.hpp"
+#include "core_attrs.hpp"
 #include "core_items.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
@@ -513,7 +514,11 @@ public:
         return true;
     }
     bool attribute_add(uintptr_t w, uint32_t entity, uint32_t attr, int32_t delta) override {
+        if (fkattrs::available()) return w && fkattrs::add(raw(w), entity, attr, delta);  // FlameKit's own (the game's code)
         return FK_HAS(attribute_add) && w && emf::api()->attribute_add(raw(w), entity, attr, delta);
+    }
+    bool attribute_get(uintptr_t w, uint32_t entity, uint32_t attr, int64_t* value) override {
+        return w && fkattrs::get(raw(w), entity, attr, value);
     }
     bool damage(uintptr_t w, uint32_t attacker, uint32_t target, int32_t amount) override {
         return FK_HAS(damage) && w && emf::api()->damage(raw(w), attacker, target, amount);
@@ -604,6 +609,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     g_host = new fklua::Host(g_backend, o);
     fkhits::install();  // hits before they land (emf.hit_rule): FlameKit's own hook, before the Lua adds its rules
     fkitems::install();  // emf.put / emf.take: FlameKit's own, through the game's inventory transaction
+    fkattrs::install();  // emf.attribute_add: FlameKit's own, through the game's attribute add
     // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
     g_world_file.attach();
     if (FK_HAS(on_player))

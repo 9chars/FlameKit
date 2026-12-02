@@ -198,6 +198,8 @@ public:
     virtual bool tell(uintptr_t /*world*/, uint32_t /*player*/, const std::string& /*text*/, bool /*system*/) { return false; }
     virtual bool time_of_day(uintptr_t /*world*/, double* /*hours*/) { return false; }
     virtual bool attribute_add(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int32_t /*delta*/) { return false; }
+    // an attribute's value from the game's own registry (its slot in the entity's Health / Stamina / Mana); false: not known
+    virtual bool attribute_get(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int64_t* /*value*/) { return false; }
     virtual bool damage(uintptr_t /*world*/, uint32_t /*attacker*/, uint32_t /*target*/, int32_t /*amount*/) { return false; }
     // a rule for entity hits before they land: its id, 0 when refused (FlameKit's hook is not there)
     virtual uint32_t hit_rule_add(const HitRule& /*r*/) { return 0; }
