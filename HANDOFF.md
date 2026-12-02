@@ -16,7 +16,14 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   saved switches not read back, not copied from experimental.json).
 - Local test 21:40 (fresh backup-5 copy, 0.15.566): server and client 40,485 chunks, 0 dropped; altar areas 240 m / 60 m;
   client found the list through the size function (server: memory search, 2.5 s). Owner 21:58 "the map seems fine".
-- NOT YET: Stable, G-Portal (owner's word). Owner 21:32: the current G-Portal map can be dropped; put backup-5
+- RELEASED 22:05-22:31 (owner 22:05 "commit to development and stable, then we'll update g-portal"): Stable 0.15.567
+  (271cb25, sig good). G-Portal: owner stopped it 22:07; outbox 5 files (building.lua, changes.txt, mod.json,
+  _flamekit_native dll 89b90c1c + mod.json; = the local server's tested files) uploaded 22:07, ftplist sizes right.
+  Owner kept the old converted map as /savegame/converted_world0.ksd and put backup-5 in as /savegame/world0.ksd;
+  started 22:17: hooks installed, pool 76 MiB, altar sizes x1.5 at 22:17:30 (memory search) before 'world loaded'
+  22:18:04, no dropped-chunk line; first save 22:19 world0.ksd 25,189,620 bytes (extended bases kept). Owner joined
+  22:25 (client 0.15.567, 43,458 chunks, 0 dropped); 22:31 "it looks right".
+- (old note) NOT YET: Stable, G-Portal (owner's word). Owner 21:32: the current G-Portal map can be dropped; put backup-5
   (claude_scratch\re\world0.ksd.backup-5, md5 db682a38) on G-Portal ONLY AFTER G-Portal runs 0.15.566+ (on 0.15.565
   the game trims bigger areas and the next save keeps that). Back up the G-Portal map first anyway.
 - Still off since the game update (EMF 0.6.19 signatures / FlameKit layouts, logged at start): hit rules (no shroud /
