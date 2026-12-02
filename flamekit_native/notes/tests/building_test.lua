@@ -45,8 +45,11 @@ local W = { is_server = function() return true end, account = function(self, id)
 local B = require("features.building")
 B.setup(kit)
 local st = B._state(W, "0xa1", 1, nil)
-check(st.freebuild == true and store.building and store.building.freebuild["0xa1"] == true, "Free build copied from experimental.json")
+check(st.freebuild == nil and store.building and next(store.building.freebuild) == nil, "(0.15.566) Free build starts off at each load (not copied)")
 check(B._state(W, "0xb2", 2, nil).freebuild == nil, "a player without it: off")
+B._handle(W, "0xa1", 1, { op = "set", key = "freebuild", on = true })  -- (0.15.566) switched on by hand after the load
+check(B._state(W, "0xa1", 1, nil).freebuild == true, "player 1 switched it on")
+for k in pairs(announced) do announced[k] = nil end
 for _ = 1, 30 do B.tick(W) end
 check(files["free_build_server.txt"] == "1\n", "the server's list: player 1 only")
 check(files["altar_size_server.txt"] == "1.5\n", "bigger altar areas on by default")
@@ -88,6 +91,8 @@ check(files["free_build_spots.txt"] == "", "the spots file empty again")
 
 for i = 1, 100 do store.free_build_spots[i .. ",0,0"] = { i * 32 + 16, 16, 16 } end
 B._reset() store.free_build_spots = store.free_build_spots
+B._handle(W, "0xa1", 1, { op = "set", key = "freebuild", on = true })  -- (0.15.566) a reload starts with Free build off
+B._handle(W, "0xb2", 2, { op = "set", key = "freebuild", on = true })
 B._on_place(W, { ownerId = 1, position = { x = 5000, y = 50, z = 5000 } })
 n = 0 for _ in pairs(store.free_build_spots) do n = n + 1 end
 check(n == 100 and B._state(W, "0xa1", 1, nil).note:find("limit of 100"), "at 100 spots: not kept, the player told")

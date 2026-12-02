@@ -107,20 +107,17 @@ end
 local function saved()
   if S.saved then return S.saved end
   local ok, t = pcall(kit.store.load, "building", nil)
+  -- (0.15.566, owner 2026-12-01 21:58 "free build needs to be default off every time the mod loads. I don't want to
+  -- encourage users to have that on until its tested more") every player's Free build starts OFF at each load: the saved
+  -- switches are not read back (each player switches it on again in the Building tab when wanted)
   if ok and type(t) == "table" then
-    S.saved = type(t.freebuild) == "table" and t.freebuild or {}
+    S.saved = {}
     S.altars = type(t.altars) == "table" and t.altars or {}
     S.unlimited = type(t.unlimited) == "table" and t.unlimited or {}
     return S.saved
   end
-  S.saved, S.altars, S.unlimited = {}, {}, {}
-  local okx, x = pcall(kit.store.load, "experimental", {})
-  local n = 0
-  for account, set in pairs(okx and type(x) == "table" and x or {}) do
-    if type(set) == "table" and set.freebuild == true then S.saved[account] = true n = n + 1 end
-  end
+  S.saved, S.altars, S.unlimited = {}, {}, {}  -- (0.15.566) Free build is not copied from experimental.json either
   pcall(kit.store.save, "building", { freebuild = S.saved, altars = S.altars, unlimited = S.unlimited })
-  emf.log(string.format("building: Free build switches copied from experimental.json: %d player(s)", n))
   return S.saved
 end
 
