@@ -18,6 +18,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   kInvTxDtor, kInvLookup / kInvSlotRemove (calls inside removeItems), kIterBegin, kIterNext; all found exactly once in
   BOTH exes (tools/gamedata/check_update.py: 0 not found). FIXED: kRayCast / kWalkSearch had offset 20 (the E8) instead
   of 21 (the rel32 after it: fk_sig reads the rel32 AT match + offset).
+- 16:59 owner "go ahead": DLL cf5cb2b3 installed on both (backups .5930_before_items_1700), restarted 16:59-17:01.
+  Server: "items: FlameKit's own put / take ON ... swap_equipment_set_actions (view 152 bytes; ItemRegistry +0x50,
+  Inventory +0x60, InventorySetup +0x70/+0x70, InventoryFull 144)" (= the offsets read from its code by hand);
+  "names: setString at +0x926e60", both companions' names registered.
+- Owner 17:02 "I don't have an E menu option on my monster companion": EMF "offer is off: the game's command-buffer
+  layout is not checked on this build" (also offer_remove; "prompt: E on 43512 could NOT be offered after 50 tries").
+  The PET's E works because it is the game's own (taming) offer. So the monster companion's E has been broken since
+  the update under EMF too -> PART 5: FlameKit's own offer (EMF adds InteractionOfferRuntime, ClientInteractionOffer,
+  CheckPlayerInRange through the game's command buffer = also EMF's change_component / add_component, all off).
 - PC build 17:58: BUILD OK, no new warnings, lua_host_test 163. DLL cf5cb2b33c44970199435c8e18289ce7 (has part 1 + the
   chest names + part 3). TEST: a companion's Inventory chest (its items come back in), Auto Junk List taking junk,
   chest overflow; the lines "items: FlameKit's own put / take ON", "items: ...'s view", "names: setString at".
