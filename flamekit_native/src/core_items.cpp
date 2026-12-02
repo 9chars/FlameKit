@@ -75,13 +75,17 @@ struct Fns {
     IterFn begin, next;
 } F;
 
-// the host program
-std::string g_prog;
-uint32_t g_view_size = 0;
-int g_off_items = -1, g_off_balancing = -1, g_off_setup_r = -1, g_off_setup_w = -1, g_off_inventory = -1, g_off_slotsel = -1,
-    g_off_itemstate = -1, g_off_owner = -1, g_off_empty = -1, g_off_full = -1;
+// a host program: its name, view size and where each accessor is in its view
+struct Host {
+    std::string prog;
+    uint32_t view_size = 0;
+    int items = -1, balancing = -1, setup_r = -1, setup_w = -1, inventory = -1, slotsel = -1, itemstate = -1, owner = -1, empty = -1, full = -1;
+    bool checked = false;  // its singletons were compared with the world's once
+    std::atomic<uint64_t> runs{0}, views{0};
+};
+Host g_hosts[3];
+int g_nhosts = 0;
 bool g_ok = false;
-bool g_checked = false;  // the singletons in the view were compared with the world's once
 std::atomic<bool> g_faulted{false};
 
 std::mutex g_mx;
@@ -151,7 +155,7 @@ int index_of(const std::vector<std::string>& v, const char* s) {
     return -1;
 }
 
-bool choose(const Image& im, const char* name, std::string* why) {
+bool choose(const Image& im, const char* name, Host& H, std::string* why) {
     const uintptr_t desc = find_descriptor(im, name);
     if (!desc) {
         *why = std::string(name) + ": no descriptor";
@@ -174,38 +178,40 @@ bool choose(const Image& im, const char* name, std::string* why) {
     const int start = static_cast<int>(size - tail * 8);
     auto at = [&](size_t list_start, int idx) { return idx < 0 ? -1 : start + static_cast<int>(8 * (list_start + idx)); };
     const size_t s_sr = 0, s_sw = sr.size(), s_tm = s_sw + sw.size(), s_or = s_tm + tm.size(), s_ow = s_or + orr.size(), s_ev = s_ow + ow.size();
-    g_off_items = at(s_sr, index_of(sr, "g38_items::ItemRegistry"));
-    g_off_balancing = at(s_sr, index_of(sr, "BalancingRegistry"));
-    g_off_setup_r = at(s_or, index_of(orr, "InventorySetup"));
-    g_off_setup_w = at(s_ow, index_of(ow, "InventorySetup"));
-    if (g_off_setup_r < 0) g_off_setup_r = g_off_setup_w;
-    g_off_inventory = at(s_ow, index_of(ow, "Inventory"));
-    g_off_slotsel = at(s_ow, index_of(ow, "SlotSelection"));
-    g_off_itemstate = at(s_ow, index_of(ow, "ItemState"));
-    g_off_owner = at(s_ow, index_of(ow, "OwnerRelationship"));
-    g_off_empty = at(s_ow, index_of(ow, "InventoryEmptyState"));
-    g_off_full = at(s_ev, index_of(ev, "InventoryFull"));
-    const int need[] = {g_off_items, g_off_balancing, g_off_setup_r, g_off_inventory, g_off_slotsel, g_off_itemstate, g_off_owner, g_off_empty};
+    H.items = at(s_sr, index_of(sr, "g38_items::ItemRegistry"));
+    H.balancing = at(s_sr, index_of(sr, "BalancingRegistry"));
+    H.setup_r = at(s_or, index_of(orr, "InventorySetup"));
+    H.setup_w = at(s_ow, index_of(ow, "InventorySetup"));
+    if (H.setup_r < 0) H.setup_r = H.setup_w;
+    H.inventory = at(s_ow, index_of(ow, "Inventory"));
+    H.slotsel = at(s_ow, index_of(ow, "SlotSelection"));
+    H.itemstate = at(s_ow, index_of(ow, "ItemState"));
+    H.owner = at(s_ow, index_of(ow, "OwnerRelationship"));
+    H.empty = at(s_ow, index_of(ow, "InventoryEmptyState"));
+    H.full = at(s_ev, index_of(ev, "InventoryFull"));
+    const int need[] = {H.items, H.balancing, H.setup_r, H.inventory, H.slotsel, H.itemstate, H.owner, H.empty};
     for (int o : need)
         if (o < 0) {
             *why = std::string(name) + ": it does not declare every component the transaction needs";
             return false;
         }
-    g_prog = name;
-    g_view_size = size;
+    H.prog = name;
+    H.view_size = size;
     return true;
 }
 
 // ---- running the requests (SEH: a fault turns the feature off, nothing else) ----
 struct Setup { uint8_t b[0xf0]; };
 constexpr size_t kTxSize = 0x7400;  // the transaction (the game's own frames give it about 0x71e0 bytes)
-alignas(16) uint8_t g_tx[kTxSize];   // one at a time: only the host program's job runs these
+alignas(16) uint8_t g_tx[kTxSize];   // one at a time (g_tx_mx: two host programs may run on two threads)
+std::mutex g_tx_mx;
+std::atomic<int> g_log_first{0};
 
 // the iterator's first chunk into view (1: there is one, 0: none, -1: a fault)
-int iter_first(void* ctx, uint8_t* view) {
+int iter_first(void* ctx, uint8_t* view, uint32_t size) {
     __try {
-        F.begin(ctx, view, g_view_size);
-        return F.next(ctx, view, g_view_size) ? 1 : 0;
+        F.begin(ctx, view, size);
+        return F.next(ctx, view, size) ? 1 : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return -1;
     }
@@ -250,42 +256,47 @@ int run_one(const Request& r, const Setup& s, uint32_t* done) {  // 0 ok, 1 a fa
     }
 }
 
-void post(void* ctx, void*) {
+// requests waiting since (GetTickCount64): one that waits more than 2 s is answered with 0 (EMF: "0 when ... the
+// core's emf_inventory program has not run in that world for 2 s")
+std::deque<uint64_t> g_queued_at;
+std::atomic<uint64_t> g_last_said{0};
+
+void post(void* ctx, void* user) {
+    Host& H = g_hosts[reinterpret_cast<uintptr_t>(user)];
+    ++H.runs;
     if (!g_ok || g_faulted.load()) return;
     std::vector<Request> todo;
+    {
+        std::lock_guard<std::mutex> l(g_mx);
+        if (g_queue.empty()) return;
+    }
+    alignas(16) uint8_t view[0x400];
+    std::memset(view, 0, sizeof view);
+    const int it = iter_first(ctx, view, H.view_size);
+    if (it < 0) {
+        g_faulted = true;
+        EMF_LOG(kMod, "items: the iterator of %s FAULTED: FlameKit's put / take are off until the game restarts", H.prog.c_str());
+        return;
+    }
+    if (it == 0) return;  // no entity of this program this step: another host program, or later
+    ++H.views;
     {
         std::lock_guard<std::mutex> l(g_mx);
         for (int i = 0; i < 32 && !g_queue.empty(); ++i) {
             todo.push_back(g_queue.front());
             g_queue.pop_front();
+            g_queued_at.pop_front();
         }
     }
-    if (todo.empty()) return;
-    alignas(16) uint8_t view[0x400];
-    std::memset(view, 0, sizeof view);
-    const int it = iter_first(ctx, view);
-    const bool have = it == 1;
-    if (it < 0) {
-        g_faulted = true;
-        EMF_LOG(kMod, "items: the iterator of %s FAULTED: FlameKit's put / take are off until the game restarts", g_prog.c_str());
-        std::lock_guard<std::mutex> l(g_mx);
-        for (const Request& r : todo) g_done.push_back({r.world, r.token, 0});
-        return;
-    }
-    if (!have) {  // no player in the world this step: later
-        std::lock_guard<std::mutex> l(g_mx);
-        for (auto it = todo.rbegin(); it != todo.rend(); ++it) g_queue.push_front(*it);
-        return;
-    }
     auto q = [&](int off) { uint64_t v = 0; if (off >= 0) std::memcpy(&v, view + off, 8); return v; };
-    if (!g_checked) {  // the view's singletons must be the world's own (else the layout is not what was found)
-        g_checked = true;
+    if (!H.checked) {  // the view's singletons must be the world's own (else the layout is not what was found)
+        H.checked = true;
         EmfWorld* w = static_cast<EmfWorld*>(todo[0].world);
         const uint64_t items = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "g38_items::ItemRegistry") : nullptr);
         const uint64_t bal = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "BalancingRegistry") : nullptr);
-        EMF_LOG(kMod, "items: %s's view (%u bytes): ItemRegistry %llx (world %llx), BalancingRegistry %llx (world %llx)", g_prog.c_str(), g_view_size,
-                (unsigned long long)q(g_off_items), (unsigned long long)items, (unsigned long long)q(g_off_balancing), (unsigned long long)bal);
-        if (!items || q(g_off_items) != items || q(g_off_balancing) != bal) {
+        EMF_LOG(kMod, "items: %s's view (%u bytes): ItemRegistry %llx (world %llx), BalancingRegistry %llx (world %llx)", H.prog.c_str(), H.view_size,
+                (unsigned long long)q(H.items), (unsigned long long)items, (unsigned long long)q(H.balancing), (unsigned long long)bal);
+        if (!items || q(H.items) != items || q(H.balancing) != bal) {
             g_faulted = true;
             EMF_LOG(kMod, "items: the view does NOT hold the world's registries where expected: FlameKit's put / take are off");
             std::lock_guard<std::mutex> l(g_mx);
@@ -295,19 +306,20 @@ void post(void* ctx, void*) {
     }
     Setup s{};
     auto put = [&](int at, uint64_t v) { std::memcpy(s.b + at, &v, 8); };
-    const uint16_t flags = g_off_full >= 0 ? 4 : 0;
+    const uint16_t flags = H.full >= 0 ? 4 : 0;
     std::memcpy(s.b, &flags, 2);
     put(0x08, q(0));
-    put(0x10, q(g_off_items));
-    put(0x18, q(g_off_balancing));
-    put(0x28, q(g_off_setup_r));
-    put(0x30, q(g_off_inventory));
-    put(0x38, q(g_off_slotsel));
-    put(0x40, q(g_off_itemstate));
-    put(0x48, q(g_off_owner));
-    put(0x50, q(g_off_setup_w));
-    put(0x58, q(g_off_empty));
-    put(0xa8, q(g_off_full));
+    put(0x10, q(H.items));
+    put(0x18, q(H.balancing));
+    put(0x28, q(H.setup_r));
+    put(0x30, q(H.inventory));
+    put(0x38, q(H.slotsel));
+    put(0x40, q(H.itemstate));
+    put(0x48, q(H.owner));
+    put(0x50, q(H.setup_w));
+    put(0x58, q(H.empty));
+    put(0xa8, q(H.full));
+    std::lock_guard<std::mutex> one(g_tx_mx);  // one transaction buffer
     for (const Request& r : todo) {
         uint32_t done = 0;
         if (run_one(r, s, &done) != 0) {
@@ -315,6 +327,9 @@ void post(void* ctx, void*) {
             EMF_LOG(kMod, "items: the game's inventory transaction FAULTED (%s %u x item %08x, entity %u): FlameKit's put / take are off "
                           "until the game restarts", r.take ? "take" : "put", r.count, r.item, r.entity);
         }
+        if (g_log_first.fetch_add(1) < 8)
+            EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: %u done", r.take ? "take" : "put", r.count, r.item, r.take ? "from" : "into",
+                    r.entity, H.prog.c_str(), done);
         std::lock_guard<std::mutex> l(g_mx);
         g_done.push_back({r.world, r.token, done});
         if (g_faulted.load()) break;
@@ -347,22 +362,33 @@ bool install() {
         return false;
     }
     const Image im = image();
-    std::string why1, why2;
-    if (!choose(im, "swap_equipment_set_actions", &why1) && !choose(im, "actor_pay_usage_cost", &why2)) {
-        EMF_LOG(kMod, "items: FlameKit's own put / take OFF: no host program (%s; %s)", why1.c_str(), why2.c_str());
-        return false;
+    std::string why;
+    for (const char* name : {"swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
+        Host& H = g_hosts[g_nhosts];
+        std::string w1;
+        if (!choose(im, name, H, &w1)) {
+            why += (why.empty() ? "" : "; ") + w1;
+            continue;
+        }
+        if (!emf::api() || !emf::api()->hook_program ||
+            !emf::api()->hook_program(name, nullptr, post, reinterpret_cast<void*>(static_cast<uintptr_t>(g_nhosts)))) {
+            why += (why.empty() ? "" : "; ") + std::string(name) + ": not hooked";
+            continue;
+        }
+        EMF_LOG(kMod, "items: host program %s (view %u bytes; ItemRegistry +0x%x, Inventory +0x%x, InventorySetup +0x%x/+0x%x, InventoryFull %d)",
+                name, H.view_size, H.items, H.inventory, H.setup_r, H.setup_w, H.full);
+        ++g_nhosts;
     }
-    if (!emf::api() || !emf::api()->hook_program || !emf::api()->hook_program(g_prog.c_str(), nullptr, post, nullptr)) {
-        EMF_LOG(kMod, "items: FlameKit's own put / take OFF: %s could not be hooked", g_prog.c_str());
+    if (!g_nhosts) {
+        EMF_LOG(kMod, "items: FlameKit's own put / take OFF: no host program (%s)", why.c_str());
         return false;
     }
     for (sig::Id id : {sig::kInvTxCtor, sig::kInvTxInit, sig::kInvAdd, sig::kInvRemove, sig::kInvCommit, sig::kInvRollback, sig::kInvTxDtor,
                        sig::kInvLookup, sig::kInvSlotRemove, sig::kIterBegin, sig::kIterNext})
         sig::note_used(id, true);
     g_ok = true;
-    EMF_LOG(kMod, "items: FlameKit's own put / take ON: the game's inventory transaction, run after the program %s (view %u bytes; "
-                  "ItemRegistry +0x%x, Inventory +0x%x, InventorySetup +0x%x/+0x%x, InventoryFull %d)", g_prog.c_str(), g_view_size, g_off_items,
-            g_off_inventory, g_off_setup_r, g_off_setup_w, g_off_full);
+    EMF_LOG(kMod, "items: FlameKit's own put / take ON: the game's inventory transaction, run after %d host program(s)%s%s", g_nhosts,
+            why.empty() ? "" : "; not: ", why.c_str());
     return true;
 }
 
@@ -373,6 +399,7 @@ bool queue(const Request& r) {
     std::lock_guard<std::mutex> l(g_mx);
     if (g_queue.size() >= 256) return false;
     g_queue.push_back(r);
+    g_queued_at.push_back(GetTickCount64());
     return true;
 }
 
@@ -380,6 +407,19 @@ void drain(void* world, const std::function<void(void*, uint64_t, uint32_t)>& fn
     std::vector<Done> now;
     {
         std::lock_guard<std::mutex> l(g_mx);
+        const uint64_t t = GetTickCount64();
+        while (!g_queue.empty() && t - g_queued_at.front() > 2000) {  // no host program ran with a view for 2 s
+            g_done.push_back({g_queue.front().world, g_queue.front().token, 0});
+            g_queue.pop_front();
+            g_queued_at.pop_front();
+            if (t - g_last_said.load() > 60000) {
+                g_last_said = t;
+                uint64_t runs = 0, views = 0;
+                for (int i = 0; i < g_nhosts; ++i) { runs += g_hosts[i].runs.load(); views += g_hosts[i].views.load(); }
+                EMF_LOG(kMod, "items: a request waited 2 s: answered 0 (the host programs ran %llu times, %llu with a view; said at most "
+                              "once a minute)", (unsigned long long)runs, (unsigned long long)views);
+            }
+        }
         for (auto it = g_done.begin(); it != g_done.end();) {
             if (it->world == world) {
                 now.push_back(*it);

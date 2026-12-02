@@ -27,6 +27,15 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   The PET's E works because it is the game's own (taming) offer. So the monster companion's E has been broken since
   the update under EMF too -> PART 5: FlameKit's own offer (EMF adds InteractionOfferRuntime, ClientInteractionOffer,
   CheckPlayerInRange through the game's command buffer = also EMF's change_component / add_component, all off).
+- Owner 17:03: the pet's chest has its name label (part of 7b works: also "chest ground: ... ground at 948.50": the
+  ray cast works) but NOT its items. The log has NO "items: ...'s view" line: the requests never ran. So
+  swap_equipment_set_actions' post ran without a view (IterNext false: it may iterate only players who swap) or not at
+  all; the Lua's put callback then never came (05_inventory.lua's c.busy stays true). FIX built 17:08 (NOT installed):
+  core_items.cpp now hooks THREE host programs (swap_equipment_set_actions, actor_pay_usage_cost,
+  interaction_loot_refill; each with its own view layout from its descriptor) and runs the queue in whichever has a
+  view first; a request waiting 2 s is answered 0 (as EMF) with a line "the host programs ran N times, M with a view"
+  (at most once a minute); the first 8 requests are logged with their result. DLL ab504498fea3527708f273a9afcf11e5.
+- Owner 17:05 "none of the teleport buttons work" (part 4, known).
 - PC build 17:58: BUILD OK, no new warnings, lua_host_test 163. DLL cf5cb2b33c44970199435c8e18289ce7 (has part 1 + the
   chest names + part 3). TEST: a companion's Inventory chest (its items come back in), Auto Junk List taking junk,
   chest overflow; the lines "items: FlameKit's own put / take ON", "items: ...'s view", "names: setString at".
