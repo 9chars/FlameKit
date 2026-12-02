@@ -65,6 +65,18 @@ static int fklua_rename(const char* from, const char* to) {
 #define rename fklua_rename
 #endif
 
+// Every Lua error is shown to the host as it is raised (fklua_note_throw, fk_lua_host.cpp): the errors a script's own
+// pcall catches never reach the host otherwise, and the first of each kind is logged once (what a feature silently
+// failed at). Lua's C++ default, with that call in front.
+struct lua_State;
+void fklua_note_throw(lua_State* L, int status, bool inner);
+// inner: a protected call inside another one catches it (a script's pcall); the host's own outermost call reports its
+// errors itself
+#define LUAI_THROW(L, c) (fklua_note_throw(L, (c)->status, (c)->previous != NULL), throw(c))
+#define LUAI_TRY(L, c, a) \
+    try { a } catch (...) { if ((c)->status == 0) (c)->status = -1; }
+#define luai_jmpbuf int
+
 #include "../third_party/lua-5.4.9/lapi.c"
 #include "../third_party/lua-5.4.9/lcode.c"
 #include "../third_party/lua-5.4.9/lctype.c"

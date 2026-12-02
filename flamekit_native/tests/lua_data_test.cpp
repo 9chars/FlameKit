@@ -335,7 +335,7 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
         std::map<std::string, int> seen;
         for (auto& l : fb.lines) {
             const bool err = l.find("ERROR") != std::string::npos || l.find("on_tick:") == 0 || l.find("not in FlameKit's Lua host yet") != std::string::npos ||
-                             l.find("stopped in") != std::string::npos;
+                             l.find("stopped in") != std::string::npos || l.find("a pcall caught") != std::string::npos;
             if (!err) continue;
             const std::string key = l.substr(0, l.find('\n')).substr(0, 220);
             if (seen[key]++ == 0) std::printf("    %s\n", key.c_str());

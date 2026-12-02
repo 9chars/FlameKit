@@ -6,8 +6,10 @@
 //   ./lua_host_test <a scratch folder> [<a COPY of the flamekit folder>]
 // The second argument: FlameKit's real main.lua is loaded once, to list the emf calls the host does not have yet.
 // Prints "LUA HOST TESTS: ALL PASSED" or the failures.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +19,7 @@
 #include <vector>
 
 #include "fk_lua_host.hpp"
+#include "game_types.hpp"
 
 #include "../third_party/lua-5.4.9/lua.h"
 
@@ -128,6 +131,59 @@ struct FakeBackend : fklua::Backend {
         a.has_name = true; a.name = "Wet";
         fklua::Buff b; b.type = 0x5555; b.entity = 7002; b.slot = 0; b.cleansed = true; b.level = 12;  // times not known yet
         *out = {b, a};
+    }
+    // items and changes to the world (fk_lua_world.cpp)
+    std::vector<std::string> calls;
+    std::map<uint64_t, fklua::ItemsRequest> waiting;  // put / take tokens the test answers with Host::items_done
+    uint32_t find_item(uintptr_t, const std::string& n) override { return n == "Torch" ? 0x1234u : n == "Wood" ? 0x55u : 0u; }
+    bool item_info(uintptr_t, uint32_t id, fklua::ItemInfo* out) override {
+        if (id != 0x1234u && id != 0x55u) return false;
+        out->id = id;
+        out->max_stack = id == 0x55u ? 5000 : 1;
+        out->name = id == 0x55u ? "Wood" : "Torch";
+        const uint8_t g[16] = {0x77, 0x27, 0x6d, 0xa5, 0xf1, 0xda, 0x64, 0x41, 0x90, 0xd4, 0xb7, 0xb1, 0x27, 0x49, 0xc7, 0x23};
+        std::memcpy(out->guid, g, 16);
+        return true;
+    }
+    bool item_name(uintptr_t, uint32_t id, bool game, std::string* out) override {
+        if (id != 0x1234u) return false;  // Wood: no game text (as on a dedicated server)
+        *out = game ? "Fackel" : "Torch light";
+        return true;
+    }
+    std::string language() override { return "de_de"; }
+    uint32_t spawn(uintptr_t w, const uint8_t* g, double x, double y, double z, const std::vector<fklua::SpawnPart>& parts) override {
+        char b[160];
+        std::snprintf(b, sizeof b, "spawn %zx %02x%02x%02x%02x %.1f %.1f %.1f %zu", static_cast<size_t>(w), g[0], g[1], g[2], g[3], x, y, z, parts.size());
+        std::string c = b;
+        for (const auto& p : parts) c += " " + std::to_string(p.hash) + ":" + std::to_string(p.bytes.size());
+        calls.push_back(c);
+        return w == 0x1000 ? 4242 : 0;
+    }
+    bool destroy(uintptr_t, uint32_t e) override { calls.push_back("destroy " + std::to_string(e)); return e == 4242; }
+    uint32_t give(uintptr_t, uint32_t p, uint32_t item, uint32_t n) override {
+        calls.push_back("give " + std::to_string(p) + " " + std::to_string(item) + " " + std::to_string(n));
+        return 777;
+    }
+    bool items_put(uintptr_t, const fklua::ItemsRequest& r, uint64_t t) override {
+        calls.push_back("put " + std::to_string(r.entity) + " " + std::to_string(r.item) + " " + std::to_string(r.count) + " " +
+                        std::to_string(r.level) + " " + std::to_string(r.rarity));
+        waiting[t] = r;
+        return true;
+    }
+    bool items_take(uintptr_t, const fklua::ItemsRequest& r, uint64_t t) override {
+        calls.push_back("take " + std::to_string(r.entity) + " " + std::to_string(r.item) + " " + std::to_string(r.count) + " " +
+                        std::to_string(r.slot) + " " + (r.exact ? "exact" : "any"));
+        waiting[t] = r;
+        return true;
+    }
+    bool tell(uintptr_t, uint32_t p, const std::string& text, bool system) override {
+        calls.push_back("tell " + std::to_string(p) + " " + text + (system ? " system" : ""));
+        return true;
+    }
+    bool time_of_day(uintptr_t, double* h) override { *h = 19.5; return true; }
+    bool attribute_add(uintptr_t, uint32_t e, uint32_t a, int32_t d) override {
+        calls.push_back("attr " + std::to_string(e) + " " + std::to_string(a) + " " + std::to_string(d));
+        return false;  // off on this game build (as EMF)
     }
     bool logged(const std::string& part) const {
         for (const auto& l : lines) if (l.find(part) != std::string::npos) return true;
@@ -289,7 +345,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     h.tick(0x3000);
     CHECK(eval(h, "r = tostring(#order)") == "0", "the prediction world gets no on_tick");
     CHECK(eval(h, "local ok, m = pcall(function() return last_world:permissions(1) end) r = m").find("world:permissions is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
-    CHECK(eval(h, "r = tostring(emf.spawn)") == "nil" && be.logged("emf.spawn is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
+    CHECK(eval(h, "r = tostring(emf.marker)") == "nil" && be.logged("emf.marker is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
 
     std::printf("-- the 250 ms stop, memory\n");
     be.quiet = true;
@@ -519,6 +575,99 @@ emf.on_hit(function(world, hit) got.allk = (got.allk or 0) + 1 end, {kinds = "al
           eval(h, "local ok, m = pcall(emf.on_hit, function() end, {kinds = 'lava'}) r = m").find("unknown kind 'lava'") != std::string::npos, "kinds: an empty list or an unknown name is an error");
 }
 
+static void test_world_calls(const fs::path& scratch) {
+    std::printf("-- items and changes to the world (item, spawn, give, put, take, tell, time_of_day, ...)\n");
+    const fs::path dir = scratch / "worldmod";
+    fs::remove_all(dir);
+    write(dir / "mod.json", R"({"id": "fk_test", "main": "main.lua"})");
+    write(dir / "main.lua", "got = {}\ntop_ok, top_err = pcall(emf.item, 'Torch')\n");
+    FakeBackend be;
+    be.quiet = true;
+    be.kinds = {{0x1000, 0}, {0x2000, 2}};
+    fklua::Options o;
+    o.mod_dir = dir.string();
+    fklua::Host h(be, o);
+    CHECK(h.load(), "the mod loads");
+    CHECK(eval(h, "r = tostring(top_ok) .. ' ' .. top_err").find("false emf.item needs a world: call it inside a callback") == 0,
+          "emf.item at the top of main.lua: lua.dll's error");
+    int step = 0;
+    auto in_tick = [&](const std::string& code) {  // runs `code` once, in the next server step
+        const std::string flag = "once" + std::to_string(++step);
+        eval(h, "emf.on_tick(function(world) if " + flag + " then " + flag + " = false " + code + " end end) " + flag + " = true");
+        h.tick(0x1000);
+    };
+    in_tick("got.i = emf.item('Torch') .. ' ' .. tostring(emf.item('Nope')) local i = emf.item_info(0x55) "
+            "got.info = i.id .. ' ' .. i.name .. ' ' .. i.max_stack .. ' ' .. i.guid .. ' ' .. tostring(emf.item_info(9))");
+    CHECK(eval(h, "r = got.i") == "4660 nil", "emf.item: the id, nil for an unknown name");
+    CHECK(eval(h, "r = got.info") == "85 Wood 5000 a56d2777-daf1-4164-90d4-b7b12749c723 nil", "emf.item_info: {id, name, max_stack, guid}");
+    in_tick("local a, b = emf.item_name(0x1234) local c, d = emf.item_name('Torch', 'game') local e, f = emf.item_name('Wood') "
+            "local g, k = emf.item_name(99) got.names = a .. tostring(b) .. c .. tostring(d) .. e .. tostring(f) .. tostring(g) .. tostring(k) "
+            "got.lang = emf.language() got.bad = select(2, pcall(emf.item_name, 1, 'x'))");
+    CHECK(eval(h, "r = got.names") == "Torch lighttrueFackeltrueWoodfalsenilfalse", "emf.item_name: name, true / debug name, false / nil, false");
+    CHECK(eval(h, "r = got.lang") == "de_de", "emf.language");
+    CHECK(eval(h, "r = got.bad").find("the second argument is \"game\" or nothing") != std::string::npos, "emf.item_name: a bad second argument");
+    // spawn, destroy, give
+    in_tick("got.s = emf.spawn(world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2.5, 3) "
+            "got.s2 = tostring(select(2, pcall(emf.spawn, world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, { Faction = { value = 7 } }, { yaw = 90 }))) "
+            "got.s3 = select(2, pcall(emf.spawn, world, 'not-a-guid', 1, 2, 3)) "
+            "got.s4 = select(2, pcall(emf.spawn, world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, { CurrentTransform = {} })) "
+            "got.s5 = select(2, pcall(emf.spawn, world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, { Vector3 = {} })) "
+            "got.s6 = select(2, pcall(emf.spawn, world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, { Faction = { nope = 1 } })) "
+            "got.d = tostring(emf.destroy(world, 4242)) .. tostring(emf.destroy(world, 5)) "
+            "got.g = emf.give(world, 1, 'Wood', 20) got.g2 = select(2, pcall(emf.give, world, 1, 'Nope', 1)) "
+            "got.g3 = select(2, pcall(emf.give, world, 1, 'Wood', 0))");
+    CHECK(eval(h, "r = got.s") == "4242" && !be.calls.empty() && be.calls[0] == "spawn 1000 77276da5 1.0 2.5 3.0 0",
+          "emf.spawn: the GUID in the game's layout, the id");
+    CHECK(eval(h, "r = got.s3").find("not-a-guid is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)") != std::string::npos, "emf.spawn: a bad GUID");
+    if (gt::init()) {  // the game's types (lua_data_test maps the exe; here only where they are there)
+        CHECK(eval(h, "r = got.s2") == "4242" && be.calls.size() >= 2 &&
+                  be.calls[1].find("spawn 1000 77276da5 1.0 2.0 3.0 1 " + std::to_string(gt::hash(gt::find("Faction"))) + ":") == 0,
+              "emf.spawn with a component (yaw not used yet)");
+        CHECK(eval(h, "r = got.s4").find("emf.spawn: x, y, z give CurrentTransform") != std::string::npos, "emf.spawn: CurrentTransform refused");
+        CHECK(eval(h, "r = got.s5").find("Vector3 is not a component") != std::string::npos, "emf.spawn: not a component");
+        CHECK(eval(h, "r = got.s6").find("has no field nope") != std::string::npos, "emf.spawn: an unknown field");
+        CHECK(be.logged("{yaw = ...} is not used yet"), "emf.spawn: yaw said once");
+    } else {
+        CHECK(eval(h, "r = got.s2").find("no type named Faction") != std::string::npos, "emf.spawn: components need the game's types");
+    }
+    CHECK(eval(h, "r = got.d") == "truefalse", "emf.destroy");
+    CHECK(eval(h, "r = got.g") == "777" && eval(h, "r = got.g2").find("no item named Nope") != std::string::npos &&
+          eval(h, "r = got.g3").find("the count is 1-65535") != std::string::npos, "emf.give: by name, errors");
+    // put, take and their answers
+    be.calls.clear();
+    in_tick("got.p = emf.put(world, 5, 'Wood', 10, function(w, added) got.added = added got.pw = w:is_server() end, { level = 30, rarity = 'epic' }) "
+            "got.t = emf.take(world, 5, 0x1234, 1, { slot = 99, exact = true }, function(w, taken) error('oops') end) "
+            "got.t2 = emf.take(world, 5, 0x55, 3) "
+            "got.e1 = select(2, pcall(emf.put, world, 5, 'Wood', 1, nil, { rarity = 'shiny' })) "
+            "got.e2 = select(2, pcall(emf.take, world, 5, 'Wood', 1, { exact = true }))");
+    CHECK(eval(h, "r = tostring(got.p) .. tostring(got.t) .. tostring(got.t2)") == "truetruetrue" && be.calls.size() == 3 &&
+          be.calls[0] == "put 5 85 10 30 3" && be.calls[1] == "take 5 4660 1 99 exact" && be.calls[2] == "take 5 85 3 0 any", "emf.put / emf.take: the requests");
+    CHECK(eval(h, "r = got.e1").find("rarity \"shiny\" is not common, uncommon, rare, epic or legendary (or 0-4)") != std::string::npos &&
+          eval(h, "r = got.e2").find("exact = true needs a slot") != std::string::npos, "put / take: lua.dll's errors");
+    std::vector<uint64_t> tokens;
+    for (auto& w : be.waiting) tokens.push_back(w.first);
+    be.calls.clear();
+    for (uint64_t t : tokens) h.items_done(0x1000, t, be.waiting[t].count);
+    CHECK(eval(h, "r = got.added .. tostring(got.pw)") == "10true", "the put's callback: fn(world, added)");
+    CHECK(be.calls.size() == 1 && be.calls[0] == "put 5 4660 1 0 -1" && be.logged("failed in its callback: put back into 5"),
+          "a take whose callback fails: the items go back");
+    // tell, time of day, attributes, damage, hit rules
+    in_tick("got.tell = tostring(emf.tell(world, 3, 'hi', { system = true })) got.tod = emf.time_of_day() .. ' ' .. emf.time_of_day(world) "
+            "got.aa = tostring(emf.attribute_add(world, 3, 'health', 5)) .. ' ' .. tostring(emf.attribute_add(world, 3, 'xp', 5)) "
+            "got.aerr = select(2, pcall(emf.attribute_add, world, 3, 'luck', 1)) "
+            "got.hr = tostring(emf.hit_rule({ cancel = true })) .. tostring(emf.hit_rule_remove(1))");
+    CHECK(eval(h, "r = got.tell") == "true" && std::find(be.calls.begin(), be.calls.end(), "tell 3 hi system") != be.calls.end(), "emf.tell");
+    CHECK(eval(h, "r = got.tod") == "19.5 19.5", "emf.time_of_day: the callback's world or the one given");
+    CHECK(eval(h, "local ok, m = pcall(emf.time_of_day) r = m").find("emf.time_of_day needs a world") != std::string::npos, "emf.time_of_day outside a callback");
+    CHECK(eval(h, "r = got.aa") == "false false" && std::find(be.calls.begin(), be.calls.end(), "attr 3 2394442133 5") != be.calls.end(),
+          "emf.attribute_add: the attribute id to the game");
+    CHECK(eval(h, "r = got.aerr").find("unknown attribute 'luck'") != std::string::npos, "emf.attribute_add: an unknown name");
+    CHECK(eval(h, "r = got.hr") == "nilfalse" && be.logged("emf.hit_rule: refused (nil)"), "emf.hit_rule: refused, said once");
+    // an error a script's pcall catches: logged once
+    in_tick("pcall(error, 'swallowed once') pcall(error, 'swallowed once')");
+    CHECK(be.count("a Lua error a pcall caught (each kind shown once): swallowed once") == 1, "an error a pcall caught: logged once");
+}
+
 static void smoke_flamekit(const fs::path& scratch, const fs::path& copy) {
     std::printf("-- FlameKit's own main.lua (a copy), to list what the host lacks\n");
     FakeBackend be;
@@ -600,6 +749,7 @@ int main(int argc, char** argv) {
     }
     test_mod(scratch);
     test_game(scratch);
+    test_world_calls(scratch);
     if (argc >= 3) smoke_flamekit(scratch, fs::absolute(argv[2]));
     std::printf("%d checks passed, %d failed\n", g_pass, g_fail);
     std::printf(g_fail ? "LUA HOST TESTS: FAILED\n" : "LUA HOST TESTS: ALL PASSED\n");

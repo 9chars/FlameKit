@@ -48,4 +48,5 @@ bool field_at(Type t, uint32_t i, const char** name, size_t* len, uint32_t* offs
 // Whether t is (derived from) keen::ecs::Component / an event (keen::ecs::Event or GameEvent)
 bool is_component(Type t);
 bool is_event(Type t);
+bool groups();  // whether the registry's "ecs.component" / "ecs.event" groups were found (else: by inheritance)
 }  // namespace gt

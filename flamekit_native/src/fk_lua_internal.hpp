@@ -74,6 +74,16 @@ struct Host::Impl {
     std::string data_text;
     uint64_t data_gen = 0;
 
+    // the world of the callback running now (tick, command, message, event, ...): emf.item, emf.time_of_day and the
+    // other calls that "need a world" without taking one use it (lua.md: "inside callbacks only")
+    uintptr_t cur_world = 0;
+    // fk_lua_world.cpp: emf.put / emf.take waiting for the game's answer (Host::items_done), by token
+    struct Pending { int fn = LUA_NOREF; bool take = false; uint32_t entity = 0, item = 0, count = 0, session = 0; };
+    std::map<uint64_t, Pending> pending;
+    uint64_t next_token = 0;
+    // errors the scripts raised (fklua_note_throw): the first of each kind is logged once, at most 40
+    std::unordered_map<std::string, bool> traced;
+
     struct Seen { double at = -1e18; unsigned skipped = 0; };
     std::unordered_map<std::string, Seen> errors;   // the same error again within a minute: counted, not logged
     std::unordered_map<std::string, bool> missing;  // emf.X / world:X not in this host yet: logged once
@@ -116,8 +126,18 @@ struct Host::Impl {
     uint32_t key_of(const std::string& name);   // a keybind setting's key (the player's choice now) or a key name
 };
 
+// sets the callback's world for its duration (Impl::cur_world), inside the host's lock
+struct WorldScope {
+    Host::Impl& I;
+    uintptr_t prev;
+    WorldScope(Host::Impl& i, uintptr_t w) : I(i), prev(i.cur_world) { I.cur_world = w; }
+    ~WorldScope() { I.cur_world = prev; }
+};
+
 // fk_lua_host.cpp
 void push_world(lua_State* L, uintptr_t world);           // the one userdata of that world handle
+uintptr_t opt_world(lua_State* L, int idx);               // a world argument (0 for nil / none); else EMF's error
+uintptr_t need_world(lua_State* L, const char* what);     // the callback's world, or "<what> needs a world: ..."
 void note_missing(Host::Impl* I, const std::string& what);  // a line in the log, once per text
 // fk_lua_game.cpp: puts the game's emf calls into the table on the top of the stack (emf), and the lists they use
 void open_game(lua_State* L);
@@ -126,6 +146,12 @@ void open_game(lua_State* L);
 void open_data(lua_State* L);
 void open_world_data(lua_State* L);
 void open_world_game(lua_State* L);  // fk_lua_game.cpp: world:name, world:character_name into the world methods
+// fk_lua_world.cpp: items (item, item_info, item_name, language), spawn, destroy, give, put, take, tell, time_of_day,
+// attribute_add, damage, hit_rule (refused) into emf
+void open_world_calls(lua_State* L);
+// fk_lua_data.cpp: a spawn's components {Name = {field = value}} at idx as the game's bytes (EMF's rules and texts);
+// raises the error
+void spawn_parts(lua_State* L, int idx, std::vector<SpawnPart>* out);
 // "0x" + 16 hex digits, as EMF gives an account
 std::string account_text(uint64_t account);
 

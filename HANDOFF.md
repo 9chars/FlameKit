@@ -2,7 +2,52 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 14:40 FIRST TEST WITH "on lua_host" (newest; read first. LOCAL SERVER AND GAME RUN FLAMEKIT'S OWN LUA HOST NOW)
+## 2026-12-02 15:00 EMF REPLACEMENT, PHASE 2 STEP 6: FIXES FROM THE FIRST LIVE TEST (newest; read first. BUILT, NOT INSTALLED)
+- Owner's reports 14:43-14:49 with "on lua_host" on: (1) the Auto Junk List shows nothing from the bag or the junk list;
+  (2) the party list has no health and no level (buffs and the name are there); (3) /flamekit.junk list answers with
+  "[EMF]" in front; (4) P (call a companion) says it spawned one, none appeared; (5) the minimap lacks the altar names
+  in its icons; the FlameKit message window works, the minimap otherwise works.
+- Causes from the logs: (1) emf.item / item_info / item_name were missing (no names, no ids) and emf.take / give / put
+  too (junk never taken out); (4) emf.spawn missing ("companions: roster: ... could not be spawned (attempt to call a
+  nil value)"); (2) the server sent -1 for hp and level: emf.health / emf.attribute "level" got nothing from
+  NetworkHealth / NetworkLevel for player 1 (world:position of the same id worked); reason NOT known yet; (3) is EMF's:
+  replies to a chat command go through EMF's command_reply, which labels them "[EMF]" (reference.md v30) - unchanged;
+  (5) the altar names are drawn by the DLL (flamekit_native.cpp read_custom_names: the game's CustomPlayerStringsSystem,
+  which knows only names near the player), not by the Lua host - not looked at yet.
+  Also from the logs: "DynamicLocomotion / DynamicFallDamage is not a component" (fall guard, fast dive, super jump,
+  glider speed, updraft, glider climb) and emf.hit_rule missing; and 20-70 C++ exceptions a minute on the world step
+  thread = Lua errors that scripts' pcalls catch (Lua as C++).
+- New src/fk_lua_world.cpp: emf.item, item_info ({id, name, max_stack, guid}), item_name (name, true / debug name,
+  false / nil, false; "game"), language, spawn (GUID text in the game's layout; components {Name = {field = value}},
+  at most 15, not CurrentTransform; {yaw} not used yet: v47, said once), destroy, give, put (fn(world, added); {level,
+  rarity}), take (fn(world, taken); {slot, exact}; a callback that fails puts the items back), tell ({system}),
+  time_of_day ([world]), attribute_add (EMF_ATTR ids; off on this build in EMF), damage (same), hit_rule (nil, said once)
+  and hit_rule_remove (false). Texts from lua.dll's strings. Backend: core_lua.cpp on EMF's find_item, item_info,
+  item_name, game_language, spawn / spawn_ex, destroy, give_item, put_items_ex (put_items), take_items, chat_tell_ex,
+  emf::detail::time_of_day_with, attribute_add, damage. Host::items_done = the game's answer (token per request; a
+  session change: nothing done, lua.dll's line).
+- Impl::cur_world (WorldScope in tick, command, net_message, player_event, hit, chat, event, items_done): the calls that
+  "need a world" without one (item, item_info, item_name, time_of_day) use it; outside a callback lua.dll's error
+  "X needs a world: call it inside a callback (on_tick, an event, a command), not at the top of main.lua".
+- game_types.cpp: is_component / is_event from the registry's groups "ecs.component" / "ecs.event" (root = the
+  holder of {master list, count}; groups at +0x30) - found in both exes; plus the per-entity halves "keen::ecs::DynamicX"
+  of a component X (EMF's kDynamicComponents: no base type, not in the group). DynamicLocomotion, DynamicFallDamage,
+  DynamicAggro are components now; Vector3 is not. Inheritance stays the fallback when the groups are not found.
+- Health / level: read_component_u logs once per component and reason WHY it read nothing ("the game gave no X for
+  entity N (server world)" / size / not in the types). Fallbacks on the server world: emf.health from Health.dataStorage
+  (slot 0 now, slot 2 the maximum; said once with the first values), emf.attribute "level" from Level.dataStorage[0]
+  (as spawn_nodes.lua reads it; said once). CHECK these lines in the next test.
+- Lua errors a script's pcall catches: fk_lua_all.cpp defines LUAI_THROW to call fklua_note_throw first; an error
+  with an outer protected call (= a script's pcall) is logged once per kind, at most 40: "a Lua error a pcall caught
+  (each kind shown once): <msg>  [at file:line < ...]". The host's own call reports the rest as before.
+- Tests: lua_host_test 152/152 (container and PC; new test_world_calls: 18 checks); lua_data_test 57/57 on both exes
+  (it now also lists the caught errors of FlameKit's real Lua: only travel_hide.lua probes there).
+- PC build 14:58: BUILD OK, no new warnings, LUA HOST TESTS ALL PASSED. DLL out\ md5 6457a5ece63c61dde603971f51a0d61d.
+- NEXT: owner's OK to install it on server and game (restart both), then check: junk list names + taking junk, companion
+  spawn, party health/level lines, the "a Lua error a pcall caught" lines. Later: markers, find_wall, block_at,
+  break_blocks, path_*, enemy_*, offers, wheel, teleport (v47 / not wired), the altar names on the minimap.
+
+## 2026-12-02 14:40 FIRST TEST WITH "on lua_host" (read after step 6 above. LOCAL SERVER AND GAME RUN FLAMEKIT'S OWN LUA HOST NOW)
 - Owner 14:34 "go ahead". Helper serverstop 14:34:25 (world saved; the game was not running). Backups: server
   emf\config\flamekit_backup_before_luaon_1435\ (0001.txt, 0001.players.txt), emf\config\flamekit.ini.before_luaon_1435
   (server and game), flamekit_native.dll.1e4e_before_luaon_1435 and fk_switches.txt.before_luaon_1435 (both sides).

@@ -238,11 +238,73 @@ bool field_at(Type t, uint32_t i, const char** nm, size_t* len, uint32_t* offset
     }
     return false;
 }
+// The registry's groups (re_reflection.md): the root that holds the master list {Type** data; count} at +0x00 has its
+// groups at +0x30 ({Group* data; count}; a group is 0x20 bytes: name slice, {Type** data; count}). "ecs.component" is
+// every component the game knows and "ecs.event" every event, as EMF reads them. Inheritance is NOT enough: many
+// components have no base type in the reflection (DynamicLocomotion, DynamicFallDamage on 1313305).
+namespace {
+std::once_flag g_groups_once;
+std::unordered_set<uintptr_t> g_components, g_events;
+bool g_groups = false;
+void read_list(uintptr_t list, uint64_t n, std::unordered_set<uintptr_t>* out) {
+    if (!list || n == 0 || n > 200000 || !readable(list, n * 8)) return;
+    for (uint64_t k = 0; k < n; ++k)
+        if (looks_like_type(q(list + 8 * k))) out->insert(q(list + 8 * k));
+}
+void read_groups() {
+    if (!g_ok) return;
+    for (int s = 0; s < g_nsec && !g_groups; ++s) {
+        if (!g_secs[s].scan) continue;
+        const uint64_t* w = reinterpret_cast<const uint64_t*>(g_secs[s].lo);
+        const size_t n = (g_secs[s].hi - g_secs[s].lo) / 8;
+        for (size_t i = 0; i + 8 < n && !g_groups; ++i) {
+            if (w[i] != reinterpret_cast<uint64_t>(g_list) || w[i + 1] != g_count) continue;
+            const uintptr_t root = reinterpret_cast<uintptr_t>(&w[i]);
+            const uint64_t gp = q(root + 0x30), gn = q(root + 0x38);
+            if (!gn || gn > 64 || !readable(gp, gn * 0x20)) continue;
+            for (uint64_t k = 0; k < gn; ++k) {
+                uint64_t len = 0;
+                const char* nm = text(gp + 0x20 * k, &len);
+                if (!nm) continue;
+                const std::string name(nm, len);
+                if (name == "ecs.component") read_list(q(gp + 0x20 * k + 0x10), q(gp + 0x20 * k + 0x18), &g_components);
+                else if (name == "ecs.event") read_list(q(gp + 0x20 * k + 0x10), q(gp + 0x20 * k + 0x18), &g_events);
+            }
+            g_groups = !g_components.empty() && !g_events.empty();
+            if (!g_groups) {
+                g_components.clear();
+                g_events.clear();
+            }
+        }
+    }
+}
+}  // namespace
+bool groups() {
+    if (!init()) return false;
+    std::call_once(g_groups_once, read_groups);
+    return g_groups;
+}
 bool is_component(Type t) {
+    t = untypedef(t);
+    if (groups()) {
+        if (g_components.count(t)) return true;
+        // the per-entity half of a split component (DynamicX for component X; EMF's kDynamicComponents): not in the
+        // group, no base type, but the ECS stores it under its own hash
+        uint64_t n = 0;
+        const char* qn = looks_like_type(t) ? text(t + 0x20, &n) : nullptr;
+        static const char kPre[] = "keen::ecs::Dynamic";
+        const size_t pre = sizeof kPre - 1;
+        if (!qn || n <= pre || std::memcmp(qn, kPre, pre) != 0 || (u32(t + 0x4c) & 0xff) != 0x12) return false;
+        const std::string whole = "keen::ecs::" + std::string(qn + pre, n - pre);
+        const uintptr_t x = type_of(whole.c_str());
+        return x && g_components.count(x) != 0;
+    }
     static const char* const b[] = {"keen::ecs::Component"};
     return derives_from(t, b, 1);
 }
 bool is_event(Type t) {
+    t = untypedef(t);
+    if (groups()) return g_events.count(t) != 0;
     static const char* const b[] = {"keen::ecs::Event", "keen::ecs::GameEvent"};
     return derives_from(t, b, 2);
 }

@@ -371,6 +371,104 @@ public:
             out->push_back(b);
         }
     }
+    // ---- items and changes to the world (fk_lua_world.cpp) ----
+    uint32_t find_item(uintptr_t w, const std::string& name) override {
+        return FK_HAS(find_item) && w ? emf::api()->find_item(raw(w), name.c_str()) : 0;
+    }
+    bool item_info(uintptr_t w, uint32_t id, fklua::ItemInfo* out) override {
+        if (!FK_HAS(item_info) || !w) return false;
+        EmfItemInfo i{};
+        i.size = sizeof i;
+        if (!emf::api()->item_info(raw(w), id, &i)) return false;
+        out->id = i.item_id;
+        out->max_stack = i.max_stack;
+        std::memcpy(out->guid, i.guid, 16);
+        out->name.assign(i.name, strnlen(i.name, sizeof i.name));
+        return true;
+    }
+    bool item_name(uintptr_t w, uint32_t id, bool game, std::string* out) override {
+        if (!FK_HAS(item_name)) return false;
+        char buf[256] = {};
+        const uint32_t n = emf::api()->item_name(raw(w), id, game ? EMF_ITEM_NAME_GAME_TEXT : 0u, buf, sizeof buf);
+        if (n == 0) return false;
+        if (n < sizeof buf) {
+            out->assign(buf, n);
+            return true;
+        }
+        std::string big(n + 1, '\0');
+        emf::api()->item_name(raw(w), id, game ? EMF_ITEM_NAME_GAME_TEXT : 0u, big.data(), n + 1);
+        big.resize(n);
+        *out = std::move(big);
+        return true;
+    }
+    std::string language() override {
+        if (!FK_HAS(game_language)) return std::string();
+        char code[32] = {};
+        return emf::api()->game_language(code, sizeof code) ? std::string(code) : std::string();
+    }
+    uint32_t spawn(uintptr_t w, const uint8_t* guid, double x, double y, double z, const std::vector<fklua::SpawnPart>& parts) override {
+        if (!w) return 0;
+        if (parts.empty()) return FK_HAS(spawn) ? emf::api()->spawn(raw(w), guid, x, y, z) : 0;
+        if (!FK_HAS(spawn_ex)) return 0;
+        std::vector<EmfComponentInit> init;
+        for (const fklua::SpawnPart& p : parts) init.push_back(EmfComponentInit{p.hash, static_cast<uint32_t>(p.bytes.size()), p.bytes.data()});
+        return emf::api()->spawn_ex(raw(w), guid, x, y, z, init.data(), static_cast<uint32_t>(init.size()));
+    }
+    bool destroy(uintptr_t w, uint32_t entity) override { return FK_HAS(destroy) && w && emf::api()->destroy(raw(w), entity); }
+    uint32_t give(uintptr_t w, uint32_t player, uint32_t item, uint32_t count) override {
+        return FK_HAS(give_item) && w ? emf::api()->give_item(raw(w), player, item, count) : 0;
+    }
+    static void items_cb(EmfWorld* w, uint32_t, uint32_t, uint32_t, uint32_t done, void* user) {
+        if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), reinterpret_cast<uint64_t>(user), done);
+    }
+    static EmfItemsRequest request(const fklua::ItemsRequest& r, uint64_t token) {
+        EmfItemsRequest q{};
+        q.size = sizeof q;
+        q.entity = r.entity;
+        q.item = r.item;
+        q.count = r.count;
+        q.level = r.level;
+        if (r.rarity >= 0) {
+            q.rarity = static_cast<uint8_t>(r.rarity);
+            q.flags |= EMF_ITEMS_RARITY;
+        }
+        if (r.exact) q.flags |= EMF_ITEMS_EXACT_SLOT;
+        q.slot = r.slot;
+        q.cb = items_cb;
+        q.user = reinterpret_cast<void*>(token);
+        return q;
+    }
+    bool items_put(uintptr_t w, const fklua::ItemsRequest& r, uint64_t token) override {
+        if (!w) return false;
+        if (FK_HAS(put_items_ex)) {
+            const EmfItemsRequest q = request(r, token);
+            return emf::api()->put_items_ex(raw(w), &q);
+        }
+        return FK_HAS(put_items) && emf::api()->put_items(raw(w), r.entity, r.item, r.count, items_cb, reinterpret_cast<void*>(token));
+    }
+    bool items_take(uintptr_t w, const fklua::ItemsRequest& r, uint64_t token) override {
+        if (!w || !FK_HAS(take_items)) return false;
+        const EmfItemsRequest q = request(r, token);
+        return emf::api()->take_items(raw(w), &q);
+    }
+    bool tell(uintptr_t w, uint32_t player, const std::string& text, bool system) override {
+        if (!w) return false;
+        if (FK_HAS(chat_tell_ex)) return emf::api()->chat_tell_ex(raw(w), player, text.c_str(), system ? EMF_CHAT_SYSTEM : 0u);
+        return FK_HAS(chat_tell) && emf::api()->chat_tell(raw(w), player, text.c_str());
+    }
+    bool time_of_day(uintptr_t w, double* hours) override {
+        if (!w) return false;
+        const auto h = emf::detail::time_of_day_with(emf::api(), raw(w));
+        if (!h) return false;
+        *hours = *h;
+        return true;
+    }
+    bool attribute_add(uintptr_t w, uint32_t entity, uint32_t attr, int32_t delta) override {
+        return FK_HAS(attribute_add) && w && emf::api()->attribute_add(raw(w), entity, attr, delta);
+    }
+    bool damage(uintptr_t w, uint32_t attacker, uint32_t target, int32_t amount) override {
+        return FK_HAS(damage) && w && emf::api()->damage(raw(w), attacker, target, amount);
+    }
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);

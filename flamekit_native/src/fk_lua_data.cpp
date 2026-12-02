@@ -406,16 +406,49 @@ int w_account(lua_State* L) {  // a player entity's account, server world only
 // healthMax), NetworkStamina (stamina, staminaMax), NetworkLevel (level). Mana and XP have no replicated copy: their
 // slots in the attribute storage (Mana, Experience) are not known yet, so they read nil, as under EMF now.
 
-// an unsigned field (one level: "health") of a component of the entity; false if the entity has none
+// an unsigned field (one level: "health") of a component of the entity; false if the entity has none. Why not is
+// logged once per component and reason (the first live test, 14:46: the party list had no health and no level).
 bool read_component_u(lua_State* L, uintptr_t w, uint32_t id, const char* type, const char* field, uint64_t* out) {
+    Host::Impl* I = impl(L);
     const gt::Type t = gt::find(type);
     uint32_t off = 0;
     gt::Type ft = 0;
-    if (!t || !gt::member(t, field, std::strlen(field), &off, &ft)) return false;
+    if (!t || !gt::member(t, field, std::strlen(field), &off, &ft)) {
+        note_missing(I, std::string("health/attributes: ") + type + "." + field + " is not in this game's types");
+        return false;
+    }
     uint64_t size = 0;
-    const auto* p = static_cast<const uint8_t*>(impl(L)->be.component(w, gt::hash(t), id, &size));
-    if (!p || (size && size != gt::size(t))) return false;
+    const auto* p = static_cast<const uint8_t*>(I->be.component(w, gt::hash(t), id, &size));
+    if (!p) {
+        note_missing(I, std::string("health/attributes: the game gave no ") + type + " for entity " + std::to_string(id) + " (" +
+                            (I->be.world_kind(w) == 0 ? "server" : "client") + " world; said once per component)");
+        return false;
+    }
+    if (size && size != gt::size(t)) {
+        note_missing(I, std::string("health/attributes: ") + type + " has " + std::to_string(size) + " bytes in the game, not " +
+                            std::to_string(gt::size(t)));
+        return false;
+    }
     *out = read_unsigned(p + off, gt::size(gt::resolve(ft)));
+    return true;
+}
+// slot `i` of an attribute component's dataStorage (Health, Level, ...: the server's own copy); false if none
+bool read_storage(lua_State* L, uintptr_t w, uint32_t id, const char* type, uint32_t i, int64_t* out) {
+    Host::Impl* I = impl(L);
+    const gt::Type t = gt::find(type);
+    uint32_t off = 0;
+    gt::Type ft = 0;
+    if (!t || !gt::member(t, "dataStorage", 11, &off, &ft)) return false;
+    ft = gt::resolve(ft);
+    const gt::Type el = gt::resolve(gt::inner(ft));
+    const uint32_t es = gt::size(el);
+    if (gt::kind(ft) != gt::kStaticArray || i >= gt::elements(ft) || (es != 4 && es != 2 && es != 1)) return false;
+    uint64_t size = 0;
+    const auto* p = static_cast<const uint8_t*>(I->be.component(w, gt::hash(t), id, &size));
+    if (!p || (size && size != gt::size(t))) return false;
+    const uint8_t k = gt::kind(el);
+    const bool is_signed = k == 0x03 || k == 0x05 || k == 0x07 || k == 0x09;
+    *out = is_signed ? read_signed(p + off + i * es, es) : static_cast<int64_t>(read_unsigned(p + off + i * es, es));
     return true;
 }
 
@@ -423,14 +456,26 @@ int l_health(lua_State* L) {  // health(world, id): current, maximum; nil when t
     const uintptr_t w = world_of(L);
     const lua_Integer id = luaL_checkinteger(L, 2);
     uint64_t cur = 0, max = 0;
-    if (!read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "health", &cur) ||
-        !read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "healthMax", &max)) {
-        lua_pushnil(L);
-        return 1;
+    if (read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "health", &cur) &&
+        read_component_u(L, w, static_cast<uint32_t>(id), "keen::ecs::NetworkHealth", "healthMax", &max)) {
+        lua_pushinteger(L, static_cast<lua_Integer>(cur));
+        lua_pushinteger(L, static_cast<lua_Integer>(max));
+        return 2;
     }
-    lua_pushinteger(L, static_cast<lua_Integer>(cur));
-    lua_pushinteger(L, static_cast<lua_Integer>(max));
-    return 2;
+    // the server's own Health: slot 0 the current health (EMF's kill note: a mini-boss held 1498,0,1498,...), slot 2
+    // the maximum where it is set (not proven for players yet: logged once)
+    int64_t c = 0, m = 0;
+    if (impl(L)->be.world_kind(w) == 0 && read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 0, &c) &&
+        read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Health", 2, &m) && c >= 0 && m > 0 && m >= c) {
+        note_missing(impl(L), "emf.health: from the server's Health component (slot 0 now, slot 2 the maximum), "
+                              "NetworkHealth was not there (said once; first: entity " + std::to_string(id) + " " +
+                              std::to_string(c) + "/" + std::to_string(m) + ")");
+        lua_pushinteger(L, static_cast<lua_Integer>(c));
+        lua_pushinteger(L, static_cast<lua_Integer>(m));
+        return 2;
+    }
+    lua_pushnil(L);
+    return 1;
 }
 
 int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
@@ -461,6 +506,12 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
         if (!attr || std::strcmp(attr, s.name) != 0) continue;
         uint64_t v = 0;
         if (!read_component_u(L, w, static_cast<uint32_t>(id), s.type, s.field, &v)) {
+            int64_t lv = 0;  // the level: the server's own Level component (slot 0, as features/spawn_nodes.lua reads it)
+            if (std::strcmp(s.name, "level") == 0 && read_storage(L, w, static_cast<uint32_t>(id), "keen::ecs::Level", 0, &lv) && lv > 0) {
+                note_missing(I, "emf.attribute: the level from the server's Level component (NetworkLevel was not there; said once)");
+                lua_pushinteger(L, static_cast<lua_Integer>(lv));
+                return 1;
+            }
             lua_pushnil(L);
             return 1;
         }
@@ -704,6 +755,32 @@ int l_emit(lua_State* L) {  // emit(kind, name, fields)
 
 }  // namespace
 
+void spawn_parts(lua_State* L, int idx, std::vector<SpawnPart>* out) {  // emf.spawn's components (lua.dll's texts)
+    idx = lua_absindex(L, idx);
+    luaL_checktype(L, idx, LUA_TTABLE);
+    lua_pushnil(L);
+    while (lua_next(L, idx)) {
+        if (lua_type(L, -2) != LUA_TSTRING) luaL_error(L, "emf.spawn: the components' keys are component names");
+        const char* name = lua_tostring(L, -2);
+        const gt::Type t = component_type(L, -2);  // "no type named X" / "X is not a component"
+        if (type_name(t) == "CurrentTransform") luaL_error(L, "emf.spawn: x, y, z give CurrentTransform");
+        if (out->size() >= 15) luaL_error(L, "emf.spawn: at most 15 components");
+        if (!lua_istable(L, -1)) luaL_error(L, "emf.spawn: %s: give a table of its fields", name);
+        SpawnPart part;
+        part.hash = gt::hash(t);
+        part.bytes.assign(gt::size(t), '\0');
+        std::string mask(gt::size(t), '\0');
+        const Marks mk{reinterpret_cast<uint8_t*>(part.bytes.data()), reinterpret_cast<uint8_t*>(mask.data())};
+        const std::string e = fill(L, -1, mk.base, t, type_name(t), 0, mk);
+        if (!e.empty()) {
+            lua_pushlstring(L, e.data(), e.size());
+            lua_error(L);
+        }
+        out->push_back(std::move(part));
+        lua_pop(L, 1);
+    }
+}
+
 void open_data(lua_State* L) {  // emf is on the top of the stack
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, kEvents);
@@ -732,6 +809,7 @@ void Host::event(int id, uintptr_t world, const void* data, uint32_t size) {
     Impl& I = *impl_;
     if (!I.ok || !data) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     lua_State* L = I.L;
     lua_getfield(L, LUA_REGISTRYINDEX, kEvents);
     lua_rawgeti(L, -1, id);

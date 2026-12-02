@@ -1,0 +1,435 @@
+// fk_lua_world.cpp (2026-12-02, EMF replacement phase 2 step 6): the emf calls that look up items and change the world,
+// as EMF 0.6.19's docs/modding/lua.md gives them (texts from its lua.dll), each through the Backend (EMF's native
+// functions for now):
+//   emf.item(name) / emf.item_info(id) / emf.item_name(item [, "game"]) / emf.language()
+//   emf.spawn(world, guid, x, y, z [, components] [, {yaw = degrees}]) / emf.destroy(world, id)
+//   emf.give(world, player, item, count) / emf.put(world, entity, item, count [, fn] [, {level, rarity}])
+//   emf.take(world, entity, item, count [, fn] [, {slot, exact}])
+//   emf.tell(world, id, text [, {system = true}]) / emf.time_of_day([world])
+//   emf.attribute_add(world, id, attr, delta) / emf.damage(world, attacker, target, amount)
+//   emf.hit_rule{...} / emf.hit_rule_remove(id): refused for now (nil / false, said once), as EMF does on game builds
+//   where its hook before hits is off
+// First live test (2026-12-02 14:43-14:47): without these the Auto Junk List showed nothing (no item names) and junk
+// was never taken out, and companions were not spawned.
+#include <cmath>
+#include <cstring>
+
+#include "fk_lua_internal.hpp"
+
+namespace fklua {
+namespace {
+
+Host::Impl* impl(lua_State* L) { return Host::Impl::of(L); }
+
+// "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" -> 16 bytes in the game's (Windows) layout: the first three groups reversed
+bool parse_guid(const char* s, size_t n, uint8_t out[16]) {
+    if (n != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-') return false;
+    auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    uint8_t b[16];
+    size_t k = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (s[i] == '-') {
+            if (i != 8 && i != 13 && i != 18 && i != 23) return false;
+            continue;
+        }
+        const int hi = hex(s[i]), lo = i + 1 < n ? hex(s[i + 1]) : -1;
+        if (hi < 0 || lo < 0 || k >= 16) return false;
+        b[k++] = static_cast<uint8_t>(hi * 16 + lo);
+        ++i;
+    }
+    if (k != 16) return false;
+    const int groups[3][2] = {{0, 4}, {4, 6}, {6, 8}};
+    for (const auto& g : groups)
+        for (int a = g[0], z = g[1] - 1; a < z; ++a, --z) std::swap(b[a], b[z]);
+    std::memcpy(out, b, 16);
+    return true;
+}
+std::string guid_text(const uint8_t g[16]) {  // the inverse of parse_guid
+    uint8_t b[16];
+    std::memcpy(b, g, 16);
+    const int groups[3][2] = {{0, 4}, {4, 6}, {6, 8}};
+    for (const auto& gr : groups)
+        for (int a = gr[0], z = gr[1] - 1; a < z; ++a, --z) std::swap(b[a], b[z]);
+    static const char* hex = "0123456789abcdef";
+    std::string s;
+    for (int i = 0; i < 16; ++i) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) s += '-';
+        s += hex[b[i] >> 4];
+        s += hex[b[i] & 15];
+    }
+    return s;
+}
+
+uint32_t check_entity(lua_State* L, int idx) {
+    const lua_Integer v = luaL_checkinteger(L, idx);
+    if (v < 0 || v > 0xffffffffll) luaL_argerror(L, idx, "not an entity id");
+    return static_cast<uint32_t>(v);
+}
+double check_metres(lua_State* L, int idx) {
+    const double v = luaL_checknumber(L, idx);
+    if (!std::isfinite(v)) luaL_argerror(L, idx, "not a number");
+    return v;
+}
+
+// an item argument: an id (a number) or a debug name (looked up in `world`); "no item named X" for an unknown name
+uint32_t check_item(lua_State* L, int idx, uintptr_t world) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        const lua_Integer v = luaL_checkinteger(L, idx);
+        return static_cast<uint32_t>(v);
+    }
+    const char* name = luaL_checkstring(L, idx);
+    const uint32_t id = impl(L)->be.find_item(world, name);
+    if (!id) luaL_error(L, "no item named %s", name);
+    return id;
+}
+uint32_t check_count(lua_State* L, int idx) {
+    const lua_Integer n = luaL_checkinteger(L, idx);
+    if (n < 1 || n > 65535) luaL_error(L, "the count is 1-65535");
+    return static_cast<uint32_t>(n);
+}
+
+// ---- items (lua.md: "inside callbacks only (they need a world)") ----
+int l_item(lua_State* L) {  // item(name): its id, or nil
+    const char* name = luaL_checkstring(L, 1);
+    const uintptr_t w = need_world(L, "emf.item");
+    const uint32_t id = impl(L)->be.find_item(w, name);
+    if (id) lua_pushinteger(L, id);
+    else lua_pushnil(L);
+    return 1;
+}
+int l_item_info(lua_State* L) {  // item_info(id): {id, name, max_stack, guid}, or nil
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    const uintptr_t w = need_world(L, "emf.item_info");
+    ItemInfo info;
+    if (!impl(L)->be.item_info(w, static_cast<uint32_t>(id), &info)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 4);
+    lua_pushinteger(L, info.id ? info.id : static_cast<uint32_t>(id));
+    lua_setfield(L, -2, "id");
+    lua_pushlstring(L, info.name.data(), info.name.size());
+    lua_setfield(L, -2, "name");
+    lua_pushinteger(L, info.max_stack);
+    lua_setfield(L, -2, "max_stack");
+    const std::string g = guid_text(info.guid);
+    lua_pushlstring(L, g.data(), g.size());
+    lua_setfield(L, -2, "guid");
+    return 1;
+}
+int l_item_name(lua_State* L) {  // item_name(item [, "game"]): name, true / debug_name, false / nil, false
+    bool game = false;
+    if (!lua_isnoneornil(L, 2)) {
+        const char* opt = lua_tostring(L, 2);
+        if (!opt || std::strcmp(opt, "game") != 0) return luaL_error(L, "emf.item_name: the second argument is \"game\" or nothing");
+        game = true;
+    }
+    const uintptr_t w = need_world(L, "emf.item_name");
+    Host::Impl* I = impl(L);
+    uint32_t id = 0;
+    if (lua_type(L, 1) == LUA_TNUMBER) id = static_cast<uint32_t>(luaL_checkinteger(L, 1));
+    else id = I->be.find_item(w, luaL_checkstring(L, 1));
+    ItemInfo info;
+    if (!id || !I->be.item_info(w, id, &info)) {
+        lua_pushnil(L);
+        lua_pushboolean(L, 0);
+        return 2;
+    }
+    std::string name;
+    if (I->be.item_name(w, id, game, &name) && !name.empty()) {
+        lua_pushlstring(L, name.data(), name.size());
+        lua_pushboolean(L, 1);
+    } else {
+        lua_pushlstring(L, info.name.data(), info.name.size());
+        lua_pushboolean(L, 0);
+    }
+    return 2;
+}
+int l_language(lua_State* L) {  // language(): "en_us", ... or nil
+    const std::string code = impl(L)->be.language();
+    if (code.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, code.data(), code.size());
+    return 1;
+}
+
+// ---- spawn, destroy ----
+int l_spawn(lua_State* L) {  // spawn(world, guid, x, y, z [, components] [, {yaw = degrees}]): the id, or nil
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    size_t gl = 0;
+    const char* gs = luaL_checklstring(L, 2, &gl);
+    uint8_t guid[16];
+    if (!parse_guid(gs, gl, guid)) return luaL_error(L, "%s is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)", gs);
+    const double x = check_metres(L, 3), y = check_metres(L, 4), z = check_metres(L, 5);
+    std::vector<SpawnPart> parts;
+    int opts = 0;
+    if (lua_istable(L, 6)) {
+        // the 6th is the components, unless it is the options table ({yaw = ...}) given alone
+        lua_getfield(L, 6, "yaw");
+        const bool is_opts = !lua_isnil(L, -1) && lua_isnoneornil(L, 7);
+        lua_pop(L, 1);
+        if (is_opts) opts = 6;
+        else spawn_parts(L, 6, &parts);
+    }
+    if (lua_istable(L, 7)) opts = 7;
+    Host::Impl* I = impl(L);
+    if (opts) {
+        lua_getfield(L, opts, "yaw");
+        if (!lua_isnil(L, -1))  // EMF API v47; this host is on EMF's v32 table: spawned unturned, as by an older core
+            note_missing(I, "emf.spawn: {yaw = ...} is not used yet in FlameKit's Lua host (spawned unturned, as an older EMF core does)");
+        lua_pop(L, 1);
+    }
+    const uint32_t id = I->be.spawn(w, guid, x, y, z, parts);
+    if (id) lua_pushinteger(L, id);
+    else lua_pushnil(L);
+    return 1;
+}
+int l_destroy(lua_State* L) {  // destroy(world, id): true / false
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    lua_pushboolean(L, impl(L)->be.destroy(w, check_entity(L, 2)));
+    return 1;
+}
+
+// ---- give, put, take ----
+int l_give(lua_State* L) {  // give(world, player, item, count): the pickup's id, or nil
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t player = check_entity(L, 2);
+    const uint32_t item = check_item(L, 3, w);
+    const uint32_t count = check_count(L, 4);
+    const uint32_t id = impl(L)->be.give(w, player, item, count);
+    if (id) lua_pushinteger(L, id);
+    else lua_pushnil(L);
+    return 1;
+}
+
+int rarity_of(lua_State* L, int idx) {  // 0-4 or a name; lua.dll's texts
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        static const char* const names[] = {"common", "uncommon", "rare", "epic", "legendary"};
+        const char* s = lua_tostring(L, idx);
+        for (int i = 0; i < 5; ++i)
+            if (std::strcmp(s, names[i]) == 0) return i;
+        return luaL_error(L, "rarity \"%s\" is not common, uncommon, rare, epic or legendary (or 0-4)", s);
+    }
+    const lua_Integer r = luaL_checkinteger(L, idx);
+    if (r < 0 || r > 4) return luaL_error(L, "rarity %d is not 0-4 (common .. legendary)", static_cast<int>(r));
+    return static_cast<int>(r);
+}
+
+// put / take: (world, entity, item, count [, fn] [, opts]) with fn and opts in either order
+int items_call(lua_State* L, bool take) {
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    ItemsRequest r;
+    r.entity = check_entity(L, 2);
+    r.item = check_item(L, 3, w);
+    r.count = check_count(L, 4);
+    int fn = 0, opts = 0;
+    for (int i = 5; i <= 6; ++i) {
+        if (lua_isfunction(L, i) && !fn) fn = i;
+        else if (lua_istable(L, i) && !opts) opts = i;
+        else if (!lua_isnoneornil(L, i)) luaL_argerror(L, i, "a function or an options table");
+    }
+    if (opts && !take) {
+        lua_getfield(L, opts, "level");
+        if (!lua_isnil(L, -1)) {
+            const lua_Integer lv = luaL_checkinteger(L, -1);
+            if (lv < 0 || lv > 1000) return luaL_error(L, "level %d is not 0-1000", static_cast<int>(lv));
+            r.level = static_cast<uint32_t>(lv);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "rarity");
+        if (!lua_isnil(L, -1)) r.rarity = rarity_of(L, lua_gettop(L));
+        lua_pop(L, 1);
+    }
+    if (opts && take) {
+        lua_getfield(L, opts, "slot");
+        if (!lua_isnil(L, -1)) r.slot = static_cast<uint64_t>(luaL_checkinteger(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, opts, "exact");
+        r.exact = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+        if (r.exact && !r.slot) return luaL_error(L, "exact = true needs a slot");
+    }
+    Host::Impl* I = impl(L);
+    const uint64_t token = ++I->next_token;
+    Host::Impl::Pending p;
+    p.take = take;
+    p.entity = r.entity;
+    p.item = r.item;
+    p.count = r.count;
+    p.session = I->be.session();
+    if (fn) {
+        lua_pushvalue(L, fn);
+        p.fn = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
+    I->pending[token] = p;
+    const bool ok = take ? I->be.items_take(w, r, token) : I->be.items_put(w, r, token);
+    if (!ok) {  // refused (EMF logged why): no answer comes
+        const auto it = I->pending.find(token);
+        if (it != I->pending.end()) {
+            if (it->second.fn != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, it->second.fn);
+            I->pending.erase(it);
+        }
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
+int l_put(lua_State* L) { return items_call(L, false); }
+int l_take(lua_State* L) { return items_call(L, true); }
+
+// ---- chat, time ----
+int l_tell(lua_State* L) {  // tell(world, id, text [, {system = true}]): true when queued
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t id = check_entity(L, 2);
+    size_t n = 0;
+    const char* text = luaL_checklstring(L, 3, &n);
+    bool system = false;
+    if (lua_istable(L, 4)) {
+        lua_getfield(L, 4, "system");
+        system = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+    }
+    lua_pushboolean(L, impl(L)->be.tell(w, id, std::string(text, n), system));
+    return 1;
+}
+int l_time_of_day(lua_State* L) {  // time_of_day([world]): hours (19.5 = 19:30), or nil
+    uintptr_t w = opt_world(L, 1);
+    if (!w) w = need_world(L, "emf.time_of_day");
+    double h = 0;
+    if (impl(L)->be.time_of_day(w, &h)) lua_pushnumber(L, h);
+    else lua_pushnil(L);
+    return 1;
+}
+
+// ---- attributes, damage, hit rules ----
+int l_attribute_add(lua_State* L) {  // attribute_add(world, id, attr, delta): true / false
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t id = check_entity(L, 2);
+    uint32_t attr = 0;
+    if (lua_type(L, 3) == LUA_TSTRING) {
+        struct A { const char* name; uint32_t id; };
+        static const A kIds[] = {{"health", 0x8EB84995u}, {"max_health", 0xDC8358BEu}, {"stamina", 0x04B6AA8Bu},
+                                 {"max_stamina", 0xF443C410u}, {"mana", 0x6AA2574Eu}, {"max_mana", 0x17536777u}};
+        static const char* const kKnown[] = {"xp_pending", "xp", "xp_required", "level"};
+        const char* s = lua_tostring(L, 3);
+        for (const A& a : kIds)
+            if (std::strcmp(a.name, s) == 0) attr = a.id;
+        bool known = attr != 0;
+        for (const char* k : kKnown) known = known || std::strcmp(k, s) == 0;
+        if (!known)
+            return luaL_error(L, "unknown attribute '%s' (health, max_health, stamina, max_stamina, mana, max_mana, xp_pending, xp, "
+                                 "xp_required, level, or an attribute id)", s);
+        if (!attr) {
+            note_missing(impl(L), std::string("emf.attribute_add: '") + s + "' is not in FlameKit's Lua host yet (false)");
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+    } else {
+        attr = static_cast<uint32_t>(luaL_checkinteger(L, 3));
+    }
+    const lua_Integer d = luaL_checkinteger(L, 4);
+    if (d < INT32_MIN || d > INT32_MAX) return luaL_argerror(L, 4, "out of range");
+    lua_pushboolean(L, impl(L)->be.attribute_add(w, id, attr, static_cast<int32_t>(d)));
+    return 1;
+}
+int l_damage(lua_State* L) {  // damage(world, attacker, target, amount): true / false
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    const uint32_t a = check_entity(L, 2), t = check_entity(L, 3);
+    const lua_Integer n = luaL_checkinteger(L, 4);
+    if (n < 0 || n > INT32_MAX) return luaL_argerror(L, 4, "out of range");
+    lua_pushboolean(L, impl(L)->be.damage(w, a, t, static_cast<int32_t>(n)));
+    return 1;
+}
+int l_hit_rule(lua_State* L) {  // refused: nil (lua.md: "nil when refused (the log says why)")
+    luaL_checktype(L, 1, LUA_TTABLE);
+    note_missing(impl(L), "emf.hit_rule: refused (nil): hit rules are not in FlameKit's Lua host yet (EMF refuses them on this "
+                          "game build too: its hook before hits is off)");
+    lua_pushnil(L);
+    return 1;
+}
+int l_hit_rule_remove(lua_State* L) {  // only the script's own rules: none
+    luaL_checkany(L, 1);
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+}  // namespace
+
+void open_world_calls(lua_State* L) {  // emf is on the top of the stack
+    const luaL_Reg fns[] = {{"item", l_item},
+                            {"item_info", l_item_info},
+                            {"item_name", l_item_name},
+                            {"language", l_language},
+                            {"spawn", l_spawn},
+                            {"destroy", l_destroy},
+                            {"give", l_give},
+                            {"put", l_put},
+                            {"take", l_take},
+                            {"tell", l_tell},
+                            {"time_of_day", l_time_of_day},
+                            {"attribute_add", l_attribute_add},
+                            {"damage", l_damage},
+                            {"hit_rule", l_hit_rule},
+                            {"hit_rule_remove", l_hit_rule_remove},
+                            {nullptr, nullptr}};
+    luaL_setfuncs(L, fns, 0);
+}
+
+// The game's answer to a put or take (on the server world's thread, after its step). The world may have changed since
+// (a reload, another world): then nothing is done with it (lua.dll's rule: the old world's save decides). A take
+// whose callback fails gives the items back to the entity they came from.
+void Host::items_done(uintptr_t world, uint64_t token, uint32_t done) {
+    Impl& I = *impl_;
+    if (!I.ok) return;
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
+    const auto it = I.pending.find(token);
+    if (it == I.pending.end()) return;
+    const Impl::Pending p = it->second;
+    I.pending.erase(it);
+    lua_State* L = I.L;
+    char line[200];
+    if (p.session != I.be.session()) {
+        if (p.fn != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, p.fn);
+        if (p.take) std::snprintf(line, sizeof line, "a take of %u x item %08x from %u ended after the world changed: nothing done with it (the old world's save decides)", done, p.item, p.entity);
+        else std::snprintf(line, sizeof line, "a put into %u was answered after the world changed: nothing done with it", p.entity);
+        I.log(line);
+        return;
+    }
+    if (p.fn == LUA_NOREF) return;  // no callback: a take's items are gone, as asked
+    lua_rawgeti(L, LUA_REGISTRYINDEX, p.fn);
+    luaL_unref(L, LUA_REGISTRYINDEX, p.fn);
+    push_world(L, world);
+    lua_pushinteger(L, done);
+    const bool good = I.call(2, p.take ? "emf.take's callback" : "emf.put's callback");
+    if (!good && p.take && done) {  // the items it did not hand on go back
+        ItemsRequest back;
+        back.entity = p.entity;
+        back.item = p.item;
+        back.count = done;
+        const uint64_t t = ++I.next_token;
+        Impl::Pending b;
+        b.entity = p.entity;
+        b.item = p.item;
+        b.count = done;
+        b.session = p.session;
+        I.pending[t] = b;
+        const bool ok = I.be.items_put(world, back, t);
+        if (!ok) I.pending.erase(t);
+        std::snprintf(line, sizeof line, "a take of %u x item %08x from %u failed in its callback: %s into %u", done, p.item, p.entity,
+                      ok ? "put back" : "could NOT be put back", p.entity);
+        I.log(line);
+    }
+}
+
+}  // namespace fklua

@@ -54,6 +54,7 @@ static void dump(gt::Type t, int indent, int depth) {
 }
 int main(int argc, char** argv) {
     if (argc < 3 || !map_exe(argv[1])) { printf("usage / mapping failed\n"); return 1; }
+    printf("registry groups: %s\n", gt::groups() ? "found" : "not found (inheritance)");
     printf("types: %u\n", gt::init() ? gt::count() : 0);
     for (int a = 2; a < argc; ++a) {
         const gt::Type t = gt::find(argv[a]);

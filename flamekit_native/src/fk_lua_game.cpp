@@ -656,6 +656,7 @@ void Host::chat(uintptr_t world, uint64_t account, uint32_t entity, const std::s
     Impl& I = *impl_;
     if (!I.ok) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     lua_State* L = I.L;
     lua_getfield(L, LUA_REGISTRYINDEX, kChat);
     const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, -1));
@@ -750,6 +751,7 @@ void Host::command(int id, uintptr_t world, const std::vector<std::string>& args
     Impl& I = *impl_;
     if (!I.ok) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     lua_State* L = I.L;
     lua_getfield(L, LUA_REGISTRYINDEX, kCommands);
     lua_rawgeti(L, -1, id);
@@ -774,6 +776,7 @@ void Host::net_message(const std::string& channel, bool server_side, uintptr_t w
     Impl& I = *impl_;
     if (!I.ok) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     lua_State* L = I.L;
     lua_getfield(L, LUA_REGISTRYINDEX, kNet);
     lua_getfield(L, -1, channel.c_str());
@@ -806,6 +809,7 @@ void Host::player_event(uintptr_t world, const PlayerEvent& e) {
     const char* list = e.kind == PlayerEvent::Joined ? kJoined : e.kind == PlayerEvent::Left ? kLeft : e.kind == PlayerEvent::Died ? kDied : nullptr;
     if (!list) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     // world:account (fk_lua_data.cpp): the player entities' accounts, from these events, per session
     if (I.accounts_session != I.be.session()) {
         I.accounts.clear();
@@ -834,6 +838,7 @@ void Host::hit(uintptr_t world, const Hit& h) {
     Impl& I = *impl_;
     if (!I.ok) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
     lua_State* L = I.L;
     const lua_Integer bit = lua_Integer{1} << (h.kind < 5 ? h.kind : 0);
     lua_getfield(L, LUA_REGISTRYINDEX, kHits);

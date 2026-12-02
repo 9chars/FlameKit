@@ -315,6 +315,17 @@ int l_searcher(lua_State* L) {
 
 }  // namespace
 
+uintptr_t opt_world(lua_State* L, int idx) {
+    if (lua_isnoneornil(L, idx)) return 0;
+    return static_cast<WorldUd*>(luaL_checkudata(L, idx, kWorldMeta))->handle;
+}
+uintptr_t need_world(lua_State* L, const char* what) {  // lua.dll's text
+    Host::Impl* I = Host::Impl::of(L);
+    if (!I->cur_world)
+        luaL_error(L, "%s needs a world: call it inside a callback (on_tick, an event, a command), not at the top of main.lua", what);
+    return I->cur_world;
+}
+
 void note_missing(Host::Impl* I, const std::string& what) {
     if (I->missing.emplace(what, true).second) I->log(what);
 }
@@ -525,6 +536,7 @@ bool Host::Impl::open() {
     luaL_setfuncs(L, fns, 0);
     open_game(L);  // fk_lua_game.cpp: session, commands, emf.net, world and player data, player events, hits
     open_data(L);  // fk_lua_data.cpp: on_event, emits, emit
+    open_world_calls(L);  // fk_lua_world.cpp: items, spawn, destroy, give, put, take, tell, time_of_day, ...
     open_json(L);
     lua_setfield(L, -2, "json");
     lua_newtable(L);
@@ -616,6 +628,7 @@ void Host::tick(uintptr_t world) {
         lock.lock();
     }
     lua_State* L = I.L;
+    WorldScope scope(I, world);
     const double t0 = I.be.now_ms();
     if (kind == 0) I.world_data_step(world);  // on_world_data (lua.md "Saving data": on the server world's step)
 
@@ -684,3 +697,26 @@ bool Host::run(const std::string& code, std::string* error) {
 }
 
 }  // namespace fklua
+
+// fk_lua_all.cpp calls this as each Lua error is raised (before the throw): the first error of each kind is logged
+// once (at most 40 kinds), so what a script's own pcall swallows is seen (errors the host's own call catches are
+// reported by it anyway). The 250 ms stop, out-of-memory and
+// coroutine yields are left out.
+void fklua_note_throw(lua_State* L, int status, bool inner) {
+    if (status != LUA_ERRRUN || !inner) return;
+    fklua::Host::Impl* I = fklua::Host::Impl::of(L);
+    if (!I || I->traced.size() >= 40 || lua_gettop(L) < 1 || lua_type(L, -1) != LUA_TSTRING) return;
+    size_t len = 0;
+    const char* m = lua_tolstring(L, -1, &len);
+    std::string msg(m, len);
+    msg = msg.substr(0, msg.find('\n'));
+    if (msg.find(fklua::kStopText) != std::string::npos || !I->traced.emplace(msg, true).second) return;
+    std::string where;
+    lua_Debug ar;
+    for (int level = 0, n = 0; n < 4 && lua_getstack(L, level, &ar); ++level) {
+        if (!lua_getinfo(L, "Sl", &ar) || ar.currentline <= 0) continue;
+        where += (n++ ? " < " : "") + std::string(ar.short_src) + ":" + std::to_string(ar.currentline);
+    }
+    I->log("a Lua error a pcall caught (each kind shown once): " + msg + (where.empty() ? "" : "  [at " + where + "]"));
+}
+

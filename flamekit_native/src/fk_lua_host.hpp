@@ -94,6 +94,23 @@ struct Buff {  // EMF's EmfBuff (lua.md "Buffs": the list emf.buffs gives)
     std::string name;
 };
 
+struct ItemInfo {  // EMF's EmfItemInfo (lua.md emf.item_info: {id, name, max_stack, guid})
+    uint32_t id = 0;
+    uint16_t max_stack = 0;
+    uint8_t guid[16] = {};  // as the game stores it (Windows layout)
+    std::string name;       // the debug name
+};
+struct SpawnPart {  // one component given with a spawn: its hash and the game's bytes
+    uint32_t hash = 0;
+    std::string bytes;
+};
+struct ItemsRequest {  // EMF's EmfItemsRequest (put_items_ex / take_items)
+    uint32_t entity = 0, item = 0, count = 0, level = 0;
+    int rarity = -1;   // -1: the game's default
+    uint64_t slot = 0;
+    bool exact = false;
+};
+
 // What the host needs from the rest of FlameKit Native. Called with the host's lock held (one Lua call at a time).
 class Backend {
 public:
@@ -154,6 +171,25 @@ public:
     virtual bool buff_type(uintptr_t /*world*/, uint32_t /*id*/, BuffType* /*out*/) { return false; }
     virtual void buffs(uintptr_t /*world*/, uint32_t /*entity*/, std::vector<Buff>* /*out*/) {}
 
+    // ---- items and changes to the world (fk_lua_world.cpp) ----
+    virtual uint32_t find_item(uintptr_t /*world*/, const std::string& /*debug_name*/) { return 0; }
+    virtual bool item_info(uintptr_t /*world*/, uint32_t /*id*/, ItemInfo* /*out*/) { return false; }
+    // the name the game shows (game: the player's language always); false: none (the dedicated server, ...)
+    virtual bool item_name(uintptr_t /*world*/, uint32_t /*id*/, bool /*game*/, std::string* /*out*/) { return false; }
+    virtual std::string language() { return std::string(); }  // "en_us", ...; "" when not known
+    // a template at x, y, z (metres) with extra spawn components: the new entity id, 0 if refused (logged)
+    virtual uint32_t spawn(uintptr_t /*world*/, const uint8_t* /*guid16*/, double /*x*/, double /*y*/, double /*z*/,
+                           const std::vector<SpawnPart>& /*parts*/) { return 0; }
+    virtual bool destroy(uintptr_t /*world*/, uint32_t /*entity*/) { return false; }
+    virtual uint32_t give(uintptr_t /*world*/, uint32_t /*player*/, uint32_t /*item*/, uint32_t /*count*/) { return 0; }
+    // put items into / take them out of an inventory; the game's answer comes later as Host::items_done(world, token, n)
+    virtual bool items_put(uintptr_t /*world*/, const ItemsRequest& /*r*/, uint64_t /*token*/) { return false; }
+    virtual bool items_take(uintptr_t /*world*/, const ItemsRequest& /*r*/, uint64_t /*token*/) { return false; }
+    virtual bool tell(uintptr_t /*world*/, uint32_t /*player*/, const std::string& /*text*/, bool /*system*/) { return false; }
+    virtual bool time_of_day(uintptr_t /*world*/, double* /*hours*/) { return false; }
+    virtual bool attribute_add(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int32_t /*delta*/) { return false; }
+    virtual bool damage(uintptr_t /*world*/, uint32_t /*attacker*/, uint32_t /*target*/, int32_t /*amount*/) { return false; }
+
     // ---- the game's data (fk_lua_data.cpp: the decoder; types from the game's own reflection, game_types.cpp) ----
     // a component's data / its template half (hash: the type's FNV-1a-32 hash; size: the game's size), nullptr if none
     virtual void* component(uintptr_t /*world*/, uint32_t /*hash*/, uint32_t /*entity*/, uint64_t* /*size*/) { return nullptr; }
@@ -204,6 +240,8 @@ public:
     void hit(uintptr_t world, const Hit& h);
     void chat(uintptr_t world, uint64_t account, uint32_t entity, const std::string& text);
     void event(int id, uintptr_t world, const void* data, uint32_t size);
+    // the game's answer to an emf.put / emf.take (Backend::items_put / items_take): how many were put in / taken out
+    void items_done(uintptr_t world, uint64_t token, uint32_t done);
 
     // Tests: run a chunk in the mod's state; false and `error` when it fails.
     bool run(const std::string& code, std::string* error = nullptr);
