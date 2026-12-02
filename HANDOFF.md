@@ -77,6 +77,16 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   at the very end, 30 chunks at x 233-236 y 51-54 z 82-84 went into a second container, the same on server AND
   client. No difference between the big and the small bases at this layer: the scramble is further downstream
   (what the client builds from the stored cells), not in storage.
+  v4 (18:20, claude_scratch\re\flamekit_native_diag4_ce3c1010.dll): both sides search their writable memory for
+  the base's box. Server (3.6 GB, <1 min/pass): full 240 m box as f32 metres x11 (several lists of {base GUID, min,
+  max}) and as u32 units x2. Client (11.5 GB, ~5 min/pass): full 240 m box as f32 x6 (incl. {ebcd99fb GUID, min,
+  max}); NO 160 m box anywhere on either side. (The loose 'centre' pattern flooded the 3000-hit cap once the player
+  stood at the base; passes 2-5 are useless.) So the client knows the base as 240 m too.
+  NEW in 1313305 (string diff old/new exe, both sides): "Can not record Build Zone Changes (%,u). Scene Entities
+  will not be transferred" (server fn 0x140931670: compares old/new zone lists, entries 0x48 bytes with id at +0x40,
+  records changes into a grow-able 0x68-byte array at +0x100; client refs 0x140e98cd7/0x140e98e34), plus
+  DownloadBase_PrepareSave/SaveToSlot/WaitSaveFinished, baseSharingInfo, totalBaseReports, totalBaseVersions (a new
+  base sharing / download feature). The message is in no local log.
 
 ## MATERIAL LISTS, MATERIAL NUMBERS AND THEIR LIMITS (facts; read before adding blocks or materials)
 
