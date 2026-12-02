@@ -19,6 +19,12 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - RESULTS (coreshadow3 DLL cf4337c7, claude_scratch\re\, local server + client, 09:20): server worlds SAME (handle,
   kind, tick); singletons SAME ('CustomPlayerStringsSystem'); components via the game's own getComponent SAME, 11M+
   calls, 0 different. Client: not checked yet (it stayed at the main menu; owner asked 09:3x to join).
+- CLIENT RESULTS 09:26-09:28 (owner joined): worlds SAME, singleton BuildZoneSystem SAME, components 3M SAME, 0
+  different. Logged component samples were all null results: next build also counts non-null matches.
+- SCOPE (owner 09:34-09:36): copy EMF's interface first, then IMPROVE it part by part. Port ALL game-touching parts
+  (all 107 native functions, Lua functions, hooks, messages, UI, console) even if unused today. Leave out hot reload
+  and loading other mods: "there is ZERO reason to support other player mods ... I don't want to have to support
+  other users mod issues. Modders can continue to use EMF if they desire".
 - NEXT: client check; then shadows for for_each_entity, local_player, finding the worlds without EMF, settings, keys,
   console, write_memory, hook_program, own hook engine (sig::hook uses emf::hook_address today). Then phases 2-5 (doc).
 - RELEASE NOTE: the src folder now contains core_shadow.cpp (committed as test code, switches on). Before any release
