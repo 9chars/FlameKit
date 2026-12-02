@@ -588,6 +588,28 @@ void* find_simstep() {
     }
     return nullptr;
 }
+
+// ---- step 11 (12:52): THE BRIDGE TEST. EMF's Lua host (lua.dll) calls EMF's functions through EMF's own function table.
+// If that table is the one EMF gave FlameKit (EmfApi*), FlameKit can put its own working functions into it and the Lua
+// gets them at once. Test (core.bridge.test): EMF's local_player entry is swapped for a counting copy; FlameKit's own
+// code does not call it (it uses FlameKit's table), so every count is a call from someone else (lua.dll, EMF).
+const EmfApi* g_emf_table = nullptr;  // EMF's own table (what EMF handed to emf_mod_load)
+std::atomic<uint64_t> g_bridge_calls{0};
+uint32_t bridge_local_player() {
+    const uint64_t n = g_bridge_calls.fetch_add(1) + 1;
+    if (n == 1 || n == 10 || n == 1000 || n % 100000 == 0)
+        EMF_LOG(kMod, "bridge test: EMF's table entry local_player called %llu times by others (lua.dll / EMF)", (unsigned long long)n);
+    return g_emf.local_player();
+}
+bool bridge_swap(void* const* slot, void* fn) {
+    DWORD old = 0;
+    void* s = const_cast<void**>(slot);
+    if (!VirtualProtect(s, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    *static_cast<void**>(s) = fn;
+    DWORD tmp = 0;
+    VirtualProtect(s, sizeof(void*), old, &tmp);
+    return true;
+}
 }  // namespace
 
 bool fk_own_hook_program(const char* name, EmfProgramCallback pre, EmfProgramCallback post, void* user);  // core_programs.cpp
@@ -597,6 +619,7 @@ const EmfApi* fk_core_own_api(const EmfApi* api) {
     if (!api) return api;
     const size_t n = api->size < sizeof(EmfApi) ? api->size : sizeof(EmfApi);
     std::memcpy(&g_emf, api, n);  // (11:59) always: the shadows call EMF through it, also with core.api off (it faulted)
+    g_emf_table = api;
     if (fksw::off("core.api")) return api;
     std::memcpy(&g_own_api, api, n);
     return &g_own_api;
@@ -652,6 +675,14 @@ void fk_core_shadow_load() {
         EMF_LOG(kMod, "on_tick / run_on_world: %s", g_ticks_own ? "FlameKit's own" : "EMF's");
     }
     if (emf::api() != &g_own_api) return;  // the shadows below sit in FlameKit's own table
+    // (12:52) step 11: the bridge test (core.bridge.test)
+    if (g_emf_table && g_emf.local_player && !fksw::off("core.bridge.test")) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        VirtualQuery(g_emf_table, &mbi, sizeof mbi);
+        const bool sw = bridge_swap(reinterpret_cast<void* const*>(&g_emf_table->local_player), reinterpret_cast<void*>(&bridge_local_player));
+        EMF_LOG(kMod, "bridge test: EMF's table at %p (memory type 0x%lx, protect 0x%lx): local_player %s", static_cast<const void*>(g_emf_table),
+                mbi.Type, mbi.Protect, sw ? "swapped for FlameKit's counting copy" : "NOT swapped");
+    }
     // (12:40) step 10: FlameKit's own program hooks (core_programs.cpp; core.programs)
     if (!fksw::off("core.programs")) g_own_api.hook_program = fk_own_hook_program;
     EMF_LOG(kMod, "hook_program: %s", g_own_api.hook_program == fk_own_hook_program ? "FlameKit's own" : "EMF's");

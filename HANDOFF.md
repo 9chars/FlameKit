@@ -89,6 +89,25 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   fn with fk_hook, pre/post per slot (48 slots). Server 9 and client 11 programs at exactly EMF's addresses; a name
   not in this exe (client programs on the server) is accepted like EMF. BUG FIXED on the way: "off core.api" made
   flamekit_native's load fault (g_emf empty): g_emf is filled always now, and "off core.api" turns every new part off.
+- 12:44-13:00 DIRECTION (owner 12:49 "EMF doesn't even support the new version of Enshrouded so we wouldn't even be able
+  to fix all the bugs without a EMF replacement"; 12:39 players wait for the replacement + bug fixes; 12:38 NO release
+  of the pause fix on its own). Package installs ON for this account (owner 12:47): Lua 5.4.9 source in
+  flamekit_native/third_party/lua-5.4.9 (lua/lua tag v5.4.9 = the version in EMF's lua.dll; MIT).
+  BRIDGE PROVEN (12:52, core.bridge.test): EMF's lua.dll calls EMF's functions through EMF's own EmfApi table (the
+  pointer EMF hands to emf_mod_load; in emf_core.dll's read-only image: VirtualProtect, swap): FlameKit swapped
+  local_player for a counting copy and saw 1000+ calls from others within seconds. So a broken EMF function can be
+  replaced for FlameKit's Lua by swapping in FlameKit's own implementation.
+  BROKEN EMF PARTS on 1313305 (logs): hits before (ApplyHitToEntity) -> hit rules/immortal/fall/shroud/damage bonus;
+  attributes (AttrFind, AllocPendingHit) -> attribute_get/add, damage, health; teleport (command-buffer layout);
+  put_items (inventory transaction, ReadOther, IterBegin); path_find; item names (text pool); markers drawing (UI
+  scopes); on_save (save2WriteWorld) and save info; change_component; HUD editor. And world:get("PlayerInput"): EMF's
+  lua.dll has BUILT-IN layouts ("PlayerInput has 1480 bytes in the game, not 1472") -> fast dive, super jump, glider
+  keys. FIX THERE = FlameKit's own Lua host with world:get decoding by the game's reflection (game_types.cpp +
+  re_reflection.md kinds 0x01-0x1D; Field 0x30: name, Type*, offset).
+  PLAN (phase 2 now): FlameKit's own Lua host in flamekit_native (Lua 5.4.9 embedded), running FlameKit's Lua instead
+  of EMF's lua.dll. The emf table per EMF-0.6.19/docs/modding/lua.md (on the PC; ~70 functions FlameKit uses: list in
+  the doc artifact); each Lua function -> FlameKit native (own) or EMF's native EmfApi function (until replaced).
+  Then the broken parts one by one (own implementations), then the net channel and the loader (EMF removed).
 - LESSONS 09:42-09:48: (1) restart helper "stop" stops the HELPER itself (owner had to start restart_watch.cmd again);
   to stop the game use "serverstop", then "serverstart". (2) device_commit_files can write a STALE earlier copy when the
   same container file name is reused: the PC got the step-1 core_shadow.cpp and an old HANDOFF. Use a NEW staged file
