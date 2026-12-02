@@ -21,6 +21,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   game's own UI). Not done: a next task (use custom_blocks' kIcons for FlameKit items in the panel).
 - Built 15:49: DLL 7a39a5ccc39846c9d1f2b06d58cd09c5 (stamina bar, altar names, + everything of step 6d);
   party.lua 189e0c2a in the work folder only.
+- 15:51 owner "yes": DLL 7a39a5cc + party.lua 189e0c2a installed on both (backups .672a_before_stamina_1552,
+  party.lua.before_stamina_1552), restarted 15:52. Live: Stamina [592,0,592,2000,500,313,240,352] then 591, 590, ...
+  with slot 2 staying 592: stamina = slot 0 / slot 2 (slot 7 was wrong: the bar always read full). Fixed in
+  fk_lua_data.cpp; built 15:57 (NOT installed): DLL 7e5533ea998961dfb1b20628c3dc6674. No "CustomPlayerStringsSystem"
+  line in the client log: the names pool was found at +0x1e0 (or is still being looked for).
 
 ## 2026-12-02 15:12 STEP 6 INSTALLED AND TESTED (read after the section above)
 - Owner 15:01 "yes": serverstop 15:01:24 (world saved), DLL 6457a5ec installed on server and game (backups

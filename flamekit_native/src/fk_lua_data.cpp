@@ -545,11 +545,11 @@ int l_attribute(lua_State* L) {  // attribute(world, id, attr): host only
     if (attr) {
         // the server's own attribute storage (a player on 1313305 has no NetworkHealth / NetworkStamina): Health and
         // Stamina slot 0 now, slot 7 the maximum (Health at full: [2605,0,1400,1205,0,800,104,2605]); Mana slot 0 /
-        // slot 1 (at full: [483,483,80,800,500,0,420,63]). Stamina's and Mana's maximum slots are guesses: storage_pair
+        // slot 1 (at full: [483,483,80,800,500,0,420,63]). Stamina slot 0 / slot 2 (seen falling 592, 591, 590 with slot 2 at 592); Mana's maximum slot is a guess: storage_pair
         // logs the slots while they change
         struct St { const char* now; const char* max; const char* type; uint32_t cs, ms; };
         static const St kSt[] = {{"health", "max_health", "keen::ecs::Health", 0, 7},
-                                 {"stamina", "max_stamina", "keen::ecs::Stamina", 0, 7},
+                                 {"stamina", "max_stamina", "keen::ecs::Stamina", 0, 2},  // (15:54 live: [592,0,592,2000,...] falling 592, 591, ...)
                                  {"mana", "max_mana", "keen::ecs::Mana", 0, 1}};
         for (const St& st : kSt) {
             const bool is_max = std::strcmp(attr, st.max) == 0;
