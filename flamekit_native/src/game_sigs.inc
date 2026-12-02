@@ -111,6 +111,16 @@ FK_SIG(kIconNewEntry, kClient, "UI texture list: new entry",
 FK_SIG(kZoneStorage, kBoth, "spawn wrapper: entity storage place (read)", "48 83 EC 58 0F 10 02 8B 15 ?? ?? ?? ?? 33 C0 41 0F 10 08 48 81 C1 [C0 79 E1 00]", 22, false)
 FK_SIG(kZoneCounter, kBoth, "createEntity: counter place (read)", "B8 01 00 00 00 F0 41 0F C1 84 24 [98 04 00 00]", 11, false)
 FK_SIG(kAddZone, kBoth, "build zone (bigger altar areas)", "48 83 EC 78 8B 84 24 A8 00 00 00 4C", 0, false)
+// (0.15.566) the game's altar size function getBuildzoneSize (client 0x140eac420, server 0x140944e80 in 1313305): finds
+// the altar size list for bigger altar areas
+FK_SIG(kAltarSize, kBoth, "altar size function (bigger altar areas)",
+       "4C 8B 4A 20 4D 85 C9 74 ?? 41 8B 81 CC 01 00 00 45 0F B6 C0 4C 3B C0 73 ?? 49 81 C1 C8 01 00 00", 0, false)
+// (0.15.566) the map's chunk memory: the voxel container create (its pool size, param +0x38) and the chunk store's
+// find-or-make-slot step (gives up silently when the pool is full)
+FK_SIG(kVoxelCreate, kBoth, "voxel container create (map chunk memory)",
+       "48 89 5C 24 18 57 48 83 EC 60 48 8B D9 33 D2 48 8B 09 E8 ?? ?? ?? ?? 0F 10 43 18 41 B1 01 41 B8 00 02 00 00", 0, false)
+FK_SIG(kChunkSlot, kBoth, "voxel chunk slot (dropped-chunk watch)",
+       "48 89 5C 24 18 48 89 6C 24 20 56 41 54 41 56 48 83 EC 30 48 8B F2 4D 8B E0 49 8B D0 48 8B D9 E8", 0, false)
 FK_SIG(kZoneDiff, kBoth, "build zone diff (free build areas left out)",
        "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 70 45 33 C9 48 8D 71 10 4C 8B F1 45 8B F9 4C 39 89 E0", 0, false)
 FK_SIG(kGather, kBoth, "build zone gathering (free build areas left out)",

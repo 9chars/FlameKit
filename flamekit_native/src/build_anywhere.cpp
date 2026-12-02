@@ -209,12 +209,230 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
         if (std::fscanf(file, "%f", &v) == 1 && v >= 1.0f && v <= kMaxFactor) f = v;
         std::fclose(file);
     }
-    // (0.15.565, owner 2026-12-01 13:50) TURNED OFF FOR EVERYONE: since the game update of Dec 1, 2026 (build 1313305)
-    // bigger altar areas break placing blocks (the server rebuilds an edited base's 16 m chunk grid from the altar's
-    // original size, which no longer matches the bigger area). Whatever the file says, the factor stays 1 (no stretching).
-    f = 1.0f;
     const float old = g_factor.exchange(f);
     if (old != f) EMF_LOG(kMod, "bigger altar areas (%s): %s", side, f > 1.001f ? (f > 1.49f ? "on, 1.5x" : "on") : "off");
+}
+
+// (0.15.566) BIGGER ALTAR AREAS THROUGH THE GAME'S OWN ALTAR SIZE LIST (tested 2026-12-01 with the owner). On build 1313305 stretching
+// the box in addZone broke placing blocks: the game now sizes each base's stored build data from the altar's own size
+// (BaseIdComponent.buildZoneSize, 160 m), not from the zone, so zone (240 m) and base data (160 m) disagreed. Here the
+// game's own list is made bigger instead: BalancingTable.buildzoneSizesPerAltarLevel (float3 per altar level: 0, 40, 80,
+// 120, 160, 160 m in 1313305's data), found by its values in the process memory (a thread, from the start until found,
+// at most 180 s) and multiplied by the factor (orig * factor, so changing the factor never compounds). While the list
+// was found, addZone's box is left as the game makes it. "off ba.altar_table" in fk_switches.txt = the old stretching.
+constexpr float kAltarSizes[18] = {0, 0, 0, 40, 40, 40, 80, 80, 80, 120, 120, 120, 160, 160, 160, 160, 160, 160};
+std::mutex g_tab_mx;
+std::vector<float*> g_tabs;              // the copies found (written only under g_tab_mx)
+std::atomic<bool> g_tab_found{false};    // the list was found: addZone does not stretch
+std::atomic<bool> g_tab_mode{false};     // the test is on (not switched off)
+float g_tab_now = 1.0f;                  // the factor the copies hold (under g_tab_mx)
+
+// Scans one memory range for the list (4-byte steps); SEH because the game frees memory while it loads.
+size_t scan_range(const uint8_t* lo, const uint8_t* hi, float** out, size_t room) {
+    size_t n = 0;
+    __try {
+        const uint32_t k40 = 0x42200000u;  // 40.0f
+        for (const uint8_t* p = lo; p + sizeof kAltarSizes <= hi && n < room; p += 4) {
+            if (*reinterpret_cast<const uint32_t*>(p + 12) != k40) continue;
+            if (std::memcmp(p, kAltarSizes, sizeof kAltarSizes) == 0) out[n++] = reinterpret_cast<float*>(const_cast<uint8_t*>(p));
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return n;
+}
+
+// Finds the list's copies in readable memory that is not a module's (FlameKit's own kAltarSizes is in its module).
+std::vector<float*> find_altar_tables(bool mapped_too) {
+    std::vector<float*> found;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    auto* a = static_cast<uint8_t*>(si.lpMinimumApplicationAddress);
+    MEMORY_BASIC_INFORMATION mbi;
+    while (a < static_cast<uint8_t*>(si.lpMaximumApplicationAddress) && VirtualQuery(a, &mbi, sizeof mbi) == sizeof mbi) {
+        auto* next = static_cast<uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
+        const DWORD pr = mbi.Protect & 0xff;
+        const bool readable = pr == PAGE_READWRITE || pr == PAGE_READONLY || pr == PAGE_WRITECOPY ||
+                              pr == PAGE_EXECUTE_READWRITE || pr == PAGE_EXECUTE_READ;
+        // (2026-12-01 13:05) private memory first: the client's mapped resource file made one round take 156 s
+        if (mbi.State == MEM_COMMIT && readable && !(mbi.Protect & PAGE_GUARD) &&
+            (mbi.Type == MEM_PRIVATE || (mapped_too && mbi.Type == MEM_MAPPED))) {
+            float* hits[8];
+            const size_t n = scan_range(static_cast<uint8_t*>(mbi.BaseAddress), next, hits, 8);
+            for (size_t i = 0; i < n && found.size() < 8; ++i) found.push_back(hits[i]);
+        }
+        if (next <= a) break;
+        a = next;
+    }
+    return found;
+}
+
+// Writes orig * f into every copy found (VirtualProtect where a copy is read-only); logged when it changes.
+void apply_altar_table(float f) {
+    std::lock_guard<std::mutex> lk(g_tab_mx);
+    if (g_tabs.empty() || f == g_tab_now) return;
+    for (float* t : g_tabs) {
+        DWORD old = 0;
+        const bool prot = VirtualProtect(t, sizeof kAltarSizes, PAGE_READWRITE, &old) != 0;
+        for (int i = 0; i < 18; ++i) t[i] = kAltarSizes[i] * f;
+        if (prot) VirtualProtect(t, sizeof kAltarSizes, old, &old);
+    }
+    EMF_LOG(kMod, "bigger altar areas: the game's altar sizes are now x%.2f (level 4: %.0f m) in %zu copies", f,
+            double(160.0f * f), g_tabs.size());
+    g_tab_now = f;
+}
+
+void start_altar_table_search() {
+    g_tab_mode = !fksw::off("ba.altar_table");
+    if (!g_tab_mode.load()) {
+        EMF_LOG(kMod, "bigger altar areas: switched off (ba.altar_table): addZone stretches the box as before");
+        return;
+    }
+    // (0.15.566) the list is normally found by the hook on the game's altar size function (altar_size_detour) within a
+    // second; this memory search (as tested on 2026-12-01) only starts when that has not happened after 20 s
+    std::thread([] {
+        for (int i = 0; i < 200 && !g_tab_found.load(); ++i) Sleep(100);
+        if (g_tab_found.load()) return;
+        EMF_LOG(kMod, "bigger altar areas: the altar size function did not show the list in 20 s: searching the memory");
+        const DWORD t0 = GetTickCount();
+        for (int round = 0; GetTickCount() - t0 < 180000 && !g_tab_found.load(); ++round) {
+            const bool mapped_too = GetTickCount() - t0 > 60000;  // the mapped memory only after 60 s
+            std::vector<float*> f = find_altar_tables(mapped_too);
+            if (!f.empty()) {
+                {
+                    std::lock_guard<std::mutex> lk(g_tab_mx);
+                    g_tabs = f;
+                }
+                g_tab_found = true;
+                for (float* p : f) {
+                    MEMORY_BASIC_INFORMATION m{};
+                    VirtualQuery(p, &m, sizeof m);
+                    EMF_LOG(kMod, "bigger altar areas: found the game's altar sizes at %p (%s, protect 0x%lx; %u ms, round %d)", p,
+                            m.Type == MEM_PRIVATE ? "private" : m.Type == MEM_MAPPED ? "mapped" : "other", m.Protect,
+                            unsigned(GetTickCount() - t0), round);
+                }
+                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);
+                return;
+            }
+            Sleep(100);
+        }
+        EMF_LOG(kMod, "bigger altar areas: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
+    }).detach();
+}
+
+// (0.15.566) The game's altar size function getBuildzoneSize(out, ctx, level) (client 0x140eac420, server 0x140944e80 in
+// 1313305) reads the list from its balancing data: ctx+0x20 -> +0x1c8 (int32 offset to the float3 entries) and +0x1cc
+// (count). On each call the list's place is checked; a new one (the original sizes) is enlarged at once, before the
+// function reads it. The same list on every PC, without searching the memory.
+using AltarSizeFn = void* (*)(void* out, void* ctx, uint64_t level, void* a4);
+AltarSizeFn g_altar_size = nullptr;
+std::atomic<const void*> g_tab_seen{nullptr};
+static float* altar_list_of(void* ctx) {
+    __try {
+        const uint8_t* bal = *reinterpret_cast<uint8_t* const*>(static_cast<uint8_t*>(ctx) + 0x20);
+        if (!bal) return nullptr;
+        const uint8_t* rel = bal + 0x1c8;
+        const int32_t off = *reinterpret_cast<const int32_t*>(rel);
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(bal + 0x1cc);
+        if (off == 0 || count < 6) return nullptr;
+        return reinterpret_cast<float*>(const_cast<uint8_t*>(rel + off));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+void* altar_size_detour(void* out, void* ctx, uint64_t level, void* a4) {
+    if (ctx && g_tab_mode.load()) {
+        float* t = altar_list_of(ctx);
+        if (t && t != g_tab_seen.load()) {
+            g_tab_seen = t;
+            if (std::memcmp(t, kAltarSizes, sizeof kAltarSizes) == 0) {  // the game's own sizes: take this list
+                std::lock_guard<std::mutex> lk(g_tab_mx);
+                g_tabs = {t};
+                g_tab_now = 1.0f;
+                g_tab_found = true;
+                EMF_LOG(kMod, "bigger altar areas: the game's altar sizes found through its size function at %p", t);
+            }
+        }
+        if (g_tab_found.load()) apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);
+    }
+    return g_altar_size(out, ctx, level, a4);
+}
+
+// (0.15.566, owner 2026-12-01 "absolutely do #1 and #2") THE MAP'S CHUNK MEMORY. Since game build 1313305 a voxel chunk
+// node is 312 bytes (was 216) but its pool, the container's 'Terraforming' memory (container create: client
+// 0x1410d7dd0, server 0x14083ea50; param +0x38 = 0x2600000 = 38 MiB), stayed the same: about 35,000 chunk nodes fit,
+// then the game silently drops every further chunk (find-or-make-slot: client 0x1410e2a20, gives up = no node). Maps
+// with bigger altar areas need more (the owner's: 45,167): random parts of every base went missing, placed blocks
+// vanished (measured 2026-12-01 19:33: client 36,864 nodes, server 34,816 nodes and 64,633 dropped at load). FlameKit
+// gives the pool kPoolBytes (2x) and counts dropped chunks: fk_pool_status.txt (Lua folder) every 10 s, for the
+// Building tab and the admins' warning.
+constexpr uint64_t kPoolGame = 0x2600000, kPoolBytes = 0x4C00000;
+constexpr uint64_t kNodesAtGamePool = 34816;   // measured on the server (the client: 36,864) with the game's pool
+constexpr uint64_t kBlockBytes = 1024 * 312;   // one block of 1024 nodes
+std::atomic<uint64_t> g_pool_bytes{kPoolGame};
+using VoxelCreateFn = void* (*)(void*, void*, void*, void*);
+VoxelCreateFn g_voxel_create = nullptr;
+void* voxel_create_detour(void* p, void* a2, void* a3, void* a4) {
+    uint64_t* size = p ? reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(p) + 0x38) : nullptr;
+    const uint64_t before = size ? *size : 0;
+    if (size && before == kPoolGame) {
+        *size = kPoolBytes;
+        g_pool_bytes = kPoolBytes;
+    }
+    void* r = g_voxel_create(p, a2, a3, a4);
+    EMF_LOG(kMod, "map chunk memory: a voxel container got %llu MiB (the game's: %llu MiB)", (unsigned long long)((size ? *size : 0) >> 20),
+            (unsigned long long)(before >> 20));
+    return r;
+}
+using SlotFn = void* (*)(void*, void*, const uint64_t*);
+SlotFn g_slot = nullptr;
+std::atomic<uint64_t> g_dropped{0};
+struct NodeCount { std::atomic<void*> map{nullptr}; std::atomic<uint64_t> nodes{0}; };
+NodeCount g_node_counts[8];
+void* slot_detour(void* m, void* out, const uint64_t* key) {
+    void* r = g_slot(m, out, key);
+    if (!out) return r;
+    const uint8_t* o = static_cast<const uint8_t*>(out);
+    if (*reinterpret_cast<void* const*>(o) == nullptr) {
+        const uint64_t n = g_dropped.fetch_add(1) + 1;
+        if (n == 1 || n % 10000 == 0)
+            EMF_LOG(kMod, "map chunk memory: FULL, the game dropped a map chunk (%llu so far): parts of bases go missing; do not let the world save",
+                    (unsigned long long)n);
+    } else if (o[8]) {  // a new chunk: remember this map's node count
+        const uint64_t nodes = *reinterpret_cast<const uint64_t*>(static_cast<const uint8_t*>(m) + 0x88);
+        for (NodeCount& c : g_node_counts) {
+            void* cur = c.map.load();
+            if (cur == nullptr && c.map.compare_exchange_strong(cur, m)) cur = m;
+            if (cur == m) {
+                c.nodes = nodes;
+                break;
+            }
+        }
+    }
+    return r;
+}
+void start_pool_status() {
+    std::thread([] {
+        std::string last;
+        for (;;) {
+            Sleep(10000);
+            uint64_t nodes = 0;
+            for (const NodeCount& c : g_node_counts) nodes = (std::max)(nodes, c.nodes.load());
+            const uint64_t pool = g_pool_bytes.load();
+            const uint64_t limit = kNodesAtGamePool + (pool > kPoolGame ? (pool - kPoolGame) / kBlockBytes * 1024 : 0);
+            char line[160];
+            std::snprintf(line, sizeof line, "chunks %llu limit %llu dropped %llu pool_mib %llu\n", (unsigned long long)nodes,
+                          (unsigned long long)limit, (unsigned long long)g_dropped.load(), (unsigned long long)(pool >> 20));
+            if (line == last) continue;
+            last = line;
+            const std::wstring path = lua_file(L"fk_pool_status.txt");
+            if (FILE* f = _wfopen((path + L".tmp").c_str(), L"wb")) {
+                std::fputs(line, f);
+                std::fclose(f);
+                _wremove(path.c_str());
+                _wrename((path + L".tmp").c_str(), path.c_str());
+            }
+        }
+    }).detach();
 }
 
 using AddZoneFn = uint64_t (*)(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, int64_t* box, uint32_t entity,
@@ -586,7 +804,33 @@ void add_player_boxes(void* bzs, uint8_t flag, uint32_t altar_entity, bool from_
             }
         }
         if (inside && !also) continue;
-        const int64_t cx = cell_mid(p.x), cy = cell_mid(p.y), cz = cell_mid(p.z);
+        // (0.15.566, owner 2026-12-01 20:49 "use the old way, but it can't flood the server with too many messages", 21:30
+        // "ok lets try that") every move of the area is a "Build zones changed" resend to every player (two each). The area
+        // keeps its centre until the player is within kAimMargin m of its edge, and moves at most once every kAimMinMs
+        // (standing and building: no moves; gliding: at most about 20 a minute). Tested 21:01: 4 m steps 545 resends in 8
+        // minutes; the margin alone 129 in a session, nearly all while travelling.
+        int64_t cx = cell_mid(p.x), cy = cell_mid(p.y), cz = cell_mid(p.z);
+        {
+            constexpr double kAimMargin = 4.0;
+            constexpr DWORD kAimMinMs = 3000;
+            struct Keep { int64_t x, y, z, half; DWORD at; };
+            static std::mutex keep_mx;
+            static std::unordered_map<uint64_t, Keep> keep;  // (side, player) -> the area's centre
+            const int64_t reach = half - int64_t(kAimMargin * 4294967296.0);
+            const DWORD now = GetTickCount();
+            std::lock_guard<std::mutex> lk(keep_mx);
+            auto it = keep.find(side_bit | id);
+            const bool have = it != keep.end() && it->second.half == half;
+            const bool inside_keep = have && reach > 0 && std::llabs(p.x - it->second.x) <= reach && std::llabs(p.y - it->second.y) <= reach &&
+                              std::llabs(p.z - it->second.z) <= reach;
+            if (have && (inside_keep || now - it->second.at < kAimMinMs)) {
+                cx = it->second.x;
+                cy = it->second.y;
+                cz = it->second.z;
+            } else {
+                keep[side_bit | id] = {cx, cy, cz, half, now};
+            }
+        }
         int64_t b[6] = {cx - half, cy - half, cz - half, cx + half, cy + half, cz + half};
         uint8_t no_base[16] = {};
         uint32_t z_entity = 0;  // (0.15.470) the base data test (free_build_test_base.txt): none unless asked
@@ -824,6 +1068,15 @@ uint64_t add_zone_detour(void* bzs, uint8_t list, uint8_t flag, uint8_t owner, i
             g_list0_flag[bzs] = flag;
             EMF_LOG(kMod, "free build: the game adds altars to zone list %p with flag %u (entity %u)", bzs, flag, entity);
         }
+    }
+    if (g_tab_mode.load() && box && list == 0 && owner == 0) {  // (0.15.566) the game makes the bigger area itself (its size list): no stretching
+        static std::atomic<int> said{0};
+        if (said.fetch_add(1) < 20)
+            EMF_LOG(kMod, "bigger altar areas: zone of %u as the game made it: %.0f x %.0f x %.0f m (list %s)", entity,
+                    double(box[3] - box[0]) / 4294967296.0, double(box[4] - box[1]) / 4294967296.0,
+                    double(box[5] - box[2]) / 4294967296.0, g_tab_found.load() ? "found" : "not found yet");
+        altar_add(bzs, box);
+        return g_add_zone(bzs, list, flag, owner, box, entity, abandoned, base_id);
     }
     // (0.15.443) called with Free build off too: it starts each rebuild's altar list (then adds no boxes). (0.15.460)
     // Only when FlameKit's zones are not added right after the list is emptied (g_clear_path).
@@ -1696,7 +1949,17 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
-    EMF_LOG(kMod, "bigger altar areas: turned off for everyone since 0.15.565 (they break placing blocks on game build 1313305)");
+    start_altar_table_search();  // (0.15.566) the game's own altar size list (see kAltarSizes)
+    {
+        const bool as = g_tab_mode.load() && sig::hook(sig::kAltarSize, reinterpret_cast<void*>(&altar_size_detour), reinterpret_cast<void**>(&g_altar_size));
+        EMF_LOG(kMod, "bigger altar areas: hook on the game's altar size function %s", as ? "installed" : "NOT installed (the memory search finds the list)");
+    }
+    if (!fksw::off("ba.pool")) {  // (0.15.566) the map's chunk memory (see kPoolBytes)
+        const bool vc = sig::hook(sig::kVoxelCreate, reinterpret_cast<void*>(&voxel_create_detour), reinterpret_cast<void**>(&g_voxel_create));
+        const bool sl = sig::hook(sig::kChunkSlot, reinterpret_cast<void*>(&slot_detour), reinterpret_cast<void**>(&g_slot));
+        EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s", vc ? "on" : "NOT on (the game's 38 MiB)", sl ? "on" : "NOT on");
+        if (sl) start_pool_status();
+    }
     // (2026-12-01) each part can be switched off in fk_switches.txt: ba.addzone, ba.zones, ba.paths, ba.unpack, ba.programs,
     // ba.protect, ba.tick
     const bool al = !fksw::off("ba.addzone") && sig::hook(sig::kAddZone,
@@ -1704,7 +1967,10 @@ bool fk_build_anywhere_load(bool dedicated) {
     EMF_LOG(kMod, "free build and bigger altar areas (up to x%.1f, the world's option): hook on addZone %s", kMaxFactor,
             al ? "installed" : "NOT installed");
     {  // (0.15.563) the game's zone diff (see g_zone_diff)
-        const bool zd = !fksw::off("ba.zones") && sig::hook(sig::kZoneDiff,
+        // (0.15.566, owner 2026-12-01 20:49 "use the old way, but it can't flood the server") since game build 1313305 a
+        // Free build area that is kept out of what the server sends is refused (tested 20:24-20:31: blocks only went down
+        // with these hooks off). They stay off; the area moves less often instead (kAimMargin, kAimMinMs).
+        const bool zd = false && sig::hook(sig::kZoneDiff,
             reinterpret_cast<void*>(&zone_diff_detour), reinterpret_cast<void**>(&g_zone_diff));
         if (!zd) g_zone_diff = nullptr;
         const bool ga = zd && sig::hook(sig::kGather,
@@ -1819,12 +2085,14 @@ bool fk_build_anywhere_load(bool dedicated) {
                 read_list(L"free_build_server.txt", g_free_server, g_alt_server, "server");
                 read_spots("server");
                 read_factor(L"altar_size_server.txt", "server", kMaxFactor);
+                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);  // (0.15.566)
                 if (void* bzs = w.singleton("BuildZoneSystem")) write_altar_areas(bzs);  // (0.15.443)
             }
         } else if (w.is_client()) {
             if (steps_client++ % 15 == 0) {
                 read_list(L"free_build_client.txt", g_free_client, g_alt_client, "this game");
                 if (!emf::server_world()) read_factor(L"altar_size_client.txt", "this game");  // a hosting game: the server's file counts
+                apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);  // (0.15.566)
             }
         }
     });
