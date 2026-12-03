@@ -1,3 +1,6 @@
+0.15.575 Dec 3, 2026
+- Item names are back: since the game update of Dec 1 FlameKit showed the game's internal names ("Material_T4_Sulfur", "Build_TerrainMaterial_T2_Stone_Talltree") in the Loot and Battle tabs, the Auto Junk List and FlameKit's other windows. FlameKit now reads each item's name from the game itself, in your game's language. Needs FlameKit Native 0.15.575 in your game.
+
 0.15.574 Dec 3, 2026
 - Auto Junk List: junk set to Drop is dropped at your feet again (since the game update of Dec 1 every drop was refused). A refused drop went back into your bag and was tried again many times a second: the item's tile flickered in the bag and the Loot tab filled up with the same line. Now a dropped item keeps its level and quality, and an item that still cannot be dropped stays in your bag (you are told once) and is not tried again for 10 minutes.
 - Messages window: a tab that is full (the Loot tab keeps its last 300 lines, Chat its last 20) shows new lines again; it stood still on the old lines until you switched tabs. Needs FlameKit Native 0.15.574 in your game.

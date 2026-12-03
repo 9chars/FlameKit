@@ -47,6 +47,7 @@
 #define FK_HAS(f) (emf::api() && emf::api()->size >= offsetof(EmfApi, f) + sizeof(emf::api()->f) && emf::api()->f)
 
 const EmfApi* fk_core_emf_api();  // core_shadow.cpp: EMF's own table (all of it: EMF 0.6.19's calls past 0.6.6's)
+bool fk_item_name(uint32_t id, bool game, std::string* out);  // custom_blocks.cpp: the game's own item names
 namespace {
 constexpr const char* kLuaMod = "flamekit";  // the Lua part's mod id: its log prefix, its settings, its world data
 // EMF puts a DLL's mod messages under its own mod id ("a channel goes under your own mod id"; only EMF's lua.dll may
@@ -424,6 +425,8 @@ public:
         return true;
     }
     bool item_name(uintptr_t w, uint32_t id, bool game, std::string* out) override {
+        // (2026-12-03) FlameKit's own lookup first: EMF's is off on game build 1313305 (custom_blocks.cpp fk_item_name)
+        if (fk_item_name(id, game, out) && !out->empty()) return true;
         if (!FK_HAS(item_name)) return false;
         char buf[256] = {};
         const uint32_t n = emf::api()->item_name(raw(w), id, game ? EMF_ITEM_NAME_GAME_TEXT : 0u, buf, sizeof buf);

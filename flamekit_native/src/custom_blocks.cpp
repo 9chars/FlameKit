@@ -1522,12 +1522,14 @@ std::atomic<bool> g_world_guids_ok{false};
     for (;;) Sleep(1000);
 }
 std::atomic<int> g_mat_taken{0};  // FlameKit material numbers a game item places (ensure_items)
+std::atomic<uint8_t*> g_item_reg{nullptr};  // the game's item registry once loaded (ensure_items): fk_item_name
 void find_building_table(const KMap& im);  // (below: material 213)
 void patch_material_tables(const KMap& im);  // (below: material audit, sounds and lighting)
 void ensure_items(uint8_t* reg) {
     if (!E.reg || reg[E.reg_state] != 0 || reg[E.reg_state + 1] != 1) return;  // still loading
     KMap im{reg + E.reg_items}, mm{reg + E.reg_mats};
     if (!im.sane() || im.count() < 100) return;
+    g_item_reg.store(reg, std::memory_order_release);  // (2026-12-03) item names for FlameKit's Lua (fk_item_name)
     if (!gl::ok(gl::kItems)) {  // (2026-12-01) the item fields were not all found by name: nothing is copied
         if (g_dedicated) fail_safe_stop("the game's item fields were not all found in its type data (a game update)");
         say(fklog::kError, "items: the game's item fields were not all found in its type data (a game update): FlameKit's blocks are not added");
@@ -3333,7 +3335,24 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
     return &t;
 }
 
+// (2026-12-03) the text pools the game asks its lookups with (per lookup: 0 the player's language, 1 the game's own
+// language), so FlameKit's Lua can ask the same pools for any item's name (fk_item_name); a few distinct ones are kept
+constexpr int kPools = 4;
+std::atomic<void*> g_pools[2][kPools];
+void note_pool(int via, void* pool) {
+    if (!pool) return;
+    for (int i = 0; i < kPools; ++i) {
+        void* have = g_pools[via][i].load(std::memory_order_relaxed);
+        if (have == pool) return;
+        if (!have) {
+            void* expected = nullptr;
+            if (g_pools[via][i].compare_exchange_strong(expected, pool) || expected == pool) return;
+        }
+    }
+}
+
 void* loca_detour(void* out, void* pool, uint32_t id) {
+    note_pool(0, pool);
     if (OwnText* t = own_text(0, pool, id)) {
         uint8_t* o = static_cast<uint8_t*>(out);
         o[0] = 0;  // no error
@@ -3348,6 +3367,7 @@ void* loca_detour(void* out, void* pool, uint32_t id) {
 // The game has two more lookups: one for its own language only (LocaPool +0x40) with the same result, and one that
 // returns the text's whole entry (LocaTagResource), which the UI uses.
 void* loca_en_detour(void* out, void* pool, uint32_t id) {
+    note_pool(1, pool);
     if (OwnText* t = own_text(1, pool, id)) {
         uint8_t* o = static_cast<uint8_t*>(out);
         o[0] = 0;
@@ -3368,6 +3388,68 @@ void* loca_tag_detour(void* out, void* pool, uint32_t id) {
     }
     return g_loca_tag(out, pool, id);
 }
+
+// ---- item names for FlameKit's Lua (the player's game) ----
+// (2026-12-03, owner 12:09 "go ahead and do the fixes": the Loot tab showed "Build_TerrainMaterial_T2_Stone_Talltree")
+// EMF's emf.item_name is off on game build 1313305 (it does not know where this build keeps its text pool), so every
+// name FlameKit showed was a debug name. An item's name is a loca tag: FNV-1a of the 16 bytes at LY.item_name (the same
+// tag the blocks' shape names are read with, own_text), answered by the game's own text lookup with the pool the game
+// itself asks it with (note_pool). FlameKit's own blocks go through the detours, so they get their own names too.
+// The item's name tag, or 0 (not loaded yet, not an item, no name, or the read failed).
+uint32_t item_name_tag(uint32_t id) {
+    uint8_t* reg = g_item_reg.load(std::memory_order_acquire);
+    if (!reg || !id || !gl::ok(gl::kItems)) return 0;
+    __try {
+        KMap im{reg + E.reg_items};
+        if (!im.sane()) return 0;
+        const int64_t s = find_key(im, id);
+        if (s < 0) return 0;
+        const uint8_t* it = *reinterpret_cast<uint8_t**>(im.vals() + s * 8);
+        if (!it || *reinterpret_cast<const uint32_t*>(it + LY.item_id) != id) return 0;
+        static const uint8_t zero16[16] = {};
+        if (std::memcmp(it + LY.item_name, zero16, 16) == 0) return 0;
+        return fnv(it + LY.item_name, 16);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+// The text of loca tag `tag` from one pool (via 0: the player's language, 1: the game's own), or false.
+bool pool_text(int via, void* pool, uint32_t tag, const char** text, uint64_t* len) {
+    __try {
+        alignas(16) uint8_t o[32] = {};
+        (via == 0 ? loca_detour : loca_en_detour)(o, pool, tag);
+        if (o[0] != 0) return false;
+        *text = *reinterpret_cast<const char**>(o + 8);
+        *len = *reinterpret_cast<const uint64_t*>(o + 0x10);
+        return *text && *len > 0 && *len < 512;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+}  // namespace
+
+// Item `id`'s name as the game shows it (game: in the game's own language, else the player's), or false (a server, not
+// loaded yet, an item without a name). Any thread; reads only.
+bool fk_item_name(uint32_t id, bool game, std::string* out) {
+    const int via = game ? 1 : 0;
+    if ((via == 0 ? g_loca : g_loca_en) == nullptr) return false;  // the hooks are not on (a server, or not found)
+    const uint32_t tag = item_name_tag(id);
+    if (!tag) return false;
+    for (int i = 0; i < kPools; ++i) {
+        void* pool = g_pools[via][i].load(std::memory_order_relaxed);
+        if (!pool) break;
+        const char* t = nullptr;
+        uint64_t n = 0;
+        if (pool_text(via, pool, tag, &t, &n)) {
+            out->assign(t, static_cast<size_t>(n));
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 3) say(fklog::kInfo, "item names: item 0x%08x is \"%s\" (FlameKit's own lookup)", id, out->c_str());
+            return true;
+        }
+    }
+    return false;
+}
+namespace {
 
 // ---- icons (the player's game) ----
 // A block's own picture (the Red Luminescent Block, the Lava Rock): the icon slot of an item the game keeps in its data
