@@ -95,6 +95,7 @@ struct Host {
         pickup = -1;  // the PickupEvent writer (a host that sends PickupEvent)
     bool checked = false;  // its singletons were compared with the world's once
     bool bad = false;      // (22:08) they were not: this host is left out (the others go on)
+    bool proven = false;   // (22:25) one of the hosts used since part 3 (everything may run there)
     std::atomic<uint64_t> runs{0}, views{0};
 };
 Host g_hosts[8];
@@ -337,8 +338,13 @@ void post(void* ctx, void* user) {
             const uint64_t at = g_queued_at.front();
             g_queue.pop_front();
             g_queued_at.pop_front();
-            const bool to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF;
-            if (todo.size() < 32 && (H.pickup >= 0 || !to_player || now - at >= kPickupWaitMs)) {
+            // (22:25, owner 22:22: loot left in the bodies, and the log: chest items "came out rarity 0, not legendary"
+            // since the new hosts) the new hosts (PickupEvent) take ONLY plain puts into a player (runes, materials: no
+            // level, no rarity); takes, puts into chests and puts with a level or rarity run in the proven hosts only, as
+            // before tonight. A plain put into a player waits kPickupWaitMs for a PickupEvent host, then a proven one.
+            const bool plain_to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF && r.level == 0 && r.rarity < 0;
+            const bool fits = H.proven ? (!plain_to_player || H.pickup >= 0 || now - at >= kPickupWaitMs) : (plain_to_player && H.pickup >= 0);
+            if (todo.size() < 32 && fits) {
                 todo.push_back(r);
             } else {
                 keep.push_back(r);
@@ -376,7 +382,7 @@ void post(void* ctx, void* user) {
         // commit: setup byte +0 bit 0 and the writer at +0xa0 send it for each stack added to an inventory of the entity at
         // +0xc8, "from" +0xcc; bit 1 = hideInUi): itemId, count, the slot it went to, as for a pickup
         Setup rs = s;
-        const bool to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF && H.pickup >= 0 && q(H.pickup);
+        const bool to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF && r.level == 0 && r.rarity < 0 && H.pickup >= 0 && q(H.pickup);
         if (to_player) {
             rs.b[0] |= 1;
             const uint64_t w = q(H.pickup);
@@ -390,7 +396,7 @@ void post(void* ctx, void* user) {
             EMF_LOG(kMod, "items: the game's inventory transaction FAULTED (%s %u x item %08x, entity %u): FlameKit's put / take are off "
                           "until the game restarts", r.take ? "take" : "put", r.count, r.item, r.entity);
         }
-        if (g_log_first.fetch_add(1) < 8)
+        if (g_log_first.fetch_add(1) < 40)
             EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: %u done%s", r.take ? "take" : "put", r.count, r.item, r.take ? "from" : "into",
                     r.entity, H.prog.c_str(), done, to_player ? " (with the game's PickupEvent)" : "");
         std::lock_guard<std::mutex> l(g_mx);
@@ -431,8 +437,8 @@ bool install() {
     // line), as EMF's put did; the others (no PickupEvent) when it is not there
     // (21:56) more of the game's programs that send PickupEvent (one of them should have an entity every step: which
     // ones do is logged once a minute for the first minutes, "items: host programs:")
-    for (const char* name : {"item_state", "inventory_actions", "loot_pickup_in_range", "immediate_loot_action", "loot_pickup_item",
-                              "swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
+    for (const char* name : {"swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill", "item_state", "inventory_actions",
+                              "loot_pickup_in_range", "immediate_loot_action", "loot_pickup_item"}) {
         if (g_nhosts >= static_cast<int>(sizeof g_hosts / sizeof g_hosts[0])) break;
         Host& H = g_hosts[g_nhosts];
         std::string w1;
@@ -445,6 +451,8 @@ bool install() {
             why += (why.empty() ? "" : "; ") + std::string(name) + ": not hooked";
             continue;
         }
+        H.proven = std::strcmp(name, "swap_equipment_set_actions") == 0 || std::strcmp(name, "actor_pay_usage_cost") == 0 ||
+                   std::strcmp(name, "interaction_loot_refill") == 0;
         EMF_LOG(kMod, "items: host program %s (view %u bytes; ItemRegistry +0x%x, Inventory +0x%x, InventorySetup +0x%x/+0x%x, InventoryFull %d, "
                       "PickupEvent %d)", name, H.view_size, H.items, H.inventory, H.setup_r, H.setup_w, H.full, H.pickup);
         ++g_nhosts;

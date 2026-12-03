@@ -5252,3 +5252,11 @@ the game, each now read at start instead of fixed:
   view check runs right after IterBegin, BEFORE the host takes any request; a host whose view is not as found is left
   out alone (H.bad), the others go on ("...: as found, used" / "NOT as found: this host program is left out").
   DLL 8d426809ad1326049b60083b37ab8547 installed (old .old_2217); needs a restart.
+- 22:16 after the 22:13 restart: puts into the player ran in inventory_actions "(with the game's PickupEvent)" - but
+  (owner 22:22 "a lot of loot left in the bodies ... the bodies aren't clearing off") the log also shows reward chest
+  items "came out rarity 0, not legendary: taken back" (22:17 on, many), not seen before the new hosts. immediate_loot_action
+  was left out by the view check (works). The 200 "loot (reward)" lines are spawn_nodes' log cap, not a stop.
+- 22:28 FIX (DLL 672acd5e4f622130c2d9db721042eafa, old .old_2228): the three hosts used since part 3 come first and are
+  "proven"; the PickupEvent hosts take ONLY plain puts into a player (no level, no rarity: runes, materials). Takes, puts
+  into chests and puts with level / rarity run in the proven hosts only, as before tonight. Item log lines 8 -> 40.
+  To check after the restart: no "came out rarity 0" lines; body stacks taken; runes with PickupEvent.
