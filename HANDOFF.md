@@ -5663,3 +5663,27 @@ the game, each now read at start instead of fixed:
     message, numbers, calling code, then the game still stops). Startup line in FlameKit's log: "LIST TEST BUILD: ...".
   - AFTER THE TEST: put the release DLL back in the owner's game (or the next release replaces it), then fix only the
     lists list_test.txt names that FlameKit's real counts can fill (game count < room <= game + FlameKit).
+
+## 2026-12-03 15:05-15:55 THE SAVE ERROR: 0.15.579 BROKE THE CHARACTER SAVE -> 0.15.581 (Development)
+- Owner 15:05 "a ton of errors 'Save data error. Data could not be overwritten.'" during the list test; enshrouded.log
+  "[client] Failed to save out of memory" -> WriteError -> back to the title screen. Same with the release DLL (15:29).
+- Found with list test v2-v4 (list_test.cpp: also logs lists that REFUSE to grow (callers that allow a failure), the
+  game's stream error setter 0x1408b7ea0, and the six steps of the client's character save 0x14087be8b-0x14087c038):
+  step 3 = 0x140e41850 fails with 0x27 (out of memory). It copies the six "materials last picked or made" lists
+  (source object +0/+0x128/+0x250/+0x378/+0x4a0/+0x5c8, each DynamicArray<u32,64>) into fixed slots of the save
+  (0x140e454d0 per list: the slot has no grow function -> a longer list fails). 0.15.579's kGrow4x64 hook let those
+  lists grow past 64 (FlameKit's log "a 64-entry game list got FlameKit's allocator" came 7-27 s before EVERY save
+  failure: 15:04, 15:24, 15:29, 15:35, 15:43). So 0.15.579 turned the crash into a character that never saves again.
+- FIX 0.15.581: kGrow4x64 removed (only the 7 materials-on-hand 24x64 grow functions stay hooked; those lists are not
+  saved). New FK_SIG kRecentInsert (kClient, the call in 0x140412340 after its remove loop -> 0x140412410, the
+  insert both writers use, nothing else calls it): recent_insert_detour drops the last (oldest) entry of a full list
+  (no allocator, count >= capacity) before the insert. Log "build menu: materials last picked or made: a list is full
+  (64 kinds): the oldest (..) makes room for ..". check_update.py: found. Build OK + tests, DLL 6d86df08, signed,
+  commit ad6eb52. Lua (changes, mod.json, list_test.lua) on the local server + work folder; server DLL stays 580 (the
+  change is client-only). Installed by hand in the owner's game (it was closed): install check clean (= release 581).
+  The list test DLL is out of his game (in its _to_delete). NOT on Stable: the tester is on 579 = the save breaks
+  once he has >64 kinds in one category.
+- Learned: a Lua reload does NOT update a command's code (commands are bound at server start), only a restart.
+- The test's other findings (refusals, all handled by the game): 16-room list in the client's message handling
+  (32-byte boxes), 8-room list, 256-room lists while loading, 4096 entity batches. No list that would have stopped the
+  game was found in the session (the 64 lists were FlameKit-hooked and not in the test table).
