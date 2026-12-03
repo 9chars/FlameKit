@@ -5554,3 +5554,7 @@ the game, each now read at start instead of fixed:
 - 0.15.576: build OK + tests, Lua host + joined pass, signed, commit 107df49. Lua copied to the local server + work
   folder. NOT yet: the owner's game/server restart (Windows 10 regression look), Stable (the Windows 11 player gets it
   only from Stable), the Windows 11 test itself (his FlameKit log must show the IoRing lines above).
+- 13:12 owner: his Windows 10 game on 0.15.576 "looks right still" (log: IoRing hook installed, never used there;
+  install check MISSING 0 / DIFFERENT 0). Owner 13:12 "push it to stable now yes": dist = 0.15.576, check_sig good,
+  commit c4ab1a8. G-Portal stays on 0.15.575 (0.15.576 changes only the players' games). Waiting: the Windows 11
+  player's test (two restarts; his log should show "IoRing:" lines and the icons/blocks right, no Jade Marble crash).
