@@ -5240,3 +5240,9 @@ the game, each now read at start instead of fixed:
   into the chest with one kill in M.DLC_CHANCE (8), a boss one in 2, all year. Installed (item_db 40b585ff...,
   reward_loot d2dd3d72...); next restart.
 - 22:03 (owner 21:55 "you can make it more common"): M.DLC_CHANCE 8 -> 3, a boss always (reward_loot 64598ade...).
+- 22:12 (owner 21:56 "I also did not see the loot message graphic show up"): 21:46 every put into the player ran in
+  swap_equipment_set_actions (no PickupEvent); item_state never had an entity. core_items: hosts now item_state,
+  inventory_actions, loot_pickup_in_range, immediate_loot_action, loot_pickup_item (all send PickupEvent), then the old
+  three (g_hosts[8]); a put into a player waits up to kPickupWaitMs (600 ms) for a PickupEvent host, then any host
+  takes it (never lost). "items: host programs: ... N runs, M with an entity" logged once a minute for 5 minutes.
+  DLL 4275e11aae6677ec81d45ccf5aed44e4 installed (old .old_2212); next restart.

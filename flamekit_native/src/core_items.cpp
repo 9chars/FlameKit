@@ -96,7 +96,7 @@ struct Host {
     bool checked = false;  // its singletons were compared with the world's once
     std::atomic<uint64_t> runs{0}, views{0};
 };
-Host g_hosts[4];
+Host g_hosts[8];
 int g_nhosts = 0;
 bool g_ok = false;
 std::atomic<bool> g_faulted{false};
@@ -276,6 +276,7 @@ int run_one(const Request& r, const Setup& s, uint32_t* done) {  // 0 ok, 1 a fa
 // requests waiting since (GetTickCount64): one that waits more than 2 s is answered with 0 (EMF: "0 when ... the
 // core's emf_inventory program has not run in that world for 2 s")
 std::deque<uint64_t> g_queued_at;
+constexpr uint64_t kPickupWaitMs = 600;  // a put into a player waits this long for a host with a PickupEvent writer
 std::atomic<uint64_t> g_last_said{0};
 
 void post(void* ctx, void* user) {
@@ -304,12 +305,29 @@ void post(void* ctx, void* user) {
     if (it == 0) return;  // no entity of this program this step: another host program, or later
     ++H.views;
     {
+        // (2026-12-02 21:56, owner: still no pickup on screen: every put ran in swap_equipment_set_actions, item_state never
+        // had a view) a put into a player waits up to kPickupWaitMs for a host that sends PickupEvent; the others take
+        // everything else at once, and such a put once it waited that long (it is not lost, only shown without the pickup)
+        const uint64_t now = GetTickCount64();
         std::lock_guard<std::mutex> l(g_mx);
-        for (int i = 0; i < 32 && !g_queue.empty(); ++i) {
-            todo.push_back(g_queue.front());
+        std::deque<Request> keep;
+        std::deque<uint64_t> keep_at;
+        while (!g_queue.empty()) {
+            const Request r = g_queue.front();
+            const uint64_t at = g_queued_at.front();
             g_queue.pop_front();
             g_queued_at.pop_front();
+            const bool to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF;
+            if (todo.size() < 32 && (H.pickup >= 0 || !to_player || now - at >= kPickupWaitMs)) {
+                todo.push_back(r);
+            } else {
+                keep.push_back(r);
+                keep_at.push_back(at);
+            }
         }
+        g_queue.swap(keep);
+        g_queued_at.swap(keep_at);
+        if (todo.empty()) return;
     }
     auto q = [&](int off) { uint64_t v = 0; if (off >= 0) std::memcpy(&v, view + off, 8); return v; };
     if (!H.checked) {  // the view's singletons must be the world's own (else the layout is not what was found)
@@ -407,7 +425,11 @@ bool install() {
     // (2026-12-02 21:20, owner 21:14 "I didn't see the graphic display showing me I got them") item_state first: it sends
     // PickupEvent, so a put into a player's bag gets the game's own PickupEvent (the pickup on screen, FlameKit's Loot
     // line), as EMF's put did; the others (no PickupEvent) when it is not there
-    for (const char* name : {"item_state", "swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
+    // (21:56) more of the game's programs that send PickupEvent (one of them should have an entity every step: which
+    // ones do is logged once a minute for the first minutes, "items: host programs:")
+    for (const char* name : {"item_state", "inventory_actions", "loot_pickup_in_range", "immediate_loot_action", "loot_pickup_item",
+                              "swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
+        if (g_nhosts >= static_cast<int>(sizeof g_hosts / sizeof g_hosts[0])) break;
         Host& H = g_hosts[g_nhosts];
         std::string w1;
         if (!choose(im, name, H, &w1)) {
@@ -448,6 +470,25 @@ bool queue(const Request& r) {
 }
 
 void drain(void* world, const std::function<void(void*, uint64_t, uint32_t)>& fn) {
+    {  // (21:56) which host programs run, and with a view (an entity), once a minute for the first 5 minutes
+        static uint64_t first = 0, last = 0;
+        static int said = 0;
+        const uint64_t t = GetTickCount64();
+        if (!first) first = last = t;
+        if (said < 5 && t - last >= 60000) {
+            last = t;
+            ++said;
+            std::string line;
+            for (int i = 0; i < g_nhosts; ++i) {
+                char b[160];
+                std::snprintf(b, sizeof b, "%s%s %llu runs, %llu with an entity%s", i ? "; " : "", g_hosts[i].prog.c_str(),
+                              (unsigned long long)g_hosts[i].runs.load(), (unsigned long long)g_hosts[i].views.load(),
+                              g_hosts[i].pickup >= 0 ? " (PickupEvent)" : "");
+                line += b;
+            }
+            EMF_LOG(kMod, "items: host programs: %s", line.c_str());
+        }
+    }
     std::vector<Done> now;
     {
         std::lock_guard<std::mutex> l(g_mx);
