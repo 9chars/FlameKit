@@ -104,6 +104,14 @@ struct SpawnPart {  // one component given with a spawn: its hash and the game's
     uint32_t hash = 0;
     std::string bytes;
 };
+struct TeleportRequest {  // emf.teleport (lua.md 1.7)
+    uint32_t entity = 0;
+    bool has_pos = false;
+    double x = 0, y = 0, z = 0;
+    bool ground = false, has_yaw = false;
+    double yaw = 0;
+    uint32_t spawn_point = 0;
+};
 struct ItemsRequest {  // EMF's EmfItemsRequest (put_items_ex / take_items)
     uint32_t entity = 0, item = 0, count = 0, level = 0;
     int rarity = -1;   // -1: the game's default
@@ -198,6 +206,11 @@ public:
     virtual bool tell(uintptr_t /*world*/, uint32_t /*player*/, const std::string& /*text*/, bool /*system*/) { return false; }
     virtual bool time_of_day(uintptr_t /*world*/, double* /*hours*/) { return false; }
     virtual bool attribute_add(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int32_t /*delta*/) { return false; }
+    // moves an entity as fast travel does; the answer comes as Host::teleport_done(world, token, ...); false: refused (why)
+    virtual bool teleport(uintptr_t /*world*/, const TeleportRequest& /*r*/, uint64_t /*token*/, std::string* why) {
+        *why = "teleport is not in this host";
+        return false;
+    }
     // an attribute's value from the game's own registry (its slot in the entity's Health / Stamina / Mana); false: not known
     virtual bool attribute_get(uintptr_t /*world*/, uint32_t /*entity*/, uint32_t /*attr_id*/, int64_t* /*value*/) { return false; }
     virtual bool damage(uintptr_t /*world*/, uint32_t /*attacker*/, uint32_t /*target*/, int32_t /*amount*/) { return false; }
@@ -268,6 +281,9 @@ public:
     void event(int id, uintptr_t world, const void* data, uint32_t size);
     // the game's answer to an emf.put / emf.take (Backend::items_put / items_take): how many were put in / taken out
     void items_done(uintptr_t world, uint64_t token, uint32_t done);
+    // the game moved an entity of emf.teleport, or gave up (reason): fn(moved, x, y, z, info, world)
+    void teleport_done(uintptr_t world, uint64_t token, bool moved, double x, double y, double z, double distance, bool off_target,
+                       const std::string& reason, uint32_t entity);
     // a player pressed E on an entity with the mod's offer (emf.offer) / picked in a wheel (choice 0-based, -1 cancelled)
     void offer_used(uintptr_t world, uint32_t player, uint32_t entity);
     void wheel_done(uintptr_t world, uint64_t token, int choice);

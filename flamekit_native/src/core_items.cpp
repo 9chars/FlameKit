@@ -285,6 +285,12 @@ void post(void* ctx, void* user) {
         std::lock_guard<std::mutex> l(g_mx);
         if (g_queue.empty()) return;
     }
+    {  // (12-02) only the server world's run of the program (a game that hosts runs it for its own client world too):
+       // the job (ctx +0), its storage (job +0), the storage's kind (+8: 0 server), as loot_news.cpp reads it
+        auto* job = ctx ? *static_cast<uint8_t**>(ctx) : nullptr;
+        const uint8_t* storage = job ? *reinterpret_cast<uint8_t**>(job) : nullptr;
+        if (!storage || storage[8] != 0) return;
+    }
     alignas(16) uint8_t view[0x400];
     std::memset(view, 0, sizeof view);
     const int it = iter_first(ctx, view, H.view_size);

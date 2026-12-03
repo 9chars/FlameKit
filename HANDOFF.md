@@ -2,7 +2,37 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 18:30 LOOT TO THE GROUND (newest; read first. INSTALLED; LIVE OK 18:31: "ground loot: pickup ... (as asked)" x4, owner "I do see loot going back to the ground now")
+## 2026-12-02 19:05 PART 4 BUILT: FLAMEKIT'S OWN emf.teleport (newest; read first. DLL 370fb168 INSTALLED on both, NOT restarted yet)
+- Owner 18:44 "continue" (after: No Fall Damage / No Shroud Damage already work by their own means - landing guard,
+  shroud timer kept full; the env-damage hit-rule kinds were left out, Invincible Mode blocks only hits so far).
+- RE (1313305 server): the game moves an entity with a keen::ecs::Teleport component (0x50: targetTransform
+  (WorldTransform 56: position i64 32.32 x3, orientation quat +24, scale +40) +0, targetEntityId +56, delayEndTime +64,
+  applied +72, searchBestSpawnPosition +73) added through the program job's command buffer: job = ctx +0, buffer =
+  job +8 (0x14065ce80); entry = alloc(buffer, buffer+0x10, kind, size, entity) (0x1405fdb70: +0 u16 size, +2 kind, +4/+6
+  from buffer +0x28/+0x2a, +8 entity, rest zeroed; kind 3 add, 4 remove), +0xc component hash, +0x4c data size, +0x6c
+  data. The game's per-component helpers: add Teleport(buffer, entity, Teleport*) server 0x14006e070 / game 0x14025c870,
+  remove Teleport(buffer, entity) 0x1400477a0 / 0x14022ba20 (game_sigs kTeleportAdd / kTeleportRemove, with the hash
+  0x23384d40 and sizes in the pattern; found once in both). actor_teleport (a spawn point's teleport) fills it: the
+  spawn point's transform, targetEntityId = the spawn point, the rest 0.
+- New src/core_teleport.cpp/.hpp (fktp): queue(Request) -> after the game's actor_teleport ran on the SERVER world
+  (hook_program post; job storage +8 == 0) the Teleport is added with the game's helper (the entity's own orientation
+  and scale; yaw -> quaternion about up; spawn_point -> its CurrentTransform + targetEntityId; ground ->
+  searchBestSpawnPosition). A Teleport already on the entity: waits up to 5 s. drain() each step (core_lua on_tick):
+  moved = TeleportCount.counter changed, or the Teleport gone and the entity 0.5 m away; 10 s without -> the Teleport is
+  removed with the game's helper and the request fails. First 8 logged "teleport: entity N from ... to ... : the
+  Teleport is with the game" / "moved: now at ...". "off core.teleport" turns it off.
+- Lua (fk_lua_world.cpp): emf.teleport(world, id, x, y, z [, opts] [, fn]) as lua.md 1.7 (ground, yaw, spawn_point;
+  checkpoint / ready noted as not in FlameKit yet); fn(moved, x, y, z, info{status, distance, off_target, raw_target
+  (always false), reason, entity}, world) via Host::teleport_done. Backend::teleport (core_lua -> fktp::queue, server
+  world only).
+- core_items: the transaction now runs only in the SERVER world's run of its host program (a hosting game runs the
+  program for its client world too).
+- Tests: lua_host_test 167 (container) / 168 (PC), lua_data_test 64/64 both exes, check_update both found. PC build 19:04
+  BUILD OK. Backups .09cb_before_tp_1905 (server running one renamed .09cb_run1905).
+- TEST LIVE: Experimental Options: Fast Travel by Map Waypoint, Nearest Flame Altar, Nearest Ancient Spire; the
+  "teleport:" lines; that the player is not left frozen.
+
+## 2026-12-02 18:30 LOOT TO THE GROUND (INSTALLED; LIVE OK 18:31: "ground loot: pickup ... (as asked)" x4, owner "I do see loot going back to the ground now")
 - Owner 18:23 "I dont think I saw any loot go to the ground". Log 18:19:34: "PickupItem has no field itemId"
   (core/ground_loot.lua): on 1313305 keen::ecs::PickupItem (20 bytes) is {item: ItemReference (16), level, rarity,
   pickupAmount} - the template's reference - and the entity's own item is DynamicRuntimePickupItem.data =

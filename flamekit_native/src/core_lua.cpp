@@ -35,6 +35,7 @@
 #include "emf/storage.hpp"
 #include "core_hits.hpp"
 #include "core_attrs.hpp"
+#include "core_teleport.hpp"
 #include "core_items.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
@@ -517,6 +518,23 @@ public:
         if (fkattrs::available()) return w && fkattrs::add(raw(w), entity, attr, delta);  // FlameKit's own (the game's code)
         return FK_HAS(attribute_add) && w && emf::api()->attribute_add(raw(w), entity, attr, delta);
     }
+    bool teleport(uintptr_t w, const fklua::TeleportRequest& t, uint64_t token, std::string* why) override {  // FlameKit's own (core_teleport.cpp)
+        if (!w || world_kind(w) != 0) {
+            *why = "only on the server world";
+            return false;
+        }
+        fktp::Request r;
+        r.world = raw(w);
+        r.entity = t.entity;
+        r.has_pos = t.has_pos;
+        r.x = t.x, r.y = t.y, r.z = t.z;
+        r.ground = t.ground;
+        r.has_yaw = t.has_yaw;
+        r.yaw_deg = t.yaw;
+        r.spawn_point = t.spawn_point;
+        r.token = token;
+        return fktp::queue(r, why);
+    }
     bool attribute_get(uintptr_t w, uint32_t entity, uint32_t attr, int64_t* value) override {
         return w && fkattrs::get(raw(w), entity, attr, value);
     }
@@ -610,6 +628,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fkhits::install();  // hits before they land (emf.hit_rule): FlameKit's own hook, before the Lua adds its rules
     fkitems::install();  // emf.put / emf.take: FlameKit's own, through the game's inventory transaction
     fkattrs::install();  // emf.attribute_add: FlameKit's own, through the game's attribute add
+    fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
     // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
     g_world_file.attach();
     if (FK_HAS(on_player))
@@ -666,6 +685,10 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         run_deferred(world);  // mod messages, E presses, player events, hits, chat since the last step (spawn allowed here)
         fkitems::drain(world, [](void* w, uint64_t token, uint32_t done) {  // FlameKit's own put / take answers
             if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), token, done);
+        });
+        fktp::drain(world, [](const fktp::Result& r) {  // FlameKit's own teleport answers
+            if (g_host) g_host->teleport_done(reinterpret_cast<uintptr_t>(r.world), r.token, r.moved, r.x, r.y, r.z, r.distance, r.off_target,
+                                              r.reason, r.entity);
         });
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);

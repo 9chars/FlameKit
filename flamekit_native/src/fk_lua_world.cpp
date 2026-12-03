@@ -281,6 +281,63 @@ int items_call(lua_State* L, bool take) {
     return 1;
 }
 int l_put(lua_State* L) { return items_call(L, false); }
+
+// teleport(world, id, x, y, z [, opts] [, fn]) (lua.md 1.7): true when queued, false when refused (the log says why)
+int l_teleport(lua_State* L) {
+    const uintptr_t w = opt_world(L, 1);
+    if (!w) luaL_checkudata(L, 1, "fklua.world");
+    TeleportRequest r;
+    r.entity = check_entity(L, 2);
+    const bool nils = lua_isnoneornil(L, 3) && lua_isnoneornil(L, 4) && lua_isnoneornil(L, 5);
+    if (!nils) {
+        r.x = luaL_checknumber(L, 3);
+        r.y = luaL_checknumber(L, 4);
+        r.z = luaL_checknumber(L, 5);
+        r.has_pos = true;
+    }
+    int fn = 0;
+    if (lua_istable(L, 6)) {
+        lua_pushnil(L);
+        while (lua_next(L, 6)) {
+            const char* k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+            if (std::strcmp(k, "ground") == 0) r.ground = lua_toboolean(L, -1) != 0;
+            else if (std::strcmp(k, "yaw") == 0) { r.yaw = luaL_checknumber(L, -1); r.has_yaw = true; }
+            else if (std::strcmp(k, "spawn_point") == 0) r.spawn_point = check_entity(L, lua_gettop(L));
+            else if (std::strcmp(k, "checkpoint") == 0 || std::strcmp(k, "ready") == 0) {
+                if (lua_toboolean(L, -1))
+                    note_missing(impl(L), std::string("emf.teleport: ") + k + " = true is not in FlameKit yet (the teleport is made without it)");
+            } else {
+                return luaL_error(L, "emf.teleport: unknown option '%s' (ground, yaw, spawn_point, checkpoint, ready)", k);
+            }
+            lua_pop(L, 1);
+        }
+        if (lua_isfunction(L, 7)) fn = 7;
+    } else if (lua_isfunction(L, 6)) {
+        fn = 6;
+    } else if (!lua_isnoneornil(L, 6)) {
+        return luaL_argerror(L, 6, "options table or function");
+    }
+    if (!r.has_pos && !r.spawn_point) return luaL_error(L, "emf.teleport: x, y, z (or opts.spawn_point)");
+    Host::Impl* I = impl(L);
+    const uint64_t token = ++I->next_token;
+    std::string why;
+    const bool ok = I->be.teleport(w, r, token, &why);
+    if (!ok) {
+        char line[300];
+        std::snprintf(line, sizeof line, "emf.teleport of %u refused: %s", r.entity, why.c_str());
+        I->log(line);
+    } else {
+        Host::Impl::TeleportWait t;
+        t.session = I->be.session();
+        if (fn) {
+            lua_pushvalue(L, fn);
+            t.fn = luaL_ref(L, LUA_REGISTRYINDEX);
+        }
+        I->teleports[token] = t;
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+}
 int l_take(lua_State* L) { return items_call(L, true); }
 
 // ---- chat, time ----
@@ -581,6 +638,7 @@ void open_world_calls(lua_State* L) {  // emf is on the top of the stack
                             {"destroy", l_destroy},
                             {"give", l_give},
                             {"put", l_put},
+                            {"teleport", l_teleport},
                             {"take", l_take},
                             {"tell", l_tell},
                             {"time_of_day", l_time_of_day},
@@ -641,6 +699,47 @@ void Host::items_done(uintptr_t world, uint64_t token, uint32_t done) {
                       ok ? "put back" : "could NOT be put back", p.entity);
         I.log(line);
     }
+}
+
+// The game moved an entity of emf.teleport (or it failed): fn(moved, x, y, z, info, world); after a reload or in another
+// session nothing is called (lua.md 1.7)
+void Host::teleport_done(uintptr_t world, uint64_t token, bool moved, double x, double y, double z, double distance, bool off_target,
+                         const std::string& reason, uint32_t entity) {
+    Impl& I = *impl_;
+    if (!I.ok) return;
+    std::lock_guard<std::recursive_mutex> lock(I.mu);
+    WorldScope scope(I, world);
+    const auto it = I.teleports.find(token);
+    if (it == I.teleports.end()) return;
+    const Impl::TeleportWait t = it->second;
+    I.teleports.erase(it);
+    lua_State* L = I.L;
+    if (t.fn == LUA_NOREF) return;
+    if (t.session != I.be.session()) {
+        luaL_unref(L, LUA_REGISTRYINDEX, t.fn);
+        return;
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, t.fn);
+    luaL_unref(L, LUA_REGISTRYINDEX, t.fn);
+    lua_pushboolean(L, moved);
+    lua_pushnumber(L, x);
+    lua_pushnumber(L, y);
+    lua_pushnumber(L, z);
+    lua_createtable(L, 0, 6);
+    lua_pushstring(L, moved ? "moved" : "failed");
+    lua_setfield(L, -2, "status");
+    lua_pushnumber(L, distance);
+    lua_setfield(L, -2, "distance");
+    lua_pushboolean(L, off_target);
+    lua_setfield(L, -2, "off_target");
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "raw_target");
+    lua_pushstring(L, reason.c_str());
+    lua_setfield(L, -2, "reason");
+    lua_pushinteger(L, entity);
+    lua_setfield(L, -2, "entity");
+    push_world(L, world);
+    I.call(6, "emf.teleport's callback");
 }
 
 // E pressed on an entity with this mod's offer: fn(world, player, entity) (server world's thread)

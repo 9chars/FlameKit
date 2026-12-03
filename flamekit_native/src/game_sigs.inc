@@ -202,3 +202,13 @@ FK_SIG(kIterNext, kBoth, "program iterator next", "40 57 48 83 EC 20 4C 8B 01 48
 // add(component*, impact::AttributeRegistry*, int delta, u32 attribute id): the last of its 4 calls in applyHitToEntity
 // (1313305 server: call at 0x1401947cb -> 0x1401939f0; game -> 0x1403f46b0). The same code is also at server 0x14003ddf0.
 FK_SIG(kAttrAdd, kBoth, "attribute add (stamina, mana)", "44 8B 0D ?? ?? ?? ?? 48 8D 4C 24 70 44 8B C3 48 8B D7 E8", 19, true)
+
+// ---- (2026-12-02 18:55) the game's Teleport helpers (core_teleport.cpp: FlameKit's own emf.teleport) ----
+// add Teleport(commandBuffer, entity, const Teleport*): a command "add component" (kind 3, 0xbc bytes) with the Teleport's
+// hash 0x23384d40 and its 0x50 bytes (server 0x14006e070, game 0x14025c870); remove Teleport(commandBuffer, entity):
+// kind 4, 0x4c bytes (server 0x1400477a0, game 0x14022ba20). The hash and sizes are part of the patterns.
+FK_SIG(kTeleportAdd, kBoth, "add Teleport (teleport)",
+       "40 53 48 83 EC 30 8B C2 49 8B D8 48 8D 51 10 89 44 24 20 41 B0 03 41 B9 BC 00 00 00 E8 ?? ?? ?? ?? 48 85 C0 75 06 48 83 C4 30 5B C3 "
+       "C7 40 0C 40 4D 38 23 66 C7 40 4C 50 00", 0, false)
+FK_SIG(kTeleportRemove, kBoth, "remove Teleport (teleport)",
+       "48 83 EC 38 8B C2 41 B9 4C 00 00 00 48 8D 51 10 89 44 24 20 41 B0 04 E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 38 C3 C7 40 0C 40 4D 38 23", 0, false)

@@ -181,6 +181,12 @@ struct FakeBackend : fklua::Backend {
         return true;
     }
     bool time_of_day(uintptr_t, double* h) override { *h = 19.5; return true; }
+    std::vector<std::pair<fklua::TeleportRequest, uint64_t>> tps;  // (part 4) emf.teleport's requests
+    bool teleport(uintptr_t, const fklua::TeleportRequest& r, uint64_t token, std::string* why) override {
+        if (r.entity == 99) { *why = "a test refusal"; return false; }
+        tps.push_back({r, token});
+        return true;
+    }
     bool attribute_get(uintptr_t, uint32_t e, uint32_t a, int64_t* v) override {  // (part 2) the game's registry: entity 7 only
         if (e != 7) return false;
         if (a == 0x04B6AA8Bu) *v = 77;
@@ -695,6 +701,23 @@ static void test_world_calls(const fs::path& scratch) {
     in_tick("got.at = tostring(emf.attribute(world, 7, 'stamina')) .. ' ' .. tostring(emf.attribute(world, 7, 'max_stamina')) .. ' ' .. "
             "tostring(emf.attribute(world, 7, 0x04B6AA8B)) local c, m = emf.health(world, 7) got.hp = tostring(c) .. '/' .. tostring(m)");
     CHECK(eval(h, "r = got.at") == "77 100 77", "emf.attribute: the game's attribute registry first (name or id)");
+    // (part 4) emf.teleport: the request to the game, the answer to fn
+    in_tick("got.t1 = emf.teleport(world, 3, 10.5, 20, -30.25, { ground = true, yaw = 90 }, function(moved, x, y, z, info, w) "
+            "got.tcb = tostring(moved) .. ' ' .. x .. ' ' .. info.status .. ' ' .. tostring(info.off_target) .. ' ' .. info.entity .. ' ' .. tostring(w == world) end) "
+            "got.t2 = emf.teleport(world, 4, nil, nil, nil, { spawn_point = 77 }) "
+            "got.t3 = emf.teleport(world, 99, 1, 2, 3) "
+            "got.terr = select(2, pcall(emf.teleport, world, 3, 1, 2, 3, { fly = true }))");
+    CHECK(eval(h, "r = tostring(got.t1) .. tostring(got.t2) .. tostring(got.t3)") == "truetruefalse" && be.tps.size() == 2 &&
+              be.tps[0].first.entity == 3 && be.tps[0].first.has_pos && be.tps[0].first.x == 10.5 && be.tps[0].first.z == -30.25 &&
+              be.tps[0].first.ground && be.tps[0].first.has_yaw && be.tps[0].first.yaw == 90 && be.tps[1].first.spawn_point == 77 &&
+              !be.tps[1].first.has_pos && be.logged("emf.teleport of 99 refused: a test refusal"),
+          "emf.teleport: x, y, z, ground, yaw, spawn_point to the game; a refusal is false and logged");
+    CHECK(eval(h, "r = got.terr").find("unknown option 'fly'") != std::string::npos, "emf.teleport: an unknown option is an error");
+    if (be.tps.size() == 2) {
+        h.teleport_done(0x1000, be.tps[0].second, true, 10.5, 20.2, -30.0, 0.3, false, "", 3);
+        CHECK(eval(h, "r = got.tcb") == "true 10.5 moved false 3 true", "emf.teleport's fn(moved, x, y, z, info, world) after the game moved it");
+        h.teleport_done(0x1000, be.tps[1].second, false, 0, 0, 0, 0, false, "no", 4);  // no fn: nothing happens
+    }
     CHECK(eval(h, "r = got.hp") == "50/60", "emf.health: the game's attribute registry when there is no NetworkHealth");
     CHECK(eval(h, "r = got.hr") == "nilfalse" && be.logged("emf.hit_rule: refused (nil)"), "emf.hit_rule: refused, said once");
     // hit rules: parsed as lua.md says, through the hook when it is there
