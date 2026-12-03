@@ -5630,3 +5630,21 @@ the game, each now read at start instead of fixed:
   functions end in the "No allocator" stop; 606 of one template, of those 62 have room for exactly 64 (by entry size
   8:10, 24:7, 16:7, 40:6, 4:6, 32:4, 48:4, others 1-2) and 120 for fewer; FlameKit covers 13. Which ones fill up with
   item/recipe/material kinds needs an audit of what fills each one (offered).
+
+## 2026-12-03 14:12-14:50 AUDIT: THE GAME'S FIXED-SIZE LISTS (owner 14:12 "yes. why wouldn't you have done that already?",
+## 14:20/14:23 "do we need to hook all those lists? ... I only want to put hooks where we need them")
+- Tools: tools/re/list_audit/ (README.txt; exe at /mnt/user-data/uploads/Enshrouded/enshrouded.exe = the owner's
+  1313305, same as the tester's dump). Container kinds that stop the game when full (string refs in the exe):
+  BaseDynamicArray "No allocator set" 1045 functions (emulated: 610 inline room = both crashes' kind, 336 over a buffer
+  owned by other code (freed on growth: NOT safe to grow blindly), 99 checks built into bigger functions);
+  "SmallDynamicArray is out of elements %u" 629 inlined sites (N read from the arg pack after `lea r8`: 113 of 64;
+  the 2026-11-29 crash was one: 0x1403cca80 copies a block list into 64); "Cannot increase slice capacity" 2905;
+  "StaticQueue is full" 15; "SmallArray is too small" 12; "Set/Map is out of memory" 34.
+- Owner: hooks ONLY where needed (not the 610). Method: FlameKit can only push a list over if game count < room <=
+  game count + FlameKit's. Counts (1313305): building blocks ~61-62 game + 6 FlameKit (the tester's 64-list: 61 game +
+  3 FK ids), ground 56 + 18, shapes 52 + 46, items 4335 + 24, building drawing-table materials 124 + 3, UI texture
+  entries 5834 + 46, content index 102341 + 84, crafting tabs at 0x4da88f73 9 + 1. Risky room: 57-98 and 119-142.
+  473 list sites in those sizes (rank.py, cands.pkl). Reflection types (exe_types.py) hold none of the UI lists.
+- Building-category cluster (callers of 0x140eafca0, item type -> equipment slot): 16 functions; lists of 64 there:
+  0x140415110 (kInvCommit) a stack list of 12-byte entries at rbp+0x70 (type 0x14041e250), 0x1402bb320 type
+  0x1402b5a80 (76-byte entries). NOT yet known what they hold.
