@@ -431,6 +431,7 @@ end
 local function fail(f, where, err)
   f.broken = tostring(err)
   kit.debug("error", "feature %s stopped in %s: %s", f.id, where, f.broken)
+  if kit.write_features then pcall(kit.write_features) end
   kit.note(kit.name .. ": " .. f.title .. " stopped after an error (see FlameKit's log). Save a file to reload.", "#ff5a50")
 end
 
@@ -474,6 +475,21 @@ local function switched_off(key)
   end
 end
 
+-- (2026-12-03, owner 08:42: the load screen "not telling me anything new like ... what it enabled") The features'
+-- states for FlameKit's load screen (FlameKit's DLL reads it): emf\mods\flamekit\ui_features.dat, one line each,
+-- "<id>\t<title>\t<on|off|stopped|not loaded>". A runtime file: never deployed.
+local not_loaded = {}
+function kit.write_features()
+  local f = io.open(emf.dir .. "\\ui_features.dat", "w")
+  if not f then return end
+  for _, ft in ipairs(kit.features) do
+    local state = ft.broken and "stopped" or (kit.enabled(ft) and "on" or "off")
+    f:write(tostring(ft.id), "\t", tostring(ft.title), "\t", state, "\n")
+  end
+  for _, name in ipairs(not_loaded) do f:write(name, "\t", name, "\tnot loaded\n") end
+  f:close()
+end
+
 -- Loads the features (module names as require takes them) and wires up the game's callbacks.
 function kit.start(modules)
   read_manifest()
@@ -483,6 +499,7 @@ function kit.start(modules)
       kit.features[#kit.features + 1] = f
     else
       emf.log("feature " .. name .. " was not loaded: " .. tostring(ok and "it must return a table with id and title" or f))
+      not_loaded[#not_loaded + 1] = tostring(name):gsub("^features%.", "")
     end
   end
 
@@ -540,10 +557,12 @@ function kit.start(modules)
   emf.on_setting_changed(function(key)
     each("setting_changed", key)
     switched_off(key)
+    pcall(kit.write_features)
   end)
   switched_off(nil)
 
   emf.log(string.format("%d feature(s) loaded", #kit.features))
+  pcall(kit.write_features)
 end
 
 return kit
