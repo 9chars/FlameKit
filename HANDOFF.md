@@ -5517,3 +5517,11 @@ the game, each now read at start instead of fixed:
   WARN/ERROR in FlameKit's log, the owner playing on it.
 - Rule added to the release procedure (step 8): after the upload, compare the whole ftplist with update.txt (sizes)
   and list FlameKit parts on the server that the release does not have; the owner deletes those (the FTP tool cannot).
+- 12:45 (owner 12:40 "throw it to _to_delete if theres nothing of value left in those") `claude_scratch` (2.0 GB) ->
+  `_to_delete\claude_scratch_2026-12-03`, with claude_scratch_server_md5.txt. Checked first: 1586 scripts/notes/pictures
+  by md5 against the repo; what was not in it were old snapshots of FlameKit files (in git history), HANDOFF copies,
+  dumps and probes, except a few tools now in the repo: tools/gamedata/make_place_names.py and tools/kept_from_scratch/
+  (skill tree, dat extractor, chunk store readers; README there). Also in it: copies of game build 1287369's exe, server
+  exe and kfc_resources, old test DLLs, test saves (re\*.ksd, two world0.ksd backups from the water tests). Older notes
+  in this file that point into claude_scratch (tpl scripts: in tools/gamedata; re\enshrouded_server.exe) now point to
+  `_to_delete\claude_scratch_2026-12-03` until the owner empties it.
