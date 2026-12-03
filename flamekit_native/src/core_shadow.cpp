@@ -630,6 +630,13 @@ const EmfApi* fk_core_own_api(const EmfApi* api) {
 // on_tick (core.ticks) runs after EMF's step hook (2026-12-02 16:04: companions refused on a join).
 const EmfApi* fk_core_emf_api() { return g_emf_table; }
 
+// (owner 2026-12-02 20:13, before the release: the log clean-up) The SHADOW COMPARISONS (FlameKit's answer computed next
+// to EMF's for singletons, components, entities, the local player, the world functions, write_memory, the bridge test
+// and the hook self-test) agreed millions of times on 1313305 ("SAME", 0 differences). They always handed back EMF's
+// answer, so they only cost time (an id set of every entity at each world:entities) and log lines: OFF by default now;
+// "on core.shadow.<part>" (or "on core.shadow.all") in fk_switches.txt turns one on again for a new game build.
+static bool shadow_on(const char* name) { return fksw::on(name) || fksw::on("core.shadow.all"); }
+
 // After emf::init: the world shadow (core.shadow).
 void fk_core_shadow_load() {
     // (11:59) "off core.api" (or "off core.shadow") = none of the EMF replacement's parts at all: no own hooks, no shadows
@@ -681,7 +688,7 @@ void fk_core_shadow_load() {
     }
     if (emf::api() != &g_own_api) return;  // the shadows below sit in FlameKit's own table
     // (12:52) step 11: the bridge test (core.bridge.test)
-    if (g_emf_table && g_emf.local_player && !fksw::off("core.bridge.test")) {
+    if (g_emf_table && g_emf.local_player && shadow_on("core.bridge.test")) {
         MEMORY_BASIC_INFORMATION mbi{};
         VirtualQuery(g_emf_table, &mbi, sizeof mbi);
         const bool sw = bridge_swap(reinterpret_cast<void* const*>(&g_emf_table->local_player), reinterpret_cast<void*>(&bridge_local_player));
@@ -694,19 +701,19 @@ void fk_core_shadow_load() {
     // (09:20) step 2: singletons and components
     const int64_t c0 = sig::cap(sig::kSingletonMap, 0), c1 = sig::cap(sig::kSingletonMap, 1), c2 = sig::cap(sig::kSingletonMap, 2);
     const bool sm_ok = sig::ok(sig::kSingletonMap) && c0 - 0x10 == c1 - 0x54 && c0 - 0x10 == c2 - 0x08;
-    if (sm_ok && !fksw::off("core.shadow.singleton")) {
+    if (sm_ok && shadow_on("core.shadow.singleton")) {
         g_smap = static_cast<uintptr_t>(c0 - 0x10);
         g_own_api.singleton = sh_singleton;
     }
-    if (sig::ok(sig::kGetComponent) && !fksw::off("core.shadow.component")) {
+    if (sig::ok(sig::kGetComponent) && shadow_on("core.shadow.component")) {
         g_game_getcomp = reinterpret_cast<GameGetComp>(sig::addr(sig::kGetComponent));
         g_own_api.get_component = sh_get_component;
     }
     // (09:40) step 3: entities (needs the storage offset) and the local player (needs the singleton map)
-    if (off_ok && !fksw::off("core.shadow.entities")) g_own_api.for_each_entity = sh_for_each_entity;
-    if (g_smap && !fksw::off("core.shadow.local_player")) g_own_api.local_player = sh_local_player;
+    if (off_ok && shadow_on("core.shadow.entities")) g_own_api.for_each_entity = sh_for_each_entity;
+    if (g_smap && shadow_on("core.shadow.local_player")) g_own_api.local_player = sh_local_player;
     // (10:30) step 5: the world functions (need FlameKit's own worlds and offsets) and write_memory
-    const bool step5_worlds = off_ok && g_own_worlds && !fksw::off("core.shadow.world_fns");
+    const bool step5_worlds = off_ok && g_own_worlds && shadow_on("core.shadow.world_fns");
     if (step5_worlds) {
         g_own_api.server_world = sh_server_world;
         g_own_api.client_world = sh_client_world;
@@ -714,10 +721,10 @@ void fk_core_shadow_load() {
         g_own_api.world_tick = sh_world_tick;
         g_own_api.ecs_time_ns = sh_ecs_time_ns;
     }
-    if (!fksw::off("core.shadow.write_memory")) g_own_api.write_memory = sh_write_memory;
+    if (shadow_on("core.shadow.write_memory")) g_own_api.write_memory = sh_write_memory;
     // (10:50) step 6: the hook engine. The shadow plans every hook asked of EMF from here on; the self-test hooks one of
     // FlameKit's own functions.
-    if (!fksw::off("core.hook.selftest")) hook_selftest();
+    if (shadow_on("core.hook.selftest")) hook_selftest();
     EMF_LOG(kMod, "shadow world functions %s (tick length storage +0x%llx), write_memory %s", step5_worlds ? "on" : "OFF",
             (unsigned long long)kTickLenInStorage, g_own_api.write_memory == sh_write_memory ? "on" : "OFF");
     EMF_LOG(kMod, "shadow singletons %s (map +0x%llx), components %s, entities %s (map storage +0x%llx), local player %s",

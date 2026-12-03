@@ -1,6 +1,6 @@
 // core_lua.cpp (2026-12-02, EMF replacement phase 2, step 2): connects FlameKit's own Lua host (fk_lua_host.*) to the game.
-// OFF unless fk_switches.txt (next to this DLL) has the line "on lua_host". Then, in every process (a player's game, a
-// dedicated server):
+// ON by default since 0.15.569 (owner 2026-12-02 20:12); the line "off lua_host" in fk_switches.txt (next to this DLL)
+// turns it off (EMF's lua.dll runs FlameKit then). In every process (a player's game, a dedicated server):
 //  - the host loads emf\mods\flamekit (mod.json, main.lua) when this DLL loads;
 //  - it gets every world step through emf::api()->on_tick (FlameKit's own tick dispatch when core.ticks is on, else
 //    EMF's), with the world handle, its kind and tick from emf::api() (FlameKit's own world access where it has taken
@@ -13,7 +13,7 @@
 //  - (step 4) the game's data: components and template halves by EMF's get_component / get_template_component (the
 //    LAYOUT comes from the game's own reflection, fk_lua_data.cpp), engine events by EMF's on_event, the Lua's own
 //    events by one ECS program per emf.emits call (register_program_def + emit_event).
-// main.lua returns at once when EMF's lua.dll runs it while "on lua_host" is set (it checks emf.host, which only
+// main.lua returns at once when EMF's lua.dll runs it without "off lua_host" (it checks emf.host, which only
 // FlameKit's host has), so FlameKit's Lua never runs twice.
 #include <windows.h>
 
@@ -637,8 +637,11 @@ std::string utf8(const std::wstring& w) {
 const EmfApi* fk_core_emf_api();  // core_shadow.cpp: EMF's own table
 
 bool fk_lua_host_load(const std::wstring& flamekit_dir) {
-    if (!fksw::on("lua_host")) {
-        EMF_LOG(kLuaMod, "FlameKit's Lua host: off (EMF's lua.dll runs FlameKit; \"on lua_host\" in fk_switches.txt turns it on)");
+    // (owner 2026-12-02 20:12 "I don't need backwards compatibility for a big change like this") FlameKit's own host is
+    // ON by default from 0.15.569: the server and the players' games change together with the update (a game and a
+    // server must both have it on, or both off: kNetPrefix). "off lua_host" in fk_switches.txt goes back to EMF's lua.dll.
+    if (fksw::off("lua_host")) {
+        EMF_LOG(kLuaMod, "FlameKit's Lua host: off (\"off lua_host\" in fk_switches.txt: EMF's lua.dll runs FlameKit)");
         return false;
     }
     std::wstring dir = flamekit_dir;
@@ -697,7 +700,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         }, nullptr);
     if (!g_host->load()) {
         EMF_LOG(kLuaMod, "FlameKit's Lua host: FlameKit's Lua did NOT start (the lines above say why); EMF's lua.dll leaves "
-                         "it out while \"on lua_host\" is set, so FlameKit's Lua does not run in this process");
+                         "it out unless \"off lua_host\" is set, so FlameKit's Lua does not run in this process");
         return false;
     }
     if (emf::has_v13())

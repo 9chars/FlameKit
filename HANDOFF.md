@@ -2,7 +2,24 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 20:05 JUNK LIST ICONS OF FLAMEKIT'S ITEMS (newest; read first. DLL 1384e435 INSTALLED; LIVE OK 20:06, owner "looks fixed". The day's list is DONE; all local only, nothing released)
+## 2026-12-02 20:25 RELEASE PREP: OWN LUA HOST ON BY DEFAULT, SHADOWS OFF (newest; read first. DLL a3d7522b + main.lua df64c767 INSTALLED on both, NOT restarted yet)
+- Owner 20:09-20:13: before production: "I don't need backwards compatibility for a big change like this" (players
+  restart after an update; Stable and the production server go out together; rule 8a's "server works with the Stable
+  game" is waived for THIS release only). Plan agreed: (1) log clean-up [done here], (2) about an hour of normal play on
+  the local server with the log watched, (3) a session with a second player, (4) Development, then Stable + G-Portal
+  outbox together (version 0.15.569; production's fk_switches.txt must NOT have "off lua_host").
+- core_lua.cpp: FlameKit's own Lua host is ON unless "off lua_host" (was: only with "on lua_host"). main.lua: EMF's
+  lua.dll leaves FlameKit out unless "off lua_host" is in fk_switches.txt (was: left out only with "on lua_host").
+  Both must ship together (a new main.lua with an old DLL would run FlameKit nowhere).
+- core_shadow.cpp: the shadow comparisons (singleton, component, entities, local_player, world_fns, write_memory,
+  bridge.test, hook.selftest) are OFF by default (they always returned EMF's answer; the entities one built an id set of
+  every entity at each world:entities()); "on core.shadow.<part>" or "on core.shadow.all" turns them on for a new build.
+  The once-a-minute "shadow worlds" line stays (it counts EMF's ticks for the own sim step).
+- core_offers.cpp: the 15 m scan of the game's own offers in the diagnostic is gone (the one line per offer, first 8, stays).
+- Local fk_switches.txt (server and game): the "on lua_host" line removed (tests the default); backups in Claude
+  outputs\rel1. PC build 20:24 BUILD OK, lua_host_test 169. Backups .1384_before_rel_2025.
+
+## 2026-12-02 20:05 JUNK LIST ICONS OF FLAMEKIT'S ITEMS (DLL 1384e435 INSTALLED; LIVE OK 20:06, owner "looks fixed". The day's list is DONE; all local only, nothing released)
 - 19:56 owner: a high fall with Invincible Mode survived (log: no "hits (fall)" line - the landing guard, which
   Invincible Mode turns on too, caught it; the env rules were not needed). 19:50: under water the air stays at 30
   (Invincible Mode's air refill, 0.15.280). 19:54: Invincible Mode never filled stamina (Unlimited Stamina does);

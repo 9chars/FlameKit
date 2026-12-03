@@ -306,32 +306,6 @@ void tick() {
                       "ClientInteractionOffer %s (verb %08x, isOffered %d), CheckPlayerInRange %s (%d m), PlayerInRange %s", e,
                 ior ? "yes" : "NO", ov, os, ior ? ior[45] : -1, ior ? ior[46] : -1, cio ? "yes" : "NO", cv, cio ? cio[8] : -1, rng ? "yes" : "NO",
                 rng ? rng[0] : -1, inr ? "yes" : "NO");
-        // for comparison: the game's own offers within 15 m (a chest, a bench): the same parts
-        EmfWorld* w = emf::api() && emf::api()->server_world ? emf::api()->server_world() : nullptr;
-        if (!w || !emf::api()->for_each_entity) continue;
-        const auto* me = static_cast<const uint8_t*>(comp(g_h_ct, e));
-        if (!me || g_ct_pos < 0) continue;
-        int64_t mp[3];
-        std::memcpy(mp, me + g_ct_pos, sizeof mp);
-        struct Near { int64_t p[3]; std::vector<uint32_t> ids; uint32_t self; } nr{{mp[0], mp[1], mp[2]}, {}, e};
-        emf::api()->for_each_entity(w, [](uint32_t id, void* u) {
-            auto* n = static_cast<Near*>(u);
-            if (id == n->self || n->ids.size() >= 3 || !comp(g_h_ior, id)) return;
-            const auto* c = static_cast<const uint8_t*>(comp(g_h_ct, id));
-            if (!c) return;
-            int64_t p[3];
-            std::memcpy(p, c + g_ct_pos, sizeof p);
-            const double dx = static_cast<double>(p[0] - n->p[0]) / 4294967296.0, dz = static_cast<double>(p[2] - n->p[2]) / 4294967296.0;
-            if (dx * dx + dz * dz < 15.0 * 15.0) n->ids.push_back(id);
-        }, &nr);
-        for (uint32_t id : nr.ids) {
-            const auto* gi = static_cast<const uint8_t*>(comp(g_h_ior, id));
-            uint32_t dv = 0, gv = 0;
-            if (gi) { std::memcpy(&dv, gi + 16, 4); std::memcpy(&gv, gi + o_override_verb, 4); }
-            EMF_LOG(kMod, "offers: (the game's own offer on %u, near it: ClientInteractionOffer %s, CheckPlayerInRange %s, PlayerInRange %s, "
-                          "isOffered %d, default verb %08x, override verb %08x)", id, comp(g_h_cio, id) ? "yes" : "no",
-                    comp(g_h_range, id) ? "yes" : "no", comp(g_h_inrange, id) ? "yes" : "no", gi ? gi[45] : -1, dv, gv);
-        }
     }
 }
 
