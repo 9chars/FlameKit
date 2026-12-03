@@ -5493,7 +5493,13 @@ the game, each now read at start instead of fixed:
   items.name prettifies them). core_lua.cpp item_name: FlameKit's lookup first, EMF's after. Log once per run (3 lines):
   "item names: item 0x... is "..." (FlameKit's own lookup)". UNTESTED in game when published.
 - Build OK + all native tests, Lua host + joined pass, signed, commit 2445f5e. Local server Lua + work folder updated.
-- **UPDATER STALL (open):** the owner's game (DLL 0.15.573) found 0.15.574 at 12:08:13, made it ready at 12:08:16, and
-  its updater thread (t15916) logged NOTHING after that (12 minutes; before, a check every minute and "already waits"
-  lines after a ready: 09:20, 09:37, 09:49 logs). So 0.15.575 was not picked up in that run. Code read: no obvious
-  block (fetch has WinHTTP timeouts). Watch it in the next run: does the updater keep logging after a "ready"?
+- ~~UPDATER STALL~~ WRONG (12:25): nothing stalled. The owner closed his game at 12:08:26 right after the update dialog
+  (that log simply ends there) and started it again at 12:20 (574 installed, 575 found and ready at 12:20:39) and 12:20:53
+  (575 running). Claude read the old run's log as if the game were still running. Before calling the updater stuck,
+  check that the log is the newest file in logs\ and that the game still writes to it.
+- 12:22 server stopped (helper serverstop, world saved), server DLL -> 0.15.575 (old kept as
+  flamekit_native.dll.7ce9_before_575_1222; the oldest backup to _to_delete: 3 kept), native mod.json; serverstart 12:23.
+  Game 12:23: "FlameKit Native 0.15.575", item names from FlameKit's own lookup ("Scrap Arrow", "Ice Bolt I").
+  Owner 12:24: "loot graphics and loot messages are fixed and working together".
+- 12:26 install check (5b) for 0.15.575: the owner's game and the local server both "MISSING 0, DIFFERENT 0, NOT IN THE
+  GAME 0". Development 0.15.575 is tested. NEXT: Stable + G-Portal only with the owner's word (G-Portal runs 0.15.571).
