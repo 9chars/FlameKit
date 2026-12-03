@@ -5699,3 +5699,30 @@ the game, each now read at start instead of fixed:
   stopped the game; refusals only the known game limits plus one new benign one: 0x1402bb320 at 0x1402c0785 collects
   entries older than 1 s (rsi+0x14f78, 76-byte values) into a stack list of 64 per pass (stops at 64, rest next pass;
   time-based, no items). 16:30 owner's game back on the release 0.15.581 (install check clean; put/take etc. ON).
+
+## 2026-12-03 16:31-17:00 LIST AUDIT FINISHED (owner 16:31 "finish it already")
+Method (tools/re/list_audit: audit2.py, ctx.py): only list sizes FlameKit's content can cross matter (blocks ~61 game
++6, ground 56 +18, shapes 52 +46, block+ground together ~118 +24): room 57-98 and 119-142 -> 473 sites (inline
+BaseDynamicArray + SmallDynamicArray). LESSON: judging a list by the code that SETS IT UP misses member lists filled
+elsewhere (the "last picked or made" and "materials on hand" lists were both missed that way); so every site was put in
+its game screen/system by its strings, callers and callees (3 down, 2 up), then the item-related ones read by hand.
+- Not item-related (task system, water, graphics/Vulkan, input, OS event loops, entity saving, ECS, collision query
+  buffers (0x140a13f50: room 66 = hits of one physics query), text formatting args): out.
+- Item-related, read by hand:
+  materials on hand (24x64, 7 types)              -> grow (FlameKit, since 2026-11-29); not saved: safe
+  materials last picked or made (4x64, 6 lists)   -> capped at 64, the oldest goes (0.15.581); saved in 64 slots
+  build tool material bar 0x140bd3de0 (Small 128) -> copies the on-hand list of one category: max ~67 blocks / 74
+                                                     ground: room to spare
+  build menu UI 0x140b0f2c0 (4x64)                -> has an allocator (+0x30 set in its constructor): grows
+  workshop grid 0x140b6b770 (64, 88-byte)          -> lists workshops (stations); FlameKit adds none
+  inventory transaction lists (0x140227080 128 x16, 0x14041e250 64 x12 in kInvCommit, 0x140407680 sort 128)
+                                                  -> per stack moved / slot reference: bounded by slots, not kinds
+  entity list 0x1402b2480 (4x128)                  -> nearby entities from a range query
+  backpack / dual inventory / loot HUD / compare / collection (0x1402b5ff0 128 x72) -> item stacks = slots
+  timed-out entries 0x1402bb320 (64 x76), 0x14044ae40 (64) -> batches by design (stop at 64, rest next pass)
+  other 4x64 types (0x14015f390/0x14015fe90 render, water server, 0x14032e170, 0x14044c780, input) -> no items
+- Live tests (two rounds, all 184 building/ground kinds owned): build tool all categories, workbench incl. FlameKit
+  tab + crafting, other stations, chests, sorting, saves: no other list stopped the game or refused because of
+  FlameKit; "outside buffer" lists (runtime room) and slices were watched in those rounds too (nothing).
+- Not audited statically: the dedicated server exe (it ran the whole test with every kind given and put into chests,
+  crafting and picks checked by it: no error). If a later game update changes these lists: tools/re/list_audit.
