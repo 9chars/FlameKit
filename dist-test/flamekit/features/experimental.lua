@@ -131,7 +131,9 @@ end
 -- when running on the ground)", no stamina, the same input as running) Glider Sprint: while the player's game sends
 -- Sprint (PlayerInputType 53, measured 2026-11-16: sent while running and while gliding), the glider speed is
 -- multiplied by the player's sprint factor
-glide.SPRINT_BIT = 1 << 53
+-- (2026-12-02, owner: "Holding the shift key down doesn't make the glider go faster") game build 1313305 moved Sprint
+-- to 54 (the game's own PlayerInputType enum: RangedCombatShoot_Tap is 53 now), so 53 never matched after the update
+glide.SPRINT_BIT = 1 << 54
 function glide.sprinting(world, account, p)
   if not is_on(account, "glidersprint") then p.sprint = nil return false end
   local ok, held = pcall(function()
@@ -2814,6 +2816,19 @@ function F.setup(k)
   -- second player at the keyboard: "flamekit.pvptest <player entity>" switches PvP on for that player, makes them
   -- unable to die (an EMF hit rule, min_health 1: hits still land and show) and spawns a duelist 3 m in front of them;
   -- "flamekit.pvptest off" takes all of it back. The duelist's AI lines in the log tell whether it fights.
+  -- (2026-12-02 17:50, the server stopped while FlameKit's own attribute add was new) "flamekit.attrtest <entity> <attr>
+  -- <delta>": one emf.attribute_add with the value before and after, in emf_core.log (a console test: no fight needed)
+  pcall(emf.command, "attrtest", "<entity> <attribute> <delta>: one emf.attribute_add, the value before and after (log)",
+    kit.guard(F, function(world, args)
+      local id, attr, d = tonumber(args[1]), args[2], tonumber(args[3])
+      if not (id and attr and d) then emf.reply("attrtest <entity> <attribute> <delta>") return end
+      local before = emf.attribute(world, id, attr)
+      emf.log(string.format("attrtest: entity %d %s %+d: calling emf.attribute_add (now %s)", id, attr, d, tostring(before)))
+      local ok, res = pcall(emf.attribute_add, world, id, attr, math.floor(d))
+      local after = emf.attribute(world, id, attr)
+      emf.log(string.format("attrtest: entity %d %s: %s -> %s (%s %s)", id, attr, tostring(before), tostring(after), tostring(ok), tostring(res)))
+      emf.reply("attrtest: " .. tostring(before) .. " -> " .. tostring(after))
+    end, "the attrtest command"))
   local test = nil  -- { account, player, rule }
   pcall(emf.command, "duelist", "<player entity> [level|off] [template GUID from core/monsters.lua]: a duelist 3 m in front of that player (PvP on or off, it fights)",
     kit.guard(F, function(world, args)
@@ -2837,6 +2852,27 @@ function F.setup(k)
       for _, line in ipairs(loot_chest.describe(world, bag)) do emf.log("loot chest: " .. line) end
       emf.reply("chests: see emf_core.log")
     end, "the chests command"))
+  -- (2026-12-02, owner 21:23 "a lot of old orphaned treasure chests ... anyways to clear these out?") the loot chests
+  -- earlier server runs left (core/loot_chest.lua M.leftovers): "list" logs them, "clear" removes them with their glow
+  pcall(emf.command, "leftchests", "list|clear [<player> <m>] | near <player> [m]: the loot chests earlier server runs left, listed in emf_core.log or removed",
+    kit.guard(F, function(world, args)
+      if not world:is_server() then emf.reply("Only on the server world.") return end
+      if args[1] == "near" then  -- near <player entity> [m]: what the containers around that player are made of
+        local lines = loot_chest.near(world, tonumber(args[2]) or 1, tonumber(args[3]) or 30, bag)
+        for _, l in ipairs(lines) do emf.log("loot chest: " .. l) end
+        emf.reply(string.format("leftchests near: %d line(s) in emf_core.log", #lines))
+        return
+      end
+      local clear = args[1] == "clear"
+      if not clear and args[1] ~= "list" then emf.reply("leftchests list|clear [<player> <m>] | leftchests near <player> [m]") return end
+      -- (21:45) list / clear [<player entity> <m>]: only within m metres of that player; without them every loaded one
+      local around, r = tonumber(args[2]), tonumber(args[3])
+      if around and not r then r = 40 end
+      local found, removed, lines = loot_chest.leftovers(world, clear, bag, around, r)
+      for _, l in ipairs(lines) do emf.log("loot chest: " .. l) end
+      emf.log(string.format("loot chest: left chests: %d found, %d removed", found, removed))
+      emf.reply(string.format("leftchests: %d found%s (see emf_core.log)", found, clear and (", " .. removed .. " removed") or ""))
+    end, "the leftchests command"))
   -- (0.15.372, owner 2026-11-20 20:30 "all cosmetics from the game data") a debug tool for item_db.lua: the debug name
   -- of every item id in item_ids.txt beside FlameKit (a copy of a game's item_details.dat: "<hex id> ..." per line), into
   -- item_names.txt as "<hex id>\t<name>\t<the rest of the line>" (the console's items command shows at most 50)

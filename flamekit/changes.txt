@@ -1,3 +1,16 @@
+0.15.569 Dec 3, 2026
+- FlameKit now runs its Lua part on FlameKit Native's own Lua host instead of EMF's, which broke with the game update of Dec 1. This is a big change: the server AND every player's game need FlameKit 0.15.569; with an older version in your game most FlameKit features do not work on a 0.15.569 server. Restart your game after the update.
+- Works with the game update of Dec 1 again: Unlimited Stamina and Unlimited Mana, the teleport buttons, the companions' E prompt and wheel, Loot Drop (loot to the ground, also what an axe knocks loose), Auto Loot and the junk list.
+- Invincible Mode, No Fall Damage and No Shroud Damage block fall, shroud, cold and drowning damage again.
+- Items FlameKit puts into your bag (runes, Auto Loot) show the game's pickup message again.
+- Companions: their storage chest is no longer left behind after a server restart; old leftover companion chests are cleared.
+- Building: the build tool no longer shows twice the amount on hand for FlameKit's blocks.
+- Blocks: FlameKit's block, ground item and shape icons stay in the action bar and the build menu (they could go blank after a while); FlameKit's items have their icons in the junk list.
+- Spawn Nodes: raid monsters go for the player again, break player walls in their way, "Players cannot damage base structures during raid" and "Monsters spare animals, pets and villagers" work again. The node and monster markers are sent but not drawn yet on this game version.
+- Reward loot: weapons, armour, rings and gems come out legendary again (every one was being taken back). New: the Fishing weapons and shield and 13 new cosmetics of the game update; from Dec 1 to Jan 6 one kill in 4 (every boss) also gives a Christmas decoration; one kill in 3 (every boss) also gives one of the paid packs' items (the Cozy Winter piglet and its things, Supporter thrones and banners, the Early Access rewards).
+- Reward loot chests are no longer left on the map after a server restart. Admins: flamekit.leftchests list / clear [player m] (server console) finds and removes the ones earlier restarts left.
+- A server crash when FlameKit took items from an inventory is fixed.
+
 0.15.568 Dec 1, 2026
 - Building: blocks kept in magic chests show in the build menu again on servers with remembered Free build spots far from any flame altar (0.15.566 brought that back). Needs FlameKit Native 0.15.568 on the server.
 - Building: for now, what you build with Free build outside flame altar areas is temporary again: it is gone after the next server restart (the price of the magic chest fix; being worked on). The Free build switch's tooltip says so.

@@ -4,7 +4,7 @@
 -- ===== Inventory (owner 2026-11-20 07:54/08:02) ===========================================================================
 -- "Inventory" on his wheel spawns a large chest next to him with everything he carries; while it is open he is frozen
 -- and his wheel offers only "Close Chest", which saves what is in it and removes the chest. It stays open until closed
--- (owner 2026-11-20 09:14: the 5-minute limit is gone, "the companion can't move so it should be safe"). Spawned entities are not saved by the game (a server restart loses them), so his
+-- (owner 2026-11-20 09:14: the 5-minute limit is gone, "the companion can't move so it should be safe"). The chest is spawned with the game's DoNotSave (12-02: one spawned without it WAS kept by the world's save), so his
 -- items live in his roster record (r.inv: {item, count, level, rarity}, in the world's data): the chest is only a view.
 -- Filling: the items are put into the new chest one after another (inv.PUT_WAIT after the spawn, inv.RETRIES tries on a
 -- fresh chest); r.inv is not touched until every put has answered. Open: every inv.SAVE_EVERY his record becomes the
@@ -275,7 +275,14 @@ end
 function inv.open_at(world, player, npc, rr, cx, y, cz)
   local px, _, pz = world:position(player)
   -- (18:54) an empty label at the spawn: the C++ part writes his name's key (labels.txt, inv.write_labels)
-  local oks, chest = pcall(emf.spawn, world, inv.CHEST, cx, y, cz, { CustomPlayerString = { stringId = 0 } })
+  -- (owner 2026-12-02 17:20 "it left the pets chest there from the previous restart ... anyway to prevent that from
+  -- happening?") the chest carries the game's DoNotSave (what its monster loot piles carry): the world's save leaves it
+  -- out, so a server that stops while it is open starts without it (his items are in his record, the last save)
+  local oks, chest = pcall(emf.spawn, world, inv.CHEST, cx, y, cz, { CustomPlayerString = { stringId = 0 }, DoNotSave = {} })
+  if not (oks and chest and chest ~= 0) then
+    log(string.format("inventory %s: the chest with DoNotSave was refused (%s): spawned without it", rr.name, tostring(chest)))
+    oks, chest = pcall(emf.spawn, world, inv.CHEST, cx, y, cz, { CustomPlayerString = { stringId = 0 } })
+  end
   if not (oks and chest and chest ~= 0) then  -- (names) without the label rather than no chest
     log(string.format("inventory %s: the chest with his name label was refused (%s): spawned without it", rr.name, tostring(chest)))
     oks, chest = pcall(emf.spawn, world, inv.CHEST, cx, y, cz)
@@ -291,7 +298,10 @@ function inv.open_at(world, player, npc, rr, cx, y, cz)
   for _, e in ipairs(rr.inv or {}) do queue[#queue + 1] = { item = e.item, count = e.count, level = e.level, rarity = e.rarity, unlocked = e.unlocked, tries = 0 } end
   inv.open[rr.name] = { chest = chest, player = player, t0 = t, state = "filling", queue = queue, rest = {}, at = t + inv.PUT_WAIT,
     rule = okr and rule or nil }
-  rr.chest = { id = chest, session = emf.session(), state = "filling" }
+  rr.chest = { id = chest, session = emf.session(), state = "filling", x = cx, y = y, z = cz }
+  local okd, dns = pcall(world.get, world, "DoNotSave", chest)
+  log(string.format("inventory %s: chest %s %s", rr.name, tostring(chest),
+    (okd and dns) and "has DoNotSave (left out of the world's save)" or "has NO DoNotSave: the world's save keeps it"))
   roster_save()
   inv.prompt(world, npc, true)
   log(string.format("inventory %s: chest %s opened at %.1f %.1f %.1f (%.1f m from the player) with %d stack(s), %d item(s) to put in",
@@ -428,7 +438,11 @@ inv.adopt = function(world, r)
   local ch = r.chest
   if not (type(ch) == "table" and ch.id) then r.chest = nil return end
   if ch.session ~= emf.session() or not world:position(ch.id) then
-    log(string.format("inventory %s: the chest of an earlier server run is gone; his record keeps %d item(s)", r.name, inv.count(r.inv)))
+    log(string.format("inventory %s: the chest of an earlier server run is not his any more; his record keeps %d item(s)", r.name, inv.count(r.inv)))
+    if ch.session ~= emf.session() then  -- the world's save may have kept it: inv.sweep removes it at the next step
+      inv.old_spots[#inv.old_spots + 1] = { name = r.name, x = ch.x, y = ch.y, z = ch.z }
+      inv.sweep_due = true
+    end
     r.chest = nil
     return
   end
@@ -442,6 +456,69 @@ inv.adopt = function(world, r)
   inv.open[r.name] = { chest = ch.id, player = player_of(world, r.owner), t0 = world:tick(), state = "open", queue = {}, rest = {},
     rule = okr and rule or nil }
   log(string.format("inventory %s: chest %s taken up again after a reload", r.name, tostring(ch.id)))
+end
+
+-- (owner 2026-12-02 17:20 "it left the pets chest there from the previous restart ... the chest was open when you closed
+-- the client, so now there is just a chest on the ground") a companion chest the world's save kept from an earlier server
+-- run (one spawned before DoNotSave, or if the game ever saves one anyway) is removed once at the first step after the
+-- roster loaded; his items are in his record (the last save), so nothing is lost. A chest is his when it is a container
+-- (InventorySetup, no Health, Faction or PlayerState), not an open chest of this run, and either
+-- (1) its name label (CustomPlayerString) is the key of a companion's name, which a chest a player builds never has, or
+-- (2) it stands where an earlier run's chest of his was spawned (r.chest's x, y, z; within 0.3 m).
+inv.old_spots, inv.sweep_due = {}, false
+
+-- Whether a label key read from the game (an integer, or a float for keys at or above 2^63) is name key h.
+local function key_is(k, h)
+  if type(k) == "table" then k = k.value end
+  if math.type(k) == "integer" then return k == h end
+  if type(k) ~= "number" then return false end
+  local hu = h < 0 and (h + 0.0) + 18446744073709551616.0 or (h + 0.0)
+  return math.abs(k - hu) < 1e5  -- a float near 2^64 is exact to 2048
+end
+
+function inv.sweep(world)
+  inv.sweep_due = false
+  local keys, mine = {}, {}
+  for _, r in ipairs(roster.list) do keys[#keys + 1] = { name = r.name, h = inv.name_key(r.name) } end
+  for _, c in pairs(inv.open) do mine[c.chest] = true end
+  for _, b in pairs(ent_of) do mine[b] = true end
+  local function has(c, id)
+    local ok, v = pcall(world.get, world, c, id)
+    return ok and v ~= nil, v
+  end
+  local t0, seen, gone = os.clock(), 0, 0
+  for _, id in ipairs(world:entities()) do
+    -- (17:30 live) the chest the world's save kept came back with InventorySetup but NO Inventory (empty): InventorySetup is enough
+    if not mine[id] and has("InventorySetup", id) then
+      seen = seen + 1
+      if not has("Health", id) and not has("Faction", id) and not has("PlayerState", id) then
+        local whose, why
+        local okl, lab = has("CustomPlayerString", id)
+        local k = okl and lab and lab.stringId
+        if k and k ~= 0 then
+          for _, e in ipairs(keys) do if key_is(k, e.h) then whose, why = e.name, "his name label" break end end
+        end
+        if not whose then
+          local x, y, z = world:position(id)
+          for _, s in ipairs(inv.old_spots) do
+            if x and s.x and math.abs(x - s.x) < 0.3 and math.abs(y - s.y) < 0.3 and math.abs(z - s.z) < 0.3 then
+              whose, why = s.name, "the place of his last chest"
+              break
+            end
+          end
+        end
+        if whose then
+          local x, y, z = world:position(id)
+          local okd = pcall(emf.destroy, world, id)
+          gone = gone + (okd and 1 or 0)
+          log(string.format("inventory %s: a chest an earlier server run left (%s, %s at %.1f %.1f %.1f) %s", whose, why,
+            tostring(id), x or 0, y or 0, z or 0, okd and "removed (his record keeps his items)" or "could NOT be removed"))
+        end
+      end
+    end
+  end
+  log(string.format("inventory: leftover chests checked: %d container(s), %d removed (%.0f ms)", seen, gone, (os.clock() - t0) * 1000))
+  inv.old_spots = {}
 end
 
 -- ===== Auto Loot (0.15.376, owner 2026-11-21 09:35) =========================================================================

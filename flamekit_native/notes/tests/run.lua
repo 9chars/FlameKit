@@ -164,6 +164,7 @@ local ptest_up = {}  -- requests for test players, from the player's game to the
 local party_down = {}  -- party lists the server half sent to the player's game
 emf = {
   id = "flamekit", dir = TMP,
+  host = "FlameKit",  -- (0.15.569) main.lua runs FlameKit only on FlameKit's own Lua host (unless "off lua_host")
   log = function(...) logged[#logged + 1] = table.concat({ ... }, " "); print("[log]", ...) end,
   notify = function(t) notes[#notes + 1] = t end,
   hud = function(id, text, place, colour)
@@ -234,7 +235,7 @@ emf = {
   net = {
     channel = function(name, def)
       assert(def.version == 1)
-      if name == "map" or name == "party" or name == "chat" or name == "board" or name == "travel" or name == "feed" then assert(def.to == "players") elseif name == "party_test" or name == "prefs" or name == "overflow" then assert(def.to == "server") elseif name == "ver" or name == "npcwheel" or name == "roster" or name == "build" then assert(def.to == "both"); assert(not channels[name], "a channel registered twice: " .. name) else assert((name == "lf" or name == "exp" or name == "upd" or name == "srv") and def.to == "both") end
+      if name == "map" or name == "party" or name == "chat" or name == "board" or name == "travel" or name == "feed" then assert(def.to == "players") elseif name == "party_test" or name == "prefs" or name == "overflow" then assert(def.to == "server") elseif name == "ver" or name == "npcwheel" or name == "roster" or name == "build" or name == "nodes" then assert(def.to == "both"); assert(not channels[name], "a channel registered twice: " .. name) else assert((name == "lf" or name == "exp" or name == "upd" or name == "srv") and def.to == "both") end
       channels[name] = def
       if name == "lf" then channel = def end
       return true
@@ -1921,7 +1922,8 @@ do  -- (0.15.142, owner) Loot Drop: a monster that dies has its loot put on the 
   events["EntityDiedEvent"](SW, { deadEntityId = BODY })
   step(35)
   local got = {}
-  for i = n0 + 1, #spawned do local p = spawned[i].c and spawned[i].c.PickupItem; if p then got[p.itemId] = p end end
+  for i = n0 + 1, #spawned do local c = spawned[i].c; local p = c and ((c.DynamicRuntimePickupItem and c.DynamicRuntimePickupItem.data) or c.PickupItem);  -- (0.15.569: 1313305's layout)
+    if p then got[p.itemId] = p end end
   check(got[0x11] and got[0x11].pickupAmount == 4 and got[0x33] and got[0x33].rarity == 3 and got[0x33].level == 22
     and comps.Inventory[BODY].slots[1].id == 0, "Loot Drop: the body's loot is on the ground, the gear piece epic level 22 as it was")
   clock = clock + 9
@@ -1946,7 +1948,8 @@ do  -- (0.15.142, owner) Loot Drop: a monster that dies has its loot put on the 
   comps.Inventory[B2].slots[1] = stack(0x22, 3)  -- the game fills B2 a little later; B3 stays empty
   step(70)
   local found = false
-  for i = n1 + 1, #spawned do local p = spawned[i].c and spawned[i].c.PickupItem; if p and p.itemId == 0x22 and p.pickupAmount == 3 then found = true end end
+  for i = n1 + 1, #spawned do local c = spawned[i].c; local p = c and ((c.DynamicRuntimePickupItem and c.DynamicRuntimePickupItem.data) or c.PickupItem);  -- (0.15.569: 1313305's layout)
+    if p and p.itemId == 0x22 and p.pickupAmount == 3 then found = true end end
   check(found, "Loot Drop: a body filled after the first look still has its loot put on the ground")
   step(400)
   clock = clock + 20
@@ -1972,7 +1975,8 @@ do  -- (0.15.142, owner) Loot Drop: a monster that dies has its loot put on the 
   comps.Inventory[B5].slots[1] = stack(0x44, 2)
   step(40)
   local b5 = false
-  for i = n2 + 1, #spawned do local p = spawned[i].c and spawned[i].c.PickupItem; if p and p.itemId == 0x44 and p.pickupAmount == 2 then b5 = true end end
+  for i = n2 + 1, #spawned do local c = spawned[i].c; local p = c and ((c.DynamicRuntimePickupItem and c.DynamicRuntimePickupItem.data) or c.PickupItem);  -- (0.15.569: 1313305's layout)
+    if p and p.itemId == 0x44 and p.pickupAmount == 2 then b5 = true end end
   check(b5, "Loot Drop: a death right after another one has its loot on the ground in time")
   step(600)
   SW.position = pos_before

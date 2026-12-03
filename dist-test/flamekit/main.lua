@@ -6,6 +6,25 @@
 -- To add a feature: copy features/_template.lua, give it an id, add its line below and its settings to mod.json.
 -- Save any file while the game runs and EMF reloads the mod within a second.
 
+-- (2026-12-02, EMF replacement phase 2) FlameKit's own Lua host (in flamekit_native.dll, core_lua.cpp) runs FlameKit;
+-- since 0.15.569 by default (owner 20:12), "off lua_host" in ..\flamekit_native\fk_switches.txt goes back to EMF's
+-- lua.dll. EMF's lua.dll still loads this file, and must leave FlameKit out unless that line is there, or it would run
+-- twice. Only FlameKit's host has emf.host.
+do
+  local own_host = true
+  local f = io.open(emf.dir .. "\\..\\flamekit_native\\fk_switches.txt", "r")
+  if f then
+    for line in f:lines() do
+      if line:gsub("#.*", ""):match("^%s*off%s+lua_host%s*$") then own_host = false end
+    end
+    f:close()
+  end
+  if own_host and rawget(emf, "host") ~= "FlameKit" then
+    pcall(emf.log, "switches (fk_switches.txt): FlameKit's own Lua host runs FlameKit (no \"off lua_host\"), EMF's Lua host leaves it out")
+    return
+  end
+end
+
 local kit = require("core.kit")
 pcall(require, "core.wake")  -- (0.15.562) FlameKit Native rewrites it to wake FlameKit after EMF paused it
 
