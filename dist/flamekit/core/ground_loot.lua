@@ -39,6 +39,38 @@ function ground.forget_old()
   for id, t in pairs(own) do if now - t > 300 then own[id] = nil end end
 end
 
+-- (2026-12-02, game build 1313305; owner 18:23 "I dont think I saw any loot go to the ground") the game moved a pickup's
+-- item: PickupItem (the template's) now names it by reference (item: an ItemReference), and the entity's own item is
+-- DynamicRuntimePickupItem.data {itemId, level, rarity, pickupAmount} (keen::ecs::PickupItemData; the game's programs
+-- loot_pickup_item, loot_pickup_in_range, area_loot read it there). Before 1313305: PickupItem {itemId, level, rarity,
+-- pickupAmount}. Which one this game has is decided once from its types.
+local said = 0
+ground.old_layout = false  -- set when this game has no DynamicRuntimePickupItem (a build before 1313305)
+-- The spawn components for a pickup of `n` x `item` (level, rarity), in this game's layout.
+function ground.parts(item, level, rarity, n)
+  if ground.old_layout then
+    return { PickupItem = { itemId = item, level = level, rarity = rarity, pickupAmount = n } }
+  end
+  return { DynamicRuntimePickupItem = { data = { itemId = item, level = level, rarity = rarity, pickupAmount = n } } }
+end
+-- What loose item `id` holds: item id, amount, level, rarity (nil when it is not a pickup).
+function ground.pickup_of(world, id)
+  local ok, d = pcall(world.get, world, "DynamicRuntimePickupItem", id)
+  local p = ok and d and d.data
+  if p and (tonumber(p.itemId) or 0) == 0 then p = nil end
+  if not p then  -- (18:34 live: chopped wood was not taken) the template's own item (a drop the game made from its template)
+    local okt, td = pcall(world.template, world, "RuntimePickupItem", id)
+    p = okt and td and td.data or nil
+    if p and (tonumber(p.itemId) or 0) == 0 then p = nil end
+  end
+  if not p then  -- an older game: PickupItem holds the item itself
+    local okp, q = pcall(world.get, world, "PickupItem", id)
+    if okp and q and pcall(function() return q.itemId end) then p = q end
+  end
+  if not p then return nil end
+  return tonumber(p.itemId), tonumber(p.pickupAmount), tonumber(p.level) or 0, tonumber(p.rarity) or 0
+end
+
 -- Puts `count` of `item` (id or name) on the ground around x, y, z with the given level and rarity, spread over `spread` m; how many were put down.
 function ground.drop(world, item, count, x, y, z, level, rarity, spread, template)
   if type(item) == "string" then
@@ -55,11 +87,29 @@ function ground.drop(world, item, count, x, y, z, level, rarity, spread, templat
     local ang = math.random() * 2 * math.pi
     local d = spread * (0.6 + 0.4 * math.random())
     local px, py, pz = x + math.cos(ang) * d, y + ground.LIFT, z + math.sin(ang) * d
-    local parts = { PickupItem = { itemId = item, level = math.floor(tonumber(level) or 0), rarity = rarity, pickupAmount = n } }
+    local parts = ground.parts(item, math.floor(tonumber(level) or 0), rarity, n)
     local ok, id = false, nil
     if template and template ~= ground.PICKUP then ok, id = pcall(emf.spawn, world, template, px, py, pz, parts) end
     if not ok or not id or id == 0 then ok, id = pcall(emf.spawn, world, ground.PICKUP, px, py, pz, parts) end
-    if ok and id and id ~= 0 then made, last = made + 1, id own[id] = os.time() else break end
+    if not ok and not ground.old_layout and tostring(id):find("DynamicRuntimePickupItem", 1, true) then
+      ground.old_layout = true  -- an older game: PickupItem {itemId, ...}
+      emf.log("ground loot: this game has no DynamicRuntimePickupItem: pickups are made the old way (PickupItem.itemId)")
+      parts = ground.parts(item, math.floor(tonumber(level) or 0), rarity, n)
+      ok, id = pcall(emf.spawn, world, ground.PICKUP, px, py, pz, parts)
+    end
+    if ok and id and id ~= 0 then
+      made, last = made + 1, id
+      own[id] = os.time()
+      if said < 4 then  -- (12-02) the first few: what the pickup really holds, read back
+        said = said + 1
+        local it, am = ground.pickup_of(world, id)
+        emf.log(string.format("ground loot: pickup %s spawned for item %s x%d: it holds item %s x%s (%s)", tostring(id), tostring(item), n,
+          tostring(it), tostring(am), it == item and am == n and "as asked" or "NOT as asked"))
+      end
+    else
+      if said < 4 then said = said + 1 emf.log("ground loot: the pickup was refused: " .. tostring(id)) end
+      break
+    end
     count = count - n
   end
   return made, last  -- (0.15.152) also the last pickup's entity id, for a caller that marks it

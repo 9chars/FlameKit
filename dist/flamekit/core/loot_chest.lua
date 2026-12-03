@@ -108,14 +108,23 @@ end
 -- Spawns a loot chest (M.CHEST) at x, y, z, guarded and with its glow; the chest's id, or nil (refused or too many).
 local function spawn_chest(world, x, y, z)
   if count >= M.MAX_CHESTS then return nil end
-  local ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z)
+  -- (2026-12-02, owner 21:23 "a lot of old orphaned treasure chests with loot in them some empty ... stuck on the map")
+  -- on game build 1313305 the world's save KEEPS spawned entities (seen with the companions' chests the same day), and
+  -- after a restart FlameKit no longer knows them (another session): the chest and its glow carry the game's DoNotSave
+  -- (what its own monster loot piles carry), so the save leaves them out, as before the update
+  local ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z, { DoNotSave = {} })
+  if not ok or not id or id == 0 then
+    emf.log("loot chest: the chest with DoNotSave was refused (" .. tostring(id) .. "): spawned without it")
+    ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z)
+  end
   if not ok or not id or id == 0 then
     emf.log("loot chest: the game refused a chest (" .. tostring(id) .. ")")
     return nil
   end
   chests[id], count = { x = x, y = y, z = z, born = os.time(), step = steps }, count + 1
   guard(id)
-  local okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z)
+  local okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z, { DoNotSave = {} })
+  if not okf or not fx or fx == 0 then okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z) end
   if okf and fx and fx ~= 0 then chests[id].fx = fx else emf.log("loot chest: the glow was refused (" .. tostring(fx) .. ")") end
   save()
   return id
@@ -259,6 +268,87 @@ function M.tick(world, bag)
     end
   end
   if changed then save() end
+end
+
+-- (2026-12-02, owner 21:23 "anyways to clear these out?") The loot chests earlier server runs left (kept by the world's
+-- save on 1313305, see spawn_chest).
+local function comp(world, name, id)
+  local ok, v = pcall(world.get, world, name, id)
+  return ok and v ~= nil
+end
+-- (21:31: a rule by the glow 0.5 m above found none: the save kept no glows. 21:39 "near 1 40" at the owner's base,
+-- 91 containers: 82 alike - InventorySetup, RandomLootSlotCount, ScaleComponent, NO DynamicInventoryCraftingStock and
+-- NO UsedItem, at most 40 stacks, on the ground where the raids were - and 9 with DynamicInventoryCraftingStock and
+-- UsedItem: the owner's own chests, 72 stacks; a chest built in a base feeds its crafting, a spawned one does not.) A
+-- left loot chest: a container (InventorySetup; no Health, Faction or PlayerState) with ScaleComponent, without
+-- DynamicInventoryCraftingStock and UsedItem, that is none of this run's loot chests. `around`, `r`: only within r m
+-- of that entity (nil: every loaded one). clear = false: listed only; true: removed with what is in it.
+function M.is_left(world, id)
+  return not chests[id] and comp(world, "InventorySetup", id) and comp(world, "ScaleComponent", id)
+    and not comp(world, "DynamicInventoryCraftingStock", id) and not comp(world, "UsedItem", id)
+    and not comp(world, "DoNotSave", id) and not comp(world, "CustomPlayerString", id)  -- this run's spawns (a companion's chest)
+    and not comp(world, "Health", id) and not comp(world, "Faction", id) and not comp(world, "PlayerState", id)
+end
+function M.leftovers(world, clear, bag, around, r)
+  if not loaded then pcall(load, world) end
+  local ax, az
+  if around then
+    local x, _, z = world:position(around)
+    if not x then return 0, 0, { "no position for entity " .. tostring(around) } end
+    ax, az = x, z
+  end
+  local found, removed, lines = 0, 0, {}
+  for _, id in ipairs(world:entities()) do
+    local okp, x, y, z = pcall(world.position, world, id)
+    if okp and x and (not ax or (x - ax) ^ 2 + (z - az) ^ 2 <= r * r) and M.is_left(world, id) then
+      found = found + 1
+      local stacks = bag and #bag.entity_stacks(world, id) or -1
+      local done = ""
+      if clear then
+        local okd = pcall(emf.destroy, world, id)
+        removed = removed + (okd and 1 or 0)
+        done = okd and ": removed" or ": could NOT be removed"
+      end
+      lines[#lines + 1] = string.format("left chest %s at %.1f %.1f %.1f, %d stack(s)%s", tostring(id), x, y, z, stacks, done)
+    end
+  end
+  return found, removed, lines
+end
+
+-- (2026-12-02 21:35: "list" found 0 with the glow rule) What the containers within `r` m of entity `around` are made of,
+-- for the log: each container's components (every component name FlameKit knows, features/npc_fields.lua) and the
+-- entities within 1.5 m of it with their offset and components - to tell a left loot chest from a built one.
+function M.near(world, around, r, bag)
+  local names = {}
+  local okn, fields = pcall(require, "features.npc_fields")
+  if okn and type(fields) == "table" then for n in pairs(fields) do names[#names + 1] = n end end
+  table.sort(names)
+  local function comps(id)
+    local out = {}
+    for _, n in ipairs(names) do if comp(world, n, id) then out[#out + 1] = n end end
+    return table.concat(out, " ")
+  end
+  local ax, ay, az = world:position(around)
+  if not ax then return { "no position for entity " .. tostring(around) } end
+  local ents, pos = world:entities(), {}
+  for _, id in ipairs(ents) do
+    local okp, x, y, z = pcall(world.position, world, id)
+    if okp and x and (x - ax) ^ 2 + (z - az) ^ 2 <= (r + 2) ^ 2 then pos[id] = { x, y, z } end
+  end
+  local lines = {}
+  for id, p in pairs(pos) do
+    if (p[1] - ax) ^ 2 + (p[3] - az) ^ 2 <= r * r and comp(world, "InventorySetup", id) and not comp(world, "Health", id)
+      and not comp(world, "PlayerState", id) then
+      lines[#lines + 1] = string.format("near: container %d at %.2f %.2f %.2f (%.0f m), %d stack(s)%s: %s", id, p[1], p[2], p[3],
+        math.sqrt((p[1] - ax) ^ 2 + (p[3] - az) ^ 2), bag and #bag.entity_stacks(world, id) or -1, chests[id] and " (a loot chest of this run)" or "", comps(id))
+      for o, q in pairs(pos) do
+        if o ~= id and math.abs(q[1] - p[1]) <= 1.5 and math.abs(q[3] - p[3]) <= 1.5 and math.abs(q[2] - p[2]) <= 3 then
+          lines[#lines + 1] = string.format("near:   by it: %d at %+.2f %+.2f %+.2f: %s", o, q[1] - p[1], q[2] - p[2], q[3] - p[3], comps(o))
+        end
+      end
+    end
+  end
+  return lines
 end
 
 -- (0.15.547) Whether entity `id` is one of these loot chests (Spawn Nodes: never a raid monster).

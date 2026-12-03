@@ -36,6 +36,10 @@ function F.tick(world)
     end
     heal_fx_shown = keep
   end
+  if inv.sweep_due and roster.loaded then  -- (12-02) chests an earlier server run left, once after the roster loaded
+    local oks, errs = pcall(inv.sweep, world)
+    if not oks then log("inventory: leftover chest check failed: " .. tostring(errs)) end
+  end
   if next(inv.want) then pcall(inv.want_tick, world) end  -- (his E prompt) made once EMF takes it
   if next(inv.ground) then  -- (12:12) his chest's place on the ground, once the probe answered
     local okg, errg = pcall(inv.ground_tick, world)

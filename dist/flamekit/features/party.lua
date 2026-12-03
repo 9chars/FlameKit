@@ -144,6 +144,7 @@ function F.tick(world)
       local okl, lock = pcall(function() return require("features.experimental").pvp_lock_left(account) end)
       here[#here + 1] = { id = id, name = player_name(world, id), hp = okh and hp or nil, hp_max = okh and hp_max or nil, pvp = okv and pvp == true, lock = okl and tonumber(lock) or 0,
         mana = attr("mana"), mana_max = attr("max_mana"), level = attr("level"), x = okp and x or nil, z = okp and z or nil,
+        stamina = attr("stamina"), stamina_max = attr("max_stamina"),
         buffs = buffs_of(world, id) }
     end
   end
@@ -153,6 +154,8 @@ function F.tick(world)
     for _, p in ipairs(here) do
       lines[#lines + 1] = table.concat({ "p", p.id == to.id and "1" or "0", num(p.hp), num(p.hp_max), num(p.mana), num(p.mana_max),
         num(p.level), num(p.x), num(p.z), clean(p.name) }, "\t")
+      -- (2026-12-02, owner: "add the stamina (red) bar") the stamina of the player above; an older DLL skips the line
+      if p.stamina and p.stamina_max then lines[#lines + 1] = "s\t" .. num(p.stamina) .. "\t" .. num(p.stamina_max) end
       if p.buffs ~= "" then lines[#lines + 1] = "b\t" .. p.buffs end  -- everyone sees everyone's buffs
       if p.pvp then lines[#lines + 1] = "v\tpvp" end  -- (0.15.109) PvP on: everyone sees who can be fought
       if p.pvp and p.lock > 0 then lines[#lines + 1] = "v\tlock\t" .. math.floor(p.lock) end  -- (0.15.134) the cool-down
