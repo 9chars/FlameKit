@@ -5484,3 +5484,16 @@ the game, each now read at start instead of fixed:
   'item names (blocks)'), so an item's name tag (LY.item_name, FNV-1a) can be looked up there for every item. Next task.
 - Test harness note: run.lua needs a FRESH temp folder each run (step 2 says so); a reused /tmp/fkj fails the tab test at
   line 483/491 with a stale ui_actions.txt, which looks like a real failure.
+
+## 2026-12-03 12:20 RELEASE 0.15.575 TO DEVELOPMENT: FLAMEKIT'S OWN ITEM NAMES (owner 12:09 "go ahead and do the fixes")
+- custom_blocks.cpp `fk_item_name(id, game, out)`: the item's name tag = FNV-1a of the 16 bytes at LY.item_name (item
+  record from the registry ensure_items saw: `g_item_reg`), its text from the game's own lookup through FlameKit's
+  detours (loca_detour = player's language, loca_en_detour = game's own) with a pool the game itself asked with
+  (`note_pool`, up to 4 per lookup). SEH-guarded reads. Player's game only (a server has no loca hooks: debug names there,
+  items.name prettifies them). core_lua.cpp item_name: FlameKit's lookup first, EMF's after. Log once per run (3 lines):
+  "item names: item 0x... is "..." (FlameKit's own lookup)". UNTESTED in game when published.
+- Build OK + all native tests, Lua host + joined pass, signed, commit 2445f5e. Local server Lua + work folder updated.
+- **UPDATER STALL (open):** the owner's game (DLL 0.15.573) found 0.15.574 at 12:08:13, made it ready at 12:08:16, and
+  its updater thread (t15916) logged NOTHING after that (12 minutes; before, a check every minute and "already waits"
+  lines after a ready: 09:20, 09:37, 09:49 logs). So 0.15.575 was not picked up in that run. Code read: no obvious
+  block (fetch has WinHTTP timeouts). Watch it in the next run: does the updater keep logging after a "ready"?
