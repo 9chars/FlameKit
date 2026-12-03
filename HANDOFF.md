@@ -5274,3 +5274,14 @@ the game, each now read at start instead of fixed:
   rings 4/5-30, armour 4/45, Fishing hammer 4/55); only some cosmetics read 0 after 3 s (Supporter Ranger helmet,
   TwitchDrop legs: no legendary form) and are swapped, as designed. Takes from bodies run ("items: take ... from
   40841 ...: done"). Server up 22:32 -> 02:13 without a fault (idle minutes "SLOW" = no player, waiting).
+
+## 2026-12-03 07:55 RELEASE 0.15.569 (owner 07:53 "lets update G-portal with all the new stuff too as well since no users are on it", 07:54 "stable should go out")
+- changes.txt 0.15.569 (one entry for everything since 0.15.568); both mod.json 0.15.569. texlua run.lua host + joined:
+  ALL PASSED after fixing the mock for 0.15.569 (emf.host = "FlameKit": main.lua runs FlameKit only on the own host;
+  pickups in 1313305's DynamicRuntimePickupItem layout; the "nodes" channel). PC build 3e8107a576bc155602a2e9651ed3cca2
+  (src md5 = repo, 50 files), lua_host_test + emf_update_test OK. Signed (update.sig good).
+- PUBLISHED: Development f4f6423, Stable eabda54 (dist = dist-test, sig good), pushed 07:5x.
+- G-Portal: outbox = all 82 files of dist (flamekit/* + _flamekit_native/{dll, mod.json}), md5 checked against dist.
+  Production has no fk_switches.txt (ftp_list Dec 2): the own host runs there by default. G-Portal must be STOPPED before
+  the upload (a live Lua reload with the old DLL would leave FlameKit out). Rollback: the 0.15.568 dist from git
+  (commit before f4f6423) into the outbox.
