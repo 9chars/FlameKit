@@ -29,7 +29,7 @@ local server_min_game = nil  -- (0.15.138) the oldest game the server works with
 -- a FlameKit too old to ask): the game's own chat tells them, since their game shows nothing of FlameKit's (emf.tell,
 -- a system line only they see). Told again once at WARN_AGAIN; never once their game asked. A hosted game warns the
 -- friends who join it the same way (never the host).
-local WARN_AFTER, WARN_AGAIN = 120, 900  -- seconds after joining
+local WARN_AFTER, WARN_AGAIN = 300, 1200  -- seconds after joining (11:49 test: the owner's game asked 79 s after the join event: a slower PC must not be told)
 -- (owner 11:39: no download place for players yet: no link in it)
 local WARN_TEXT = "This server runs FlameKit. Without it, parts of bases on this map can look broken or missing and " ..
   "many features are not there."

@@ -1,6 +1,6 @@
 0.15.573
 3731 f9394e44 flamekit/README.md
-171321 15bf89f9 flamekit/changes.txt
+171321 80c48ea8 flamekit/changes.txt
 4553 8c9542be flamekit/main.lua
 15940 7461e591 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
@@ -57,7 +57,7 @@
 15155 f3532909 flamekit/features/npc_wheel_probe.lua
 12431 83b472f2 flamekit/features/party.lua
 1954 eaeca7a7 flamekit/features/server_save.lua
-8693 a47b65ac flamekit/features/server_version.lua
+8787 1a32b3ce flamekit/features/server_version.lua
 11069 cb2dda6f flamekit/features/settings.lua
 183977 2439431a flamekit/features/spawn_nodes.lua
 6402 f83365e9 flamekit/features/travel_hide.lua
