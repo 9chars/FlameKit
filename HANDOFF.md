@@ -5687,3 +5687,10 @@ the game, each now read at start instead of fixed:
 - The test's other findings (refusals, all handled by the game): 16-room list in the client's message handling
   (32-byte boxes), 8-room list, 256-room lists while loading, 4096 entity batches. No list that would have stopped the
   game was found in the session (the 64 lists were FlameKit-hooked and not in the test table).
+- 15:53-15:55 owner's test of 0.15.581 ("no crashes"): lists full at 64 right after joining, the oldest dropped
+  ("a list is full (64 kinds): the oldest ... makes room for ..."), items moved after that, 0 "Failed to save".
+  15:57 local server on 0.15.581 (DLL 6d86df08; backup .d606_before_581_1556); install check clean on the owner's game
+  and the local server. 15:58 owner "yes if your certain its fixed": dist = 0.15.581, check_sig good. G-Portal not
+  needed for this fix (client-only); its server Lua is older than 0.15.580 (list_test.lua not there).
+- OPEN: the rest of the list audit (static: 473 sites in the risky sizes, tools/re/list_audit; the test found no
+  list that would stop the game besides the known ones). The test DLL code (list_test.cpp, off) is kept for it.
