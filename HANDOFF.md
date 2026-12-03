@@ -5460,3 +5460,5 @@ the game, each now read at start instead of fixed:
   newer: restart your game to update"). texlua host + joined pass. Installed on the local server (Lua reloaded 11:36,
   but EMF registers commands only at the start: flamekit.fkplayers needs the next server restart) and the work folder;
   NOT yet in the owner's game (install check before the release). emf.tell on 1313305 NOT yet tested (fkplayers warn).
+- 11:40 owner 11:39: the warning has no download link (no place for players to get FlameKit yet): "This server runs FlameKit.
+  Without it, parts of bases on this map can look broken or missing and many features are not there."

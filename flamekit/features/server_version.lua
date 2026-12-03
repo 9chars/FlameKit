@@ -30,8 +30,9 @@ local server_min_game = nil  -- (0.15.138) the oldest game the server works with
 -- a system line only they see). Told again once at WARN_AGAIN; never once their game asked. A hosted game warns the
 -- friends who join it the same way (never the host).
 local WARN_AFTER, WARN_AGAIN = 120, 900  -- seconds after joining
+-- (owner 11:39: no download place for players yet: no link in it)
 local WARN_TEXT = "This server runs FlameKit. Without it, parts of bases on this map can look broken or missing and " ..
-  "many features are not there. Get it from github.com/9chars/FlameKit (it needs EMF), then rejoin."
+  "many features are not there."
 local asked = {}    -- entity id -> true: this player's game has FlameKit (it asked for the version)
 local joined = {}   -- entity id -> os.time() of the join, while not asked
 local warned = {}   -- entity id -> how many times told
