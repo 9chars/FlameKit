@@ -5571,3 +5571,25 @@ the game, each now read at start instead of fixed:
 - 13:27 owner "push to stable": dist = 0.15.577, check_sig good, commit 6f65b5f. Waiting: the Windows 11 player (two
   restarts; log lines "IoRing: ... (queue 1)", "(queue 2)", "IoRing: FlameKit's bytes put into a finished read").
   The owner's own game still on 0.15.576 until its next restart (Windows 10: the IoRing code is never used there).
+
+## 2026-12-03 13:45 THE WINDOWS 11 PLAYER'S LOGS: 0.15.576/577 HOOKED THE WRONG PLACE -> 0.15.578 (Development)
+- His logs (13:00 on 0.15.575, 13:16 on 0.15.576, 13:28 on 0.15.577; "Windows 10.0 build 26200" = Windows 11): the
+  IoRing hook was installed but NEVER ran (no "IoRing:" lines), no picture was swapped in, and every load screen says
+  "0 MB read" (the owner's Windows 10: ~1850 MB). So the game read through IoRing, but not through 0x140f77230 (the
+  only BuildIoRingReadFile call FlameKit had found). The "two queues" reason for 0.15.577 was a guess and was wrong.
+- The game builds IoRing reads in several places: 0x140f77230 (kIoRingRead), and two batch submit functions
+  0x140f7d0f0 / 0x140f7d230 (kIoRingSubmit / kIoRingSubmit2: rcx = the queue's system, its ring object at +0x78; each
+  request 32 B: +0 user data, +8 file offset, +0x10 buffer offset, +0x18 bytes, +0x1c file index, +0x1e buffer index).
+  All of them call the ring's API table: table +0x48 BuildIoRingReadFile(HIORING, &fileRef, &dataRef, bytes, offset,
+  user, flags) with REGISTERED refs (file index; buffer index + OFFSET), table +0x38 PopIoRingCompletion.
+  CORRECTION: 0.15.576/577 read kIoRingRead's 3rd/4th arguments the wrong way round (3rd is the FILE index, 4th the
+  buffer index, 5th the buffer offset) and ignored the buffer offset (never ran, so no harm).
+- FIX 0.15.578: FlameKit's own read and pop go into each ring's API table slots (ring_build_detour, ring_pop_detour), so
+  every read place of the game is covered. A ring is found (ring_found, up to 8) through 4 hooks that only hand over the
+  ring object: kIoRingSubmit, kIoRingSubmit2 (+0x78 of their first argument), kIoRingRead (2nd), kIoRingPop (3rd; the
+  queue's thread calls it all the time). Log: "IoRing: ... queue N's reads and finished reads go through FlameKit now",
+  "IoRing: a read of FlameKit's pictures ...", "IoRing: FlameKit's bytes put into a finished read". Build OK + tests,
+  signed, commit c21ca15. NOT on Stable yet (owner's word). Still untestable here (Windows 10).
+- Other backends in the exe: IOCP (Windows 10, read_detour/gqcs_detour), "IO Ring API" (Windows 11), and a "Fallback API"
+  (worker threads; what it reads with is not known). If the Windows 11 log still shows no "IoRing:" lines and 0 MB read,
+  his enshrouded.log names the backend ("[os] Using ... API for async io queue").
