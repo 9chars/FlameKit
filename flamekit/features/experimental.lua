@@ -2852,6 +2852,18 @@ function F.setup(k)
       for _, line in ipairs(loot_chest.describe(world, bag)) do emf.log("loot chest: " .. line) end
       emf.reply("chests: see emf_core.log")
     end, "the chests command"))
+  -- (2026-12-02, owner 21:23 "a lot of old orphaned treasure chests ... anyways to clear these out?") the loot chests
+  -- earlier server runs left (core/loot_chest.lua M.leftovers): "list" logs them, "clear" removes them with their glow
+  pcall(emf.command, "leftchests", "list|clear: the loot chests earlier server runs left (with their glow), listed in emf_core.log or removed",
+    kit.guard(F, function(world, args)
+      if not world:is_server() then emf.reply("Only on the server world.") return end
+      local clear = args[1] == "clear"
+      if not clear and args[1] ~= "list" then emf.reply("leftchests list | leftchests clear") return end
+      local found, removed, lines = loot_chest.leftovers(world, clear, bag)
+      for _, l in ipairs(lines) do emf.log("loot chest: " .. l) end
+      emf.log(string.format("loot chest: left chests: %d found, %d removed", found, removed))
+      emf.reply(string.format("leftchests: %d found%s (see emf_core.log)", found, clear and (", " .. removed .. " removed") or ""))
+    end, "the leftchests command"))
   -- (0.15.372, owner 2026-11-20 20:30 "all cosmetics from the game data") a debug tool for item_db.lua: the debug name
   -- of every item id in item_ids.txt beside FlameKit (a copy of a game's item_details.dat: "<hex id> ..." per line), into
   -- item_names.txt as "<hex id>\t<name>\t<the rest of the line>" (the console's items command shows at most 50)

@@ -108,14 +108,23 @@ end
 -- Spawns a loot chest (M.CHEST) at x, y, z, guarded and with its glow; the chest's id, or nil (refused or too many).
 local function spawn_chest(world, x, y, z)
   if count >= M.MAX_CHESTS then return nil end
-  local ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z)
+  -- (2026-12-02, owner 21:23 "a lot of old orphaned treasure chests with loot in them some empty ... stuck on the map")
+  -- on game build 1313305 the world's save KEEPS spawned entities (seen with the companions' chests the same day), and
+  -- after a restart FlameKit no longer knows them (another session): the chest and its glow carry the game's DoNotSave
+  -- (what its own monster loot piles carry), so the save leaves them out, as before the update
+  local ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z, { DoNotSave = {} })
+  if not ok or not id or id == 0 then
+    emf.log("loot chest: the chest with DoNotSave was refused (" .. tostring(id) .. "): spawned without it")
+    ok, id = pcall(emf.spawn, world, M.CHEST, x, y, z)
+  end
   if not ok or not id or id == 0 then
     emf.log("loot chest: the game refused a chest (" .. tostring(id) .. ")")
     return nil
   end
   chests[id], count = { x = x, y = y, z = z, born = os.time(), step = steps }, count + 1
   guard(id)
-  local okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z)
+  local okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z, { DoNotSave = {} })
+  if not okf or not fx or fx == 0 then okf, fx = pcall(emf.spawn, world, M.GLOW, x, y + 0.5, z) end
   if okf and fx and fx ~= 0 then chests[id].fx = fx else emf.log("loot chest: the glow was refused (" .. tostring(fx) .. ")") end
   save()
   return id
@@ -259,6 +268,70 @@ function M.tick(world, bag)
     end
   end
   if changed then save() end
+end
+
+-- (2026-12-02, owner 21:23 "anyways to clear these out?") The loot chests earlier server runs left (kept by the world's
+-- save on 1313305, see spawn_chest). Without M.CHEST's template id to go by, a left chest is told by what FlameKit gave
+-- it: a container (InventorySetup; no Health, Faction or PlayerState) with its glow - another entity, no container,
+-- 0.5 m straight above its spot (within 0.15 m) - that is none of this run's loot chests. A chest a player built has no
+-- entity there. clear = false: only listed in emf_core.log (each with its stacks, glow, DoNotSave and a few components,
+-- to check the rule); true: removed, with its glow and what is in it. Returns found, removed, and the lines.
+local function comp(world, name, id)
+  local ok, v = pcall(world.get, world, name, id)
+  return ok and v ~= nil
+end
+function M.leftovers(world, clear, bag)
+  if not loaded then pcall(load, world) end
+  local ents = world:entities()
+  local mine = {}
+  for id, c in pairs(chests) do mine[id] = true if c.fx then mine[c.fx] = true end end
+  -- every entity's place, by a coarse cell (1 m), to find what stands 0.5 m above a container
+  local cells, pos = {}, {}
+  for _, id in ipairs(ents) do
+    local okp, x, y, z = pcall(world.position, world, id)
+    if okp and x then
+      pos[id] = { x, y, z }
+      local k = math.floor(x) .. ":" .. math.floor(z)
+      local list = cells[k]
+      if not list then list = {} cells[k] = list end
+      list[#list + 1] = id
+    end
+  end
+  local found, removed, lines = 0, 0, {}
+  for _, id in ipairs(ents) do
+    local p = pos[id]
+    if p and not mine[id] and comp(world, "InventorySetup", id) and not comp(world, "Health", id) and not comp(world, "Faction", id)
+      and not comp(world, "PlayerState", id) then
+      local glow
+      for dx = -1, 1 do
+        for dz = -1, 1 do
+          for _, o in ipairs(cells[(math.floor(p[1]) + dx) .. ":" .. (math.floor(p[3]) + dz)] or {}) do
+            local q = pos[o]
+            if o ~= id and not glow and math.abs(q[1] - p[1]) < 0.15 and math.abs(q[3] - p[3]) < 0.15 and math.abs(q[2] - p[2] - 0.5) < 0.15
+              and not comp(world, "InventorySetup", o) then glow = o end
+          end
+        end
+      end
+      if glow then
+        found = found + 1
+        local stacks = bag and #bag.entity_stacks(world, id) or -1
+        local parts = {}
+        for _, c in ipairs({ "DoNotSave", "OwnerRelationship", "SpawnTime", "Destructible", "DismantleOverride", "CustomPlayerString" }) do
+          if comp(world, c, id) then parts[#parts + 1] = c end
+        end
+        local done = ""
+        if clear then
+          local okd = pcall(emf.destroy, world, id)
+          pcall(emf.destroy, world, glow)
+          removed = removed + (okd and 1 or 0)
+          done = okd and ": removed" or ": could NOT be removed"
+        end
+        lines[#lines + 1] = string.format("left chest %s at %.1f %.1f %.1f (glow %s), %d stack(s), %s%s", tostring(id), p[1], p[2], p[3],
+          tostring(glow), stacks, #parts > 0 and table.concat(parts, " ") or "no DoNotSave / owner / spawn time", done)
+      end
+    end
+  end
+  return found, removed, lines
 end
 
 -- (0.15.547) Whether entity `id` is one of these loot chests (Spawn Nodes: never a raid monster).

@@ -5200,3 +5200,14 @@ the game, each now read at start instead of fixed:
   Ring_TX_HollowHall (rarity 1) and T5_Gem_GemOfNecromancy (rarity 2): rings and gems keep their type's rarity
   (0.15.168, owner: no uncommon rings / gems), so only legendary-by-type ones drop; the 2 Scavenger enemy maces.
   tools/gamedata/item_names_1313305.txt = the full list. Installed on server and game (md5 0d752b98...): next restart.
+
+## 2026-12-02 21:40 LEFT LOOT CHESTS (owner 21:23 "a lot of old orphaned treasure chests with loot in them some empty ... anyways to clear these out?")
+- Cause: on 1313305 the world's save KEEPS spawned entities (the companions' chests showed it the same day); loot chests
+  were spawned without DoNotSave and FlameKit forgets them after a restart (loot_chests.dat is per session).
+- core/loot_chest.lua: the chest and its glow are spawned with { DoNotSave = {} } (fallback without, logged).
+- M.leftovers(world, clear, bag) + console command flamekit.leftchests list|clear (features/experimental.lua): a left
+  chest = a container (InventorySetup; no Health / Faction / PlayerState), not one of this run's, with another
+  non-container entity (its glow) 0.5 m straight above (within 0.15 m). list: logged with stacks, glow id, DoNotSave /
+  OwnerRelationship / SpawnTime / Destructible / DismantleOverride / CustomPlayerString; clear: chest + glow destroyed.
+  Plan: after the restart run "list" first, check the lines (player-built chests must not show), then "clear".
+- Installed on server and game (loot_chest 9b4676ff..., experimental 631b5211...); next restart.
