@@ -2854,11 +2854,17 @@ function F.setup(k)
     end, "the chests command"))
   -- (2026-12-02, owner 21:23 "a lot of old orphaned treasure chests ... anyways to clear these out?") the loot chests
   -- earlier server runs left (core/loot_chest.lua M.leftovers): "list" logs them, "clear" removes them with their glow
-  pcall(emf.command, "leftchests", "list|clear: the loot chests earlier server runs left (with their glow), listed in emf_core.log or removed",
+  pcall(emf.command, "leftchests", "list|clear|near <player> [m]: the loot chests earlier server runs left (with their glow), listed in emf_core.log or removed",
     kit.guard(F, function(world, args)
       if not world:is_server() then emf.reply("Only on the server world.") return end
+      if args[1] == "near" then  -- near <player entity> [m]: what the containers around that player are made of
+        local lines = loot_chest.near(world, tonumber(args[2]) or 1, tonumber(args[3]) or 30, bag)
+        for _, l in ipairs(lines) do emf.log("loot chest: " .. l) end
+        emf.reply(string.format("leftchests near: %d line(s) in emf_core.log", #lines))
+        return
+      end
       local clear = args[1] == "clear"
-      if not clear and args[1] ~= "list" then emf.reply("leftchests list | leftchests clear") return end
+      if not clear and args[1] ~= "list" then emf.reply("leftchests list | leftchests clear | leftchests near <player> [m]") return end
       local found, removed, lines = loot_chest.leftovers(world, clear, bag)
       for _, l in ipairs(lines) do emf.log("loot chest: " .. l) end
       emf.log(string.format("loot chest: left chests: %d found, %d removed", found, removed))

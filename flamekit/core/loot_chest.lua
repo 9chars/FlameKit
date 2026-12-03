@@ -334,6 +334,42 @@ function M.leftovers(world, clear, bag)
   return found, removed, lines
 end
 
+-- (2026-12-02 21:35: "list" found 0 with the glow rule) What the containers within `r` m of entity `around` are made of,
+-- for the log: each container's components (every component name FlameKit knows, features/npc_fields.lua) and the
+-- entities within 1.5 m of it with their offset and components - to tell a left loot chest from a built one.
+function M.near(world, around, r, bag)
+  local names = {}
+  local okn, fields = pcall(require, "features.npc_fields")
+  if okn and type(fields) == "table" then for n in pairs(fields) do names[#names + 1] = n end end
+  table.sort(names)
+  local function comps(id)
+    local out = {}
+    for _, n in ipairs(names) do if comp(world, n, id) then out[#out + 1] = n end end
+    return table.concat(out, " ")
+  end
+  local ax, ay, az = world:position(around)
+  if not ax then return { "no position for entity " .. tostring(around) } end
+  local ents, pos = world:entities(), {}
+  for _, id in ipairs(ents) do
+    local okp, x, y, z = pcall(world.position, world, id)
+    if okp and x and (x - ax) ^ 2 + (z - az) ^ 2 <= (r + 2) ^ 2 then pos[id] = { x, y, z } end
+  end
+  local lines = {}
+  for id, p in pairs(pos) do
+    if (p[1] - ax) ^ 2 + (p[3] - az) ^ 2 <= r * r and comp(world, "InventorySetup", id) and not comp(world, "Health", id)
+      and not comp(world, "PlayerState", id) then
+      lines[#lines + 1] = string.format("near: container %d at %.2f %.2f %.2f (%.0f m), %d stack(s)%s: %s", id, p[1], p[2], p[3],
+        math.sqrt((p[1] - ax) ^ 2 + (p[3] - az) ^ 2), bag and #bag.entity_stacks(world, id) or -1, chests[id] and " (a loot chest of this run)" or "", comps(id))
+      for o, q in pairs(pos) do
+        if o ~= id and math.abs(q[1] - p[1]) <= 1.5 and math.abs(q[3] - p[3]) <= 1.5 and math.abs(q[2] - p[2]) <= 3 then
+          lines[#lines + 1] = string.format("near:   by it: %d at %+.2f %+.2f %+.2f: %s", o, q[1] - p[1], q[2] - p[2], q[3] - p[3], comps(o))
+        end
+      end
+    end
+  end
+  return lines
+end
+
 -- (0.15.547) Whether entity `id` is one of these loot chests (Spawn Nodes: never a raid monster).
 function M.is(id) return id ~= nil and chests[id] ~= nil end
 

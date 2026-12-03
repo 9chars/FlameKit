@@ -5211,3 +5211,8 @@ the game, each now read at start instead of fixed:
   OwnerRelationship / SpawnTime / Destructible / DismantleOverride / CustomPlayerString; clear: chest + glow destroyed.
   Plan: after the restart run "list" first, check the lines (player-built chests must not show), then "clear".
 - Installed on server and game (loot_chest 9b4676ff..., experimental 631b5211...); next restart.
+- 21:31-21:33 after the restart (all of the above live): "flamekit.leftchests list" found 0 (also after the player
+  joined at 21:32:45): the glow rule matches nothing. Added "flamekit.leftchests near <player> [m]": every container
+  around the player with every component FlameKit knows (npc_fields) and the entities within 1.5 m (offset +
+  components), to find what tells a left loot chest from a built one. Installed (loot_chest 529e8462..., experimental
+  1c7b0cad...); needs a restart.
