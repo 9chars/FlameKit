@@ -1,3 +1,10 @@
+0.15.581 Dec 3, 2026
+- Fixed "Save data error. Data could not be overwritten." (your character was no longer saved) once you had picked or crafted more than 64 kinds of one kind of building material. 0.15.579 stopped the crash at the 65th kind by letting the game's list of materials you last used grow past 64, but your character's save only has room for 64 of them, so every save failed after that. Now the list keeps the 64 kinds you used last and the oldest one drops out, as the game expects: no crash, and your character saves again. Needs FlameKit Native 0.15.581; restart the game after the update.
+- Admins: /flamekit.listtest puts the items into the chests one after another (a new chest when one is full; before, most of them were lost), and /flamekit.listtest rest gives the ones that did not fit last time.
+
+0.15.580 Dec 3, 2026
+- Admins: /flamekit.listtest [n] puts n of every building block and ground material (the game's own and FlameKit's) into chests beside you. It is for testing the game's fixed-size lists of building materials, which FlameKit's extra blocks can fill past their room (the crash fixed in 0.15.579 was one of them).
+
 0.15.579 Dec 3, 2026
 - Fixed a game crash when crafting or picking a building block at the workbench or in the build tool. The game keeps a list of the building materials you last picked or made, with room for 64 kinds. With FlameKit's extra blocks a player can go past 64, and the 65th kind crashed the game ("No allocator set in BaseDynamicArray"). These lists now grow like the materials-on-hand lists do, with no limit. Needs FlameKit Native 0.15.579; restart the game after the update.
 
