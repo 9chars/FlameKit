@@ -5450,3 +5450,13 @@ the game, each now read at start instead of fixed:
   intentional "build menu shape rows" line only when kShapeCopies. DLL ad8ec11259fa8df3c39a87b0e8e68ec8 on server +
   game. Next: owner's solo test list (blocks place/remove/craft, ground + Lava dig, 8m window/door/stair/roofs, server
   restart persistence), then 0.15.573.
+- 11:37 PLAYERS WITHOUT FLAMEKIT (owner 11:34 "is there a way to warn users without the mod that this server required
+  FlameKit for the best experience"): features/server_version.lua (server): a player's game with FlameKit asks the
+  version ("?" on flamekit/ver) 2 s after its world is there and every minute; a player who has not asked 120 s after
+  joining gets the game's own chat line (emf.tell, system, only them): "This server runs FlameKit. Without it, parts of
+  bases on this map can look broken or missing and many features are not there. Get it from github.com/9chars/FlameKit
+  (it needs EMF), then rejoin." Once more at 15 min; never the host. Admin/console command flamekit.fkplayers [warn <id>].
+  kit.MIN_GAME 0.15.124 -> 0.15.569 (a game older than the own Lua host gets "This server needs FlameKit v0.15.569 or
+  newer: restart your game to update"). texlua host + joined pass. Installed on the local server (Lua reloaded 11:36,
+  but EMF registers commands only at the start: flamekit.fkplayers needs the next server restart) and the work folder;
+  NOT yet in the owner's game (install check before the release). emf.tell on 1313305 NOT yet tested (fkplayers warn).
