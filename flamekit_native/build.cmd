@@ -38,6 +38,14 @@ rem any exit code but 0 fails it: a crash gives a negative one, which "if errorl
 if not "%errorlevel%"=="0" goto :hosttestfailed
 echo TESTS OK: lua_host_test
 :nohosttest
+rem (2026-12-03) FlameKit's own updater at the start that installs a version: old parts removed, the player's files kept
+if not exist "%~dp0obj\fut" mkdir "%~dp0obj\fut"
+echo Compiling flamekit_update_test ...
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /Fo"%~dp0obj\fut/" /Fe"%~dp0obj\flamekit_update_test.exe" "%~dp0tests\flamekit_update_test.cpp" /link /NOLOGO winhttp.lib
+if errorlevel 1 goto :futfailed
+"%~dp0obj\flamekit_update_test.exe" "%~dp0obj\flamekit_update_test"
+if not "%errorlevel%"=="0" goto :futfailed
+echo TESTS OK: flamekit_update_test
 rem (0.15.454) the test of EMF's own update (src\emf_update.hpp), in obj\emf_update_test only: needs both EMF packages
 if not exist "%~dp0tests\emf_update_test.cpp" goto :notest
 if not exist "%~dp0..\EMF-0.6.6\game\emf\emf_core.dll" goto :nopackages
@@ -62,6 +70,9 @@ exit /b 1
 :testfailed
 echo BUILD OK, TESTS FAILED: emf_update_test (the DLL was built; see above)
 exit /b 6
+:futfailed
+echo BUILD OK, TESTS FAILED: flamekit_update_test (the DLL was built; see above)
+exit /b 8
 :hosttestfailed
 echo BUILD OK, TESTS FAILED: lua_host_test (the DLL was built; see above)
 exit /b 7

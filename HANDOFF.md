@@ -2974,6 +2974,31 @@ Free build box (rule of 11:06); offered: rule not for admins (15:58 "you might h
 entities with BlockWater/WaterDispenser/WaterDrain/WaterEffector within radius into the server log, sliced scan
 (2000 entities a step), the count to the player's Notices (chat channel "n" message). Live 16:05:41; not run yet.
 
+## HOUSEKEEPING (owner 2026-12-03 10:30: "why do I have 26 old outdated files not being used and why aren't you keeping this environment cleaned and organized? ... write it into your documents and procedures so this can never happen again")
+Rules, every session:
+1. **Backups:** when a file is replaced in the game, the local server or the work folder, its backup is named
+   `<file>.<first 4 of md5>_before_<what>_<hhmm>`. At most 3 backups of a file stay next to it; older ones go to that
+   folder's `_to_delete\backups_<date>\` right away (no `*_run*`, `*.old_*`, `*.before_*` pile-ups).
+2. **Test files:** anything copied in for a test (a diagnostic DLL, a hand-copied data file, a switch file) is either
+   in the release or taken out when the test ends. A file a player would not get must not stay in the owner's game.
+3. **Staging:** `Claude outputs\` is scratch for moving files to the PC; it is emptied (moved to `_to_delete\`) at the
+   end of each task. `restart_helper\restart.done` goes to `restart_helper\_to_delete\` before each request, not
+   renamed in place. The outbox is empty except during an upload.
+4. **Before every release:** step 5b (tools/release/check_install.py) on the owner's game AND the local server; both
+   must BE the release. The work folder's `flamekit\` mirror is made equal to the release too.
+5. **Players' games:** the updater (web_update.hpp remove_stale, 0.15.573) removes, at the start that installs a version,
+   every FlameKit part (code, sounds, pictures, texture parts) the version no longer lists; the player's own files
+   (.json, .txt, .dat, logs) are never touched. tests/flamekit_update_test.cpp checks it in every build.
+6. Deleting is the owner's: everything set aside goes to `_to_delete\` folders; say where and how much.
+Clean-up done 2026-12-03 10:35: game and local server flamekit_native 220 / 214 backups -> _to_delete\backups_2026-12-03
+(kept: the 3 newest DLL backups); 9 / 5 Lua backups (*.before_*) -> flamekit\_to_delete\backups_2026-12-03; 26 stale
+files (icons\, core\server_settings.lua, features\server_tab.lua) -> flamekit\_to_delete\stale_2026-12-03; 226 old
+restart.done files -> restart_helper\_to_delete\old_done_2026-12-03; 103 Claude outputs entries ->
+_to_delete\claude_outputs_2026-12-03; old update.sig copies -> _to_delete\work_2026-12-03\signing; the work folder's
+flamekit\ made equal to 0.15.572 (loot_filter/client.lua updated; chop_loot.lua, server_tab.lua, server_settings.lua
+set aside). NOT touched: claude_scratch\ (2.0 GB of research builds and dumps; the owner decides), EMF's own
+*.old_066 files, enshrouded.kfc.bak (not FlameKit's).
+
 ## How to build and publish a version
 
 1. Change the source. Bump `version` in `flamekit/mod.json` and `flamekit_native/mod.json` to the same number. Add the lines to `flamekit/changes.txt`.
@@ -5400,3 +5425,14 @@ the game, each now read at start instead of fixed:
   was running older Lua than the releases (loot_filter/client.lua of Nov 24, wake_mark.lua, water_debug.lua differed):
   it is now exactly 0.15.572 (files copied from the game, which the updater had made the release; DLL 189bcf70, old
   .850a_before_572_1030). Both pass the check now.
+- 10:45 BUILD PREVIEW FIX (owner 10:26 "what the server is sending to other players for that build preview doesn't
+  actually match", 10:29 "he had a 8m flat wall piece selected, but I saw the 8m half dome circle"): custom_blocks
+  model_get1_detour answered EVERY request for a 4 m source's preview model (the 8m wall, half circle etc. are copies
+  of the 4 m wall) with the model of the piece THIS player had selected, other players' previews included. Scan 10:37
+  (owner picking pieces): the request carries no item id anywhere near it (exe+0x2ff646 for every request). Now whose
+  request it is: this player's pick changed < 400 ms ago (g_menu_changed_at, set in the menu reader) -> this player's;
+  else another player whose NetworkCursor.currentBuildingItemId (read at request time through flamekit_native.cpp
+  cursor_item_of on the last tick's world, fresh < 2 s) is of this source and not answered yet -> theirs; else this
+  player's piece of this source -> this player's; else the game's model. Logged: "preview: request <guid>: <whose>
+  piece". DLL d6de048ae134f782842bc6c2c524fa77 (also has the updater's remove_stale) in the owner's game (old
+  .96af_before_pvfix); owner checks his own previews; other players' needs SuperB.

@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cwctype>
 #include <string>
 #include <vector>
 
@@ -257,6 +258,72 @@ inline std::wstring pending_dir(const std::wstring& mods) {
     return mods.substr(0, mods.size() - 5) + L"flamekit_update\\";  // mods ends with "mods\\"
 }
 
+// (2026-12-03, owner 10:30 "why do I have 26 old outdated files not being used ... you need to fix this problem asap")
+// The updater put new and changed files in place but never took away what a version no longer has: old Lua files and
+// icons stayed in games for weeks. At the start that installs a version, every FlameKit part (code, sounds, pictures,
+// the texture parts) in emf\mods\flamekit\ and emf\mods\flamekit_native\ that the version's whole list (all.txt,
+// written with ready.txt) does not have is removed. The player's own files (settings, lists, logs: .json, .txt, .dat,
+// the logs folder) are never touched, and nothing is removed when the list looks wrong (no mod.json in it, or short).
+inline bool is_part(const std::wstring& name) {
+    std::wstring low = name;
+    for (wchar_t& c : low) c = static_cast<wchar_t>(towlower(c));
+    const size_t dot = low.find_last_of(L'.');
+    const std::wstring ext = dot == std::wstring::npos ? L"" : low.substr(dot);
+    if (ext == L".lua" || ext == L".wav" || ext == L".ogg" || ext == L".png" || ext == L".dds" || ext == L".md") return true;
+    return low.rfind(L"fk_textures", 0) == 0 && ext == L".bin";  // the block textures (one file before 0.15.572, then parts)
+}
+inline void remove_stale(const std::wstring& mods, const std::wstring& hold, void (*log)(const char*)) {
+    std::vector<uint8_t> raw;
+    if (!read_file(hold + L"all.txt", raw)) return;
+    const std::string text(raw.begin(), raw.end());
+    std::vector<std::string> listed;
+    for (size_t at = text.find('\n'); at != std::string::npos && at + 1 < text.size();) {
+        const size_t end = text.find('\n', at + 1);
+        std::string p = text.substr(at + 1, end == std::string::npos ? std::string::npos : end - at - 1);
+        while (!p.empty() && (p.back() == '\r' || p.back() == ' ')) p.pop_back();
+        if (!p.empty()) listed.push_back(p);
+        at = end;
+    }
+    bool has_json = false;
+    for (const std::string& p : listed) has_json = has_json || p == "flamekit/mod.json";
+    if (!has_json || listed.size() < 20) return;
+    auto in_list = [&](const std::string& rel) {
+        for (const std::string& p : listed)
+            if (_stricmp(p.c_str(), rel.c_str()) == 0) return true;
+        return false;
+    };
+    int removed = 0;
+    std::string names;
+    std::vector<std::pair<std::wstring, std::string>> dirs{{mods + L"flamekit\\", "flamekit/"}, {mods + L"flamekit_native\\", "flamekit_native/"}};
+    for (size_t i = 0; i < dirs.size() && i < 400; ++i) {
+        WIN32_FIND_DATAW fd;
+        HANDLE find = FindFirstFileW((dirs[i].first + L"*").c_str(), &fd);
+        if (find == INVALID_HANDLE_VALUE) continue;
+        do {
+            const std::wstring name = fd.cFileName;
+            if (name == L"." || name == L"..") continue;
+            std::string rel = dirs[i].second;
+            for (wchar_t c : name) rel += static_cast<char>(c < 128 ? c : '_');
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if (_wcsicmp(name.c_str(), L"logs") != 0 && _wcsicmp(name.c_str(), L"_to_delete") != 0)
+                    dirs.push_back({dirs[i].first + name + L"\\", rel + "/"});
+                continue;
+            }
+            if (!is_part(name) || in_list(rel)) continue;
+            if (DeleteFileW((dirs[i].first + name).c_str())) {
+                ++removed;
+                if (names.size() < 600) names += (names.empty() ? "" : ", ") + rel;
+            }
+        } while (FindNextFileW(find, &fd));
+        FindClose(find);
+    }
+    if (removed && log) {
+        char msg[800];
+        snprintf(msg, sizeof msg, "update: %d old file(s) this version no longer has removed: %s", removed, names.c_str());
+        log(msg);
+    }
+}
+
 // At the game start, before anything else: the held Lua part of a new version, checked file by file against
 // ready.txt and put in place (mod.json last). Anything that does not match is thrown away (it is downloaded again).
 // True when a new Lua part was put in place (EMF read the old mod.json already: see emf_mod_load).
@@ -308,8 +375,10 @@ inline bool install_pending(const std::wstring& mods, void (*log)(const char*)) 
     else if (!ok) snprintf(msg, sizeof msg, "update: install failed: v%s could not be put in place (error %lu): tried again at the next start", version.c_str(), GetLastError());
     else snprintf(msg, sizeof msg, "update: v%s put in place at the game start: %d file(s) of the Lua part", version.c_str(), static_cast<int>(files.size()));
     if (log) log(msg);
+    if (ok && good) remove_stale(mods, hold, log);
     if (ok || !good) {  // done, or useless: the held files go
         for (const Held& h : files) DeleteFileW(backslashes(hold + wide(h.path)).c_str());
+        DeleteFileW((hold + L"all.txt").c_str());
         DeleteFileW((hold + L"ready.txt").c_str());
         WIN32_FIND_DATAW fd;  // the held folders, now empty (deepest first: a few passes)
         for (int pass = 0; pass < 8; ++pass) {
@@ -569,6 +638,11 @@ struct Updater {
                 snprintf(line, sizeof line, "%u %08x %s\n", f->size, f->hash, f->path.c_str());
                 list += line;
             }
+        }
+        if (ok) {  // (2026-12-03) the version's whole list, for removing at the next start what it no longer has
+            std::string all = version + "\n";
+            for (const File& f : files) all += f.path + "\n";
+            ok = write_file(hold + L"all.txt", std::vector<uint8_t>(all.begin(), all.end()));
         }
         if (ok) ok = write_file(hold + L"ready.txt", std::vector<uint8_t>(list.begin(), list.end()));
         if (!ok) {

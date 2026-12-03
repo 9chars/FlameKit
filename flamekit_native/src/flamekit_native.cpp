@@ -61,6 +61,7 @@ unsigned ZSTD_isError(size_t code);
 }
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);
 void fk_blocks_set_cursor_item(unsigned int item_id);  // custom_blocks.cpp: the selected building item (preview models)
+void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), unsigned int (*local_id)());  // custom_blocks.cpp
 void fk_blocks_set_building_material(unsigned int item_id);  // custom_blocks.cpp: the picked building material (2026-11-30 option 2)  // custom_blocks.cpp (the load screen)
 
 namespace {
@@ -623,9 +624,35 @@ std::wstring key_label(uint32_t vk) {
 }
 
 // Every step of the player's world: the minimap and window keys, and what the overlay needs from the world (position, facing, markers, items).
+// (2026-12-03) every player's building item in this game's world (NetworkCursor.currentBuildingItemId), read when the
+// game asks for a preview model (custom_blocks.cpp model_get1_detour, on the game's main thread, as this tick): the
+// world of the last tick, while it is fresh (2 s).
+emf::World g_cursor_world{};
+uint64_t g_cursor_world_at = 0;
+unsigned int cursor_item_read(unsigned int player) {
+    __try {
+        const auto* nc = g_cursor_world.get<gen::NetworkCursor>(player);
+        return nc ? nc->currentBuildingItemId.value : 0u;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0u;
+    }
+}
+unsigned int cursor_item_of(unsigned int player) {
+    if (!g_cursor_world_at || GetTickCount64() - g_cursor_world_at > 2000) return 0;
+    return cursor_item_read(player);
+}
+unsigned int cursor_local_id() { return emf::local_player(); }
+
 void on_world_tick(emf::World w) {
     if (!w.is_client()) return;
     g_world_tick.store(GetTickCount64());
+    g_cursor_world = w;
+    g_cursor_world_at = GetTickCount64();
+    static bool reader_set = false;
+    if (!reader_set) {
+        reader_set = true;
+        fk_blocks_set_player_reader(&cursor_item_of, &cursor_local_id);
+    }
     const Settings s = settings();
     static emf::keys::Edge toggle;
     if (toggle.pressed(emf::keys::down(s.toggle_vk))) emf::set_setting(kKit, "map_show", s.show ? "0" : "1");

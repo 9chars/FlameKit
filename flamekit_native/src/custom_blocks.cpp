@@ -378,6 +378,12 @@ std::atomic<uint32_t> g_cursor_item{0};
 // selection, read every frame the menu code runs (fk_add_rows): its selected row ([row state]) and that row's selected
 // shape (row state +8, one index per row); a shape entry (72 bytes) has the item id at +8
 std::atomic<uint32_t> g_menu_item{0};
+// (2026-12-03, owner 10:29: the other player's 8m wall showed as this player's 8m half circle) When this player's pick
+// last changed (the game asks for its preview right then), and a reader of every player's building item (NetworkCursor,
+// flamekit_native.cpp): the model getter tells this player's own preview from other players' by them.
+std::atomic<uint64_t> g_menu_changed_at{0};
+uint32_t (*g_player_item)(uint32_t player) = nullptr;
+uint32_t (*g_local_player_id)() = nullptr;
 // (owner 2026-11-29 12:35-12:37) The copies are OFF: the game's own shapes already offer FlameKit's ground materials (the
 // material picker does not take its materials from the shape's list), so the copies added nothing ("I asked for new
 // shapes, not duplicate up existing ones"). The code stays for new shapes (to do #7): kShapeCopies turns it on.
@@ -2442,6 +2448,7 @@ void read_menu_selection(const uint8_t* rows, uint64_t count) {
     if (!shapes || col >= nshapes) return;
     const uint32_t item = *reinterpret_cast<const uint32_t*>(shapes + col * kRowEntry + 8);
     if (g_menu_item.exchange(item) != item) {
+        g_menu_changed_at.store(GetTickCount64(), std::memory_order_relaxed);
         static std::atomic<int> n{0};
         if (n.fetch_add(1) < 20) say(fklog::kInfo, "build menu: selected row %llu shape %llu: item 0x%08x", static_cast<unsigned long long>(row),
                                      static_cast<unsigned long long>(col), item);
@@ -2999,11 +3006,57 @@ void* model_get1_detour(uint8_t* out, void* system, const uint8_t* guid) {
     }
     void* r = g_model_get1(out, system, guid);
     if (!out || !guid || !g_ok.load()) return r;
+    // (2026-12-03, owner 10:26-10:29: "what the server is sending to other players for that build preview doesn't
+    // actually match", "he had a 8m flat wall piece selected, but I saw the 8m half dome circle") The game asks for a
+    // piece's preview model by its 4 m source's GUID, for this player's preview AND for every other player's; the
+    // request says nothing about whose (no item id near it: preview scans 10:37-10:39). Every FlameKit 8m wall-like piece
+    // is a copy of the 4 m wall, so FlameKit answered another player's wall with this player's half circle. Whose preview
+    // a request is for is now worked out from who just changed pieces:
+    //   1. this player picked a piece within the last 400 ms (the game asks right after the pick): this player's;
+    //   2. another player has a piece of this source that FlameKit has not answered for yet (their NetworkCursor): theirs;
+    //   3. this player's piece is of this source: this player's (the preview made again, e.g. back in build mode);
+    //   4. none: the game's own model stays.
+    // A FlameKit big piece gets its own model; the game's own 4 m piece keeps the game's.
+    static const uint8_t zero16[16] = {};
+    auto of_source = [&](uint32_t item, const BigShape*& big) {  // item's preview is asked for by this GUID?
+        big = nullptr;
+        for (const BigShape& bs : kBig) {
+            if (std::memcmp(bs.smg, zero16, 16) == 0 || std::memcmp(guid, bs.smg, 16) != 0) continue;
+            if (item == bs.id) { big = &bs; return true; }
+            if (item == bs.src_id) return true;
+        }
+        return false;
+    };
     const uint32_t menu = g_menu_item.load(std::memory_order_relaxed);
-    const uint32_t sel = menu ? menu : g_cursor_item.load(std::memory_order_relaxed);
+    const uint32_t mine = menu ? menu : g_cursor_item.load(std::memory_order_relaxed);
+    const BigShape* my_big = nullptr;
+    const bool my_match = mine && of_source(mine, my_big);
+    const bool my_pick_now = GetTickCount64() - g_menu_changed_at.load(std::memory_order_relaxed) < 400;
+    static uint32_t answered[65] = {};  // per player id: the piece last answered for (0: none, or not building)
+    const BigShape* their_big = nullptr;
+    uint32_t them = 0, their_item = 0;
+    if (g_player_item && g_local_player_id) {
+        const uint32_t me = g_local_player_id();
+        for (uint32_t p = 1; p <= 64; ++p) {
+            if (p == me) continue;
+            const uint32_t it = g_player_item(p);
+            if (!it) { answered[p] = 0; continue; }
+            if (!them && answered[p] != it && of_source(it, their_big)) { them = p; their_item = it; }
+        }
+    }
+    const BigShape* pick = nullptr;
+    const char* whose = "the game's own";
+    if (my_pick_now && my_match) pick = my_big, whose = "this player's (just picked)";
+    else if (them) pick = their_big, answered[them] = their_item, whose = "another player's";
+    else if (my_match) pick = my_big, whose = "this player's";
+    {
+        static std::atomic<int> said{0};
+        if (said.fetch_add(1) < 60)
+            say(fklog::kInfo, "preview: request %s: %s piece%s%s (player %u's 0x%08x)", emf::guid_to_text(guid).c_str(), whose,
+                pick ? ": " : "", pick ? pick->debug_name : "", them, their_item);
+    }
     for (BigShape& bs : kBig) {
-        static const uint8_t zero16[16] = {};
-        if (sel != bs.id || std::memcmp(bs.smg, zero16, 16) == 0 || std::memcmp(guid, bs.smg, 16) != 0) continue;
+        if (&bs != pick) continue;
         uint8_t*& model = *reinterpret_cast<uint8_t**>(out + 8);
         if (g_model_said.fetch_add(1) < 30) say(fklog::kInfo, "preview: model getter for %s: %p", bs.debug_name, model);
         if (!model) break;  // not loaded yet
@@ -4935,6 +4988,11 @@ bool parse_all() {
 // has done so far: items in the game's item list (of all), the icons (0 looking, 1 found, 2 none), and how many bytes
 // the game has read from its files (the game's own loading).
 void fk_blocks_set_cursor_item(unsigned int item_id) { g_cursor_item.store(item_id, std::memory_order_relaxed); }
+// (2026-12-03) every player's building item and this player's id, for telling the previews apart (model_get1_detour)
+void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), unsigned int (*local_id)()) {
+    g_player_item = item_of;
+    g_local_player_id = local_id;
+}
 void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
 
 // (2026-12-02, owner: "Icons for new block and ground items still missing their icon in the junk list") FlameKit's
