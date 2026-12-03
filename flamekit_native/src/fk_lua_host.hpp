@@ -127,6 +127,7 @@ struct HitRule {  // emf.hit_rule (lua.md "Hits"): who: 0 any, 1 an entity, 2 pl
     uint8_t attacks = 0;  // AttackCategory bits (0 any)
     double scale = 1.0;
     int64_t add = 0, min_health = -1;
+    uint32_t kinds = 1;  // bit 0 hits, 1 fall, 2 shroud, 3 cold, 4 drowning
 };
 
 // What the host needs from the rest of FlameKit Native. Called with the host's lock held (one Lua call at a time).

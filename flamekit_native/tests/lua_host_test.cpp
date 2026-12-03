@@ -727,8 +727,12 @@ static void test_world_calls(const fs::path& scratch) {
             "got.r4 = emf.hit_rule({ to = 'players', min_health = 1, healing = true }) got.rm = tostring(emf.hit_rule_remove(got.r1)) "
             "got.e1 = select(2, pcall(emf.hit_rule, { to = 'trees' })) got.e2 = select(2, pcall(emf.hit_rule, { types = 'water' })) "
             "got.e3 = select(2, pcall(emf.hit_rule, { bounce = true })) got.e4 = select(2, pcall(emf.hit_rule, { from = -3 }))");
-    CHECK(eval(h, "r = got.r1 .. ' ' .. got.r2 .. ' ' .. got.r3 .. ' ' .. got.r4 .. ' ' .. got.rm") == "1 2 nil 3 true" && be.rules.size() == 3,
-          "emf.hit_rule: ids; a fall-only rule refused (not in FlameKit yet)");
+    CHECK(eval(h, "r = got.r1 .. ' ' .. got.r2 .. ' ' .. got.r3 .. ' ' .. got.r4 .. ' ' .. got.rm") == "1 2 3 4 true" && be.rules.size() == 4,
+          "emf.hit_rule: ids; a fall-only rule too (part 2: the game's fall / shroud / cold / drowning programs)");
+    if (be.rules.size() == 4) {
+        CHECK(be.rules[0].kinds == 1 && be.rules[1].kinds == 0x1f && be.rules[2].kinds == 2, "kinds: hits by default, all, fall");
+        be.rules.erase(be.rules.begin() + 2);
+    }
     if (be.rules.size() == 3) {
         const fklua::HitRule& a = be.rules[0];
         CHECK(a.from == 1 && a.from_id == 1 && a.to == 3 && a.scale == 1.5 && a.add == -2 && a.types == ((1 << 3) | (1 << 12)) && a.attacks == (1 << 2) && a.crit,
@@ -736,7 +740,7 @@ static void test_world_calls(const fs::path& scratch) {
         CHECK(be.rules[1].cancel && be.rules[1].to == 1 && be.rules[1].to_id == 3 && be.rules[2].min_health == 1 && be.rules[2].healing && be.rules[2].to == 2,
               "cancel, an entity id, min_health, healing, players");
     }
-    CHECK(be.logged("works for entity hits only so far") && be.logged("fall, shroud, cold and drowning are not in FlameKit yet"), "the kinds not done yet: said");
+    CHECK(!be.logged("works for entity hits only so far") && !be.logged("are not in FlameKit yet"), "the kinds: no more \"not in FlameKit yet\" lines");
     CHECK(eval(h, "r = got.e1").find("to = 'trees': use an entity id, 'players', 'creatures' or 'objects'") != std::string::npos &&
               eval(h, "r = got.e2").find("types has no 'water'") != std::string::npos &&
               eval(h, "r = got.e3").find("unknown field 'bounce'") != std::string::npos &&

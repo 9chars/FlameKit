@@ -611,6 +611,7 @@ public:
         r.scale = h.scale;
         r.add = h.add;
         r.min_health = h.min_health;
+        r.kinds = h.kinds;
         return fkhits::add(r);
     }
     bool hit_rule_remove(uint32_t id) override { return fkhits::remove(id); }
@@ -648,6 +649,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fkhits::install();  // hits before they land (emf.hit_rule): FlameKit's own hook, before the Lua adds its rules
     fkitems::install();  // emf.put / emf.take: FlameKit's own, through the game's inventory transaction
     fkattrs::install();  // emf.attribute_add: FlameKit's own, through the game's attribute add
+    fkhits::install_env();  // hit rules for fall / shroud / cold / drowning: around the game's own programs
     fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
     fkoffers::install([](void* w, uint32_t player, uint32_t entity) {  // emf.offer: FlameKit's own E prompts (the same buffer)
         EmfWorld* ww = static_cast<EmfWorld*>(w);

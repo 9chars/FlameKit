@@ -485,14 +485,7 @@ int l_hit_rule(lua_State* L) {  // hit_rule{...}: its id, or nil when refused (t
         lua_settop(L, v - 1);
     }
     Host::Impl* I = impl(L);
-    if (!(kinds & 1)) {  // fall, shroud, cold, drowning only
-        note_missing(I, "emf.hit_rule: fall, shroud, cold and drowning are not in FlameKit yet (such a rule is refused: nil)");
-        lua_pushnil(L);
-        return 1;
-    }
-    if (kinds & ~1u)
-        note_missing(I, "emf.hit_rule: a rule with kinds beyond \"hit\" works for entity hits only so far (fall, shroud, cold and "
-                        "drowning are not in FlameKit yet)");
+    r.kinds = kinds;
     const uint32_t id = I->be.hit_rule_add(r);
     if (!id) {
         note_missing(I, "emf.hit_rule: refused (nil): FlameKit's hook before hits is not there (see \"hits before they land\" in the log)");

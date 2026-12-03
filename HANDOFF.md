@@ -2,7 +2,25 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL 0de5ec3a INSTALLED; LIVE OK 19:39: "E Talk" on Skull Smasher, "offers: player 1 pressed E on 47443", his wheel opened, Stay here / Follow me picked; owner "seems to work")
+## 2026-12-02 19:50 HIT RULE KINDS FALL / SHROUD / COLD / DROWNING (newest; read first. DLL ee86794b INSTALLED on both, NOT restarted yet)
+- Owner 19:41 "ok continue" (open items: Invincible Mode did not block cold / drowning; the junk list icons).
+- The game takes that health in its own programs, writing Health directly (no HitCandidate): fall_damage_infliction
+  (0x14008b300: values[health slot] = new value, then the recompute 0x140053560), fog_resistance_update,
+  bodyheat_depletion, oxygen_update (each: Health in its written list; "mov edx, 0x8eb84995" finds the slot).
+- core_hits.cpp: Rule.kinds (bit 0 hits, 1 fall, 2 shroud, 3 cold, 4 drowning); the hit detour skips rules without
+  bit 0. fkhits::install_env() (core_lua, after fkattrs::install): hook_program pre / post on the four programs,
+  server world only (job storage +8 == 0). pre: the health (Health storage slot 0) of every entity a rule of that kind
+  protects (players = ids 1-64 with PlayerState; a rule's entity); post: what the program took is ruled (only `to`,
+  cancel, scale, add, min_health; a rule with `from` never matches, no attacker) and given back with the game's
+  attribute add (fkattrs::add). Snapshots thread_local (pre and post of one run are on one thread). First 8 logged
+  "hits (fall|shroud|cold|drowning): entity N lost X health in the game's <program>: Y given back". "off core.hits.env".
+- Lua: emf.hit_rule passes kinds; a fall/shroud/cold/drowning-only rule is accepted (fkhits::add allows it when the env
+  hooks are on). The experimental log "the rule for 'shroud' / 'fall' was refused" should be gone.
+- Tests: lua_host_test 168 (container) / 169 (PC); lua_data_test 64/64 both exes. PC build 19:49 BUILD OK.
+  Backups .0de5_before_env_1950.
+- TEST LIVE: Invincible Mode in deep cold / under water (health kept), a fall with No Fall Damage; the "hits (...)" lines.
+
+## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (DLL 0de5ec3a INSTALLED; LIVE OK 19:39: "E Talk" on Skull Smasher, "offers: player 1 pressed E on 47443", his wheel opened, Stay here / Follow me picked; owner "seems to work")
 - Owner 18:59 "continue, but the doubling up of block quantity when you select them in the build tool should be on
   the list also" -> on the list (details asked: which blocks, where the number shows, shown or really taken twice).
 - 19:07/19:08 owner: only FlameKit's new blocks; the amount ON HAND shows doubled in the build tool's material tile and

@@ -5,7 +5,8 @@
 
 namespace fkhits {
 
-// A rule as lua.md "Hits" describes emf.hit_rule (entity hits; the kinds fall, shroud, cold and drowning are not here yet)
+// A rule as lua.md "Hits" describes emf.hit_rule. kinds: bit 0 entity hits, 1 fall, 2 shroud, 3 cold, 4 drowning (the
+// last four: the game's own damage without a hit; only `to`, cancel, scale, add and min_health count for them)
 struct Rule {
     enum Who { kAny = 0, kEntity, kPlayers, kCreatures, kObjects };
     int from = kAny, to = kAny;
@@ -17,6 +18,7 @@ struct Rule {
     double scale = 1.0;
     int64_t add = 0;
     int64_t min_health = -1;  // -1: none
+    uint32_t kinds = 1;
 };
 
 // Hooks the game's applyHitToEntity (once; in every process: a game hosts a server world too). False: logged why.
@@ -25,5 +27,10 @@ bool available();
 // A rule's id (> 0), or 0 when the hook is not there.
 uint32_t add(const Rule& r);
 bool remove(uint32_t id);
+// Whether damage of `kinds` beyond hits (fall, shroud, cold, drowning) can be ruled (FlameKit's hooks on those programs).
+bool env_available();
+// Hooks the game's fall / shroud / cold / drowning programs (once; after fkattrs::install: the give-back is the game's
+// attribute add). False: logged why.
+bool install_env();
 
 }  // namespace fkhits

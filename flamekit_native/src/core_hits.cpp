@@ -31,8 +31,10 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 
+#include "core_attrs.hpp"
 #include "core_hits.hpp"
 #include "emf/emf.hpp"
 #include "fk_hook.hpp"
@@ -142,6 +144,7 @@ void detour(void* a, void* b, void* c, void* hit) {
     bool cancel = false, changed = false;
     int64_t keep = -1;
     for (const Rule& r : t_rules) {
+        if (!(r.kinds & 1)) continue;  // fall, shroud, cold, drowning only: not an entity hit
         if (r.healing != healing) continue;
         if ((r.crit && !((flags >> 3) & 1)) || (r.backstab && !((flags >> 5) & 1)) || (r.weakspot && !((flags >> 6) & 1))) continue;
         if (r.types && !(types & r.types)) continue;
@@ -187,6 +190,110 @@ void detour(void* a, void* b, void* c, void* hit) {
 }
 
 int field(const char* name) { return gt::field("keen::ecs::HitCandidate", name); }
+
+// ---- (2026-12-02 19:45) the game's damage without a hit: fall, shroud, cold, drowning (EMF's rule kinds) ----
+// The game takes that health in its own programs, which write the Health attribute directly (1313305 server:
+// fall_damage_infliction 0x14008b300 sets values[slot of health 0x8EB84995] and recomputes; fog_resistance_update,
+// bodyheat_depletion and oxygen_update the same way): no HitCandidate. So FlameKit runs around each of those programs
+// on the server world (hook_program pre and post): before, the health of every entity a rule of that kind protects
+// (a player: entity ids 1-64 with PlayerState; or the rule's entity); after, what the program took is ruled as a hit
+// would be (cancel: all given back; scale / add; min_health) and given back with the game's own attribute add
+// (core_attrs.cpp), inside the program's run (it has Health to write). First 8 logged: "hits (fall): ...".
+struct EnvProg { const char* name; uint32_t bit; const char* kind; };
+const EnvProg kEnv[] = {{"fall_damage_infliction", 1u << 1, "fall"}, {"fog_resistance_update", 1u << 2, "shroud"},
+                        {"bodyheat_depletion", 1u << 3, "cold"}, {"oxygen_update", 1u << 4, "drowning"}};
+std::atomic<bool> g_env_ok{false};
+uint32_t g_hash_player = 0;
+std::atomic<int> g_env_said{0};
+struct EnvSnap { uint32_t e; int64_t health; };
+thread_local std::vector<EnvSnap> t_env;
+thread_local int t_env_prog = -1;
+thread_local std::vector<Rule> t_env_rules;
+thread_local uint32_t t_env_gen = 0;
+
+bool server_run(void* ctx) {  // this run of the program is the server world's (job +0 storage, its +8 kind 0)
+    if (!ctx) return false;
+    auto* job = *static_cast<uint8_t**>(ctx);
+    const uint8_t* storage = job ? *reinterpret_cast<uint8_t**>(job) : nullptr;
+    return storage && storage[8] == 0;
+}
+void env_rules_now() {
+    const uint32_t gen = g_gen.load(std::memory_order_acquire);
+    if (t_env_gen == gen) return;
+    std::lock_guard<std::mutex> l(g_mx);
+    t_env_rules.clear();
+    for (const auto& r : g_rules) t_env_rules.push_back(r.second);
+    t_env_gen = gen;
+}
+// a rule of this kind for entity e (env damage has no attacker: a rule with a `from` never matches)
+bool env_rule_for(const Rule& r, uint32_t bit, uint32_t e) {
+    if (!(r.kinds & bit) || r.from != Rule::kAny || r.healing) return false;
+    switch (r.to) {
+        case Rule::kAny: return true;
+        case Rule::kEntity: return r.to_id == e;
+        case Rule::kPlayers: return e >= 1 && e <= 0x3FF && comp(g_hash_player, e);
+        default: return false;  // creatures / objects: not looked at for these kinds
+    }
+}
+void env_pre(void* ctx, void* user) {
+    t_env.clear();
+    t_env_prog = -1;
+    if (!g_env_ok.load(std::memory_order_relaxed) || !server_run(ctx)) return;
+    const int pi = static_cast<int>(reinterpret_cast<uintptr_t>(user));
+    env_rules_now();
+    if (t_env_rules.empty()) return;
+    const uint32_t bit = kEnv[pi].bit;
+    bool any = false, players = false;
+    for (const Rule& r : t_env_rules) {
+        if (!(r.kinds & bit) || r.from != Rule::kAny || r.healing) continue;
+        any = true;
+        if (r.to == Rule::kAny || r.to == Rule::kPlayers) players = true;
+        if (r.to == Rule::kEntity && r.to_id) {
+            int64_t h = 0;
+            if (health_of(r.to_id, &h)) t_env.push_back({r.to_id, h});
+        }
+    }
+    if (!any) return;
+    if (players)
+        for (uint32_t e = 1; e <= 64; ++e) {
+            int64_t h = 0;
+            if (comp(g_hash_player, e) && health_of(e, &h)) t_env.push_back({e, h});
+        }
+    t_env_prog = pi;
+}
+void env_post(void* ctx, void* user) {
+    const int pi = static_cast<int>(reinterpret_cast<uintptr_t>(user));
+    if (t_env_prog != pi || t_env.empty()) return;
+    t_env_prog = -1;
+    EmfWorld* w = emf::api() && emf::api()->server_world ? emf::api()->server_world() : nullptr;
+    if (!w || !server_run(ctx)) return;
+    const uint32_t bit = kEnv[pi].bit;
+    for (const EnvSnap& s : t_env) {
+        int64_t now = 0;
+        if (!health_of(s.e, &now) || now >= s.health) continue;
+        const int64_t took = s.health - now;
+        int64_t amount = took, keep = -1;
+        bool cancel = false;
+        for (const Rule& r : t_env_rules) {
+            if (!env_rule_for(r, bit, s.e)) continue;
+            if (r.cancel) { cancel = true; break; }
+            if (r.scale != 1.0 || r.add) {
+                amount = static_cast<int64_t>(std::llround(static_cast<double>(amount) * r.scale)) + r.add;
+                if (amount < 0) amount = 0;
+            }
+            if (r.min_health >= 0 && r.min_health > keep) keep = r.min_health;
+        }
+        if (cancel) amount = 0;
+        if (keep >= 0 && s.health - amount < keep) amount = s.health > keep ? s.health - keep : 0;
+        const int64_t back = took - amount;  // what the rules give back (negative: more taken)
+        if (back == 0) continue;
+        const bool ok = fkattrs::add(w, s.e, 0x8EB84995u, static_cast<int32_t>(back < INT32_MIN ? INT32_MIN : back > INT32_MAX ? INT32_MAX : back));
+        if (g_env_said.fetch_add(1) < 8)
+            EMF_LOG(kMod, "hits (%s): entity %u lost %lld health in the game's %s: %lld given back%s%s", kEnv[pi].kind, s.e,
+                    static_cast<long long>(took), kEnv[pi].name, static_cast<long long>(back), cancel ? " (cancel)" : "", ok ? "" : " - FAILED");
+    }
+    t_env.clear();
+}
 
 }  // namespace
 
@@ -252,8 +359,48 @@ bool install() {
 
 bool available() { return g_ok; }
 
+bool env_available() { return g_env_ok.load(); }
+
+bool install_env() {
+    static bool tried = false;
+    if (tried) return g_env_ok;
+    tried = true;
+    if (fksw::off("core.hits.env")) {
+        EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): off (\"off core.hits.env\")");
+        return false;
+    }
+    if (!fkattrs::available()) {
+        EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: they need FlameKit's attribute add (see \"attributes:\")");
+        return false;
+    }
+    g_hash_health = gt::hash(gt::find("keen::ecs::Health"));
+    g_hash_player = gt::hash(gt::find("keen::ecs::PlayerState"));
+    if (!g_hash_health || !g_hash_player || !emf::api() || !emf::api()->hook_program) {
+        EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: Health / PlayerState or the program hooks are not there");
+        return false;
+    }
+    std::string done, not_done;
+    for (int i = 0; i < 4; ++i) {
+        const bool ok = emf::api()->hook_program(kEnv[i].name, env_pre, env_post, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+        std::string& to = ok ? done : not_done;
+        if (!to.empty()) to += ", ";
+        to += kEnv[i].kind;
+    }
+    if (done.empty()) {
+        EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: none of the game's programs could be hooked");
+        return false;
+    }
+    g_env_ok = true;
+    EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): ON for %s%s%s (FlameKit around the game's own programs; the give-back with the "
+                  "game's attribute add)", done.c_str(), not_done.empty() ? "" : "; NOT: ", not_done.c_str());
+    return true;
+}
+
 uint32_t add(const Rule& r) {
-    if (!g_ok) return 0;
+    if (!(r.kinds & 1) && (r.kinds & ~1u) && g_env_ok.load()) {  // fall / shroud / cold / drowning only: the env hooks suffice
+    } else if (!g_ok) {
+        return 0;
+    }
     std::lock_guard<std::mutex> l(g_mx);
     const uint32_t id = ++g_next;
     g_rules.emplace_back(id, r);
