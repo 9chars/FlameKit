@@ -5525,3 +5525,32 @@ the game, each now read at start instead of fixed:
   exe and kfc_resources, old test DLLs, test saves (re\*.ksd, two world0.ksd backups from the water tests). Older notes
   in this file that point into claude_scratch (tpl scripts: in tools/gamedata; re\enshrouded_server.exe) now point to
   `_to_delete\claude_scratch_2026-12-03` until the owner empties it.
+
+## 2026-12-03 13:15 WINDOWS 11 (IoRing): FLAMEKIT'S PICTURES NEVER REACHED THE GAME -> 0.15.576 (Development)
+- Owner 12:58 (photo): another player's build menu showed noise and pink squares for FlameKit's pieces ("this was an
+  issue for a while"); 12:59 his Amethyst Obsidian Block came out black; 13:00 picking the Jade Marble Block crashed his
+  game; owner 13:02: "I'm pretty sure they're on Windows 11".
+- CAUSE: FlameKit's icons and textures are handed to the game in read_detour/gqcs_detour (ReadFile + completion port).
+  The game reads its data files with IoRing where Windows has it (exe string "Using IoRing for async io"); the owner's
+  Windows 10 has none (enshrouded.log "Could not find IORing Api function 'QueryIoRingCapabilities' - IORing not
+  available ... Using IOCP API"), so everything worked here and never on Windows 11: the game got the file's own bytes.
+  Every test on the owner's PC was blind to it. RULE: anything that touches how the game reads files must handle BOTH
+  paths (IOCP and IoRing), and a Windows 11 player has to test it.
+- How the game does IoRing (build 1313305, read with capstone from enshrouded.exe; tools: /tmp/re scripts, not kept):
+  the IoRing functions come from GetProcAddress into an API table (heap, 0x60 B: +0x10 Create, +0x18 IsOpSupported,
+  +0x20 GetInfo, +0x28 Submit, +0x30 Close, +0x38 PopIoRingCompletion, +0x40 SetCompletionEvent, +0x48
+  BuildIoRingReadFile, +0x50 RegisterFileHandles, +0x58 RegisterBuffers) at 0.64 s, BEFORE FlameKit loads (FlameKit
+  cannot make the game use IOCP instead). The ring object (0x48 B; +8 table, +0x10 HIORING, +0x20 file handles (every
+  data file, opened at start), +0x28 count, +0x38 IORING_BUFFER_INFO[], +0x40 count) registers files and buffers; every
+  read goes through 0x140f77230 (kIoRingRead: out, ring object, buffer index, file index, ?, bytes, offset, user data)
+  with REGISTERED refs; completions are popped through table+0x38 (two places: 0x140f768a0 kIoRingPop, 0x140f76b00).
+- FIX (custom_blocks.cpp ring_read_detour / ring_pop_detour / hook_ring_reads; 3 signatures in game_sigs.inc, all found
+  in 1313305): the read function is hooked; a read that overlaps a FlameKit place (regions_of, same as read_detour) is
+  noted by its user data (a virtual place past 3 GB becomes the file's start, as with IOCP); FlameKit's pop replaces the
+  table's pop slot (both pop places read the slot each call) and after a finished read puts FlameKit's bytes into the
+  game's buffer. Completed bytes also count for the load screen. Log lines: "IoRing: this game reads its files with
+  IoRing (Windows 11) ...", "IoRing: a read of FlameKit's pictures ...", "icon: ... swapped in", "texture slots: ...".
+  On Windows 10 the read function is never called: nothing changes (must still be checked: icons/blocks look the same).
+- 0.15.576: build OK + tests, Lua host + joined pass, signed, commit 107df49. Lua copied to the local server + work
+  folder. NOT yet: the owner's game/server restart (Windows 10 regression look), Stable (the Windows 11 player gets it
+  only from Stable), the Windows 11 test itself (his FlameKit log must show the IoRing lines above).
