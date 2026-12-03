@@ -23,5 +23,8 @@ bool offer(uint32_t entity, const Options& o, std::string* why);
 bool remove(uint32_t entity);
 // True while FlameKit's offer is on the entity (dropped when the entity is gone or lost it).
 bool offered(uint32_t entity);
+// Each server step (the world's thread): (19:15 live, no prompt showed) 3 s after an offer went in, what the entity
+// holds is logged once (the offer's parts, the PlayerInRange tag the game's interaction_offer program needs).
+void tick();
 
 }  // namespace fkoffers

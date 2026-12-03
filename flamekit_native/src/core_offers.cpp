@@ -52,7 +52,9 @@ uint32_t g_h_ior = 0, g_h_cio = 0, g_h_range = 0, g_h_player = 0, g_h_ct = 0;
 int o_override_seq = -1, o_override_verb = -1, o_reduce = -1, o_build = -1, o_range = -1, o_guest = -1, o_host = -1;
 constexpr uint32_t kIorSize = 0x38, kCioSize = 0xc;
 
-struct Offer { Options opts; bool added_range = false; bool pushed = false; };
+struct Offer { Options opts; bool added_range = false; bool pushed = false; uint64_t pushed_ms = 0; bool looked = false; };
+uint32_t g_h_inrange = 0;
+int g_ct_pos = -1;  // CurrentTransform.transform.position.x
 std::mutex g_mx;
 std::map<uint32_t, Offer> g_offers;  // entity -> FlameKit's offer on it
 std::atomic<int> g_logged{0};
@@ -158,6 +160,8 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     g_h_range = gt::hash(rng);
     g_h_player = gt::hash(ps);
     g_h_ct = gt::hash(ct);
+    g_h_inrange = gt::hash(gt::find("keen::ecs::PlayerInRange"));
+    g_ct_pos = gt::field("keen::ecs::CurrentTransform", "transform.position.x");
     const gt::Type ev = gt::find("keen::ecs::InteractionAcceptedEvent");
     if (!ev || !emf::api() || !emf::api()->on_event || !emf::api()->on_event(EMF_WORLD_SERVER, "InteractionAcceptedEvent", gt::size(ev), on_accepted, nullptr)) {
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: the server's InteractionAcceptedEvent cannot be heard");
@@ -219,7 +223,10 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
         {
             std::lock_guard<std::mutex> l(g_mx);
             auto it = g_offers.find(entity);
-            if (it != g_offers.end()) it->second.pushed = true;
+            if (it != g_offers.end()) {
+                it->second.pushed = true;
+                it->second.pushed_ms = GetTickCount64();
+            }
         }
         if (g_logged.fetch_add(1) < 12) EMF_LOG(kMod, "offers: E prompt put on %u%s", entity, range ? " (with CheckPlayerInRange)" : "");
         return true;
@@ -265,6 +272,61 @@ bool offered(uint32_t entity) {
     std::lock_guard<std::mutex> l(g_mx);  // dropped (the entity is gone or lost it): forgotten, as EMF did
     g_offers.erase(entity);
     return false;
+}
+
+void tick() {
+    if (!g_ok) return;
+    std::vector<uint32_t> look;
+    {
+        std::lock_guard<std::mutex> l(g_mx);
+        const uint64_t t = GetTickCount64();
+        for (auto& [e, o] : g_offers)
+            if (o.pushed && !o.looked && t - o.pushed_ms > 3000 && look.size() < 4) {
+                o.looked = true;
+                look.push_back(e);
+            }
+    }
+    static std::atomic<int> said{0};
+    for (uint32_t e : look) {
+        if (said.fetch_add(1) >= 8) return;
+        const auto* ior = static_cast<const uint8_t*>(comp(g_h_ior, e));
+        const auto* cio = static_cast<const uint8_t*>(comp(g_h_cio, e));
+        const auto* rng = static_cast<const uint8_t*>(comp(g_h_range, e));
+        const bool inr = comp(g_h_inrange, e) != nullptr;
+        uint32_t ov = 0, os = 0, cv = 0;
+        if (ior) { std::memcpy(&os, ior + o_override_seq, 4); std::memcpy(&ov, ior + o_override_verb, 4); }
+        if (cio) std::memcpy(&cv, cio, 4);
+        EMF_LOG(kMod, "offers: %u 3 s later: InteractionOfferRuntime %s (override verb %08x, sequence %08x, isOffered %d, isDisabled %d), "
+                      "ClientInteractionOffer %s (verb %08x, isOffered %d), CheckPlayerInRange %s (%d m), PlayerInRange %s", e,
+                ior ? "yes" : "NO", ov, os, ior ? ior[45] : -1, ior ? ior[46] : -1, cio ? "yes" : "NO", cv, cio ? cio[8] : -1, rng ? "yes" : "NO",
+                rng ? rng[0] : -1, inr ? "yes" : "NO");
+        // for comparison: the game's own offers within 15 m (a chest, a bench): the same parts
+        EmfWorld* w = emf::api() && emf::api()->server_world ? emf::api()->server_world() : nullptr;
+        if (!w || !emf::api()->for_each_entity) continue;
+        const auto* me = static_cast<const uint8_t*>(comp(g_h_ct, e));
+        if (!me || g_ct_pos < 0) continue;
+        int64_t mp[3];
+        std::memcpy(mp, me + g_ct_pos, sizeof mp);
+        struct Near { int64_t p[3]; std::vector<uint32_t> ids; uint32_t self; } nr{{mp[0], mp[1], mp[2]}, {}, e};
+        emf::api()->for_each_entity(w, [](uint32_t id, void* u) {
+            auto* n = static_cast<Near*>(u);
+            if (id == n->self || n->ids.size() >= 3 || !comp(g_h_ior, id)) return;
+            const auto* c = static_cast<const uint8_t*>(comp(g_h_ct, id));
+            if (!c) return;
+            int64_t p[3];
+            std::memcpy(p, c + g_ct_pos, sizeof p);
+            const double dx = static_cast<double>(p[0] - n->p[0]) / 4294967296.0, dz = static_cast<double>(p[2] - n->p[2]) / 4294967296.0;
+            if (dx * dx + dz * dz < 15.0 * 15.0) n->ids.push_back(id);
+        }, &nr);
+        for (uint32_t id : nr.ids) {
+            const auto* gi = static_cast<const uint8_t*>(comp(g_h_ior, id));
+            uint32_t dv = 0, gv = 0;
+            if (gi) { std::memcpy(&dv, gi + 16, 4); std::memcpy(&gv, gi + o_override_verb, 4); }
+            EMF_LOG(kMod, "offers: (the game's own offer on %u, near it: ClientInteractionOffer %s, CheckPlayerInRange %s, PlayerInRange %s, "
+                          "isOffered %d, default verb %08x, override verb %08x)", id, comp(g_h_cio, id) ? "yes" : "no",
+                    comp(g_h_range, id) ? "yes" : "no", comp(g_h_inrange, id) ? "yes" : "no", gi ? gi[45] : -1, dv, gv);
+        }
+    }
 }
 
 }  // namespace fkoffers

@@ -12,6 +12,14 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   "building material picked") -> counted twice. Fix (custom_blocks.cpp mat_add_detour, the kMatAdd hook): a FlameKit
   block already in that category's list is not added again (fk_block_listed; logged 3x "counted once"). DLL baf56922
   (with part 5) INSTALLED on both, backups .a473_before_matdup_1912.
+- 19:15 owner: no E prompt on Skull Smasher (log: "offers: E prompt put on 46084 (with CheckPlayerInRange)", look:
+  offered true). Lead: the game's program interaction_offer (writes ClientInteractionOffer + InteractionOfferRuntime)
+  runs only for entities WITH the tag PlayerInRange (its descriptor's +0x110 list); who sets that tag is not found yet
+  (no command with its hash 0x721a46f6; an engine system around the CheckPlayerInRange hash?). Diagnostic added
+  (fkoffers::tick from core_lua's on_tick): 3 s after an offer, "offers: N 3 s later: ... PlayerInRange yes/NO" plus the
+  same for up to 3 of the game's own offers within 15 m.
+- 19:16 owner: the new blocks showed 0 on hand with the skip (the first add of a build can be one of 0). Now: the
+  game's add runs, then the entry keeps max(before, added) instead of the sum (logged 6x). DLL cc85960d INSTALLED on both.
 - RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
   overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
   isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)

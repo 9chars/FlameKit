@@ -712,6 +712,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         fkitems::drain(world, [](void* w, uint64_t token, uint32_t done) {  // FlameKit's own put / take answers
             if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), token, done);
         });
+        fkoffers::tick();  // (diagnostic) what an offered entity holds, once
         fktp::drain(world, [](const fktp::Result& r) {  // FlameKit's own teleport answers
             if (g_host) g_host->teleport_done(reinterpret_cast<uintptr_t>(r.world), r.token, r.moved, r.x, r.y, r.z, r.distance, r.off_target,
                                               r.reason, r.entity);
