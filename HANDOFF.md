@@ -5128,8 +5128,10 @@ the game, each now read at start instead of fixed:
   the table's size. find_wall uses find_wall_ex when there. EMF callbacks (break, path) are deferred to the world's next step.
   Load line: "FlameKit's Lua host: from EMF's table (size N): markers yes, ..." lists what EMF has.
 - On 1313305 EMF itself has path_find OFF ("its signatures are not usable on this game build"): emf.path_find returns nil
-  (said once in the log). spawn_nodes' stuck detail now checks the id (before: nothing logged for nil). PATH_CHECK and
-  HUNT_ON in spawn_nodes stay as they were (off since 0.15.523/524). EMF's hit rules are off on 1313305 too, so an
+  (said once in the log). spawn_nodes' stuck detail now checks the id (before: nothing logged for nil). CORRECTION
+  (21:03): PATH_CHECK is off since 0.15.523 (owner 2026-11-23 18:12 "definitely drop the spot check": it stopped
+  answering and held every spawn 0.75 s); HUNT_ON (the enemy orders) is ON again since 0.15.530; STUCK_ON (the only
+  other path_find user) is off. So spawn nodes use no path_find today, and their enemy orders work again with this DLL. EMF's hit rules are off on 1313305 too, so an
   enemy_order with damage is refused by EMF (spawn_nodes gives no damage).
 - Tests: lua_host_test 189/189 (container g++ and PC MSVC 20:35). DLL d45cd0d5603810870a82a0d8d066ea4e installed on game and
   server (old one kept as flamekit_native.dll.old_2036) with spawn_nodes.lua; NOT RESTARTED YET (soak test running).
