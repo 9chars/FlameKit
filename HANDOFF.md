@@ -2,7 +2,7 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL baf56922 (+ the block amount fix below) INSTALLED on both, NOT restarted yet)
+## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL 0de5ec3a INSTALLED; LIVE OK 19:39: "E Talk" on Skull Smasher, "offers: player 1 pressed E on 47443", his wheel opened, Stay here / Follow me picked; owner "seems to work")
 - Owner 18:59 "continue, but the doubling up of block quantity when you select them in the build tool should be on
   the list also" -> on the list (details asked: which blocks, where the number shows, shown or really taken twice).
 - 19:07/19:08 owner: only FlameKit's new blocks; the amount ON HAND shows doubled in the build tool's material tile and
@@ -25,6 +25,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   0, CheckPlayerInRange 32, PlayerInRange YES (the game sets the tag itself); the game's own offers near it (11029,
   11312, 11375): PlayerInRange yes, isOffered 1, DEFAULT verb 260798eb (Inspect), override 0. Fix: FlameKit writes its
   verb / sequence into defaultVerbId / defaultSequence. DLL 0de5ec3a INSTALLED on both (19:28), not restarted yet.
+- 19:29-19:35 owner: placing an Ice Block 2m cube left the bag at 1000; taking it up gave +65. Explained: building pays
+  from the nearby magic chest (owner checked: "taking it out of the magical chest and putting it in my bag when the
+  block comes up"; the game's building code stops a placement it cannot pay, 0x14019d000 -> 0x14096ce90 = false).
+  OPEN (small): 65 back for 64 paid - to compare with a stone 2m cube (the game's own rounding?) before touching the
+  "removing gives the block itself" rule. The build tool's on-hand number goes down normally (owner 19:34).
 - RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
   overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
   isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)
