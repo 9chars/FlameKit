@@ -38,6 +38,8 @@
 #include "game_layout.hpp"
 #include "fk_switch.hpp"
 #include "item_icons.hpp"
+// custom_blocks.cpp: a FlameKit item's own picture (BC7 256 x 256) and its source item (the junk list's tiles)
+bool fk_blocks_item_picture(unsigned int item_id, const unsigned char** bc7_256, unsigned int* source_item);
 #include "web_update.hpp"
 #include <shellapi.h>  // ShellExecuteW: the Debug section's "Open log folder" (0.15.106)
 #pragma comment(lib, "shell32.lib")
@@ -4632,6 +4634,39 @@ struct WindowLayer : Layer {
 
     size_t pages(size_t n, int rows) const { return std::max<size_t>(1, (n + kCols * rows - 1) / (kCols * rows)); }
 
+    // (2026-12-02) A FlameKit item's picture, kIcon x kIcon (straight colours): its own (block_icons.h: BC7, 256 x 256,
+    // premultiplied like the game's own icons: the colours are divided back by the opacity) or its source item's from
+    // the game's data files. False: not a FlameKit item, or no picture.
+    bool fk_picture(uint32_t id, std::vector<uint8_t>& out) {
+        const unsigned char* bc7 = nullptr;
+        unsigned int src = 0;
+        if (!fk_blocks_item_picture(id, &bc7, &src)) return false;
+        if (bc7) {
+            constexpr uint32_t kW = 256;
+            std::vector<uint8_t> full(static_cast<size_t>(kW) * kW * 4, 0);
+            for (uint32_t by = 0; by < kW / 4; ++by)
+                for (uint32_t bx = 0; bx < kW / 4; ++bx)
+                    bcdec_bc7(bc7 + (static_cast<size_t>(by) * (kW / 4) + bx) * 16, &full[(static_cast<size_t>(by) * 4 * kW + bx * 4) * 4],
+                              static_cast<int>(kW * 4));
+            for (size_t i = 0; i < full.size(); i += 4) {  // premultiplied -> straight
+                const unsigned a = full[i + 3];
+                if (a > 0 && a < 255)
+                    for (int k = 0; k < 3; ++k) full[i + k] = static_cast<uint8_t>(std::min(255u, (full[i + k] * 255u + a / 2) / a));
+            }
+            ItemIcons::fit(full, kW, kW, kIcon, out);
+            return true;
+        }
+        if (!src) return false;
+        ItemMeta sm{};
+        {
+            std::lock_guard<std::mutex> l(g_item_meta_lock);
+            const auto m = g_item_meta.find(src);
+            if (m == g_item_meta.end()) return false;
+            sm = m->second;
+        }
+        return game_files().icon(sm.guid, kIcon, out);
+    }
+
     // An item's icon (read from the game's data and kept), or nullptr when it has none or is not known yet.
     const std::vector<uint8_t>* picture(uint32_t id) {
         if (id == 0) return nullptr;
@@ -4647,6 +4682,18 @@ struct WindowLayer : Layer {
         static const uint8_t kRarity[5][3] = {{138, 134, 126}, {95, 211, 95}, {79, 163, 255}, {181, 107, 255}, {255, 180, 60}};
         std::vector<uint8_t> pic;
         if (game_files().icon(meta.guid, kIcon, pic)) {
+            const uint8_t* c = kRarity[meta.rarity < 5 ? meta.rarity : 0];
+            for (int py = 0; py < kIcon; ++py) {
+                const float shade = 0.62f - 0.34f * static_cast<float>(py) / (kIcon - 1);
+                for (int px = 0; px < kIcon; ++px) {
+                    uint8_t* p = &pic[(static_cast<size_t>(py) * kIcon + px) * 4];
+                    const float a = p[3] / 255.0f;
+                    for (int k = 0; k < 3; ++k) p[k] = static_cast<uint8_t>(p[k] * a + c[k] * shade * (1.0f - a) + 0.5f);
+                    p[3] = 255;
+                }
+            }
+        } else if (fk_picture(id, pic)) {
+            // a FlameKit block or ground material: its own picture (or its source's), on the same rarity backing
             const uint8_t* c = kRarity[meta.rarity < 5 ? meta.rarity : 0];
             for (int py = 0; py < kIcon; ++py) {
                 const float shade = 0.62f - 0.34f * static_cast<float>(py) / (kIcon - 1);

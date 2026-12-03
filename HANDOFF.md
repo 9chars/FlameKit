@@ -2,7 +2,19 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:50 HIT RULE KINDS FALL / SHROUD / COLD / DROWNING (newest; read first. DLL ee86794b INSTALLED on both, NOT restarted yet)
+## 2026-12-02 20:05 JUNK LIST ICONS OF FLAMEKIT'S ITEMS (newest; read first. DLL 1384e435 INSTALLED on both, NOT restarted yet)
+- 19:56 owner: a high fall with Invincible Mode survived (log: no "hits (fall)" line - the landing guard, which
+  Invincible Mode turns on too, caught it; the env rules were not needed). 19:50: under water the air stays at 30
+  (Invincible Mode's air refill, 0.15.280). 19:54: Invincible Mode never filled stamina (Unlimited Stamina does);
+  owner 19:55 "no its fine" (kept separate).
+- Icons: FlameKit's window (WindowLayer::picture) drew tiles only from the game's data files by item GUID. Now, when
+  that fails: fk_picture -> custom_blocks' new fk_blocks_item_picture(item) = the block's own picture (kIcons[icon]
+  .b256: BC7 256 x 256, level 0 first; decoded with bcdec, premultiplied -> straight, ItemIcons::fit to kIcon) or,
+  without one, its source item's icon from the data files; then the same rarity backing as the game's. PC build 20:04
+  BUILD OK (no new warnings). Backups .ee86_before_icons_2005.
+- TEST LIVE: the junk list / bag tiles of FlameKit's blocks and ground materials show pictures.
+
+## 2026-12-02 19:50 HIT RULE KINDS FALL / SHROUD / COLD / DROWNING (DLL ee86794b INSTALLED 19:47; ON for all four)
 - Owner 19:41 "ok continue" (open items: Invincible Mode did not block cold / drowning; the junk list icons).
 - The game takes that health in its own programs, writing Health directly (no HitCandidate): fall_damage_infliction
   (0x14008b300: values[health slot] = new value, then the recompute 0x140053560), fog_resistance_update,

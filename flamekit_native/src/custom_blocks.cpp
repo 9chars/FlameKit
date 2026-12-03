@@ -4805,6 +4805,20 @@ bool parse_all() {
 void fk_blocks_set_cursor_item(unsigned int item_id) { g_cursor_item.store(item_id, std::memory_order_relaxed); }
 void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
 
+// (2026-12-02, owner: "Icons for new block and ground items still missing their icon in the junk list") FlameKit's
+// window draws an item's tile from the game's data files by the item's GUID; FlameKit's own items are not in them.
+// For a FlameKit item: its own picture (block_icons.h, the 256 x 256 BC7 image's first level) and/or the item whose
+// picture it uses in the game (its source, for a block without its own). False: not a FlameKit item.
+bool fk_blocks_item_picture(unsigned int item_id, const unsigned char** bc7_256, unsigned int* source_item) {
+    for (const Block& b : kBlocks) {
+        if (b.id != item_id) continue;
+        if (bc7_256) *bc7_256 = b.icon >= 0 ? kIcons[b.icon].b256 : nullptr;
+        if (source_item) *source_item = b.src_id;
+        return true;
+    }
+    return false;
+}
+
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes) {
     int n = 0;
     for (const Block& b : kBlocks) n += b.item_ok.load() ? 1 : 0;
