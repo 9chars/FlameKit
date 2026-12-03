@@ -418,15 +418,36 @@ void* slot_detour(void* m, void* out, const uint64_t* key) {
     }
     return r;
 }
+constexpr uint64_t kNodesPlainClient = 36864;  // a player's game without FlameKit Native (measured 2026-12-01)
 void start_pool_status() {
     std::thread([] {
         std::string last;
+        uint64_t logged_nodes = 0, logged_at = 0;
+        bool warned_plain = false;
         for (;;) {
             Sleep(10000);
             uint64_t nodes = 0;
             for (const NodeCount& c : g_node_counts) nodes = (std::max)(nodes, c.nodes.load());
             const uint64_t pool = g_pool_bytes.load();
             const uint64_t limit = kNodesAtGamePool + (pool > kPoolGame ? (pool - kPoolGame) / kBlockBytes * 1024 : 0);
+            // (2026-12-03, owner 08:18 "why wouldn't you add such a critical piece of data to the log?") the map's chunk
+            // count goes into emf_core.log too, not only fk_pool_status.txt: when it moves by 500 or more, and every 10
+            // minutes; and once a warning when it is over what a player's game WITHOUT FlameKit Native holds
+            const uint64_t now = GetTickCount64();
+            const uint64_t moved = nodes > logged_nodes ? nodes - logged_nodes : logged_nodes - nodes;
+            if (nodes && (moved >= 500 || now - logged_at >= 600000)) {
+                logged_nodes = nodes;
+                logged_at = now;
+                EMF_LOG(kMod, "map chunk memory: %llu map chunks held, room for %llu here (%llu%%), %llu dropped; a game without FlameKit "
+                              "Native holds %llu", (unsigned long long)nodes, (unsigned long long)limit,
+                        (unsigned long long)(limit ? nodes * 100 / limit : 0), (unsigned long long)g_dropped.load(), (unsigned long long)kNodesPlainClient);
+            }
+            if (!warned_plain && nodes > kNodesPlainClient) {
+                warned_plain = true;
+                EMF_LOG(kMod, "map chunk memory: WARNING: this map holds %llu chunks, more than a player's game without FlameKit Native has "
+                              "room for (%llu): such players see parts of bases missing or scrambled", (unsigned long long)nodes,
+                        (unsigned long long)kNodesPlainClient);
+            }
             char line[160];
             std::snprintf(line, sizeof line, "chunks %llu limit %llu dropped %llu pool_mib %llu\n", (unsigned long long)nodes,
                           (unsigned long long)limit, (unsigned long long)g_dropped.load(), (unsigned long long)(pool >> 20));

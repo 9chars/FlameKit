@@ -5289,3 +5289,18 @@ the game, each now read at start instead of fixed:
   08:04:48 G-Portal started: own Lua host ON, 21 features, main.lua 29 ms, hits / items / raid protection on FlameKit's
   own hooks, EMF table 1160 (markers, blocks, enemy orders, path_find present), bigger altar areas x1.50; no errors
   beyond the usual client-only signatures. 0.15.569 RUNNING on production.
+- 08:23 (owner 08:18 "why wouldn't you add such a critical piece of data to the log?"): build_anywhere start_pool_status
+  logs "map chunk memory: N map chunks held, room for M here (P%), D dropped; a game without FlameKit Native holds 36864"
+  when the count moves by 500+ and every 10 min, and once a WARNING when N > 36864 (players without FlameKit Native
+  drop chunks). Local server's fk_pool_status.txt (04:36): chunks 43708 limit 161792 dropped 0 -> over 36864: plain
+  clients on this map see parts of bases missing. DLL 75efb399a52e549271acb0a988989d4a installed locally (old .old_0823),
+  NOT on G-Portal / channels yet.
+- STARTUP TIMES (owner 08:19: intermittent long pause on the Keen screen; "make sure the delay on server and client
+  startups are not related to the game mod"):
+  * client: EMF + FlameKit load inside the game's start on its main thread (registerAllPrograms): EMF ~1.9 s, FlameKit
+    ~2.6 s (own textures ~1.4 s: the 61 MB fk_textures.bin read). FlameKit logs: 4.1-7.0 s per start (last 10); no slow
+    client start logged yet.
+  * local server: since 2026-12-01 starts are ~48 s or ~210 s (20 of 58 on 12-02; none over 120 s before 12-01). Slow
+    one 22:32: main thread t20036 silent 22:32:38.188 (FlameKit's build menu lines) -> 22:35:23.836 (FlameKit's
+    "removing / build menu ... has an entry now"); game log: "Bad Performance peak 165,685,444 us", "Programs: 826" at
+    2:46 (fast runs: 824 at 0:03). G-Portal: no such stall since 12-01 (Load 16-53 s). Cause NOT found yet.
