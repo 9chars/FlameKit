@@ -13,6 +13,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   ends the process at once (no exception, so no SEH and no dump). Fix: LookOut (0x80 bytes; handle = +8) for the
   lookup; Out gets 0x30 spare bytes (add / remove / slotRemove write +0 .. +0xc: checked in their code).
 - The "attributes: calling ..." and "items: running ..." lines (first 4 / 6, before each call) stay.
+- RULE (owner 18:12 "these crashes take the whole server down.. seems... not good"): before any new call into the
+  game's code goes live, check in its code how far it writes into every buffer FlameKit passes (out structs) and give
+  room to spare. Audit 18:16 of every such call: walk search writes +0x14 (buffer 0x40), setString +0x10 (0x20), ray
+  cast +0x28 (0x100), attribute find +0x10 (16), inventory add / remove / slotRemove +0xc (now 0x40), lookup +0x38
+  (now 0x80; was 16 = the crash). A stack overrun is not an exception: SEH cannot catch it.
 
 ## 2026-12-02 17:45 PART 2 BUILT: FLAMEKIT'S OWN emf.attribute_add / attribute reading (INSTALLED 17:42; LIVE 18:05: stamina and mana adds work, see the crash section above)
 - Owner 17:31 (after the chest fix): on to stamina / mana. RE (1313305 server, tools/re): applyHitToEntity changes
