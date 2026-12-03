@@ -8174,7 +8174,8 @@ bool dedicated_server_process() {
 extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     g_game_dir = game_dir_of_process();
     g_flamekit_dir = g_game_dir + L"emf\\mods\\flamekit\\";
-    fklog::open(g_flamekit_dir);  // FlameKit's own log (fk_log.hpp): first, so everything after is in it
+    // FlameKit's own log (fk_log.hpp): first, so everything after is in it. (2026-12-03) A dedicated server keeps 30.
+    fklog::open(g_flamekit_dir, dedicated_server_process() ? fklog::Log::kKeepServer : fklog::Log::kKeep);
     if (dedicated_server_process()) {
         if (!emf::init(fk_core_own_api(api))) return false;
     fk_core_shadow_load();
@@ -8187,6 +8188,12 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
         FK_LOG(news ? fklog::kInfo : fklog::kWarn, "start: loot news %s", news ? "on" : "NOT on");
         FK_LOG(ok ? fklog::kInfo : fklog::kWarn, "start: on a dedicated server: only the companion part runs (%s)", ok ? "loaded" : "NOT loaded");
         EMF_LOG(kMod, "on a dedicated server: only the companion part runs (%s)", ok ? "loaded" : "NOT loaded");
+        // (2026-12-03, owner 08:53 "where are the log files for flame kit stored server side? I dont see it anyplace")
+        // The server's FlameKit log (emf\mods\flamekit\logs\flamekit_<start>.log) had only the few lines FlameKit
+        // writes there itself; everything else went to emf_core.log, which EMF starts anew at every server start. The
+        // monitor thread (as in a player's game) copies EMF's log into it and adds the start lines and the process's
+        // memory and CPU every minute: one full log per server start, the last 30 kept.
+        std::thread(monitor_thread).detach();
         return true;
     }
     // (0.15.455) the EMF this game runs, for the About tab: read before any thread of this DLL starts. (0.15.458, owner

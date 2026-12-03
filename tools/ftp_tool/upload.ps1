@@ -1,9 +1,10 @@
-# upload.ps1 (FlameKit FTP tool): uploads what Claude left in the outbox to the production server, then fetches the
+﻿# upload.ps1 (FlameKit FTP tool): uploads what Claude left in the outbox to the production server, then fetches the
 # server's log back into the outbox so Claude can check the reload. The owner runs it (upload.cmd), or (owner,
 # 2026-11-15) Claude through the restart helper's 'upload' request. The password stays encrypted for the owner's Windows
 # user (ftp_password.dat, DPAPI): it is never shown or logged, and Claude never opens that file. It only ever writes into the
 # server's FlameKit folder (ftp.txt mod_dir), mod.json last, and (2026-11-20) the FlameKit Native folder beside it (the
-# outbox's _flamekit_native), and reads the log (log_path). It never deletes on the server.
+# outbox's _flamekit_native), (2026-11-28) EMF's own files (the outbox's _emf and _game, see below), and reads the log
+# (log_path). It never deletes on the server.
 param([switch]$List, [switch]$LogsOnly)  # -LogsOnly (nightly fetch): uploads nothing, only fetches the logs  # (2026-11-15) -List: also writes what is on the FTP (names, sizes, dates) to production_stable_logs\ftp_list.txt
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -33,11 +34,31 @@ if ($LogsOnly) { $files = @() } elseif (-not $files.Count) { Write-Host 'The out
 # _flamekit_native\ folder goes into the FlameKit Native folder beside the FlameKit folder (mod_dir's
 # ..\flamekit_native); it is uploaded first. Nothing else outside mod_dir is ever written.
 $nativeDir = ($s.mod_dir.TrimEnd('/') -replace '/[^/]*$', '') + '/flamekit_native'
-$files = @($files | Sort-Object { -not ($_.FullName -like (Join-Path $out '_flamekit_native\*')) }, { $_.Name -ieq 'mod.json' -and $_.DirectoryName -ieq $out })
+# (owner, 2026-11-28 07:26 "I want you to adjust your upload script such that you can update EMF framework on there as
+# well") EMF itself: the outbox's _emf\ folder goes into the server's emf folder (mod_dir without its \mods\<name>), and
+# _game\dinput8.dll (EMF's loader) into the game folder above it. Only EMF's own files: under _emf\ never config\ and,
+# in mods\, only mods\lua\ (EMF's Lua host); under _game\ only dinput8.dll. Anything else there is refused (not uploaded,
+# left in the outbox). EMF files go first (the server must be stopped for them: EMF's DLLs are in use while it runs),
+# dinput8.dll last of them, then FlameKit Native, then FlameKit, mod.json last.
+$emfDir = $s.mod_dir.TrimEnd('/') -replace '/mods/[^/]*$', ''
+$gameDir = $emfDir -replace '/[^/]*$', ''
+$files = @($files | Sort-Object { if ($_.FullName -like (Join-Path $out '_emf\*')) { 0 } elseif ($_.FullName -like (Join-Path $out '_game\*')) { 1 } elseif ($_.FullName -like (Join-Path $out '_flamekit_native\*')) { 2 } else { 3 } }, { $_.Name -ieq 'mod.json' -and $_.DirectoryName -ieq $out })
+$refused = 0
 foreach ($f in $files) {
     $rel = $f.FullName.Substring($out.Length).TrimStart('\') -replace '\\', '/'
     $base = $s.mod_dir.TrimEnd('/')
-    if ($rel -like '_flamekit_native/*') { $base = $nativeDir; $rel = $rel.Substring('_flamekit_native/'.Length) }
+    $shown = ''
+    if ($rel -like '_flamekit_native/*') { $base = $nativeDir; $rel = $rel.Substring('_flamekit_native/'.Length); $shown = 'flamekit_native/' }
+    elseif ($rel -like '_emf/*') {
+        $rel = $rel.Substring('_emf/'.Length)
+        if ($rel -like 'config/*' -or ($rel -like 'mods/*' -and $rel -notlike 'mods/lua/*')) { Write-Host "REFUSED (not EMF's own file): _emf/$rel"; $refused++; continue }
+        $base = $emfDir; $shown = 'emf/'
+    }
+    elseif ($rel -like '_game/*') {
+        $rel = $rel.Substring('_game/'.Length)
+        if ($rel -ine 'dinput8.dll') { Write-Host "REFUSED (only dinput8.dll goes to the game folder): _game/$rel"; $refused++; continue }
+        $base = $gameDir; $shown = '(game folder) '
+    }
     $dir = ($rel -replace '/[^/]*$', '')
     if ($base -eq $nativeDir) { try { (Req $nativeDir ([System.Net.WebRequestMethods+Ftp]::MakeDirectory)).GetResponse().Close() } catch { } }
     if ($dir -ne $rel) {
@@ -48,10 +69,10 @@ foreach ($f in $files) {
     $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
     $r.ContentLength = $bytes.Length
     $st = $r.GetRequestStream(); $st.Write($bytes, 0, $bytes.Length); $st.Close(); $r.GetResponse().Close()
-    Write-Host "uploaded $(if ($base -eq $nativeDir) { 'flamekit_native/' })$rel ($($bytes.Length) bytes)"
+    Write-Host "uploaded $shown$rel ($($bytes.Length) bytes)"
     Remove-Item $f.FullName -Force
 }
-if ($files.Count) { Write-Host "Done: $($files.Count) file(s) on the server. Waiting 15 s for EMF to reload FlameKit..."; Start-Sleep -Seconds 15 }
+if ($files.Count) { Write-Host "Done: $($files.Count - $refused) file(s) on the server$(if ($refused) { ", $refused refused" }). Waiting 15 s for EMF to reload FlameKit..."; Start-Sleep -Seconds 15 }
 if ($s.log_path) {
     $logDir = $logRoot
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -120,6 +141,16 @@ function Fetch([string]$remote, [string]$local, [int64]$size = -1) {
 }
 $emfDir = (Split-Path $s.log_path -Parent) -replace '\\', '/'
 if ($emfDir) { Fetch ($emfDir.TrimEnd('/') + '/emf_loader.log') 'emf_loader.log' }
+# (2026-11-28 20:25) FlameKit's remembered Free build spots (positions only), to find why they break the magic chests
+Fetch ($s.mod_dir.TrimEnd('/') + '/free_build_spots.txt') 'free_build_spots.txt'
+# (2026-12-03, owner 08:53 "where are the log files for flame kit stored server side? I dont see it anyplace") FlameKit's
+# own logs on the server: <mod folder>/logs/flamekit_<start time>.log, one per server start (the last 30 kept there; each
+# holds EMF's log of that run too, so a run before a restart is not lost). New or grown ones are fetched into
+# production_stable_logs\flamekit_logs.
+$fkLogs = $s.mod_dir.TrimEnd('/') + '/logs'
+foreach ($f in (List-Dir $fkLogs | Where-Object { -not $_.dir -and $_.name -like 'flamekit_*.log' })) {
+    Fetch "$fkLogs/$($f.name)" "flamekit_logs\$($f.name)" $f.size
+}
 $logs = List-Dir '/logs'
 $eml = $logs | Where-Object { -not $_.dir -and $_.name -like '*.eml.log' } | Sort-Object name | Select-Object -Last 1
 if ($eml) { Fetch "/logs/$($eml.name)" 'eml.log' }

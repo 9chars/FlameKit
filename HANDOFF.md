@@ -5328,3 +5328,12 @@ the game, each now read at start instead of fixed:
   cold/drowning hits, Teleport, E prompts, Map chunk memory x2, Free build, Raid protection, Bigger altar areas, Loot news,
   Companions, Lua host, Blocks and materials, Build menu rows). Canvas 80% of the window width. DLL 88421f7cc4dc5bdd6f3
   efc65eff5099f + kit.lua 4fc95804 installed locally (old .5b91_before_ls_0905 / kit.lua.before_ls_0905), not restarted.
+- 09:15 SERVER LOGS (owner 08:53 "where are the log files for flame kit stored server side? I dont see it anyplace"):
+  the server's FlameKit log (emf\mods\flamekit\logs\flamekit_<start>.log) had only FlameKit's own ~300 start lines
+  (the monitor thread that copies emf_core.log in ran only in a player's game); emf_core.log is started anew by EMF at
+  every server start (no history). Now: the dedicated-server path starts monitor_thread too (EMF's log copied in as
+  "emf|"/"lua|" lines, start lines, process memory/CPU every minute) and a server keeps 30 logs (fk_log.hpp kKeepServer;
+  a player's game 10). FTP tool upload.ps1 (live: release\FlameKit FTP tool, old .before_fklogs_2026-12-03; repo
+  tools/ftp_tool) fetches every new or grown <mod folder>/logs/flamekit_*.log into production_stable_logs\flamekit_logs
+  on every "logs"/nightly/upload fetch. DLL 34299754a1c8bb214a011921cd812374 installed locally (old
+  .8842_before_fklogs_0915), not restarted; G-Portal gets it with the next release.

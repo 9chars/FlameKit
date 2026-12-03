@@ -47,7 +47,8 @@ struct Log {
     uint64_t bytes = 0;
     bool capped = false;
     static constexpr uint64_t kCap = 50ull * 1024 * 1024;
-    static constexpr int kKeep = 10;
+    static constexpr int kKeep = 10;          // logs kept: a player's game
+    static constexpr int kKeepServer = 30;    // (2026-12-03) a dedicated server (restarted more often, its logs looked at later)
 };
 inline Log g_log;
 
@@ -134,7 +135,7 @@ inline void set_mode(int mode) {
 }
 
 // Opens this session's file in `flamekit_dir` (...\emf\mods\flamekit\) and removes the oldest beyond 10.
-inline void open(const std::wstring& flamekit_dir) {
+inline void open(const std::wstring& flamekit_dir, int keep = Log::kKeep) {
     {
         std::lock_guard<std::mutex> l(g_log.lock);
         if (g_log.file) return;
@@ -152,7 +153,7 @@ inline void open(const std::wstring& flamekit_dir) {
         FindClose(find);
     }
     std::sort(old.begin(), old.end());  // the names are dates: oldest first
-    while (old.size() >= static_cast<size_t>(Log::kKeep)) {
+    while (old.size() >= static_cast<size_t>(keep < 1 ? 1 : keep)) {
         DeleteFileW((logs + old.front()).c_str());
         old.erase(old.begin());
     }
