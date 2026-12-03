@@ -1,3 +1,6 @@
+0.15.579 Dec 3, 2026
+- Fixed a game crash when crafting or picking a building block at the workbench or in the build tool. The game keeps a list of the building materials you last picked or made, with room for 64 kinds. With FlameKit's extra blocks a player can go past 64, and the 65th kind crashed the game ("No allocator set in BaseDynamicArray"). These lists now grow like the materials-on-hand lists do, with no limit. Needs FlameKit Native 0.15.579; restart the game after the update.
+
 0.15.578 Dec 3, 2026
 - Windows 11: FlameKit's block textures and icons, third try. The tester's log showed that 0.15.576 and 0.15.577 hooked a read function his game never uses: on Windows 11 the game reads its files from several places of its own code. FlameKit now works one level lower, at the game's own list of Windows read functions, so every read of FlameKit's pictures goes through it whichever place makes it. Needs FlameKit Native 0.15.578; restart the game after the update.
 
