@@ -5337,3 +5337,11 @@ the game, each now read at start instead of fixed:
   tools/ftp_tool) fetches every new or grown <mod folder>/logs/flamekit_*.log into production_stable_logs\flamekit_logs
   on every "logs"/nightly/upload fetch. DLL 34299754a1c8bb214a011921cd812374 installed locally (old
   .8842_before_fklogs_0915), not restarted; G-Portal gets it with the next release.
+- 09:15 LOAD SCREEN REDONE (owner 09:01 on the first two-column version, screenshot: "this whole screen needs to get
+  cleaned up and reorganized.. you cannot read anything": logo 40% of the height, right column ran off the bottom, small
+  type for the parts): logo 24% of the height; two equal columns (29% of the window each) with headings "LOADING THE
+  WORLD" / "FLAMEKIT IN THE GAME" and a thin line between; one type size (1.9% of the height, made smaller until both
+  columns fit above 94% of the height); counts: hooks, data fields, code places ("!" when not all), features on (the
+  off ones named); "SWITCHED ON" parts in a grid of two; "OFF" parts one per line with the reason. Part names shortened
+  (Attributes, Hit rules, Environment hits, E prompts, Map memory x2, Build menu rows, Blocks & materials). A PIL mock
+  at 1920x1080 ends at y 844. DLL 268a5d15c87042b0ee8dde8abdf19706 installed locally (old .3429_before_ls2_0915).

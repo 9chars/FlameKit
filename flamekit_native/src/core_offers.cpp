@@ -121,12 +121,12 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     tried = true;
     g_used = used;
     if (fksw::off("core.offers")) {
-        fkstat::set("E prompts (offers)", false, fkstat::kSwitchedOff);
+        fkstat::set("E prompts", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "offers: FlameKit's own E prompts off (\"off core.offers\")");
         return false;
     }
     if (!fktp::available()) {
-        fkstat::set("E prompts (offers)", false, "needs Teleport");
+        fkstat::set("E prompts", false, "needs Teleport");
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: they need FlameKit's teleport program hook (core_teleport), which is off");
         return false;
     }
@@ -142,7 +142,7 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
         g_alloc = reinterpret_cast<AllocFn>(const_cast<uint8_t*>(tp + 0x21 + rel));
     }
     if (!g_add_ior || !g_rm_ior || !g_add_cio || !g_rm_cio || !g_alloc) {
-        fkstat::set("E prompts (offers)", false, fkstat::kNotFound);
+        fkstat::set("E prompts", false, fkstat::kNotFound);
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: a part of the game's offer helpers was not found");
         return false;
     }
@@ -160,7 +160,7 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     o_host = gt::field("keen::ecs::InteractionAcceptedEvent", "hostEntityId");
     if (!ior || !cio || !rng || !ps || !ct || gt::size(ior) != kIorSize || gt::size(cio) != kCioSize || gt::size(rng) != 1 || o_default_seq < 0 || o_default_verb < 0 || o_override_seq < 0 ||
         o_override_verb < 0 || o_reduce < 0 || o_build < 0 || o_range != 0 || o_guest < 0 || o_host < 0) {
-        fkstat::set("E prompts (offers)", false, fkstat::kNotAsExpected);
+        fkstat::set("E prompts", false, fkstat::kNotAsExpected);
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: the game's offer components are not as on 1313305");
         return false;
     }
@@ -173,13 +173,13 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     g_ct_pos = gt::field("keen::ecs::CurrentTransform", "transform.position.x");
     const gt::Type ev = gt::find("keen::ecs::InteractionAcceptedEvent");
     if (!ev || !emf::api() || !emf::api()->on_event || !emf::api()->on_event(EMF_WORLD_SERVER, "InteractionAcceptedEvent", gt::size(ev), on_accepted, nullptr)) {
-        fkstat::set("E prompts (offers)", false, "an event cannot be heard");
+        fkstat::set("E prompts", false, "an event cannot be heard");
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: the server's InteractionAcceptedEvent cannot be heard");
         return false;
     }
     for (sig::Id id : {sig::kOfferAdd, sig::kOfferRemove, sig::kClientOfferAdd, sig::kClientOfferRemove}) sig::note_used(id, true);
     g_ok = true;
-    fkstat::set("E prompts (offers)", true);
+    fkstat::set("E prompts", true);
     EMF_LOG(kMod, "offers: FlameKit's own E prompts ON (the game's offer helpers, in the server's teleport program's command buffer)");
     return true;
 }

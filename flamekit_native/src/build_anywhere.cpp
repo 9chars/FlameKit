@@ -2016,7 +2016,7 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (!fksw::off("ba.pool")) {  // (0.15.566) the map's chunk memory (see kPoolBytes)
         const bool vc = sig::hook(sig::kVoxelCreate, reinterpret_cast<void*>(&voxel_create_detour), reinterpret_cast<void**>(&g_voxel_create));
         const bool sl = sig::hook(sig::kChunkSlot, reinterpret_cast<void*>(&slot_detour), reinterpret_cast<void**>(&g_slot));
-        fkstat::set("Map chunk memory x2", vc, vc ? std::string("76 MiB") : std::string(fkstat::kNotFound));
+        fkstat::set("Map memory x2", vc, vc ? std::string("76 MiB") : std::string(fkstat::kNotFound));
         EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s", vc ? "on" : "NOT on (the game's 38 MiB)", sl ? "on" : "NOT on");
         if (sl) start_pool_status();
         g_voxel_hook = vc;  // (0.15.568) before the altar size search starts (it waits for a world)

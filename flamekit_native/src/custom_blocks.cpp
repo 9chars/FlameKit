@@ -5182,7 +5182,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         reinterpret_cast<void*>(&item_update_detour), reinterpret_cast<void**>(&g_item_update));
     if (!items) {
         // without the item hook nothing else is done: recipes or menu entries for items that do not exist would break things
-        fkstat::set("Blocks and materials", false, fkstat::kNotFound);
+        fkstat::set("Blocks & materials", false, fkstat::kNotFound);
         say(fklog::kError, "the item registry update was not found: FlameKit's blocks are off (blocks in inventories are removed by the game)");
         write_game_report();
         return false;
@@ -5202,7 +5202,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         const std::pair<bool, const char*> parts[] = {{recipes, "recipes"}, {pools, "build menu"}, {shapes, "shapes"}, {dig, "digging"}};
         for (const auto& pr : parts)
             if (!pr.first) miss += (miss.empty() ? "no " : ", no ") + std::string(pr.second);
-        fkstat::set("Blocks and materials", true, miss);
+        fkstat::set("Blocks & materials", true, miss);
     }
     const bool own = !fksw::off("blocks.ownbit") && sig::hook(sig::kOwnBit,
         reinterpret_cast<void*>(&own_bit_detour), reinterpret_cast<void**>(&g_own_bit));
@@ -5248,7 +5248,7 @@ bool fk_custom_blocks_load(bool dedicated) {
         if (!g_row_fill) say(fklog::kWarn, "build menu rows: the game's row filler was not found");
         const bool big_rows = g_row_fill && patch_menu_rows();
         say(big_rows ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's rows (8m, 4m Round, 8m Round, Cubes, Extras) %s", big_rows ? "on" : "OFF (the patch place was not found)");
-        fkstat::set("Build menu rows (8m, round)", big_rows, big_rows ? std::string() : std::string(fkstat::kNotFound));
+        fkstat::set("Build menu rows", big_rows, big_rows ? std::string() : std::string(fkstat::kNotFound));
         if (patch_preview_steps())
             say(fklog::kInfo, "build preview distance: Q + mouse wheel goes up to %u steps (the game's own cap is 3)", unsigned(kPreviewSteps));
         hook_preview_cells();

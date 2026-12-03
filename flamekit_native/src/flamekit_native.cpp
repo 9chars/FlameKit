@@ -7583,116 +7583,136 @@ struct LoadScreenLayer : Layer {
             if (was) changed = true;
             return;
         }
-        const float s = std::min(f.gh * 0.40f / kLsH, f.gw * 0.45f / kLsW);
+        // (2026-12-03 09:01, owner on the first two-column screen: "this whole screen needs to get cleaned up and
+        // reorganized.. you cannot read anything": the logo took 40% of the height, the right column ran off the bottom,
+        // its parts were in a smaller type with notes squeezed after them) Now: a smaller logo; two columns of the same
+        // size under their own headings with a line between them; one type size for every line; the parts that are on
+        // in a grid of two, the parts that are off each on a line of its own with the reason; everything made smaller
+        // together when the window is too low for it.
+        const float s = std::min(f.gh * 0.24f / kLsH, f.gw * 0.30f / kLsW);
         if (std::fabs(s - scale) > 0.001f || logo.empty()) make(s);
-        const int line_px = std::max(14, static_cast<int>(f.gh * 0.019f));
-        const int small_px = std::max(12, static_cast<int>(f.gh * 0.016f));
-        const int line_h = line_px + line_px / 2, small_h = small_px + small_px / 2;
 
-        // (2026-12-03) the right column: FlameKit in the game's memory, what it found and what it switched on
+        // what the right column shows
         read_feats(f.now);
         int sig_found = 0, sig_here = 0, fields_found = 0, fields_total = 0;
         sig::counts(&sig_found, &sig_here);
         gl::counts(&fields_found, &fields_total);
         const int hooks = fkhook::count();
         const std::vector<fkstat::Part> parts = fkstat::all();
+        std::vector<const fkstat::Part*> on, off;
+        for (const fkstat::Part& pt : parts) (pt.on ? on : off).push_back(&pt);
         int feats_on = 0;
         std::wstring feats_off;
         for (const Feat& ft : feats) {
             if (ft.state == L"on") ++feats_on;
             else feats_off += (feats_off.empty() ? L"" : L", ") + ft.title + (ft.state == L"off" ? L"" : L" (" + ft.state + L")");
         }
-        struct Line { std::wstring text, note; bool ok; bool tiny; };
-        std::vector<Line> right;
-        wchar_t buf[160];
-        swprintf(buf, 160, L"Game code: %d of %d places found", sig_found, sig_here);
-        right.push_back({buf, L"", sig_here > 0 && sig_found == sig_here, false});
-        swprintf(buf, 160, L"Game data: %d of %d fields found", fields_found, fields_total);
-        right.push_back({buf, L"", fields_total > 0 && fields_found == fields_total, false});
-        swprintf(buf, 160, L"%d hooks into the game", hooks);
-        right.push_back({buf, L"", hooks > 0, false});
-        if (feats.empty()) right.push_back({L"Features: starting...", L"", false, false});
-        else {
-            swprintf(buf, 160, L"Features: %d of %d on", feats_on, static_cast<int>(feats.size()));
-            right.push_back({buf, feats_off.empty() ? L"" : L"off: " + feats_off, feats_on == static_cast<int>(feats.size()), false});
-        }
-        for (const fkstat::Part& pt : parts) right.push_back({widen(pt.name), widen(pt.note), pt.on, true});
-
-        int right_h = 0;
-        for (const Line& l : right) right_h += (l.tiny ? small_h : line_h) + (!l.tiny && !l.note.empty() ? small_h : 0);
-        const int cw = std::max(sw, static_cast<int>(f.gw * 0.80f));
-        const int ch = sh + small_px * 3 + std::max(line_h * 12, small_h * 2 + right_h);
+        const int grid_rows = (static_cast<int>(on.size()) + 1) / 2;
+        // rows: heading, 4 counts, (features off), gap, "switched on" heading, the grid, ("off" heading, one per part)
+        const float right_rows = 1.6f + 4 + (feats_off.empty() ? 0 : 1) + 0.6f + 1.4f + grid_rows + (off.empty() ? 0 : 1.4f + off.size());
+        const float left_rows = 1.6f + 11;
+        // the type: 1.9% of the window's height, smaller if the columns would not fit under the logo
+        int line_px = std::max(14, static_cast<int>(f.gh * 0.019f));
+        const int below = static_cast<int>(f.gh * 0.94f) - static_cast<int>(f.gh * 0.05f) - sh;
+        while (line_px > 11 && (line_px * 1.5f) * (std::max(left_rows, right_rows) + 2.2f) > below) --line_px;
+        const int small_px = std::max(11, line_px * 4 / 5);
+        const int line_h = line_px + line_px / 2;
+        const int col_w = std::max(line_px * 20, static_cast<int>(f.gw * 0.29f)), gap = line_px * 3;
+        const int cw = std::max(sw, col_w * 2 + gap);
+        const int ch = sh + small_px * 3 + static_cast<int>(line_h * (std::max(left_rows, right_rows) + 0.5f));
         resize(cw, ch);
-        place((f.gw - cw) / 2, std::max(0, static_cast<int>(f.gh * 0.10f)));
+        place((f.gw - cw) / 2, std::max(0, static_cast<int>(f.gh * 0.05f)));
         std::fill(pixels.begin(), pixels.end(), 0u);
         const int lx = (cw - sw) / 2;
         for (int y = 0; y < sh; ++y) std::memcpy(&pixels[static_cast<size_t>(y) * cw + lx], &logo[static_cast<size_t>(y) * sw], static_cast<size_t>(sw) * 4);
         draw_flame(lx + fx, fy, static_cast<float>((f.now - start) % 1500) / 1500.0f);
 
-        // the version, then what is loading
         if (version.empty()) {
             version = L"FlameKit " + widen(version_in(g_flamekit_dir + L"mod.json"));
             if (!g_emf_version.empty()) version += L"     EMF " + g_emf_version;
         }
         if (!minor.ready(g_screen, small_px) || !text.ready(g_screen, line_px)) return;
-        int y = sh + small_px;
+        int y = sh + small_px / 2;
         minor.draw(canvas, (cw - minor.width(version)) / 2, y, version, 165, 170, 180);
-        y += small_px * 2;
+        y += small_px * 2 + small_px / 2;
         const int top = y;
-        int added = 0, total = 0, icons = 0;
-        unsigned long long read = 0;
-        fk_blocks_status(&added, &total, &icons, &read);
-        std::vector<Line> left;
-        // (owner 10:16 "put the "World Data" part at the very top of the list")
-        wchar_t mb[96];
-        swprintf(mb, 96, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
-        left.push_back({mb, L"", false, false});
-        left.push_back({added == total ? L"FlameKit's blocks and materials: " + std::to_wstring(added) + L" added"
-                                       : L"Adding FlameKit's blocks and materials...", L"", added == total, false});
-        left.push_back({icons == 0 ? L"Preparing their icons..." : L"Icons ready", L"", icons != 0, false});
-        left.push_back({connected ? L"Connected to the server" : L"Connecting to the server...", L"", connected, false});
-        left.push_back({set_up ? L"World set up" : L"Setting up the world...", L"", set_up, false});
-        for (const Prep& p : kPrep) left.push_back({p.text, L"", prep_done(p), false});
-        const int half = cw / 2, gap = std::max(24, cw / 40);
-        int widest = 0;  // (the widest any line can get, so nothing moves while the lines change)
-        for (const wchar_t* w : {L"FlameKit's blocks and materials: 99 added", L"Adding FlameKit's blocks and materials...",
-                                 L"Connecting to the server...", L"World data: 99999 MB loaded"})
-            widest = std::max(widest, text.width(std::wstring(L"✓  ") + w));
-        const int dots = static_cast<int>((f.now / 400) % 4);
-        // the left column, right-aligned to the middle; the right column from the middle on
-        int x = std::max(0, half - gap - widest);
-        for (const Line& l : left) {
-            if (l.ok) text.draw(canvas, x, y, L"✓", 255, 170, 60);
-            else text.draw(canvas, x, y, std::wstring(1, L"·••·"[dots]), 255, 140, 40);
-            text.draw(canvas, x + text.width(L"✓  "), y, l.text, l.ok ? 215 : 240, l.ok ? 215 : 235, l.ok ? 220 : 225);
-            y += line_h;
-        }
-        x = half + gap;
-        y = top;
-        minor.draw(canvas, x, y, L"FLAMEKIT IN THE GAME", 255, 150, 50);
-        y += small_h + small_px / 2;
-        const int maxw = cw - x - 8;
+        const int left_x = (cw - (col_w * 2 + gap)) / 2, right_x = left_x + col_w + gap;
+        const int mark_w = text.width(L"✓  ");
         auto fit = [&](TextPainter& tp, std::wstring t, int room) {  // cut to the room left, with "..."
             if (room <= 0) return std::wstring();
             if (tp.width(t) <= room) return t;
             while (!t.empty() && tp.width(t + L"...") > room) t.pop_back();
             return t + L"...";
         };
-        for (const Line& l : right) {
-            TextPainter& tp = l.tiny ? minor : text;
-            const int lh = l.tiny ? small_h : line_h;
-            if (l.ok) tp.draw(canvas, x, y, L"✓", 255, 170, 60);
-            else tp.draw(canvas, x, y, L"✗", 150, 150, 155);
-            const int tx = x + tp.width(L"✓  ");
-            tp.draw(canvas, tx, y, fit(tp, l.text, maxw - (tx - x)), l.ok ? 215 : 160, l.ok ? 215 : 160, l.ok ? 220 : 165);
-            if (l.tiny && !l.note.empty()) {  // a part's note after its name, dimmer
-                const int nx = tx + tp.width(l.text + L"  ");
-                tp.draw(canvas, nx, y, fit(tp, L"(" + l.note + L")", maxw - (nx - x)), 140, 140, 150);
+        enum Mark { kOk, kWait, kWarn, kOff };
+        const int dots = static_cast<int>((f.now / 400) % 4);
+        // one line: its mark, its text (white when done, dimmer while waiting, grey when off), cut to `room`
+        auto row = [&](int x, int yy, Mark m, const std::wstring& t, int room) {
+            switch (m) {
+                case kOk: text.draw(canvas, x, yy, L"✓", 255, 170, 60); break;
+                case kWait: text.draw(canvas, x, yy, std::wstring(1, L"·••·"[dots]), 255, 140, 40); break;
+                case kWarn: text.draw(canvas, x, yy, L"!", 255, 200, 70); break;
+                case kOff: text.draw(canvas, x, yy, L"✗", 200, 90, 80); break;
             }
-            y += lh;
-            if (!l.tiny && !l.note.empty()) {  // a count line's note below it, small
-                minor.draw(canvas, tx, y, fit(minor, l.note, maxw - (tx - x)), 140, 140, 150);
-                y += small_h;
+            const int c = m == kOk ? 235 : m == kOff ? 165 : 225;
+            text.draw(canvas, x + mark_w, yy, fit(text, t, room - mark_w), c, c, m == kOk ? 238 : c + 5);
+        };
+        auto heading = [&](int x, int yy, const wchar_t* t) { minor.draw(canvas, x, yy, t, 255, 150, 50); };
+
+        // the left column: the world loading
+        int added = 0, total = 0, icons = 0;
+        unsigned long long read = 0;
+        fk_blocks_status(&added, &total, &icons, &read);
+        heading(left_x, y, L"LOADING THE WORLD");
+        y += static_cast<int>(line_h * 1.6f);
+        wchar_t buf[160];
+        // (owner 10:16 "put the "World Data" part at the very top of the list")
+        swprintf(buf, 160, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
+        row(left_x, y, kWait, buf, col_w), y += line_h;
+        row(left_x, y, added == total ? kOk : kWait,
+            added == total ? L"FlameKit's blocks: " + std::to_wstring(added) + L" added" : std::wstring(L"Adding FlameKit's blocks..."), col_w), y += line_h;
+        row(left_x, y, icons ? kOk : kWait, icons ? L"Icons ready" : L"Preparing their icons...", col_w), y += line_h;
+        row(left_x, y, connected ? kOk : kWait, connected ? L"Connected to the server" : L"Connecting to the server...", col_w), y += line_h;
+        row(left_x, y, set_up ? kOk : kWait, set_up ? L"World set up" : L"Setting up the world...", col_w), y += line_h;
+        for (const Prep& p : kPrep) row(left_x, y, prep_done(p) ? kOk : kWait, p.text, col_w), y += line_h;
+
+        // the line between the columns
+        const int div_x = left_x + col_w + gap / 2, div_bottom = top + static_cast<int>(line_h * (std::max(left_rows, right_rows) - 0.4f));
+        for (int yy = top; yy < div_bottom && yy < ch; ++yy) canvas.blend(div_x, yy, 255.0f, 150.0f, 50.0f, 0.35f);
+
+        // the right column: FlameKit in the game
+        y = top;
+        heading(right_x, y, L"FLAMEKIT IN THE GAME");
+        y += static_cast<int>(line_h * 1.6f);
+        swprintf(buf, 160, L"%d hooks into the game", hooks);
+        row(right_x, y, hooks > 0 ? kOk : kOff, buf, col_w), y += line_h;
+        swprintf(buf, 160, L"%d of %d game data fields found", fields_found, fields_total);
+        row(right_x, y, fields_total && fields_found == fields_total ? kOk : kWarn, buf, col_w), y += line_h;
+        swprintf(buf, 160, L"%d of %d game code places found", sig_found, sig_here);
+        row(right_x, y, sig_here && sig_found == sig_here ? kOk : kWarn, buf, col_w), y += line_h;
+        if (feats.empty()) row(right_x, y, kWait, L"Features: starting...", col_w);
+        else {
+            swprintf(buf, 160, L"%d of %d features on", feats_on, static_cast<int>(feats.size()));
+            row(right_x, y, feats_off.empty() ? kOk : kWarn, buf, col_w);
+        }
+        y += line_h;
+        if (!feats_off.empty()) row(right_x + mark_w, y, kOff, L"off: " + feats_off, col_w - mark_w), y += line_h;
+        y += static_cast<int>(line_h * 0.6f);
+        heading(right_x, y, L"SWITCHED ON");
+        y += static_cast<int>(line_h * 1.4f);
+        const int cell = col_w / 2;
+        for (size_t i = 0; i < on.size(); ++i) {
+            const int cx = right_x + static_cast<int>(i % 2) * cell, cy = y + static_cast<int>(i / 2) * line_h;
+            row(cx, cy, kOk, widen(on[i]->name), cell - line_px / 2);
+        }
+        y += grid_rows * line_h;
+        if (!off.empty()) {
+            y += static_cast<int>(line_h * 0.4f);
+            heading(right_x, y, L"OFF");
+            y += line_h;
+            for (const fkstat::Part* pt : off) {
+                row(right_x, y, kOff, widen(pt->name) + (pt->note.empty() ? L"" : L": " + widen(pt->note)), col_w);
+                y += line_h;
             }
         }
         // (owner 10:09 "a short fade in from black") the whole screen comes up over 0.6 s (premultiplied: every channel)

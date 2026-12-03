@@ -88,13 +88,13 @@ bool install() {
     if (tried) return g_ok;
     tried = true;
     if (fksw::off("core.attrs")) {
-        fkstat::set("Attributes (health, stamina...)", false, fkstat::kSwitchedOff);
+        fkstat::set("Attributes", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "attributes: FlameKit's own attribute_add off (\"off core.attrs\")");
         return false;
     }
     const uintptr_t add = sig::addr(sig::kAttrAdd);
     if (!add) {
-        fkstat::set("Attributes (health, stamina...)", false, fkstat::kNotFound);
+        fkstat::set("Attributes", false, fkstat::kNotFound);
         EMF_LOG(kMod, "attributes: FlameKit's own attribute_add OFF: the game's attribute add was not found");
         return false;
     }
@@ -106,7 +106,7 @@ bool install() {
     std::memcpy(&rel, code + 0x29, 4);
     const auto* find = code + 0x2d + rel;
     if (std::memcmp(code, kAddStart, sizeof kAddStart) != 0 || code[0x28] != 0xE8 || std::memcmp(find, kFindStart, sizeof kFindStart) != 0) {
-        fkstat::set("Attributes (health, stamina...)", false, fkstat::kNotAsExpected);
+        fkstat::set("Attributes", false, fkstat::kNotAsExpected);
         EMF_LOG(kMod, "attributes: FlameKit's own attribute_add OFF: the game's attribute add is not as on 1313305");
         return false;
     }
@@ -115,13 +115,13 @@ bool install() {
         uint32_t off = 0;
         gt::Type ft = 0;
         if (!t || !gt::member(t, "dataStorage", 11, &off, &ft)) {
-            fkstat::set("Attributes (health, stamina...)", false, fkstat::kNotAsExpected);
+            fkstat::set("Attributes", false, fkstat::kNotAsExpected);
             EMF_LOG(kMod, "attributes: FlameKit's own attribute_add OFF: %s has no dataStorage in this game's types", k.type);
             return false;
         }
         ft = gt::resolve(ft);
         if (gt::kind(ft) != gt::kStaticArray || gt::size(gt::resolve(gt::inner(ft))) != 4 || off != 8) {
-            fkstat::set("Attributes (health, stamina...)", false, fkstat::kNotAsExpected);
+            fkstat::set("Attributes", false, fkstat::kNotAsExpected);
             EMF_LOG(kMod, "attributes: FlameKit's own attribute_add OFF: %s's dataStorage is not int32 values at +8", k.type);
             return false;
         }
@@ -133,7 +133,7 @@ bool install() {
     g_find = reinterpret_cast<FindFn>(const_cast<uint8_t*>(find));
     sig::note_used(sig::kAttrAdd, true);
     g_ok = true;
-    fkstat::set("Attributes (health, stamina...)", true);
+    fkstat::set("Attributes", true);
     EMF_LOG(kMod, "attributes: FlameKit's own attribute_add ON (the game's attribute add at +0x%llx, its find at +0x%llx)",
             static_cast<unsigned long long>(add - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))),
             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(find) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))));
