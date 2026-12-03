@@ -7634,12 +7634,14 @@ struct LoadScreenLayer : Layer {
         // the type: 1.9% of the window's height, smaller if the columns would not fit under the logo
         int line_px = std::max(14, static_cast<int>(f.gh * 0.019f));
         const int below = static_cast<int>(f.gh * 0.94f) - static_cast<int>(f.gh * 0.05f) - sh;
-        while (line_px > 11 && (line_px * 1.5f) * (std::max(left_rows, right_rows) + 2.2f) > below) --line_px;
+        while (line_px > 11 && (line_px * 1.5f) * (std::max(left_rows, right_rows) + 3.7f) > below) --line_px;
         const int small_px = std::max(11, line_px * 4 / 5);
         const int line_h = line_px + line_px / 2;
         const int col_w = std::max(line_px * 20, static_cast<int>(f.gw * 0.29f)), gap = line_px * 3;
         const int cw = std::max(sw, col_w * 2 + gap);
-        const int ch = sh + small_px * 3 + static_cast<int>(line_h * (std::max(left_rows, right_rows) + 0.5f));
+        // (owner 09:10 "a bit more empty space between the logo and the column of text below it") 1.5 lines more
+        const int under_logo = line_h + line_h / 2;
+        const int ch = sh + small_px * 3 + under_logo + static_cast<int>(line_h * (std::max(left_rows, right_rows) + 0.5f));
         resize(cw, ch);
         place((f.gw - cw) / 2, std::max(0, static_cast<int>(f.gh * 0.05f)));
         std::fill(pixels.begin(), pixels.end(), 0u);
@@ -7654,7 +7656,7 @@ struct LoadScreenLayer : Layer {
         if (!minor.ready(g_screen, small_px) || !text.ready(g_screen, line_px)) return;
         int y = sh + small_px / 2;
         minor.draw(canvas, (cw - minor.width(version)) / 2, y, version, 165, 170, 180);
-        y += small_px * 2 + small_px / 2;
+        y += small_px * 2 + small_px / 2 + under_logo;
         const int top = y;
         const int left_x = (cw - (col_w * 2 + gap)) / 2, right_x = left_x + col_w + gap;
         const int mark_w = text.width(L"✓  ");
@@ -7683,18 +7685,26 @@ struct LoadScreenLayer : Layer {
         int added = 0, total = 0, icons = 0;
         unsigned long long read = 0;
         fk_blocks_status(&added, &total, &icons, &read);
-        heading(left_x, y, L"LOADING THE WORLD");
+        // (owner 09:10 "the "LOADING THE WORLD" section should be closer to the other column of text") the left column's
+        // lines end near the line between the columns: they start at its widest line's width (the longest each line can
+        // get, so nothing moves while they change) left of the column's right edge
+        int left_w = minor.width(L"LOADING THE WORLD");
+        for (const wchar_t* w : {L"World data: 99999 MB loaded", L"FlameKit's blocks: 99 added", L"Adding FlameKit's blocks...",
+                                 L"Preparing their icons...", L"Connecting to the server...", L"Setting up the world..."})
+            left_w = std::max(left_w, mark_w + text.width(w));
+        const int lc = left_x + std::max(0, col_w - left_w);
+        heading(lc, y, L"LOADING THE WORLD");
         y += static_cast<int>(line_h * 1.6f);
         wchar_t buf[160];
         // (owner 10:16 "put the "World Data" part at the very top of the list")
         swprintf(buf, 160, L"World data: %llu MB loaded", (read - bytes_at) / (1024ull * 1024ull));
-        row(left_x, y, kWait, buf, col_w), y += line_h;
-        row(left_x, y, added == total ? kOk : kWait,
-            added == total ? L"FlameKit's blocks: " + std::to_wstring(added) + L" added" : std::wstring(L"Adding FlameKit's blocks..."), col_w), y += line_h;
-        row(left_x, y, icons ? kOk : kWait, icons ? L"Icons ready" : L"Preparing their icons...", col_w), y += line_h;
-        row(left_x, y, connected ? kOk : kWait, connected ? L"Connected to the server" : L"Connecting to the server...", col_w), y += line_h;
-        row(left_x, y, set_up ? kOk : kWait, set_up ? L"World set up" : L"Setting up the world...", col_w), y += line_h;
-        for (const Prep& p : kPrep) row(left_x, y, prep_done(p) ? kOk : kWait, p.text, col_w), y += line_h;
+        row(lc, y, kWait, buf, left_x + col_w - lc), y += line_h;
+        row(lc, y, added == total ? kOk : kWait,
+            added == total ? L"FlameKit's blocks: " + std::to_wstring(added) + L" added" : std::wstring(L"Adding FlameKit's blocks..."), left_x + col_w - lc), y += line_h;
+        row(lc, y, icons ? kOk : kWait, icons ? L"Icons ready" : L"Preparing their icons...", left_x + col_w - lc), y += line_h;
+        row(lc, y, connected ? kOk : kWait, connected ? L"Connected to the server" : L"Connecting to the server...", left_x + col_w - lc), y += line_h;
+        row(lc, y, set_up ? kOk : kWait, set_up ? L"World set up" : L"Setting up the world...", left_x + col_w - lc), y += line_h;
+        for (const Prep& p : kPrep) row(lc, y, prep_done(p) ? kOk : kWait, p.text, left_x + col_w - lc), y += line_h;
 
         // the line between the columns
         const int div_x = left_x + col_w + gap / 2, div_bottom = top + static_cast<int>(line_h * (std::max(left_rows, right_rows) - 0.4f));

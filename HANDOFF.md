@@ -5350,3 +5350,7 @@ the game, each now read at start instead of fixed:
   rows 0-342 incl. its flame; word: cols 6-645, rows 419-541, centred on row 190; 44 px gap; 1018 x 343), scaled as
   before (0.40 of the height for 548 rows; at most 0.62 of the width): 803 x 270 at 1080p; flame x offset - 157.
   DLL b2228bc7135b91e744467e4bcd86422e installed locally (old .268a_before_side_0915).
+- 09:16 owner 09:10 "LOADING THE WORLD section should be closer to the other column ... a bit more empty space between the
+  logo and the column of text": the left column starts at its widest possible line's width left of the column's right
+  edge (so it ends near the dividing line and nothing moves); 1.5 lines more under the version line. Mock ends at y 885
+  at 1080p. DLL 6869a7a4363e6dff8c2dddee1e51501f installed locally (old .b222_before_cols_0915).
