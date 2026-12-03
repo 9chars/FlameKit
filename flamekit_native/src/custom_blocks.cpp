@@ -2364,16 +2364,18 @@ FkAllocator g_fk_allocator{kFkAllocatorVtable};
 // the list has none, so none of them can crash at 65.
 const uint8_t kGrow24x64[] = {0x40, 0x56, 0x57, 0x41, 0x57, 0x48, 0x83, 0xec, 0x30, 0x4c, 0x8b, 0x79, 0x10, 0x48, 0x8b, 0xf2, 0x48, 0x8b, 0xf9, 0x49, 0x3b, 0xd7, 0x75, 0x0b, 0xb0, 0x01, 0x48, 0x83, 0xc4, 0x30, 0x41, 0x5f, 0x5f, 0x5e, 0xc3, 0x48, 0x89, 0x6c, 0x24, 0x28, 0x4c, 0x89, 0x74, 0x24, 0x20, 0x4d, 0x85, 0xff, 0x74, 0x09, 0xf6, 0x41, 0x20, 0x01, 0x49, 0x8b, 0xd7, 0x74, 0x05, 0xba, 0x40, 0x00, 0x00, 0x00, 0x48, 0x39, 0x71, 0x08, 0x4c, 0x8b, 0xf6, 0x48, 0x8b, 0x29, 0x4c, 0x0f, 0x42, 0x71, 0x08, 0x48, 0x89, 0x5c, 0x24, 0x60, 0x49, 0x83, 0xff, 0x40, 0x77, 0x22, 0x48, 0x3b, 0xf2, 0x77, 0x1d, 0x33, 0xdb, 0x4c, 0x89, 0x71, 0x08, 0x48, 0x85, 0xf6, 0x48, 0x89, 0x71, 0x10, 0x48, 0x8d, 0x41, 0x28, 0x48, 0x0f, 0x45, 0xd8, 0x48, 0x89, 0x19, 0xe9, 0xf4, 0x00, 0x00, 0x00, 0x48, 0x85, 0xf6, 0x75, 0x04, 0x33, 0xdb, 0xeb, 0x75, 0x48, 0x3b, 0xf2, 0x77, 0x06, 0x48, 0x8d, 0x59, 0x28, 0xeb, 0x6a, 0x48, 0x8b, 0x41, 0x20, 0x48, 0x8b, 0xc8, 0x48, 0x83, 0xe1, 0xfe, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xe4, 0x00, 0x00, 0x00, 0xeb, 0x39, 0xa8, 0x01, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xf6, 0x00, 0x00, 0x00, 0xeb, 0x2a, 0x48, 0x8d, 0x14, 0x76, 0x48, 0xc1, 0xe2, 0x03, 0x45, 0x84, 0xc0, 0x41, 0xb8, 0x10, 0x00, 0x00, 0x00, 0x74, 0x1e, 0x4c, 0x8d, 0x4c, 0x24, 0x50, 0xc6, 0x44, 0x24, 0x50, 0x00};
 // (owner 2026-12-03 13:56, a tester's game: "he tried to make the Amethyst Block and he crashed again"; his crash dump:
-// "No allocator set in BaseDynamicArray", the grow function 0x140304120 of build 1313305 asked for 128 entries)
-// A second kind of list of the same make: 4-byte entries (item ids), 64 inline, no allocator. The game keeps one per
-// building tool category of the materials last picked or made (enshrouded.exe 1313305 0x140412340: an item is taken
-// out of the list and put in front, the list never gets shorter), so it holds every kind of block a player ever
-// picked or crafted. The game's own kinds stay under 64; with FlameKit's blocks a player gets past 64 and the 65th
-// stopped the game (the tester's list held 64 ids; making or picking a 65th kind crashed). Its grow functions (6 in
-// build 1313305, one copy per use, found by their bytes) get FlameKit's allocator the same way, so these lists grow too.
-const uint8_t kGrow4x64[] = {0x40, 0x56, 0x57, 0x41, 0x56, 0x48, 0x83, 0xec, 0x30, 0x4c, 0x8b, 0x71, 0x10, 0x48, 0x8b, 0xf2, 0x48, 0x8b, 0xf9, 0x49, 0x3b, 0xd6, 0x75, 0x0b, 0xb0, 0x01, 0x48, 0x83, 0xc4, 0x30, 0x41, 0x5e, 0x5f, 0x5e, 0xc3, 0x48, 0x89, 0x6c, 0x24, 0x28, 0x4c, 0x89, 0x7c, 0x24, 0x20, 0x4d, 0x85, 0xf6, 0x74, 0x09, 0xf6, 0x41, 0x20, 0x01, 0x49, 0x8b, 0xd6, 0x74, 0x05, 0xba, 0x40, 0x00, 0x00, 0x00, 0x48, 0x39, 0x71, 0x08, 0x4c, 0x8b, 0xfe, 0x48, 0x8b, 0x29, 0x4c, 0x0f, 0x42, 0x79, 0x08, 0x48, 0x89, 0x5c, 0x24, 0x60, 0x49, 0x83, 0xfe, 0x40, 0x77, 0x22, 0x48, 0x3b, 0xf2, 0x77, 0x1d, 0x33, 0xdb, 0x4c, 0x89, 0x79, 0x08, 0x48, 0x85, 0xf6, 0x48, 0x89, 0x71, 0x10, 0x48, 0x8d, 0x41, 0x28, 0x48, 0x0f, 0x45, 0xd8, 0x48, 0x89, 0x19, 0xe9, 0xf4, 0x00, 0x00, 0x00, 0x48, 0x85, 0xf6, 0x75, 0x04, 0x33, 0xdb, 0xeb, 0x75, 0x48, 0x3b, 0xf2, 0x77, 0x06, 0x48, 0x8d, 0x59, 0x28, 0xeb, 0x6a, 0x48, 0x8b, 0x41, 0x20, 0x48, 0x8b, 0xc8, 0x48, 0x83, 0xe1, 0xfe, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xe4, 0x00, 0x00, 0x00, 0xeb, 0x39, 0xa8, 0x01, 0x75, 0x0b, 0x45, 0x84, 0xc0, 0x0f, 0x84, 0xf6, 0x00, 0x00, 0x00, 0xeb, 0x2a, 0x45, 0x84, 0xc0, 0x48, 0x8d, 0x14, 0xb5, 0x00, 0x00, 0x00, 0x00, 0x41, 0xb8, 0x10, 0x00, 0x00, 0x00, 0x74, 0x1e, 0x4c, 0x8d, 0x4c, 0x24, 0x50, 0xc6, 0x44, 0x24, 0x50, 0x00};
+// "No allocator set in BaseDynamicArray", the grow function 0x140304120 of build 1313305 asked for 128 entries) The
+// materials last picked or made: six lists of 4-byte item ids, 64 each, one per tool category (enshrouded.exe 1313305
+// 0x140412340 / 0x140412d60 put an item in front; the lists never got shorter), so they hold every kind a player ever
+// picked or crafted; with FlameKit's blocks a player gets past 64 and the 65th stopped the game.
+// 0.15.579 let these lists grow (FlameKit's allocator on their grow functions, like the materials on hand). WRONG:
+// (owner 15:05 "a ton of errors 'Save data error. Data could not be overwritten.'") the character save copies the six
+// lists into fixed slots of 64 (1313305 0x140e41850, the third step of the client's character save: 0x140e454d0 per
+// list, no grow function there) and a longer list fails the whole save ("[client] Failed to save out of memory", error
+// 0x27; every failure came seconds after "a 64-entry game list got FlameKit's allocator"). Since 0.15.581 the lists
+// keep the game's size: the insert (recent_insert_detour, below) drops the oldest entry when a list is full.
 using GrowFn = uint64_t (*)(uint8_t* list, uint64_t capacity, uint64_t flag);
-constexpr int kGrowMax = 24;  // (build 1313305: 7 of 24-byte entries, 6 of 4-byte entries)
+constexpr int kGrowMax = 16;  // (build 1313305: 7)
 GrowFn g_grow[kGrowMax] = {};
 std::atomic<uint32_t> g_grow_armed{0};
 void arm_list(uint8_t* list) {
@@ -2404,10 +2406,8 @@ int hook_grow_functions() {
         if (std::memcmp(sec->Name, ".text", 5) != 0) continue;
         uint8_t* p = base + sec->VirtualAddress;
         const size_t size = sec->Misc.VirtualSize;
-        static_assert(sizeof kGrow24x64 == sizeof kGrow4x64, "both kinds are checked with one length");
         for (size_t o = 0; o + sizeof kGrow24x64 <= size && n < kGrowMax; o += 16) {  // functions start 16-aligned
-            if (p[o] != kGrow24x64[0]) continue;
-            if (std::memcmp(p + o, kGrow24x64, sizeof kGrow24x64) != 0 && std::memcmp(p + o, kGrow4x64, sizeof kGrow4x64) != 0) continue;
+            if (p[o] != kGrow24x64[0] || std::memcmp(p + o, kGrow24x64, sizeof kGrow24x64) != 0) continue;
             char name[96];
             snprintf(name, sizeof name, "flamekit: 64-entry list grow %d (blocks)", n);
             if (emf::hook_address(name, p + o, reinterpret_cast<void*>(kGrowDetours[n]), reinterpret_cast<void**>(&g_grow[n]))) ++n;
@@ -2415,6 +2415,29 @@ int hook_grow_functions() {
     }
     return n;
 }
+// The insert into a list of the materials last picked or made (list, index (0: in front), the item id; returns the
+// new entry). Its callers take an item that is already in the list out first, so a full list only gets a NEW kind
+// here: then the last entry (the oldest) goes, and the list keeps the 64 entries its save slot holds. A list with an
+// allocator (none of the game's) is left as it is.
+using RecentInsert = uint32_t* (*)(uint8_t* list, uint64_t index, const uint32_t* item);
+RecentInsert g_recent_insert = nullptr;
+std::atomic<uint32_t> g_recent_dropped{0};
+uint32_t* recent_insert_detour(uint8_t* list, uint64_t index, const uint32_t* item) {
+    if (list) {
+        uint64_t& count = *reinterpret_cast<uint64_t*>(list + 0x8);
+        const uint64_t cap = *reinterpret_cast<const uint64_t*>(list + 0x10);
+        const uint64_t allocator = *reinterpret_cast<const uint64_t*>(list + 0x20);
+        if (cap > 0 && count >= cap && (allocator & ~uint64_t(1)) == 0 && index < cap) {
+            const uint32_t oldest = (*reinterpret_cast<uint32_t**>(list))[count - 1];
+            count = cap - 1;
+            if (g_recent_dropped.fetch_add(1) < 5)
+                say(fklog::kInfo, "build menu: materials last picked or made: a list is full (%llu kinds): the oldest (%08x) makes room for %08x",
+                    static_cast<unsigned long long>(cap), oldest, item ? *item : 0u);
+        }
+    }
+    return g_recent_insert(list, index, item);
+}
+
 using MatAdd = void (*)(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5);
 MatAdd g_mat_add = nullptr;
 std::atomic<uint32_t> g_mat_grown{0};
@@ -5734,7 +5757,11 @@ bool fk_custom_blocks_load(bool dedicated) {
             reinterpret_cast<void*>(&mat_add_detour), reinterpret_cast<void**>(&g_mat_add));
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const int grows = hook_grow_functions();
-        say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand, materials last picked or made)", grows);
+        say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand)", grows);
+        const bool recent = sig::hook(sig::kRecentInsert,
+            reinterpret_cast<void*>(&recent_insert_detour), reinterpret_cast<void**>(&g_recent_insert));
+        say(recent ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials last picked or made keep 64 kinds (the oldest goes) %s",
+            recent ? "on" : "OFF (a 65th kind of one category stops the game)");
         {
             std::string test;  // (2026-12-03) the list test build only (list_test_config.h FK_LIST_TEST 1); nothing in a release
             if (fk_list_test_start(&test) >= 0) say(fklog::kWarn, "%s", test.c_str());

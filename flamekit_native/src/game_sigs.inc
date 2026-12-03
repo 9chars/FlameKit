@@ -55,6 +55,11 @@ FK_SIG(kUnlock3, kClient, "recipe unlocked check 3 (blocks)",
        "48 83 EC 08 48 8B 05 ?? ?? ?? ?? 41 B8 [EC 02 00 00] 48 8B 90 D0 00 00 00 48 83 BA [A8 3A 03 00] 00", 0, false)
 FK_SIG(kMatAdd, kClient, "materials on hand (blocks)",
        "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 40 48 8B F9 4D 8B F9 48 8D 4C 24 20 41 8B D8 4C 8B F2 E8", 0, false)
+// (2026-12-03, 0.15.581) the insert into the materials last picked or made (six lists of 4-byte item ids, 64 each, one
+// per tool category; its two callers put an item in front, 1313305 0x140412340 / 0x140412d60): found through its call
+// in the first caller, after the loop that takes the item out of the list
+FK_SIG(kRecentInsert, kClient, "materials last picked or made: the insert (blocks)",
+       "48 8B 06 39 1C B8 75 0E 48 8B D7 48 8B CE E8 ?? ?? ?? ?? 48 FF CF 48 FF C7 48 3B 7E 08 72 E1 4C 8D 44 24 40 33 D2 48 8B CE E8", 42, true)
 
 // ---- the build menu (the player's game) ----
 FK_SIG(kRowFill, kClient, "build menu shape rows (blocks)",

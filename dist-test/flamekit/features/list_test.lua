@@ -6,6 +6,7 @@
 --   /flamekit.listtest [n]   (chat or console; admins only) puts n (default 1, at most 10) of EVERY building block and
 --     ground material (the game's own and FlameKit's) into loot chests next to you (core/loot_chest.lua: 40 slots each,
 --     a new chest when one is full; they go 15 minutes after their last item, or once emptied)
+--   /flamekit.listtest rest   (0.15.581) only the ones the last run could not put in a chest
 --
 -- Nothing else changes. Uses only core modules (HANDOFF rule 0b).
 
@@ -204,9 +205,31 @@ local ITEMS = {
   "Block_T5_Jade_Marble_FK",
 }
 
-local busy = false  -- puts under way (the chests' own steps do the work: loot_chest.tick below)
+-- (0.15.581) the names the last run could not put in a chest: /flamekit.listtest rest gives them. Kept in REST_FILE
+-- beside the Lua part too, so a reload of the Lua part does not forget them.
+local REST_FILE = "list_test_rest.txt"
+local function rest_path() return emf.dir .. "\\" .. REST_FILE end
+local function load_missing()
+  local out, f = {}, io.open(rest_path(), "r")
+  if not f then return out end
+  for line in f:lines() do
+    line = line:gsub("%s+$", "")
+    if line ~= "" then out[#out + 1] = line end
+  end
+  f:close()
+  return out
+end
+local function save_missing(list)
+  local f = io.open(rest_path(), "w")
+  if not f then emf.log("list test: " .. REST_FILE .. " cannot be written") return end
+  for _, name in ipairs(list) do f:write(name, "\n") end
+  f:close()
+end
 
--- The command: checks the admin, then puts n of every item into chests beside the player who typed it.
+-- The command: checks the admin, then puts n of every item into chests beside the player who typed it, ONE AFTER
+-- ANOTHER (0.15.581: all 184 at once went to the same first chest; what did not fit there and in one more was lost:
+-- 94 of 184 on 2026-12-03 14:51). Each put starts when the one before it is done, so the chests fill in turn and a new
+-- one comes when one is full.
 local function command(world, args)
   local who = emf.sender()
   local player, account = nil, nil
@@ -220,32 +243,38 @@ local function command(world, args)
   if not player or player == 0 then emf.reply("flamekit.listtest: no player to put the items beside.") return end
   local x, y, z = world:position(player)
   if not x then emf.reply("flamekit.listtest: your position cannot be read.") return end
-  local n = math.max(1, math.min(10, math.floor(tonumber(args[1]) or 1)))
-  local known, unknown, left = 0, {}, 0
-  busy = true
-  for _, name in ipairs(ITEMS) do
+  local rest = tostring(args[1] or ""):lower() == "rest"
+  local n = rest and 1 or math.max(1, math.min(10, math.floor(tonumber(args[1]) or 1)))
+  local names = rest and load_missing() or ITEMS
+  if #names == 0 then emf.reply("flamekit.listtest rest: nothing is missing from the last run.") return end
+  local todo, unknown = {}, {}
+  for _, name in ipairs(names) do
     local ok, id = pcall(emf.item, name)
-    if ok and id then
-      known = known + 1
-      left = left + 1
-      loot_chest.put(world, "listtest:" .. tostring(account), x + 2, y, z, id, n, 0, 0, function(added)
-        left = left - 1
-        if (tonumber(added) or 0) < n then emf.log(string.format("list test: %s: %s of %d put in a chest", name, tostring(added), n)) end
-        if left == 0 then
-          busy = false
-          emf.log("list test: all puts done")
-          pcall(emf.net.send_to, world, player, "chat", emf.json.encode({ t = "List test: every building block and ground material is in the chests beside you.", c = "n", nc = "#8cd2ff", ns = 30 }))
-        end
-      end)
-    else
-      unknown[#unknown + 1] = name
-    end
+    if ok and id then todo[#todo + 1] = { name = name, id = id } else unknown[#unknown + 1] = name end
   end
-  emf.log(string.format("list test: %d of %d items put into chests beside player %s (%d each)%s", known, #ITEMS, tostring(player), n,
-    #unknown > 0 and ("; not known to this server: " .. table.concat(unknown, ", ")) or ""))
+  local now_missing, k = {}, 0
+  local function next_put()
+    k = k + 1
+    local it = todo[k]
+    if not it then
+      save_missing(now_missing)
+      emf.log(string.format("list test: done: %d of %d put in chests%s", #todo - #now_missing, #todo,
+        #now_missing > 0 and ("; not put (/flamekit.listtest rest gives them): " .. table.concat(now_missing, ", ")) or ""))
+      pcall(emf.net.send_to, world, player, "chat", emf.json.encode({ t = string.format("List test: %d of %d items are in the chests beside you%s.",
+        #todo - #now_missing, #todo, #now_missing > 0 and string.format("; %d did not fit: type /flamekit.listtest rest", #now_missing) or ""),
+        c = "n", nc = "#8cd2ff", ns = 30 }))
+      return
+    end
+    loot_chest.put(world, "listtest:" .. tostring(account), x + 2, y, z, it.id, n, 0, 0, function(added)
+      if (tonumber(added) or 0) < n then now_missing[#now_missing + 1] = it.name end
+      next_put()
+    end)
+  end
+  emf.log(string.format("list test: %d of %d items go into chests beside player %s, one after another (%d each)%s", #todo, #names,
+    tostring(player), n, #unknown > 0 and ("; not known to this server: " .. table.concat(unknown, ", ")) or ""))
   emf.reply(string.format("flamekit.listtest: %d kinds of building blocks and ground materials, %d of each, go into chests beside you%s.",
-    known, n, #unknown > 0 and string.format(" (%d names not known here: see the server log)", #unknown) or ""))
-  if known == 0 then busy = false end
+    #todo, n, #unknown > 0 and string.format(" (%d names not known here: see the server log)", #unknown) or ""))
+  next_put()
 end
 
 -- Every server step: the loot chests' own step (spawning, putting, and taking emptied chests away; once per step
