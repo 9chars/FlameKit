@@ -73,6 +73,7 @@ unsigned ZSTD_isError(size_t code);
 }
 
 void write_game_report();  // (the start-up report: near the end)
+int fk_list_test_start(std::string* summary);  // list_test.cpp: the list test build only (does nothing in a release)
 
 namespace {
 // (2026-12-01) the game data fields FlameKit uses, found by name when FlameKit starts (game_layout.hpp)
@@ -3439,6 +3440,19 @@ bool pool_text(int via, void* pool, uint32_t tag, const char** text, uint64_t* l
 }
 }  // namespace
 
+// FlameKit's blocks: their item ids and debug names (at most `max`); for the list test build (list_test.cpp).
+int fk_block_ids(uint32_t* ids, const char** names, int max) {
+    int n = 0;
+    for (const Block& b : kBlocks) {
+        if (n >= max) break;
+        if (!b.id) continue;
+        ids[n] = b.id;
+        names[n] = b.debug_name;
+        ++n;
+    }
+    return n;
+}
+
 // Item `id`'s name as the game shows it (game: in the game's own language, else the player's), or false (a server, not
 // loaded yet, an item without a name). Any thread; reads only.
 bool fk_item_name(uint32_t id, bool game, std::string* out) {
@@ -5721,6 +5735,10 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand, materials last picked or made)", grows);
+        {
+            std::string test;  // (2026-12-03) the list test build only (list_test_config.h FK_LIST_TEST 1); nothing in a release
+            if (fk_list_test_start(&test) >= 0) say(fklog::kWarn, "%s", test.c_str());
+        }
         g_row_fill = reinterpret_cast<RowFill>(sig::addr(sig::kRowFill));
         const bool keys = sig::hook(sig::kKeyLookup,
             reinterpret_cast<void*>(&key_lookup_detour), reinterpret_cast<void**>(&g_key_lookup));
