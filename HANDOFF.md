@@ -28,8 +28,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - 19:29-19:35 owner: placing an Ice Block 2m cube left the bag at 1000; taking it up gave +65. Explained: building pays
   from the nearby magic chest (owner checked: "taking it out of the magical chest and putting it in my bag when the
   block comes up"; the game's building code stops a placement it cannot pay, 0x14019d000 -> 0x14096ce90 = false).
-  OPEN (small): 65 back for 64 paid - to compare with a stone 2m cube (the game's own rounding?) before touching the
-  "removing gives the block itself" rule. The build tool's on-hand number goes down normally (owner 19:34).
+  65 back for 64 paid: CLOSED (owner 19:41 "I was probably reading the extra block wrong"); no change made. The build tool's on-hand number goes down normally (owner 19:34).
 - RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
   overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
   isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)
