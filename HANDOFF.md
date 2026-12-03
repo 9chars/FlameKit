@@ -5436,3 +5436,17 @@ the game, each now read at start instead of fixed:
   player's piece of this source -> this player's; else the game's model. Logged: "preview: request <guid>: <whose>
   piece". DLL d6de048ae134f782842bc6c2c524fa77 (also has the updater's remove_stale) in the owner's game (old
   .96af_before_pvfix); owner checks his own previews; other players' needs SuperB.
+- 11:15 MATERIAL / PIECE AUDIT (owner 10:57 "MAKE SURE everything is looking bug free before I have another player try
+  to test this again"; 11:09 "Why isn't this fixed"; 11:10 the GUID question): verified on 1313305 from the logs:
+  numbers picked from the game's own table (game's highest 213, own 251-254 kept, 0 moved), own GUIDs in the world's
+  table (server + game), sounds (both lists) and GI patched, no game item places any FlameKit number (new check
+  g_mat_taken -> load screen "Block materials"). Fixed: (1) PLACEMENT COLLIDERS: read from the data files
+  (tools/gamedata/colliders.py): placementColliders = ColliderResourceData[56 B]{dataArray {off,count} of 12-B entries
+  {type, off, size}}; box 0x88154c34: centre +0x08, rotation +0x14, half sizes +0x50. Window 4 boxes, door 3, stair 8,
+  roofs 7. Before: only a box equal to the source's half sizes was resized, centre never moved (every sized piece's box
+  was off by half the growth). Now every box of every big piece scaled per axis (size/source size), centre and half
+  sizes; logged per piece; 46 pieces "scaled", none left (11:16, server + game). Load screen part "8m, round and cube
+  pieces". (2) ground materials no longer try to copy shape entries (18 false "not placeable" warnings). (3) the
+  intentional "build menu shape rows" line only when kShapeCopies. DLL ad8ec11259fa8df3c39a87b0e8e68ec8 on server +
+  game. Next: owner's solo test list (blocks place/remove/craft, ground + Lava dig, 8m window/door/stair/roofs, server
+  restart persistence), then 0.15.573.

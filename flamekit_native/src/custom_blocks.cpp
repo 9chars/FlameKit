@@ -1200,6 +1200,7 @@ bool big_layout_ok(const uint8_t* src, uint32_t size, bool terrain) {
     if (std::memcmp(name, "Blueprint_Voxel_", 16) != 0) return false;
     return std::memcmp(src + LY.eq_pool, kBuildingPoolRef, 16) == 0;  // a block shape (the game's building list)
 }
+std::atomic<int> g_collider_bad{0};  // big pieces whose placement boxes could not all be scaled (below)
 void ensure_big_items(uint8_t* reg, const KMap& im) {
     for (BigShape& bs : kBig) {
         if (find_key(im, bs.id) >= 0) {
@@ -1297,21 +1298,56 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
             std::memcpy(it + LY.eq_place_max, box + 3, 12);
             std::memcpy(it + LY.eq_snap_min, box, 12);
             std::memcpy(it + LY.eq_snap_max, box + 3, 12);
-            // (15:16: the preview stayed 4 m) equipment.placementColliders (ColliderResourceData): the 4 m
-            // foundation's box collider has the half sizes 2 x 1 x 2, the 2 m one's 1 x 1 x 1: that box is the preview's
-            // size. The source's half sizes are found in the collider data and set to this shape's.
-            const float half_src[3] = {src_box[0] * 0.5f, src_box[1] * 0.5f, src_box[2] * 0.5f};
-            const float half_new[3] = {box[3] * 0.5f, box[4] * 0.5f, box[5] * 0.5f};
-            const uint8_t* col = rel(it + LY.eq_colliders);
-            bool done = false;
-            if (col && col > it && col < it + size)
-                for (const uint8_t* q = col; q + 12 <= it + size && q < col + 0x200 && !done; q += 4)
-                    if (std::memcmp(q, half_src, 12) == 0) {
-                        std::memcpy(const_cast<uint8_t*>(q), half_new, 12);
-                        done = true;
+            // (15:16: the preview stayed 4 m) equipment.placementColliders: the piece's placement collision boxes.
+            // (2026-12-03 audit, owner 10:57 "MAKE SURE everything is looking bug free", 11:09 "Why isn't this fixed")
+            // Read from the data files (tools/gamedata/colliders.py): placementColliders is an array of
+            // ColliderResourceData (56 B each), whose dataArray (+0: int32 offset from the field, uint32 count) holds
+            // entries of 12 B {shape type hash, int32 offset from the offset field, size}; a box (type 0x88154c34, 96 B)
+            // has its centre at +0x08 (float3), its rotation at +0x14 and its half sizes at +0x50 (float3). The 4 m wall
+            // is one box (centre 2, 2, 0.25; half 2, 2, 0.25); the window is 4 boxes round the opening, the door 3, the
+            // stair 8 steps, the roofs 7. Before, only a box with exactly the source's half sizes was found and only its
+            // half sizes changed: the window, door, stair and roofs kept the 4 m boxes, and the sized ones kept the 4 m
+            // CENTRE (an 8m wall's box reached from -2 to 6 m instead of 0 to 8). Now every box is scaled per axis by
+            // the piece's size over its source's: centre and half sizes.
+            constexpr uint32_t kBoxShape = 0x88154c34u, kColliderData = 56;
+            const float scale[3] = {src_box[0] > 0.f ? box[3] / src_box[0] : 1.f, src_box[1] > 0.f ? box[4] / src_box[1] : 1.f,
+                                    src_box[2] > 0.f ? box[5] / src_box[2] : 1.f};
+            uint8_t* const end = it + size;
+            auto inside = [&](const uint8_t* p, size_t n) { return p >= it && p + n <= end; };
+            uint8_t* col = const_cast<uint8_t*>(rel(it + LY.eq_colliders));
+            const uint32_t ncol = rel_n(it + LY.eq_colliders);
+            int boxes = 0, others = 0;
+            bool bad = !col || !inside(col, static_cast<size_t>(ncol) * kColliderData) || ncol > 16;
+            for (uint32_t c = 0; !bad && c < ncol; ++c) {
+                uint8_t* cr = col + c * kColliderData;
+                uint8_t* el = const_cast<uint8_t*>(rel(cr));
+                const uint32_t nel = rel_n(cr);
+                if (!el || nel > 64 || !inside(el, static_cast<size_t>(nel) * 12)) { bad = true; break; }
+                for (uint32_t e = 0; e < nel; ++e) {
+                    uint8_t* en = el + e * 12;
+                    uint32_t type = 0, sz = 0;
+                    int32_t off = 0;
+                    std::memcpy(&type, en, 4);
+                    std::memcpy(&off, en + 4, 4);
+                    std::memcpy(&sz, en + 8, 4);
+                    uint8_t* d = en + 4 + off;
+                    if (type != kBoxShape || sz < 0x5c || !inside(d, 0x5c)) { ++others; continue; }
+                    for (int axis = 0; axis < 3; ++axis) {
+                        float v;
+                        std::memcpy(&v, d + 0x08 + axis * 4, 4);
+                        v *= scale[axis];
+                        std::memcpy(d + 0x08 + axis * 4, &v, 4);
+                        std::memcpy(&v, d + 0x50 + axis * 4, 4);
+                        v *= scale[axis];
+                        std::memcpy(d + 0x50 + axis * 4, &v, 4);
                     }
-            say(done ? fklog::kInfo : fklog::kWarn, "%s: placement collider %s (half %.2f x %.2f x %.2f)", bs.debug_name,
-                done ? "sized" : "NOT found (the preview stays the 4 m size)", half_new[0], half_new[1], half_new[2]);
+                    ++boxes;
+                }
+            }
+            const bool done = !bad && boxes > 0 && others == 0;
+            say(done ? fklog::kInfo : fklog::kWarn, "%s: placement collider: %d box(es) scaled x%.2f %.2f %.2f%s", bs.debug_name, boxes, scale[0],
+                scale[1], scale[2], bad ? " - the collider data is NOT as expected: not all scaled" : others ? " - some shapes are not boxes: left as they were" : "");
+            if (!done) ++g_collider_bad;
         }
         std::memcpy(it + at, bs.debug_name, name_len + 1);
         set_rel(it + LY.item_debug_name, it + at, static_cast<uint32_t>(name_len));
@@ -1321,6 +1357,13 @@ void ensure_big_items(uint8_t* reg, const KMap& im) {
         }
         bs.item_ok = true;
         say(fklog::kInfo, "%s (id 0x%08x) added to an item list (the %s row)", bs.debug_name, bs.id, bs.label);
+    }
+    {  // (2026-12-03) the load screen: the big pieces, with their placement boxes
+        int ok = 0, all = 0;
+        for (const BigShape& bs : kBig) ++all, ok += bs.item_ok.load() ? 1 : 0;
+        const int bad = g_collider_bad.load();
+        fkstat::set("8m, round and cube pieces", ok == all && bad == 0,
+                    ok != all ? std::to_string(all - ok) + " not added" : bad ? std::to_string(bad) + " with 4 m placement boxes" : std::string());
     }
 }
 // Its shape entry (VoxelBlueprintItem): FlameKit's own cells.
@@ -1478,6 +1521,7 @@ std::atomic<bool> g_world_guids_ok{false};
     TerminateProcess(GetCurrentProcess(), 3);
     for (;;) Sleep(1000);
 }
+std::atomic<int> g_mat_taken{0};  // FlameKit material numbers a game item places (ensure_items)
 void find_building_table(const KMap& im);  // (below: material 213)
 void patch_material_tables(const KMap& im);  // (below: material audit, sounds and lighting)
 void ensure_items(uint8_t* reg) {
@@ -1529,8 +1573,24 @@ void ensure_items(uint8_t* reg) {
                 find_key(im, *reinterpret_cast<const uint32_t*>(other + LY.item_id)) >= 0)
                 mat = game_insert(g_find_mat, mm, b.material, &it, 8, true);
         }
-        say(fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items), material %u -> item %s", b.debug_name, b.id, im.count(),
-            b.material, mat ? "added" : "NOT added (the map is not as expected or has it)");
+        // (2026-12-03, owner 10:56 "are you still handling new materials types correctly with the last game update? I know
+        // they added new materials") A material number FlameKit uses must have no game item placing it: the material ->
+        // item map is the game's own record of that. Taken by a game item (a game update gave that number a block):
+        // a warning, and the load screen's "Block materials" part says how many.
+        const int64_t taken_at = mm.sane() ? find_key(mm, b.material, true) : -1;
+        const uint8_t* taker = taken_at >= 0 ? *reinterpret_cast<uint8_t**>(mm.vals() + taken_at * 8) : nullptr;
+        const bool taken = !mat && taker && taker != it && *reinterpret_cast<const uint32_t*>(taker + LY.item_id) != b.id;
+        if (taken) ++g_mat_taken;
+        say(taken ? fklog::kWarn : fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items), material %u -> item %s", b.debug_name, b.id,
+            im.count(), b.material,
+            mat ? "added" : taken ? "NOT added: a GAME ITEM places this material number now (a game update?): both share it" :
+                                    "NOT added (the map is not as expected)");
+    }
+    {
+        int ours = 0;
+        for (const Block& b : kBlocks) ours += b.item_ok.load() ? 1 : 0;
+        const int t = g_mat_taken.load();
+        fkstat::set("Block materials", t == 0, t ? std::to_string(t) + " now used by game items" : std::to_string(ours) + " checked");
     }
     // (2026-12-01) each can be switched off in fk_switches.txt (fk_switch.hpp)
     if (!fksw::off("blocks.groundshapes")) ensure_shape_items(reg, im);
@@ -2072,7 +2132,10 @@ void ensure_shapes(uint8_t* reg) {
     if (!E.reg || !*reinterpret_cast<void**>(reg + E.shape_resource) || !all_items() || done_for(reg, 2)) return;
     KMap bm{reg + E.reg_shapes};
     if (!bm.sane() || bm.count() == 0) return;
-    for (Block& b : kBlocks) clone_shape_entry(bm, b.src_id, b.id, b.debug_name);
+    // (2026-12-03 audit) only building blocks have shape entries: a ground material is placed with the game's own ground
+    // shapes (its source has none either), so there is nothing to copy for it (was 18 "not placeable" warnings)
+    for (Block& b : kBlocks)
+        if (b.material >= 128) clone_shape_entry(bm, b.src_id, b.id, b.debug_name);
     for (ShapeCopy& sc : kShapes)
         if (sc.item_ok.load()) clone_shape_entry(bm, sc.src_id, sc.id, sc.debug_name);
     for (const BigShape& bs : kBig)
@@ -5331,7 +5394,9 @@ bool fk_custom_blocks_load(bool dedicated) {
             say(fklog::kInfo, "preview size: the aiming preview's scratch is %u MB (the game's own is 1 MB)", unsigned(kPreviewScratch >> 20));
         const bool rows = kShapeCopies && sig::hook(sig::kRowFill,
             reinterpret_cast<void*>(&shape_row_detour), reinterpret_cast<void**>(&g_shape_row));
-        say(fklog::kInfo, "hooks (this game): build menu shape rows %s", rows ? "on" : "OFF (FlameKit's ground shapes are not in the menu)");
+        // (kShapeCopies false since 2026-11-30, owner's option 2: FlameKit's ground materials use the game's own ground shapes)
+        if (kShapeCopies)
+            say(rows ? fklog::kInfo : fklog::kWarn, "hooks (this game): build menu shape rows %s", rows ? "on" : "OFF (FlameKit's shape copies are not in the menu)");
         const bool icons = sig::hook(sig::kItemIcons,
             reinterpret_cast<void*>(&tex_detour), reinterpret_cast<void**>(&g_tex));
         load_texture_slots();  // (2026-11-30) FlameKit's own textures: before the game reads any
