@@ -10,7 +10,9 @@
 //    and keen::ecs::CheckPlayerInRange (1: distanceInMeter).
 //  - The game's program interaction_player_revive puts the revive offer on a downed player exactly so: through its
 //    job's command buffer (core_teleport.cpp), InteractionOfferRuntime with overrideSequence and overrideVerbLocaId set
-//    and the rest 0, and a ClientInteractionOffer of zeros; it takes them off with the remove helpers. The game's
+//    and the rest 0, and a ClientInteractionOffer of zeros; it takes them off with the remove helpers. (19:25 live: the
+//    overrides are cleared every step by interaction_override_reset; a game offer such as a chest has its verb and
+//    sequence in defaultVerbId / defaultSequence: FlameKit's go there.) The game's
 //    helpers: add / remove InteractionOfferRuntime (server 0x1400accb0 / 0x1400ad0c0, game 0x1402c2df0 / 0x1402c3200),
 //    add / remove ClientInteractionOffer (0x1400acb40 / 0x1400acfc0, game 0x1402c2c80 / 0x1402c3100). CheckPlayerInRange
 //    has no helper: the buffer's own alloc (kind 3, 0x6c + 1 bytes), as the helpers do it.
@@ -49,7 +51,7 @@ std::atomic<bool> g_faulted{false};
 std::function<void(void*, uint32_t, uint32_t)> g_used;
 
 uint32_t g_h_ior = 0, g_h_cio = 0, g_h_range = 0, g_h_player = 0, g_h_ct = 0;
-int o_override_seq = -1, o_override_verb = -1, o_reduce = -1, o_build = -1, o_range = -1, o_guest = -1, o_host = -1;
+int o_default_seq = -1, o_default_verb = -1, o_override_seq = -1, o_override_verb = -1, o_reduce = -1, o_build = -1, o_range = -1, o_guest = -1, o_host = -1;
 constexpr uint32_t kIorSize = 0x38, kCioSize = 0xc;
 
 struct Offer { Options opts; bool added_range = false; bool pushed = false; uint64_t pushed_ms = 0; bool looked = false; };
@@ -143,6 +145,8 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     const gt::Type ior = gt::find("keen::ecs::InteractionOfferRuntime"), cio = gt::find("keen::ecs::ClientInteractionOffer"),
                    rng = gt::find("keen::ecs::CheckPlayerInRange"), ps = gt::find("keen::ecs::PlayerState"),
                    ct = gt::find("keen::ecs::CurrentTransform");
+    o_default_seq = gt::field("keen::ecs::InteractionOfferRuntime", "defaultSequence");
+    o_default_verb = gt::field("keen::ecs::InteractionOfferRuntime", "defaultVerbId");
     o_override_seq = gt::field("keen::ecs::InteractionOfferRuntime", "overrideSequence");
     o_override_verb = gt::field("keen::ecs::InteractionOfferRuntime", "overrideVerbLocaId");
     o_reduce = gt::field("keen::ecs::InteractionOfferRuntime", "reduceInteractionWeight");
@@ -150,7 +154,7 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     o_range = gt::field("keen::ecs::CheckPlayerInRange", "distanceInMeter");
     o_guest = gt::field("keen::ecs::InteractionAcceptedEvent", "guestEntityId");
     o_host = gt::field("keen::ecs::InteractionAcceptedEvent", "hostEntityId");
-    if (!ior || !cio || !rng || !ps || !ct || gt::size(ior) != kIorSize || gt::size(cio) != kCioSize || gt::size(rng) != 1 || o_override_seq < 0 ||
+    if (!ior || !cio || !rng || !ps || !ct || gt::size(ior) != kIorSize || gt::size(cio) != kCioSize || gt::size(rng) != 1 || o_default_seq < 0 || o_default_verb < 0 || o_override_seq < 0 ||
         o_override_verb < 0 || o_reduce < 0 || o_build < 0 || o_range != 0 || o_guest < 0 || o_host < 0) {
         EMF_LOG(kMod, "offers: FlameKit's own E prompts OFF: the game's offer components are not as on 1313305");
         return false;
@@ -196,8 +200,10 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
     alignas(16) uint8_t ior[0x80] = {}, cio[0x80] = {};
     const uint32_t seq = o.sequence ? o.sequence : 0x3E5189BFu;  // Interaction_TouchDevice
     const uint32_t verb = o.verb ? o.verb : 0x26437C13u;         // "Use"
-    std::memcpy(ior + o_override_seq, &seq, 4);
-    std::memcpy(ior + o_override_verb, &verb, 4);
+    // (19:25 live) the game's interaction_override_reset clears the override fields every step: an offer of the game's
+    // own (a chest: isOffered 1) has its verb in defaultVerbId and its sequence in defaultSequence, the overrides 0
+    std::memcpy(ior + o_default_seq, &seq, 4);
+    std::memcpy(ior + o_default_verb, &verb, 4);
     ior[o_reduce] = (o.flags & 1) ? 1 : 0;
     ior[o_build] = (o.flags & 2) ? 1 : 0;
     const uint8_t meters = static_cast<uint8_t>(o.range ? o.range : 32);
@@ -294,9 +300,9 @@ void tick() {
         const auto* rng = static_cast<const uint8_t*>(comp(g_h_range, e));
         const bool inr = comp(g_h_inrange, e) != nullptr;
         uint32_t ov = 0, os = 0, cv = 0;
-        if (ior) { std::memcpy(&os, ior + o_override_seq, 4); std::memcpy(&ov, ior + o_override_verb, 4); }
+        if (ior) { std::memcpy(&os, ior + o_default_seq, 4); std::memcpy(&ov, ior + o_default_verb, 4); }
         if (cio) std::memcpy(&cv, cio, 4);
-        EMF_LOG(kMod, "offers: %u 3 s later: InteractionOfferRuntime %s (override verb %08x, sequence %08x, isOffered %d, isDisabled %d), "
+        EMF_LOG(kMod, "offers: %u 3 s later: InteractionOfferRuntime %s (default verb %08x, sequence %08x, isOffered %d, isDisabled %d), "
                       "ClientInteractionOffer %s (verb %08x, isOffered %d), CheckPlayerInRange %s (%d m), PlayerInRange %s", e,
                 ior ? "yes" : "NO", ov, os, ior ? ior[45] : -1, ior ? ior[46] : -1, cio ? "yes" : "NO", cv, cio ? cio[8] : -1, rng ? "yes" : "NO",
                 rng ? rng[0] : -1, inr ? "yes" : "NO");

@@ -20,6 +20,11 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   same for up to 3 of the game's own offers within 15 m.
 - 19:16 owner: the new blocks showed 0 on hand with the skip (the first add of a build can be one of 0). Now: the
   game's add runs, then the entry keeps max(before, added) instead of the sum (logged 6x). DLL cc85960d INSTALLED on both.
+- 19:25 live (DLL cc85960d): blocks "on hand 0 and 64, 64 shown" (works by the log). Offers diagnostic: ours on 46096 had
+  InteractionOfferRuntime with override verb / sequence 0 (cleared: the game's interaction_override_reset), isOffered
+  0, CheckPlayerInRange 32, PlayerInRange YES (the game sets the tag itself); the game's own offers near it (11029,
+  11312, 11375): PlayerInRange yes, isOffered 1, DEFAULT verb 260798eb (Inspect), override 0. Fix: FlameKit writes its
+  verb / sequence into defaultVerbId / defaultSequence. DLL 0de5ec3a INSTALLED on both (19:28), not restarted yet.
 - RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
   overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
   isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)
