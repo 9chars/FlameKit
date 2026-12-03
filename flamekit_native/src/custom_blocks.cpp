@@ -4080,6 +4080,147 @@ BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov
     return r;
 }
 
+// ---- the same on Windows 11: the game's IoRing reads (2026-12-03) ----
+// (owner 12:58: another player's build menu showed noise and pink for FlameKit's pieces; 12:59 his Amethyst Obsidian
+// Block came out black; 13:00 the Jade Marble Block crashed his game when he picked it) Where Windows has IoRing (Windows
+// 11), the game reads its data files with it ("[os] Using IoRing for async io"); the owner's Windows 10 has none ("IORing
+// not available ... Using IOCP"), so read_detour and gqcs_detour above saw every read there and none on Windows 11: the
+// player's game got the file's own bytes in place of FlameKit's icons and textures (noise, black, a picture the game
+// could not use). The game opens every data file at the start and registers their handles and its read buffers with the
+// ring (kIoRingFiles: the ring object keeps both lists), then reads through one function of its own (kIoRingRead: file
+// and buffer by index) and takes the finished reads with PopIoRingCompletion through its API table (kIoRingPop). FlameKit
+// hooks that read function, notes each read of a FlameKit place (a place past 3 GB becomes the file's start, as in
+// read_detour) by its user data, and puts its own pop into the table's slot: when such a read is finished, FlameKit's
+// bytes go into the game's buffer before the game sees it. Windows 10 never calls the read function (nothing changes there).
+struct RingCqe {  // IORING_CQE
+    uint64_t user;
+    int32_t result;
+    uint64_t info;
+};
+using RingReadFn = void* (*)(void* out, uint8_t* ring, uint64_t buf_index, uint64_t file_index, uint64_t a5, uint64_t bytes,
+                             uint64_t offset, uint64_t user);
+using RingPopFn = int32_t (*)(void* ring, RingCqe* cqe);
+RingReadFn g_ring_read = nullptr;
+RingPopFn g_ring_pop = nullptr;
+struct RingLayout {
+    int table = 8, pop = 0x38, handles = 0x20, handle_n = 0x28, buffers = 0x38, buffer_n = 0x40;
+} g_rl;
+std::mutex g_ring_mx;
+std::unordered_map<uint64_t, Pending> g_ring_pending;  // by the read's user data
+std::atomic<int> g_ring_pending_n{0};
+std::atomic<uint32_t> g_ring_reads{0};
+std::atomic<bool> g_ring_pop_in{false};
+
+int32_t ring_pop_detour(void* ring, RingCqe* cqe) {
+    const int32_t hr = g_ring_pop(ring, cqe);
+    if (hr == 0 && cqe) {  // S_OK: one finished read (S_FALSE: none)
+        if (cqe->result >= 0) g_bytes_read.fetch_add(cqe->info, std::memory_order_relaxed);
+        if (g_ring_pending_n.load(std::memory_order_relaxed) > 0) {
+            std::lock_guard<std::mutex> l(g_ring_mx);
+            const auto it = g_ring_pending.find(cqe->user);
+            if (it != g_ring_pending.end()) {
+                const Pending& p = it->second;
+                if (cqe->result >= 0) {
+                    const uint64_t got = std::min<uint64_t>(p.len, cqe->info);
+                    for (int k = 0; k < p.n; ++k) swap_bytes(*p.d[k], p.who[k], p.buf, p.off, got);
+                } else {
+                    say(fklog::kWarn, "IoRing: a read of FlameKit's pictures failed (0x%08x): the game shows something else there",
+                        static_cast<unsigned>(cqe->result));
+                }
+                g_ring_pending.erase(it);
+                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
+            }
+        }
+    }
+    return hr;
+}
+// The ring object's file handle and buffer address by index (false: the lists do not look as expected).
+bool ring_target(const uint8_t* ring, uint32_t file, uint32_t buf, HANDLE* h, uint8_t** addr) {
+    __try {
+        const HANDLE* handles = *reinterpret_cast<HANDLE* const*>(ring + g_rl.handles);
+        const uint32_t hn = *reinterpret_cast<const uint32_t*>(ring + g_rl.handle_n);
+        const uint8_t* bufs = *reinterpret_cast<uint8_t* const*>(ring + g_rl.buffers);  // IORING_BUFFER_INFO {Address, Length}: 16 bytes
+        const uint32_t bn = *reinterpret_cast<const uint32_t*>(ring + g_rl.buffer_n);
+        if (!handles || !bufs || file >= hn || buf >= bn || hn > 4096 || bn > 65536) return false;
+        *h = handles[file];
+        *addr = *reinterpret_cast<uint8_t* const*>(bufs + static_cast<size_t>(buf) * 16);
+        return *h && *h != INVALID_HANDLE_VALUE && *addr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// The ring object's API table, or nullptr (the read failed).
+void** ring_table(const uint8_t* ring) {
+    __try {
+        return *reinterpret_cast<void** const*>(ring + g_rl.table);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+// Puts FlameKit's pop into the ring's API table, once (the game calls the pop through that slot every time).
+void ring_take_pop(uint8_t* ring) {
+    if (g_ring_pop_in.load()) return;
+    std::lock_guard<std::mutex> l(g_ring_mx);
+    if (g_ring_pop_in.load()) return;
+    void** const table = ring_table(ring);
+    if (!table) return;
+    void** slot = reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(table) + g_rl.pop);
+    g_ring_pop = reinterpret_cast<RingPopFn>(*slot);
+    if (!g_ring_pop) return;
+    *slot = reinterpret_cast<void*>(&ring_pop_detour);
+    g_ring_pop_in = true;
+    say(fklog::kInfo, "IoRing: this game reads its files with IoRing (Windows 11): FlameKit's pictures are handed over there too");
+}
+void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t file_index, uint64_t a5, uint64_t bytes, uint64_t offset,
+                       uint64_t user) {
+    if (ring) ring_take_pop(ring);
+    const bool watch = g_ring_pop_in.load(std::memory_order_relaxed) &&
+                       (g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed));
+    HANDLE h = nullptr;
+    uint8_t* buf = nullptr;
+    if (watch && ring_target(ring, static_cast<uint32_t>(file_index), static_cast<uint32_t>(buf_index), &h, &buf)) {
+        const uint32_t len = static_cast<uint32_t>(bytes);
+        Pending p{nullptr, buf, offset, len, {}, {}, 0};
+        p.n = regions_of(h, offset, len, p.d, p.who);
+        if (p.n > 0) {
+            uint64_t real = offset;
+            if (offset >= kVirtualBase) {  // a place of FlameKit's own: the file's start is read (a real place), the bytes are FlameKit's
+                real = (offset - kVirtualBase) & 0x0fffffffull;
+                const uint32_t n = g_virtual_reads.fetch_add(1);
+                if (n < 6) say(fklog::kInfo, "new textures: the game reads FlameKit's new texture data through IoRing (enshrouded_%03u.dat 0x%llx, %u bytes)",
+                               p.d[0]->file, static_cast<unsigned long long>(offset), len);
+            }
+            {
+                std::lock_guard<std::mutex> l(g_ring_mx);
+                g_ring_pending[user] = p;
+                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
+            }
+            const uint32_t n = g_ring_reads.fetch_add(1);
+            if (n < 4) say(fklog::kInfo, "IoRing: a read of FlameKit's pictures (%u bytes): FlameKit's bytes go in when it is finished", len);
+            void* r = g_ring_read(out, ring, buf_index, file_index, a5, bytes, real, user);
+            // a read the ring refused (its result's first byte is not 0) never finishes: nothing waits for it
+            if (r && *static_cast<uint8_t*>(r) != 0) {
+                std::lock_guard<std::mutex> l(g_ring_mx);
+                g_ring_pending.erase(user);
+                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
+            }
+            return r;
+        }
+    }
+    return g_ring_read(out, ring, buf_index, file_index, a5, bytes, offset, user);
+}
+bool hook_ring_reads() {
+    if (!sig::ok(sig::kIoRingRead) || !sig::ok(sig::kIoRingFiles) || !sig::ok(sig::kIoRingPop)) return false;
+    g_rl.table = static_cast<int>(sig::cap(sig::kIoRingRead, 1));
+    g_rl.handles = static_cast<int>(sig::cap(sig::kIoRingFiles, 1));
+    g_rl.handle_n = static_cast<int>(sig::cap(sig::kIoRingFiles, 2));
+    g_rl.buffers = static_cast<int>(sig::cap(sig::kIoRingFiles, 4));
+    g_rl.buffer_n = static_cast<int>(sig::cap(sig::kIoRingFiles, 5));
+    g_rl.pop = static_cast<int>(sig::cap(sig::kIoRingPop, 2));
+    if (sig::cap(sig::kIoRingPop, 0) != g_rl.table) return false;  // both name the same API table field
+    return sig::hook(sig::kIoRingRead, reinterpret_cast<void*>(&ring_read_detour), reinterpret_cast<void**>(&g_ring_read));
+}
+
 // Replaces the game exe's import of kernel32's `name` with `fn`; the previous one goes to *old.
 bool hook_import(const char* name, void* fn, void** old) {
     auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
@@ -5489,6 +5630,10 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool reads = (icons || g_tex_ready.load()) && hook_ok_content_table &&
                            hook_import("ReadFile", reinterpret_cast<void*>(&read_detour), reinterpret_cast<void**>(&g_read)) &&
                            hook_import("GetQueuedCompletionStatus", reinterpret_cast<void*>(&gqcs_detour), reinterpret_cast<void**>(&g_gqcs));
+        // (2026-12-03) the same reads on Windows 11 (IoRing): without them FlameKit's pictures are wrong there
+        const bool ring = reads && hook_ring_reads();
+        say(ring ? fklog::kInfo : fklog::kWarn, "hooks (this game): picture reads through IoRing (Windows 11) %s",
+            ring ? "on" : "OFF (on Windows 11 FlameKit's icons and block textures would be wrong)");
         say(fklog::kInfo, "hooks (this game): names %s, icons %s, picture reads %s", names ? "on" : "OFF", icons ? "on" : "OFF", reads ? "on" : "OFF");
         const bool lists = icons && find_icon_list_functions();
         if (icons && !lists) say(fklog::kWarn, "hooks (this game): the UI texture list's functions were not found: the blocks show their sources' icons");

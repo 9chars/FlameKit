@@ -1,3 +1,6 @@
+0.15.576 Dec 3, 2026
+- Windows 11: FlameKit's block textures and icons now show correctly. On Windows 11 the game reads its files a different way (IoRing) than on Windows 10, and FlameKit's own pictures never reached the game there: the build menu showed noise and pink squares for FlameKit's pieces, the Amethyst Obsidian Block came out black, and picking the Jade Marble Block could crash the game. Needs FlameKit Native 0.15.576 in your game; restart the game after the update.
+
 0.15.575 Dec 3, 2026
 - Item names are back: since the game update of Dec 1 FlameKit showed the game's internal names ("Material_T4_Sulfur", "Build_TerrainMaterial_T2_Stone_Talltree") in the Loot and Battle tabs, the Auto Junk List and FlameKit's other windows. FlameKit now reads each item's name from the game itself, in your game's language. Needs FlameKit Native 0.15.575 in your game.
 

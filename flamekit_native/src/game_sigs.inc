@@ -227,3 +227,21 @@ FK_SIG(kClientOfferAdd, kBoth, "add ClientInteractionOffer (E prompts)",
        "5B C3 C7 40 0C 86 AD 98 85 66 C7 40 4C 0C 00", 0, false)
 FK_SIG(kClientOfferRemove, kBoth, "remove ClientInteractionOffer (E prompts)",
        "48 83 EC 38 8B C2 41 B9 4C 00 00 00 48 8D 51 10 89 44 24 20 41 B0 04 E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 38 C3 C7 40 0C 86 AD 98 85", 0, false)
+
+// ---- (2026-12-03) the game's IoRing file reads (custom_blocks.cpp: FlameKit's pictures on Windows 11) ----
+// (owner 12:58 "the build menu graphics look like this to the user"; 12:59 the Amethyst Obsidian Block "just comes out
+// black"; 13:00 the Jade Marble Block crashed his game) The game reads its data files with IoRing where Windows has it
+// (Windows 11: "Using IoRing for async io"), else with ReadFile + a completion port (Windows 10: read_detour/gqcs_detour).
+// On IoRing FlameKit never saw a read, so its icons and textures came out as the file's own bytes. These are the game's
+// IoRing read (its file handles and buffers are registered: indices), the registration (where the object keeps them)
+// and its completion pop (the API table's slot FlameKit puts its own pop into).
+// the read: (out, ring object, buffer index, file index, ?, bytes, file offset, user data); ring +0x10, API table +8, read fn +0x48
+FK_SIG(kIoRingRead, kClient, "IoRing file read (pictures on Windows 11)",
+       "40 53 48 83 EC 60 8B 84 24 90 00 00 00 4C 8B DA 89 44 24 4C 48 8B D9 33 C0 44 89 4C 24 48 44 8B 8C 24 98 00 00 00 49 8B 4B [10] "
+       "89 44 24 5C 48 8B 42 [08] 48 8D 54 24 50 44 89 44 24 58 4C 8D 44 24 40 C7 44 24 40 01 00 00 00 0F 28 44 24 40 4C 8B 50 [48]", 0, false)
+// the registration at the ring's start (read): register files fn, handles, count, register buffers fn, buffers, count
+FK_SIG(kIoRingFiles, kClient, "IoRing: its file handles and buffers (read)",
+       "49 8B 45 [50] 45 33 C9 4C 8B 47 [20] 8B 57 [28] 48 8B 0E FF D0 85 C0 78 ?? 49 8B 45 [58] 45 33 C9 4C 8B 47 [38] 8B 57 [40] 48 8B 0E FF D0", 0, false)
+// the completion pop (read): API table +8, ring +0x10, pop fn +0x38
+FK_SIG(kIoRingPop, kClient, "IoRing: its completion pop (read)",
+       "48 89 5C 24 08 56 48 81 EC 90 00 00 00 49 8B 40 [08] 48 8B F2 48 8B D9 48 8D 54 24 20 49 8B 48 [10] 4C 8B 48 [38] 41 FF D1 85 C0 79", 0, false)
