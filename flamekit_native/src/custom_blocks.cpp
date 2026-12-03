@@ -4106,10 +4106,23 @@ struct RingLayout {
     int table = 8, pop = 0x38, handles = 0x20, handle_n = 0x28, buffers = 0x38, buffer_n = 0x40;
 } g_rl;
 std::mutex g_ring_mx;
-std::unordered_map<uint64_t, Pending> g_ring_pending;  // by the read's user data
+// by the read's user data; several reads with the same user data are taken in the order they were made
+std::unordered_map<uint64_t, std::vector<Pending>> g_ring_pending;
 std::atomic<int> g_ring_pending_n{0};
-std::atomic<uint32_t> g_ring_reads{0};
+std::atomic<uint32_t> g_ring_reads{0}, g_ring_done{0};
 std::atomic<bool> g_ring_pop_in{false};
+// (13:20, the Windows 11 player's build menu after 0.15.576: FlameKit's icons showed other textures of the game's file,
+// so the reads went to the right place but FlameKit's bytes never went in) the game makes TWO IoRing queues (the table
+// maker 0x140f64f60 is called from two places), each with an API table of its own; 0.15.576 put FlameKit's pop into the
+// first one it saw only. Now every table a read comes from gets it.
+constexpr int kRingTables = 8;
+void** g_ring_tables[kRingTables] = {};
+std::atomic<int> g_ring_table_n{0};  // entries are written before the count grows
+void ring_pending_count() {
+    int n = 0;
+    for (const auto& kv : g_ring_pending) n += static_cast<int>(kv.second.size());
+    g_ring_pending_n = n;
+}
 
 int32_t ring_pop_detour(void* ring, RingCqe* cqe) {
     const int32_t hr = g_ring_pop(ring, cqe);
@@ -4118,17 +4131,22 @@ int32_t ring_pop_detour(void* ring, RingCqe* cqe) {
         if (g_ring_pending_n.load(std::memory_order_relaxed) > 0) {
             std::lock_guard<std::mutex> l(g_ring_mx);
             const auto it = g_ring_pending.find(cqe->user);
-            if (it != g_ring_pending.end()) {
-                const Pending& p = it->second;
+            if (it != g_ring_pending.end() && !it->second.empty()) {
+                const Pending p = it->second.front();
+                it->second.erase(it->second.begin());
+                if (it->second.empty()) g_ring_pending.erase(it);
+                ring_pending_count();
                 if (cqe->result >= 0) {
                     const uint64_t got = std::min<uint64_t>(p.len, cqe->info);
                     for (int k = 0; k < p.n; ++k) swap_bytes(*p.d[k], p.who[k], p.buf, p.off, got);
+                    const uint32_t n = g_ring_done.fetch_add(1);
+                    if (n < 4 || n % 200 == 0)
+                        say(fklog::kInfo, "IoRing: FlameKit's bytes put into a finished read (%llu bytes; %u so far)",
+                            static_cast<unsigned long long>(got), n + 1);
                 } else {
                     say(fklog::kWarn, "IoRing: a read of FlameKit's pictures failed (0x%08x): the game shows something else there",
                         static_cast<unsigned>(cqe->result));
                 }
-                g_ring_pending.erase(it);
-                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
             }
         }
     }
@@ -4157,19 +4175,36 @@ void** ring_table(const uint8_t* ring) {
         return nullptr;
     }
 }
-// Puts FlameKit's pop into the ring's API table, once (the game calls the pop through that slot every time).
+// Puts FlameKit's pop into the API table of the ring a read comes from (each table once; the game calls the pop through
+// that slot every time).
 void ring_take_pop(uint8_t* ring) {
-    if (g_ring_pop_in.load()) return;
-    std::lock_guard<std::mutex> l(g_ring_mx);
-    if (g_ring_pop_in.load()) return;
     void** const table = ring_table(ring);
     if (!table) return;
+    for (int i = 0; i < g_ring_table_n; ++i)
+        if (g_ring_tables[i] == table) return;  // (a plain read: the list only grows, under the lock below)
+    std::lock_guard<std::mutex> l(g_ring_mx);
+    for (int i = 0; i < g_ring_table_n; ++i)
+        if (g_ring_tables[i] == table) return;
+    if (g_ring_table_n >= kRingTables) return;
     void** slot = reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(table) + g_rl.pop);
-    g_ring_pop = reinterpret_cast<RingPopFn>(*slot);
-    if (!g_ring_pop) return;
-    *slot = reinterpret_cast<void*>(&ring_pop_detour);
+    void* const was = *slot;
+    if (!was) return;
+    if (was != reinterpret_cast<void*>(&ring_pop_detour)) {
+        if (!g_ring_pop) g_ring_pop = reinterpret_cast<RingPopFn>(was);
+        if (reinterpret_cast<void*>(g_ring_pop) != was) {  // another pop function than the first table's: left alone (logged)
+            say(fklog::kWarn, "IoRing: a queue's pop function is not the others' (%p, %p): its reads keep the file's bytes", was,
+                reinterpret_cast<void*>(g_ring_pop));
+            g_ring_tables[g_ring_table_n.load()] = table;
+            g_ring_table_n.fetch_add(1);
+            return;
+        }
+        *slot = reinterpret_cast<void*>(&ring_pop_detour);
+    }
+    g_ring_tables[g_ring_table_n.load()] = table;
+    g_ring_table_n.fetch_add(1);
     g_ring_pop_in = true;
-    say(fklog::kInfo, "IoRing: this game reads its files with IoRing (Windows 11): FlameKit's pictures are handed over there too");
+    say(fklog::kInfo, "IoRing: this game reads its files with IoRing (Windows 11): FlameKit's pictures are handed over there too (queue %d)",
+        g_ring_table_n.load());
 }
 void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t file_index, uint64_t a5, uint64_t bytes, uint64_t offset,
                        uint64_t user) {
@@ -4192,8 +4227,8 @@ void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t fi
             }
             {
                 std::lock_guard<std::mutex> l(g_ring_mx);
-                g_ring_pending[user] = p;
-                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
+                g_ring_pending[user].push_back(p);
+                ring_pending_count();
             }
             const uint32_t n = g_ring_reads.fetch_add(1);
             if (n < 4) say(fklog::kInfo, "IoRing: a read of FlameKit's pictures (%u bytes): FlameKit's bytes go in when it is finished", len);
@@ -4201,8 +4236,12 @@ void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t fi
             // a read the ring refused (its result's first byte is not 0) never finishes: nothing waits for it
             if (r && *static_cast<uint8_t*>(r) != 0) {
                 std::lock_guard<std::mutex> l(g_ring_mx);
-                g_ring_pending.erase(user);
-                g_ring_pending_n = static_cast<int>(g_ring_pending.size());
+                const auto it = g_ring_pending.find(user);
+                if (it != g_ring_pending.end() && !it->second.empty()) {
+                    it->second.pop_back();
+                    if (it->second.empty()) g_ring_pending.erase(it);
+                }
+                ring_pending_count();
             }
             return r;
         }
