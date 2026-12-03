@@ -91,11 +91,12 @@ struct Fns {
 struct Host {
     std::string prog;
     uint32_t view_size = 0;
-    int items = -1, balancing = -1, setup_r = -1, setup_w = -1, inventory = -1, slotsel = -1, itemstate = -1, owner = -1, empty = -1, full = -1;
+    int items = -1, balancing = -1, setup_r = -1, setup_w = -1, inventory = -1, slotsel = -1, itemstate = -1, owner = -1, empty = -1, full = -1,
+        pickup = -1;  // the PickupEvent writer (a host that sends PickupEvent)
     bool checked = false;  // its singletons were compared with the world's once
     std::atomic<uint64_t> runs{0}, views{0};
 };
-Host g_hosts[3];
+Host g_hosts[4];
 int g_nhosts = 0;
 bool g_ok = false;
 std::atomic<bool> g_faulted{false};
@@ -201,6 +202,7 @@ bool choose(const Image& im, const char* name, Host& H, std::string* why) {
     H.owner = at(s_ow, index_of(ow, "OwnerRelationship"));
     H.empty = at(s_ow, index_of(ow, "InventoryEmptyState"));
     H.full = at(s_ev, index_of(ev, "InventoryFull"));
+    H.pickup = at(s_ev, index_of(ev, "PickupEvent"));
     const int need[] = {H.items, H.balancing, H.setup_r, H.inventory, H.slotsel, H.itemstate, H.owner, H.empty};
     for (int o : need)
         if (o < 0) {
@@ -348,14 +350,27 @@ void post(void* ctx, void* user) {
             EMF_LOG(kMod, "items: running %s %u x item %08x %s entity %u (slot %llx%s) in %s, thread %lu", r.take ? "take" : "put", r.count, r.item,
                     r.take ? "from" : "into", r.entity, static_cast<unsigned long long>(r.slot), r.exact ? ", exact" : "", H.prog.c_str(),
                     GetCurrentThreadId());
-        if (run_one(r, s, &done) != 0) {
+        // (2026-12-02 21:20) the game's PickupEvent for a put into a player (1313305 server 0x1401bba60, from the transaction's
+        // commit: setup byte +0 bit 0 and the writer at +0xa0 send it for each stack added to an inventory of the entity at
+        // +0xc8, "from" +0xcc; bit 1 = hideInUi): itemId, count, the slot it went to, as for a pickup
+        Setup rs = s;
+        const bool to_player = !r.take && r.entity >= 1 && r.entity <= 0x3FF && H.pickup >= 0 && q(H.pickup);
+        if (to_player) {
+            rs.b[0] |= 1;
+            const uint64_t w = q(H.pickup);
+            std::memcpy(rs.b + 0xa0, &w, 8);
+            const uint32_t by = r.entity, from = 0;
+            std::memcpy(rs.b + 0xc8, &by, 4);
+            std::memcpy(rs.b + 0xcc, &from, 4);
+        }
+        if (run_one(r, rs, &done) != 0) {
             g_faulted = true;
             EMF_LOG(kMod, "items: the game's inventory transaction FAULTED (%s %u x item %08x, entity %u): FlameKit's put / take are off "
                           "until the game restarts", r.take ? "take" : "put", r.count, r.item, r.entity);
         }
         if (g_log_first.fetch_add(1) < 8)
-            EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: %u done", r.take ? "take" : "put", r.count, r.item, r.take ? "from" : "into",
-                    r.entity, H.prog.c_str(), done);
+            EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: %u done%s", r.take ? "take" : "put", r.count, r.item, r.take ? "from" : "into",
+                    r.entity, H.prog.c_str(), done, to_player ? " (with the game's PickupEvent)" : "");
         std::lock_guard<std::mutex> l(g_mx);
         g_done.push_back({r.world, r.token, done});
         if (g_faulted.load()) break;
@@ -389,7 +404,10 @@ bool install() {
     }
     const Image im = image();
     std::string why;
-    for (const char* name : {"swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
+    // (2026-12-02 21:20, owner 21:14 "I didn't see the graphic display showing me I got them") item_state first: it sends
+    // PickupEvent, so a put into a player's bag gets the game's own PickupEvent (the pickup on screen, FlameKit's Loot
+    // line), as EMF's put did; the others (no PickupEvent) when it is not there
+    for (const char* name : {"item_state", "swap_equipment_set_actions", "actor_pay_usage_cost", "interaction_loot_refill"}) {
         Host& H = g_hosts[g_nhosts];
         std::string w1;
         if (!choose(im, name, H, &w1)) {
@@ -401,8 +419,8 @@ bool install() {
             why += (why.empty() ? "" : "; ") + std::string(name) + ": not hooked";
             continue;
         }
-        EMF_LOG(kMod, "items: host program %s (view %u bytes; ItemRegistry +0x%x, Inventory +0x%x, InventorySetup +0x%x/+0x%x, InventoryFull %d)",
-                name, H.view_size, H.items, H.inventory, H.setup_r, H.setup_w, H.full);
+        EMF_LOG(kMod, "items: host program %s (view %u bytes; ItemRegistry +0x%x, Inventory +0x%x, InventorySetup +0x%x/+0x%x, InventoryFull %d, "
+                      "PickupEvent %d)", name, H.view_size, H.items, H.inventory, H.setup_r, H.setup_w, H.full, H.pickup);
         ++g_nhosts;
     }
     if (!g_nhosts) {

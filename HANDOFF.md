@@ -5175,3 +5175,23 @@ the game, each now read at start instead of fixed:
   written only where they exist (pcall). Installed on server and game (md5 7b93309a...), takes effect at the next
   restart. Check after it: "threat: ... table now [3: ...]" instead of [empty].
 - Reflection note: 1313305 has every ecs type twice, keen::ecs::X and keen::ds::ecs::X (same layouts).
+
+## 2026-12-02 21:26 PUTS INTO A PLAYER: THE GAME'S PICKUPEVENT (owner 21:13 "the rune loot wasn't going directly into the players inventory", 21:14 "I didn't see the graphic display showing me I got them")
+- The runes DID go in (46 kills: "put 10 x item 41a792dc into 1 ...: 10 done"; 4 kills "no killer known" -> chest).
+  What was missing: under EMF a put into a player came with the game's PickupEvent from 0 (production logs: "feed:
+  pickup ... pickedUpFromEntityId=0"), which shows the pickup on screen and gives FlameKit's Loot line.
+- Found (1313305 server 0x1401bba60, called from the transaction's commit): the transaction sends PickupEvent (hash
+  0x7c31fc55, 0x30 bytes) for each stack added when setup byte +0 bit 0 is set and setup +0xa0 holds the PickupEvent
+  writer: by = setup +0xc8, from = setup +0xcc, hideInUi = bit 1, itemId / count / slot from the entry. (InventoryFull:
+  bit 2 + setup +0xa8; another event 0xfb52dfc7: setup +0xb0.)
+- Programs that send PickupEvent and declare everything the transaction needs: item_state, loot_pickup_in_range,
+  loot_pickup_item, immediate_loot_action, inventory_actions. core_items: item_state is now the FIRST host (H.pickup =
+  its PickupEvent writer); a put into a player (entity 1..0x3FF) sets bit 0, +0xa0, +0xc8 = the player, +0xcc = 0.
+  Log: "items: host program item_state (... PickupEvent N)", "put ... (with the game's PickupEvent)".
+- DLL d0312476eb0999925e66f4d95f1368b6 installed (old .old_2126); not restarted yet.
+- NEW ITEMS (owner 21:16 "does the reward loot include the new items"): NO - core/item_db.lua is from build 1287369.
+  The local server's item_names.txt is now 1313305's (4405 items; the old pair kept as item_ids_1287369.txt /
+  item_names_1287369.txt): 192 new ids, of them for loot: Fishing weapons (legendary: Staff, Bow, GreatSword, Daggers;
+  epic: Axe, Mace, Sword, GreatAxe, Hammer; Wand rarity 1), Shield_TX_Fishing, Ring_TX_Fishing / Ring_TX_HollowHall
+  (rarity 1), T5_Gem_GemOfNecromancy (rarity 2), 15 cosmetics (Cozy DLC set, BobbleHat, Vukah / FaeDeer sweaters),
+  2 enemy maces (Scavenger). Asked the owner which to add.
