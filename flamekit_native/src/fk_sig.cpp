@@ -52,6 +52,8 @@ struct State {
     uintptr_t at = 0, result = 0;
     int64_t values[8] = {};
     int hooked = -1, used = -1;  // -1 not tried
+    uintptr_t elsewhere = 0;     // (2026-12-03) its pattern did not match, but FlameKit found the place another way
+    std::string how;
 };
 State g_state[kCount];
 std::once_flag g_once;
@@ -198,13 +200,20 @@ void note_used(Id id, bool used) {
 
 void set_server(bool server) { g_server = server; }
 
+void found_elsewhere(Id id, uintptr_t address, const char* how) {
+    if (id < 0 || id >= kCount || !address) return;
+    std::call_once(g_once, scan);
+    g_state[id].elsewhere = address;
+    g_state[id].how = how ? how : "";
+}
+
 void counts(int* found, int* here) {
     std::call_once(g_once, scan);
     int f = 0, h = 0;
     for (int i = 0; i < kCount; ++i) {
         if (!(kDefs[i].scope & (g_server ? kServer : kClient))) continue;
         ++h;
-        if (g_state[i].matches == 1) ++f;
+        if (g_state[i].matches == 1 || g_state[i].elsewhere) ++f;
     }
     if (found) *found = f;
     if (here) *here = h;
@@ -217,12 +226,17 @@ std::string report() {
     for (int i = 0; i < kCount; ++i) {
         const State& s = g_state[i];
         const bool here = (kDefs[i].scope & (g_server ? kServer : kClient)) != 0;
-        const char* status = s.matches == 1 ? "found" : !here ? "(not used here)" : s.matches == 0 ? "NOT FOUND" : "AMBIGUOUS (more than one match)";
+        const char* status = s.matches == 1 ? "found" : !here ? "(not used here)" : s.elsewhere ? "found another way"
+                             : s.matches == 0 ? "NOT FOUND" : "AMBIGUOUS (more than one match)";
         snprintf(line, sizeof line, "%-24s %-30s rva 0x%08llx%s%s  %s\n", kDefs[i].name, status,
                  s.matches == 1 ? static_cast<unsigned long long>(s.at - g_base) : 0ull,
                  s.hooked < 0 ? "" : s.hooked ? "  hooked" : "  HOOK FAILED", s.used < 0 ? "" : s.used ? "  in use" : "  NOT in use",
                  kDefs[i].what);
         out += line;
+        if (s.elsewhere && s.matches != 1) {
+            snprintf(line, sizeof line, "    found another way: rva 0x%08llx, %s\n", static_cast<unsigned long long>(s.elsewhere - g_base), s.how.c_str());
+            out += line;
+        }
         for (size_t k = 0; k < s.c.caps.size(); ++k) {
             const int64_t v = s.matches == 1 ? s.values[k] : 0;
             snprintf(line, sizeof line, "    capture %zu: %s0x%llx (1287369: 0x%llx)%s\n", k, s.matches == 1 ? "" : "(none) ",

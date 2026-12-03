@@ -39,6 +39,10 @@ bool hook(Id id, void* detour, void** original);
 void note_used(Id id, bool used);
 // Which process this is (for the report): a dedicated server or the player's game.
 void set_server(bool server);
+// (2026-12-03, owner 09:15 "what's the 1 game code place not found?") A place whose pattern did not match but that
+// FlameKit found another way (kSimStep: EMF's own hook already sits on its first bytes, so the bytes are EMF's jump; it is
+// found through the world step's call to it): counted as found, and the report says how.
+void found_elsewhere(Id id, uintptr_t address, const char* how);
 // (2026-12-03, the load screen) the places this process (a server or the player's game) looks for, and how many were found.
 void counts(int* found, int* here);
 // The report's lines for every signature: name, found or not, RVA, captures (value / was 1287369), hooked.

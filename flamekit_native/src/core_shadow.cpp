@@ -675,6 +675,8 @@ void fk_core_shadow_load() {
     // (11:45) step 8: FlameKit's own sim step hook, in front of EMF's (core.simstep)
     if (off_ok && !fksw::off("core.simstep")) {
         void* ss = find_simstep();
+        // (2026-12-03) the signature does not match while EMF's hook sits on it: found through the world step instead
+        if (ss && !sig::ok(sig::kSimStep)) sig::found_elsewhere(sig::kSimStep, reinterpret_cast<uintptr_t>(ss), "through the world step's call (EMF's hook sits on its first bytes)");
         fkhook::Plan pl;
         fkhook::plan(ss, pl);
         const bool in = ss && fkhook::install("flamekit: sim step (own tick)", ss, reinterpret_cast<void*>(&simstep_own_detour),

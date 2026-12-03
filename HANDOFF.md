@@ -5354,3 +5354,8 @@ the game, each now read at start instead of fixed:
   logo and the column of text": the left column starts at its widest possible line's width left of the column's right
   edge (so it ends near the dividing line and nothing moves); 1.5 lines more under the version line. Mock ends at y 885
   at 1080p. DLL 6869a7a4363e6dff8c2dddee1e51501f installed locally (old .b222_before_cols_0915).
+- 09:20 owner 09:15 "what's the 1 game code place not found?": kSimStep (the ECS sim step), client and server. Its
+  pattern cannot match while EMF's own hook sits on its first bytes ("sim step hooked" in EMF's log); FlameKit finds it
+  through the world step's call (find_simstep) and hooks it in front of EMF's ("own sim step hook ... installed").
+  sig::found_elsewhere(id, address, how): counted as found (load screen 79 of 79), game_report.txt says "found another
+  way" with the address and how. DLL f08fb8de1b64f6218dd48865fba3a39d installed locally (old .6869_before_sig_0920).
