@@ -5225,3 +5225,6 @@ the game, each now read at start instead of fixed:
   UsedItem, DoNotSave, CustomPlayerString (this run's spawns, a companion's chest), Health, Faction, PlayerState, and
   not one of this run's loot chests. "flamekit.leftchests list|clear [<player> <m>]". Installed (loot_chest da642708...,
   experimental 4628b744...); needs a restart; then list 1 40 (expect about 82), then clear 1 40.
+- 21:43 restart (owner 21:41 "clear these fucking chests out now"); 21:44:57 "leftchests list 1 60": 83 found (at most 40
+  stacks, none of the owner's 72-stack chests); 21:45:16 "leftchests clear 1 60": 83 removed, 0 failed; 21:45:30
+  "list" (all loaded): 0 left. Chests elsewhere on the map are cleared the same way when a player is near them.
