@@ -7358,28 +7358,47 @@ struct LoadScreenLayer : Layer {
         return art_ok;
     }
 
+    // (2026-12-03 09:06, owner: "Keep the logo the same size, but keep the animated flame nut icon left justified to the
+    // "FlameKit" logo text") The art is stacked (the nut over the word); the logo is now put together side by side: the
+    // nut (art columns 157-490, rows 0-342, its flame included) on the left, the word (columns 6-645, rows 419-541) to
+    // its right, centred on the nut's middle (row 190). kSide* are this side-by-side logo's size, in art pixels.
+    static constexpr int kNutX = 157, kNutW = 334, kNutH = 343, kWordX = 6, kWordY = 419, kWordW = 640, kWordH = 123;
+    static constexpr int kSideGap = 44, kSideW = kNutW + kSideGap + kWordW, kSideH = kNutH, kWordTop = 190 - kWordH / 2;
+    std::vector<uint8_t> side;  // the side-by-side logo, premultiplied BGRA kSideW x kSideH (made once from the art)
+    void make_side() {
+        side.assign(static_cast<size_t>(kSideW) * kSideH * 4, 0);
+        auto copy = [&](int sx, int sy, int w, int h, int dx, int dy) {
+            for (int y = 0; y < h; ++y)
+                std::memcpy(&side[(static_cast<size_t>(dy + y) * kSideW + dx) * 4], &art[(static_cast<size_t>(sy + y) * kLsW + sx) * 4],
+                            static_cast<size_t>(w) * 4);
+        };
+        copy(kNutX, 0, kNutW, kNutH, 0, 0);
+        copy(kWordX, kWordY, kWordW, kWordH, kNutW + kSideGap, kWordTop);
+    }
+
     // The art at scale s: the logo (bilinear, premultiplied) and the flame's layers and glow.
     void make(float s) {
         scale = s;
-        sw = std::max(1, static_cast<int>(kLsW * s + 0.5f));
-        sh = std::max(1, static_cast<int>(kLsH * s + 0.5f));
+        if (side.empty()) make_side();
+        sw = std::max(1, static_cast<int>(kSideW * s + 0.5f));
+        sh = std::max(1, static_cast<int>(kSideH * s + 0.5f));
         logo.assign(static_cast<size_t>(sw) * sh, 0u);
-        const uint8_t* src = art.data();
+        const uint8_t* src = side.data();
         for (int y = 0; y < sh; ++y)
             for (int x = 0; x < sw; ++x) {
-                const float gx = std::min((x + 0.5f) / s - 0.5f, static_cast<float>(kLsW - 1)), gy = std::min((y + 0.5f) / s - 0.5f, static_cast<float>(kLsH - 1));
+                const float gx = std::min((x + 0.5f) / s - 0.5f, static_cast<float>(kSideW - 1)), gy = std::min((y + 0.5f) / s - 0.5f, static_cast<float>(kSideH - 1));
                 const int x0 = std::max(0, static_cast<int>(gx)), y0 = std::max(0, static_cast<int>(gy));
-                const int x1 = std::min(x0 + 1, kLsW - 1), y1 = std::min(y0 + 1, kLsH - 1);
+                const int x1 = std::min(x0 + 1, kSideW - 1), y1 = std::min(y0 + 1, kSideH - 1);
                 const float tx = std::max(0.0f, gx - x0), ty = std::max(0.0f, gy - y0);
                 uint32_t out = 0;
                 for (int c = 0; c < 4; ++c) {
-                    auto at = [&](int xx, int yy) { return static_cast<float>(src[(static_cast<size_t>(yy) * kLsW + xx) * 4 + c]); };
+                    auto at = [&](int xx, int yy) { return static_cast<float>(src[(static_cast<size_t>(yy) * kSideW + xx) * 4 + c]); };
                     const float v = (at(x0, y0) * (1 - tx) + at(x1, y0) * tx) * (1 - ty) + (at(x0, y1) * (1 - tx) + at(x1, y1) * tx) * ty;
                     out |= static_cast<uint32_t>(std::min(255.0f, v + 0.5f)) << (8 * c);
                 }
                 logo[static_cast<size_t>(y) * sw + x] = out;
             }
-        fx = static_cast<int>(kLsFlameX * s);
+        fx = static_cast<int>((kLsFlameX - kNutX) * s);  // the flame: in the nut, which moved left by kNutX
         fy = static_cast<int>(kLsFlameY * s);
         fw = std::max(1, static_cast<int>(kLsFlameW * s + 0.5f));
         fh = std::max(1, static_cast<int>(kLsFlameH * s + 0.5f));
@@ -7589,7 +7608,8 @@ struct LoadScreenLayer : Layer {
         // size under their own headings with a line between them; one type size for every line; the parts that are on
         // in a grid of two, the parts that are off each on a line of its own with the reason; everything made smaller
         // together when the window is too low for it.
-        const float s = std::min(f.gh * 0.24f / kLsH, f.gw * 0.30f / kLsW);
+        // the logo the size it always had (0.40 of the window's height for the stacked art's 548 rows), now side by side
+        const float s = std::min(f.gh * 0.40f / kLsH, f.gw * 0.62f / kSideW);
         if (std::fabs(s - scale) > 0.001f || logo.empty()) make(s);
 
         // what the right column shows

@@ -5345,3 +5345,8 @@ the game, each now read at start instead of fixed:
   off ones named); "SWITCHED ON" parts in a grid of two; "OFF" parts one per line with the reason. Part names shortened
   (Attributes, Hit rules, Environment hits, E prompts, Map memory x2, Build menu rows, Blocks & materials). A PIL mock
   at 1920x1080 ends at y 844. DLL 268a5d15c87042b0ee8dde8abdf19706 installed locally (old .3429_before_ls2_0915).
+- 09:12 owner 09:06 "Keep the logo the same size, but keep the animated flame nut icon left justified to the "FlameKit"
+  logo text": LoadScreenLayer::make_side() builds a side-by-side logo from the stacked art once (nut: art cols 157-490,
+  rows 0-342 incl. its flame; word: cols 6-645, rows 419-541, centred on row 190; 44 px gap; 1018 x 343), scaled as
+  before (0.40 of the height for 548 rows; at most 0.62 of the width): 803 x 270 at 1080p; flame x offset - 157.
+  DLL b2228bc7135b91e744467e4bcd86422e installed locally (old .268a_before_side_0915).
