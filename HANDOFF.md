@@ -2,7 +2,7 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:05 PART 4 BUILT: FLAMEKIT'S OWN emf.teleport (newest; read first. DLL 370fb168 INSTALLED on both, NOT restarted yet)
+## 2026-12-02 19:05 PART 4 BUILT: FLAMEKIT'S OWN emf.teleport (newest; read first. DLL 370fb168 INSTALLED; LIVE OK 18:57: waypoint (0.0 m off), Ancient Spire pad (1.0 m), Flame Altar (1.8 m), each moved within ~16 ms of the push; owner "seems like its working")
 - Owner 18:44 "continue" (after: No Fall Damage / No Shroud Damage already work by their own means - landing guard,
   shroud timer kept full; the env-damage hit-rule kinds were left out, Invincible Mode blocks only hits so far).
 - RE (1313305 server): the game moves an entity with a keen::ecs::Teleport component (0x50: targetTransform
