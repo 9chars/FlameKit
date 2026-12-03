@@ -1394,6 +1394,30 @@ db.WINTER_DECOR = {
   "Props_Decoration_WinterSeason01_Illumination_Lantern_Small_Wall",
 }
 
+-- (owner 2026-12-02 21:53 "I think all paid DLC items could be reward loot") the paid packs' items that are not
+-- cosmetics (those are in db.COSMETICS already: the Supporter and Cozy Winter sets): the Cozy Winter piglet pet, its bed,
+-- feeder and food, the winter wallpaper; the Supporter thrones and banners; the Early Access reward book, badge and logo.
+-- Not the DLC delivery boxes (the game's way of handing a pack out). { name, count }. core/reward_loot.lua's extra.
+db.DLC_EXTRA = {
+  { "Animal_Pet_Piglet_01_CozyWinterDLC", 1 },
+  { "Animal_Pet_Housing_Sleeping_Bed_Piglet_CozyWinterDLC", 1 },
+  { "Animal_Pet_Feeder_Piglet_CozyWinterDLC", 1 },
+  { "Material_T2_Piglet_Feeding_CozyWinter_DLC", 10 },
+  { "Block_Cozy_Wallpaper_WinterSeason01_DLC", 1 },
+  { "Prop_Decoration_Comfort5_DLC_Supporter_Mage_Throne", 1 },
+  { "Prop_Decoration_Comfort5_DLC_Supporter_Ranger_Throne", 1 },
+  { "Prop_Decoration_Comfort5_DLC_Supporter_Warrior_Throne", 1 },
+  { "Prop_Decoration_DLC_Supporter_Mage_Banner_Standing", 1 },
+  { "Prop_Decoration_DLC_Supporter_Mage_Banner_Wall", 1 },
+  { "Prop_Decoration_DLC_Supporter_Ranger_Banner_Standing", 1 },
+  { "Prop_Decoration_DLC_Supporter_Ranger_Banner_Wall", 1 },
+  { "Prop_Decoration_DLC_Supporter_Warrior_Banner_Standing", 1 },
+  { "Prop_Decoration_DLC_Supporter_Warrior_Banner_Wall", 1 },
+  { "Prop_DLC_EarlyAccessReward_Book", 1 },
+  { "Prop_DLC_EarlyAccessReward_SymbolBadge", 1 },
+  { "Prop_Decoration_DLC_EarlyAccessReward_LogoSymbol", 1 },
+}
+
 -- The gear tier for a monster level (the game's item tiers and the levels they cover; the game also caps an item's
 -- level by its tier: a T7 piece is never below 45, seen 2026-11-15).
 local TIER_MAX_LEVEL = { 6, 14, 22, 29, 36, 42 }  -- T1 up to level 6, T2 up to 14, ... T7 above 42

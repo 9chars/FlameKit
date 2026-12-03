@@ -5234,3 +5234,8 @@ the game, each now read at start instead of fixed:
   (plain, besides the legendary item; decorations have no rarity, so never the legendary pick). Left out: the Cozy
   Winter piglet pet / bed / feeder / food, the wallpaper block and its recipe, the DLC delivery box. Installed on server
   and game (item_db a22c968b..., reward_loot dd174803...); next restart.
+- 22:00 (owner 21:53 "I think all paid DLC items could be reward loot"): the DLC cosmetics (Supporter 15, Cozy 13) were
+  in COSMETICS already. NEW item_db.DLC_EXTRA (17: Cozy Winter piglet pet / bed / feeder / food x10 / wallpaper,
+  Supporter thrones 3 + banners 6, Early Access book / badge / logo; not the DLC delivery boxes): reward_loot puts one
+  into the chest with one kill in M.DLC_CHANCE (8), a boss one in 2, all year. Installed (item_db 40b585ff...,
+  reward_loot d2dd3d72...); next restart.

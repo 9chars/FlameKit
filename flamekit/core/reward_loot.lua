@@ -35,6 +35,7 @@ local spots = require("core.loot_spots")
 local news = require("core.loot_news")      -- (0.15.547) loose drops, the moment the game makes them
 local ground = require("core.ground_loot")  -- (0.15.547) FlameKit's own loot marks: never removed
 
+M.DLC_CHANCE = 8     -- (2026-12-02) one of the paid packs' other items with one kill in 8 (see M.give)
 M.WINTER_CHANCE = 4  -- (2026-12-02) a Christmas decoration with one kill in 4 in the season (see M.give)
 M.KINDS = { "cosmetic", "weapon", "armor", "ring", "gem" }  -- (0.15.162, owner: "we want cosmetics too")
 local PICK_TRIES = 5
@@ -120,6 +121,14 @@ function M.give(world, x, y, z, killer, level, boss)
     local deco = item_db.WINTER_DECOR[math.random(#item_db.WINTER_DECOR)]
     loot_chest.put(world, key, x, y, z, deco, 1, 0, 0)
     extra = ", Christmas decoration " .. deco .. " to the chest"
+  end
+  -- (owner 2026-12-02 21:53 "all paid DLC items could be reward loot") all year, one kill in DLC_CHANCE (a boss: one in
+  -- 2) also puts one of the paid packs' other items into the chest (item_db.DLC_EXTRA; the packs' cosmetics are in the
+  -- legendary pick already)
+  if #item_db.DLC_EXTRA > 0 and math.random(boss and 2 or M.DLC_CHANCE) == 1 then
+    local e = item_db.DLC_EXTRA[math.random(#item_db.DLC_EXTRA)]
+    loot_chest.put(world, key, x, y, z, e[1], e[2], 0, 0)
+    extra = extra .. ", DLC item " .. e[1] .. (e[2] > 1 and (" x" .. e[2]) or "") .. " to the chest"
   end
   return string.format("%d runes and %d legendary runes to %s, %s %s level %d legendary to the chest%s", runes, lrunes,
     killer and ("player entity " .. tostring(killer) .. "'s bag") or "the chest (no killer known)", tostring(kind), tostring(name), level, extra)
