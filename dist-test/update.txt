@@ -1,8 +1,8 @@
-0.15.572
+0.15.573
 3731 f9394e44 flamekit/README.md
-170363 c873fa41 flamekit/changes.txt
+171321 15bf89f9 flamekit/changes.txt
 4553 8c9542be flamekit/main.lua
-15940 14e9c3fe flamekit/mod.json
+15940 7461e591 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 4327 ef29fe94 flamekit/core/bases.lua
@@ -15,7 +15,7 @@
 12352 df2005f6 flamekit/core/ground_loot.lua
 59179 be1a34b7 flamekit/core/item_db.lua
 8774 416e6469 flamekit/core/items.lua
-27444 db181249 flamekit/core/kit.lua
+27574 c1af1107 flamekit/core/kit.lua
 12213 79ae9c05 flamekit/core/leap.lua
 19347 02e03820 flamekit/core/loot_chest.lua
 5284 24bc34c1 flamekit/core/loot_news.lua
@@ -57,7 +57,7 @@
 15155 f3532909 flamekit/features/npc_wheel_probe.lua
 12431 83b472f2 flamekit/features/party.lua
 1954 eaeca7a7 flamekit/features/server_save.lua
-4581 f83117fb flamekit/features/server_version.lua
+8693 a47b65ac flamekit/features/server_version.lua
 11069 cb2dda6f flamekit/features/settings.lua
 183977 2439431a flamekit/features/spawn_nodes.lua
 6402 f83365e9 flamekit/features/travel_hide.lua
@@ -82,5 +82,5 @@
 15728640 71d24902 flamekit_native/fk_textures_1.bin
 15728640 a4413c9d flamekit_native/fk_textures_2.bin
 8537688 ea100117 flamekit_native/fk_textures_3.bin
-9940480 e82ecd64 flamekit_native/flamekit_native.dll
-464 78c22fff flamekit_native/mod.json
+9954816 36363e54 flamekit_native/flamekit_native.dll
+464 6f9d6378 flamekit_native/mod.json

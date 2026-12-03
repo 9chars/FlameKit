@@ -1,3 +1,11 @@
+0.15.573 Dec 3, 2026
+- Building: other players' blue build previews show the piece they really have (an 8m wall no longer shows as the piece you have selected).
+- Building: the 8m window, door, stair and both roofs place with their full 8m size (they used the 4m piece's placing box), and every 8m, round and cube piece's placing box sits where the piece is (they were off by up to 4 m).
+- Updates now also remove FlameKit's old files a new version no longer has (old scripts, pictures). Your own settings, lists and logs are never touched.
+- The load screen also shows whether FlameKit's block textures, materials and big building pieces are all in place.
+- Servers: a player without FlameKit is told in the game's chat, 2 minutes after joining, that this server runs FlameKit and what they miss without it. Admins: flamekit.fkplayers lists who has FlameKit.
+- A game with a FlameKit older than 0.15.569 is told it needs 0.15.569 or newer for this server.
+
 0.15.572 Dec 3, 2026
 - FlameKit's own block textures now come with the update: the Amethyst Block, the Amethyst Obsidian Block, the Ice Block and the Jade Marble Block looked like other blocks (wood, for example) in games that got FlameKit through the updater. Restart your game once after the update.
 
