@@ -5625,3 +5625,8 @@ the game, each now read at start instead of fixed:
   (check_sig good), commit 2bb9741. Lua part (changes.txt, mod.json) on the local server + work folder. The local
   server DLL is still 0.15.575 (needs a restart, ask). NOT on Stable: the tester is on Stable (channel players), so he
   gets it only after the owner says "stable".
+- 14:10 owner "push it": dist = 0.15.579, check_sig good, commit 7daa621. G-Portal not named (client-only fix).
+  Owner asked "how many more 64 kinds crashes will there be?": not known yet. Count from /tmp/re/grows4.py: 894 grow
+  functions end in the "No allocator" stop; 606 of one template, of those 62 have room for exactly 64 (by entry size
+  8:10, 24:7, 16:7, 40:6, 4:6, 32:4, 48:4, others 1-2) and 120 for fewer; FlameKit covers 13. Which ones fill up with
+  item/recipe/material kinds needs an audit of what fills each one (offered).
