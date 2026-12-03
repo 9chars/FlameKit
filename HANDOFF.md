@@ -5285,3 +5285,7 @@ the game, each now read at start instead of fixed:
   Production has no fk_switches.txt (ftp_list Dec 2): the own host runs there by default. G-Portal must be STOPPED before
   the upload (a live Lua reload with the old DLL would leave FlameKit out). Rollback: the 0.15.568 dist from git
   (commit before f4f6423) into the outbox.
+- 08:00 G-Portal upload (owner stopped it 07:58): 82 files, ftplist: DLL 9900032 B, mod.json 15940 B (= release).
+  08:04:48 G-Portal started: own Lua host ON, 21 features, main.lua 29 ms, hits / items / raid protection on FlameKit's
+  own hooks, EMF table 1160 (markers, blocks, enemy orders, path_find present), bigger altar areas x1.50; no errors
+  beyond the usual client-only signatures. 0.15.569 RUNNING on production.
