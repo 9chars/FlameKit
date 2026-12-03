@@ -1,3 +1,6 @@
+0.15.577 Dec 3, 2026
+- Windows 11: the fix of 0.15.576 reached only one of the game's two file reading queues, so FlameKit's icons and block textures were still wrong there (other textures of the game in their place). Now both. Needs FlameKit Native 0.15.577; restart the game after the update.
+
 0.15.576 Dec 3, 2026
 - Windows 11: FlameKit's block textures and icons now show correctly. On Windows 11 the game reads its files a different way (IoRing) than on Windows 10, and FlameKit's own pictures never reached the game there: the build menu showed noise and pink squares for FlameKit's pieces, the Amethyst Obsidian Block came out black, and picking the Jade Marble Block could crash the game. Needs FlameKit Native 0.15.576 in your game; restart the game after the update.
 
