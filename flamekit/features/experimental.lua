@@ -2816,6 +2816,19 @@ function F.setup(k)
   -- second player at the keyboard: "flamekit.pvptest <player entity>" switches PvP on for that player, makes them
   -- unable to die (an EMF hit rule, min_health 1: hits still land and show) and spawns a duelist 3 m in front of them;
   -- "flamekit.pvptest off" takes all of it back. The duelist's AI lines in the log tell whether it fights.
+  -- (2026-12-02 17:50, the server stopped while FlameKit's own attribute add was new) "flamekit.attrtest <entity> <attr>
+  -- <delta>": one emf.attribute_add with the value before and after, in emf_core.log (a console test: no fight needed)
+  pcall(emf.command, "attrtest", "<entity> <attribute> <delta>: one emf.attribute_add, the value before and after (log)",
+    kit.guard(F, function(world, args)
+      local id, attr, d = tonumber(args[1]), args[2], tonumber(args[3])
+      if not (id and attr and d) then emf.reply("attrtest <entity> <attribute> <delta>") return end
+      local before = emf.attribute(world, id, attr)
+      emf.log(string.format("attrtest: entity %d %s %+d: calling emf.attribute_add (now %s)", id, attr, d, tostring(before)))
+      local ok, res = pcall(emf.attribute_add, world, id, attr, math.floor(d))
+      local after = emf.attribute(world, id, attr)
+      emf.log(string.format("attrtest: entity %d %s: %s -> %s (%s %s)", id, attr, tostring(before), tostring(after), tostring(ok), tostring(res)))
+      emf.reply("attrtest: " .. tostring(before) .. " -> " .. tostring(after))
+    end, "the attrtest command"))
   local test = nil  -- { account, player, rule }
   pcall(emf.command, "duelist", "<player entity> [level|off] [template GUID from core/monsters.lua]: a duelist 3 m in front of that player (PvP on or off, it fights)",
     kit.guard(F, function(world, args)

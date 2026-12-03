@@ -26,6 +26,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -43,13 +44,24 @@ namespace fkitems {
 namespace {
 constexpr const char* kMod = "flamekit core";
 
-struct Out {
+struct Out {  // add / remove / slotRemove write +0 .. +0xc (checked in their code); room to spare
     uint8_t status;
     uint8_t pad[3];
     uint32_t a;
     uint32_t left;
     uint32_t pad2;
+    uint8_t spare[0x30];
 };
+// (2026-12-02 18:10, the crash) the lookup writes +0 .. +0x37 (status, then three 16-byte stores at +8, +0x18, +0x28):
+// with the 16-byte Out it overran run_one's stack and the server ended at once (no dump: the stack check fails fast).
+// The handle slotRemove wants is its +8.
+struct LookOut {
+    uint8_t status;
+    uint8_t pad[7];
+    uint8_t handle[0x30];
+    uint8_t spare[0x40];
+};
+static_assert(sizeof(LookOut) >= 0x38 && offsetof(LookOut, handle) == 8, "the game's lookup answer");
 struct OptU32 { uint32_t v; uint8_t has; uint8_t pad[3]; };
 struct OptU8 { uint8_t v; uint8_t has; uint8_t pad[6]; };
 struct OptF { float v; uint8_t has; uint8_t pad[3]; };
@@ -60,7 +72,7 @@ using AddFn = Out* (*)(Out* out, void* tx, uint32_t owner, uint64_t slot, uint32
                       const OptU8* rarity, const OptF* f);
 using RemoveFn = Out* (*)(Out* out, void* tx, uint32_t owner, uint32_t item, uint64_t slot, uint32_t count);
 using TxFn = void (*)(void* tx);
-using LookupFn = Out* (*)(Out* out, void* tx, uint32_t inventory);
+using LookupFn = LookOut* (*)(LookOut* out, void* tx, uint32_t inventory);
 using SlotRemoveFn = Out* (*)(Out* out, void* tx, void* handle, uint32_t inventory, uint8_t index, uint32_t item, uint32_t count);
 using IterFn = bool (*)(void* ctx, void* view, uint32_t size);
 
@@ -236,12 +248,12 @@ int run_one(const Request& r, const Setup& s, uint32_t* done) {  // 0 ok, 1 a fa
             ok = out.status == 0 && out.left < r.count;
             *done = ok ? r.count - out.left : 0;
         } else if (r.exact && r.slot) {
-            Out look{};
+            LookOut look{};
             const uint32_t inv = static_cast<uint32_t>(r.slot);
             const uint8_t index = static_cast<uint8_t>(r.slot >> 32);
             F.lookup(&look, tx, inv);
             if (look.status == 0) {
-                F.slot_remove(&out, tx, &look.left /* +8: the handle */, inv, index, r.item, r.count);
+                F.slot_remove(&out, tx, look.handle /* +8: the handle */, inv, index, r.item, r.count);
                 ok = out.status == 0 && out.left == 0;
             }
             *done = ok ? r.count : 0;
@@ -325,6 +337,11 @@ void post(void* ctx, void* user) {
     std::lock_guard<std::mutex> one(g_tx_mx);  // one transaction buffer
     for (const Request& r : todo) {
         uint32_t done = 0;
+        static std::atomic<int> traced{0};  // (17:50: the server stopped after the first take; which call was last) BEFORE it runs
+        if (traced.fetch_add(1) < 6)
+            EMF_LOG(kMod, "items: running %s %u x item %08x %s entity %u (slot %llx%s) in %s, thread %lu", r.take ? "take" : "put", r.count, r.item,
+                    r.take ? "from" : "into", r.entity, static_cast<unsigned long long>(r.slot), r.exact ? ", exact" : "", H.prog.c_str(),
+                    GetCurrentThreadId());
         if (run_one(r, s, &done) != 0) {
             g_faulted = true;
             EMF_LOG(kMod, "items: the game's inventory transaction FAULTED (%s %u x item %08x, entity %u): FlameKit's put / take are off "

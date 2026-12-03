@@ -157,6 +157,10 @@ bool add(void* world, uint32_t entity, uint32_t key, int32_t delta) {
     }
     int slot = -1;
     int32_t before = 0, after = 0;
+    static std::atomic<int> traced{0};  // (17:50: the server stopped; which call was last) the first 4 calls, BEFORE they run
+    if (traced.fetch_add(1) < 4)
+        EMF_LOG(kMod, "attributes: calling the game's add: %s of entity %u, attribute %08x %+d (registry %p, component %p, thread %lu)", k.type,
+                entity, key, delta, reg, comp, GetCurrentThreadId());
     if (call(comp, reg, key, delta, k, &slot, &before, &after) != 0) {
         g_faulted = true;
         EMF_LOG(kMod, "attributes: the game's attribute add FAULTED (entity %u, attribute %08x): FlameKit's attribute_add is off until the "

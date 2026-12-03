@@ -2,7 +2,19 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 17:45 PART 2 BUILT: FLAMEKIT'S OWN emf.attribute_add / attribute reading (newest; read first. INSTALLED on server + game 17:42, NOT restarted yet)
+## 2026-12-02 18:15 SERVER CRASH FOUND AND FIXED: emf.take {exact = true} overran the stack (newest; read first. DLL 09cb5020 INSTALLED on both, server down, waiting for the owner's yes to start it)
+- 17:48 and 18:09 the server ended with no dump (owner: using the wand; then on purpose: one kill with the Auto Loot
+  companion). Diagnostic DLL 1499f338 logged each call BEFORE it runs: the last line both times was the first take of
+  the run, "items: running take 1 x item c944e0e9 from entity 56798 (slot ddde, exact)" (reward_loot / loot_drop take
+  one slot of a loot body). Attributes ruled out first: "flamekit.attrtest 1 mana -50" / "stamina -100" (new console
+  command, features/experimental.lua) at 18:05: 483 -> 433 -> 483 (Invincible Mode's refill at once), 564 -> 464 -> 564.
+- Cause: the game's inventory lookup (kInvLookup, server 0x1401b91e0) writes its answer +0 .. +0x37 (status, then 16-byte
+  stores at +8, +0x18, +0x28); core_items gave it a 16-byte Out on run_one's stack -> stack overrun -> the /GS check
+  ends the process at once (no exception, so no SEH and no dump). Fix: LookOut (0x80 bytes; handle = +8) for the
+  lookup; Out gets 0x30 spare bytes (add / remove / slotRemove write +0 .. +0xc: checked in their code).
+- The "attributes: calling ..." and "items: running ..." lines (first 4 / 6, before each call) stay.
+
+## 2026-12-02 17:45 PART 2 BUILT: FLAMEKIT'S OWN emf.attribute_add / attribute reading (INSTALLED 17:42; LIVE 18:05: stamina and mana adds work, see the crash section above)
 - Owner 17:31 (after the chest fix): on to stamina / mana. RE (1313305 server, tools/re): applyHitToEntity changes
   health and stamina with the game's attribute add, add(component*, impact::AttributeRegistry*, int delta, u32 id)
   (server 0x1401939f0, game 0x1403f46b0; identical copy at server 0x14003ddf0); registry = the view's 3rd singleton
