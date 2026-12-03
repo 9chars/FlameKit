@@ -2,7 +2,28 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:05 PART 4 BUILT: FLAMEKIT'S OWN emf.teleport (newest; read first. DLL 370fb168 INSTALLED; LIVE OK 18:57: waypoint (0.0 m off), Ancient Spire pad (1.0 m), Flame Altar (1.8 m), each moved within ~16 ms of the push; owner "seems like its working")
+## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL a4736f3d INSTALLED on both, NOT restarted yet)
+- Owner 18:59 "continue, but the doubling up of block quantity when you select them in the build tool should be on
+  the list also" -> on the list (details asked: which blocks, where the number shows, shown or really taken twice).
+- RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
+  overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
+  isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)
+  + CheckPlayerInRange (1: distanceInMeter). interaction_player_revive adds the revive offer through its job's command
+  buffer with the game's helpers: IOR {overrideSequence, overrideVerbLocaId, rest 0}, CIO zeros. Helpers (game_sigs):
+  kOfferAdd / kOfferRemove (IOR, server 0x1400accb0 / 0x1400ad0c0), kClientOfferAdd / kClientOfferRemove (CIO,
+  0x1400acb40 / 0x1400acfc0); all found once in both exes. CheckPlayerInRange: the buffer's alloc (the E8 at +0x1c of
+  the add-Teleport helper), kind 3, 0x6c + 1 bytes, only when the entity has none (removed again with ours).
+- New src/core_offers.cpp/.hpp (fkoffers): offer(entity, {verb, sequence, range, flags}) queued with
+  fktp::queue_command (new in core_teleport: commands run in actor_teleport's server job's buffer right after it ran);
+  refused: a player, no CurrentTransform, an IOR already there (the game's own: a pet's petting), ours with other
+  options. remove / offered (dropped when the IOR is gone). E pressed: EMF's on_event InteractionAcceptedEvent
+  (server; guest +8, host +12) -> FlameKit's offer -> defer -> Host::offer_used. First 12 logged ("offers: E prompt put
+  on N", "offers: player P pressed E on N"). "off core.offers" turns it off. core_lua: offer / offer_remove / offered use
+  fkoffers when available, else EMF's.
+- Tests: check_update all found both exes; PC build 19:19 BUILD OK, lua_host_test 168. Backups .370f_before_offers_1920.
+- TEST LIVE: E on a monster companion (Skull Smasher) shows the prompt and opens his wheel.
+
+## 2026-12-02 19:05 PART 4 BUILT: FLAMEKIT'S OWN emf.teleport (DLL 370fb168 INSTALLED; LIVE OK 18:57: waypoint (0.0 m off), Ancient Spire pad (1.0 m), Flame Altar (1.8 m), each moved within ~16 ms of the push; owner "seems like its working")
 - Owner 18:44 "continue" (after: No Fall Damage / No Shroud Damage already work by their own means - landing guard,
   shroud timer kept full; the env-damage hit-rule kinds were left out, Invincible Mode blocks only hits so far).
 - RE (1313305 server): the game moves an entity with a keen::ecs::Teleport component (0x50: targetTransform

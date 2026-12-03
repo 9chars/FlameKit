@@ -34,6 +34,10 @@ bool install();
 bool available();
 // Queues a teleport for the next server step; false when refused at once (`why` says why).
 bool queue(const Request& r, std::string* why);
+// Runs fn(command buffer) right after the game's actor_teleport ran on the server world next (its job's buffer: commands
+// such as adding or removing a component go there). fn returns false to be run again at the next run. Other modules
+// (core_offers) use it; fn must guard its own calls into the game (SEH).
+bool queue_command(std::function<bool(void* buffer)> fn);
 // On the server world's thread, each step: the answers that came (moved or failed).
 void drain(void* world, const std::function<void(const Result&)>& fn);
 

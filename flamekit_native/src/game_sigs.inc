@@ -212,3 +212,18 @@ FK_SIG(kTeleportAdd, kBoth, "add Teleport (teleport)",
        "C7 40 0C 40 4D 38 23 66 C7 40 4C 50 00", 0, false)
 FK_SIG(kTeleportRemove, kBoth, "remove Teleport (teleport)",
        "48 83 EC 38 8B C2 41 B9 4C 00 00 00 48 8D 51 10 89 44 24 20 41 B0 04 E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 38 C3 C7 40 0C 40 4D 38 23", 0, false)
+
+// ---- (2026-12-02 19:15) the game's offer helpers (core_offers.cpp: FlameKit's own emf.offer, E prompts) ----
+// add / remove InteractionOfferRuntime (hash 0x78ee0f23, 0x38 bytes; server 0x1400accb0 / 0x1400ad0c0, game 0x1402c2df0 /
+// 0x1402c3200) and ClientInteractionOffer (0x8598ad86, 0xc; 0x1400acb40 / 0x1400acfc0, game 0x1402c2c80 / 0x1402c3100), as
+// the game's interaction_player_revive uses them (the revive offer on a downed player)
+FK_SIG(kOfferAdd, kBoth, "add InteractionOfferRuntime (E prompts)",
+       "40 53 48 83 EC 30 8B C2 49 8B D8 48 8D 51 10 89 44 24 20 41 B0 03 41 B9 A4 00 00 00 E8 ?? ?? ?? ?? 48 85 C0 75 06 48 83 C4 30 5B C3 "
+       "C7 40 0C 23 0F EE 78 66 C7 40 4C 38 00", 0, false)
+FK_SIG(kOfferRemove, kBoth, "remove InteractionOfferRuntime (E prompts)",
+       "48 83 EC 38 8B C2 41 B9 4C 00 00 00 48 8D 51 10 89 44 24 20 41 B0 04 E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 38 C3 C7 40 0C 23 0F EE 78", 0, false)
+FK_SIG(kClientOfferAdd, kBoth, "add ClientInteractionOffer (E prompts)",
+       "40 53 48 83 EC 30 8B C2 49 8B D8 48 8D 51 10 89 44 24 20 41 B0 03 41 B9 78 00 00 00 E8 ?? ?? ?? ?? 48 8B C8 48 85 C0 75 06 48 83 C4 30 "
+       "5B C3 C7 40 0C 86 AD 98 85 66 C7 40 4C 0C 00", 0, false)
+FK_SIG(kClientOfferRemove, kBoth, "remove ClientInteractionOffer (E prompts)",
+       "48 83 EC 38 8B C2 41 B9 4C 00 00 00 48 8D 51 10 89 44 24 20 41 B0 04 E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 38 C3 C7 40 0C 86 AD 98 85", 0, false)

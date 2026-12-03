@@ -1,0 +1,27 @@
+// core_offers.hpp (2026-12-02, EMF replacement part 5): FlameKit's own emf.offer (E prompts), through the game's offer
+// helpers in its teleport program's command buffer (core_teleport.cpp).
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace fkoffers {
+
+struct Options {
+    uint32_t verb = 0;      // a loca tag id (0: "Use")
+    uint32_t sequence = 0;  // an action sequence hash (0: Interaction_TouchDevice)
+    uint32_t range = 0;     // metres (0: 32)
+    uint32_t flags = 0;     // 1 low priority, 2 build mode
+};
+
+// Once, from the mod's load (after fktp::install): `used(world, player, entity)` when a player presses E on one of
+// FlameKit's offers (on the server's event thread: hand it to the world's step). False: logged why.
+bool install(const std::function<void(void* world, uint32_t player, uint32_t entity)>& used);
+bool available();
+// Puts the offer on `entity` of the server world (it shows after a step or two). False: refused (`why`).
+bool offer(uint32_t entity, const Options& o, std::string* why);
+bool remove(uint32_t entity);
+// True while FlameKit's offer is on the entity (dropped when the entity is gone or lost it).
+bool offered(uint32_t entity);
+
+}  // namespace fkoffers

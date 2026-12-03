@@ -36,6 +36,7 @@
 #include "core_hits.hpp"
 #include "core_attrs.hpp"
 #include "core_teleport.hpp"
+#include "core_offers.hpp"
 #include "core_items.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
@@ -542,6 +543,19 @@ public:
         return FK_HAS(damage) && w && emf::api()->damage(raw(w), attacker, target, amount);
     }
     bool offer(uintptr_t w, uint32_t entity, uint32_t verb, const std::string& text, int sequence, uint32_t range, uint32_t flags) override {
+        if (fkoffers::available()) {  // FlameKit's own (core_offers.cpp): the server world only
+            if (!w || world_kind(w) != 0) return false;
+            fkoffers::Options o;
+            o.verb = verb;
+            o.sequence = sequence == 1 ? EMF_SEQUENCE_BUTTON : EMF_SEQUENCE_TOUCH;
+            o.range = range;
+            o.flags = flags;
+            std::string why;
+            if (fkoffers::offer(entity, o, &why)) return true;
+            static int said = 0;
+            if (said++ < 12) EMF_LOG(kLuaMod, "emf.offer on %u refused: %s", entity, why.c_str());
+            return false;
+        }
         if (!FK_HAS(offer) || !w) return false;
         EmfOffer o{};
         o.size = sizeof o;
@@ -556,8 +570,14 @@ public:
             });
         }, nullptr);
     }
-    bool offer_remove(uintptr_t w, uint32_t entity) override { return FK_HAS(offer_remove) && w && emf::api()->offer_remove(raw(w), entity); }
-    bool offered(uintptr_t w, uint32_t entity) override { return FK_HAS(offer_active) && w && emf::api()->offer_active(raw(w), entity); }
+    bool offer_remove(uintptr_t w, uint32_t entity) override {
+        if (fkoffers::available()) return fkoffers::remove(entity);
+        return FK_HAS(offer_remove) && w && emf::api()->offer_remove(raw(w), entity);
+    }
+    bool offered(uintptr_t w, uint32_t entity) override {
+        if (fkoffers::available()) return fkoffers::offered(entity);
+        return FK_HAS(offer_active) && w && emf::api()->offer_active(raw(w), entity);
+    }
     bool wheel_open(const std::string& title, const std::vector<std::string>& labels, uint32_t hold_key, uint64_t token) override {
         if (!FK_HAS(wheel_open) || labels.empty() || labels.size() > 64) return false;
         std::vector<const char*> items;
@@ -629,6 +649,12 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fkitems::install();  // emf.put / emf.take: FlameKit's own, through the game's inventory transaction
     fkattrs::install();  // emf.attribute_add: FlameKit's own, through the game's attribute add
     fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
+    fkoffers::install([](void* w, uint32_t player, uint32_t entity) {  // emf.offer: FlameKit's own E prompts (the same buffer)
+        EmfWorld* ww = static_cast<EmfWorld*>(w);
+        defer(ww, [ww, player, entity] {
+            if (g_host) g_host->offer_used(reinterpret_cast<uintptr_t>(ww), player, entity);
+        });
+    });
     // before the Lua runs (it asks whether these work) and before the first world ("died" needs it then)
     g_world_file.attach();
     if (FK_HAS(on_player))

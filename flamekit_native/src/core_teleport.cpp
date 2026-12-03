@@ -65,6 +65,7 @@ struct Job {
 };
 std::mutex g_mx;
 std::deque<Job> g_jobs;
+std::deque<std::function<bool(void*)>> g_cmds;  // other modules' commands (queue_command)
 std::vector<Result> g_done;
 std::atomic<int> g_logged{0};
 
@@ -129,7 +130,7 @@ void post(void* ctx, void*) {
     if (!g_ok || g_faulted.load()) return;
     {
         std::lock_guard<std::mutex> l(g_mx);
-        bool any = false;
+        bool any = !g_cmds.empty();
         for (const Job& j : g_jobs) any = any || j.state == 0 || j.state == 2;
         if (!any) return;
     }
@@ -137,6 +138,11 @@ void post(void* ctx, void*) {
     if (!buf) return;
     std::lock_guard<std::mutex> l(g_mx);
     const uint64_t now = GetTickCount64();
+    for (size_t n = g_cmds.size(); n > 0 && !g_cmds.empty(); --n) {  // other modules' commands (a false one: again next run)
+        auto fn = std::move(g_cmds.front());
+        g_cmds.pop_front();
+        if (!fn(buf)) g_cmds.push_back(std::move(fn));
+    }
     for (auto it = g_jobs.begin(); it != g_jobs.end();) {
         Job& j = *it;
         if (j.state == 2) {  // gave up: the Teleport off again
@@ -257,6 +263,14 @@ bool install() {
 }
 
 bool available() { return g_ok && !g_faulted.load(); }
+
+bool queue_command(std::function<bool(void*)> fn) {
+    if (!available()) return false;
+    std::lock_guard<std::mutex> l(g_mx);
+    if (g_cmds.size() >= 256) return false;
+    g_cmds.push_back(std::move(fn));
+    return true;
+}
 
 bool queue(const Request& r, std::string* why) {
     if (!available()) { *why = "FlameKit's teleport is off (see \"teleport:\" in the log)"; return false; }
