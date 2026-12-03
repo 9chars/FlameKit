@@ -5270,3 +5270,7 @@ the game, each now read at start instead of fixed:
 - OPEN: "loot left in the bodies, the bodies aren't clearing": 0 "pile removed" lines and no takes from bodies in the
   log since the restart; on 1313305 a body / pile may hold its loot only once opened (HANDOFF 0.15.393: "empty until
   opened"). Not looked into yet.
+- 2026-12-03 02:13 (owner "looks like its working"): rarity checks 1 s after the put read rarity 4 for gear (gem 4/55,
+  rings 4/5-30, armour 4/45, Fishing hammer 4/55); only some cosmetics read 0 after 3 s (Supporter Ranger helmet,
+  TwitchDrop legs: no legendary form) and are swapped, as designed. Takes from bodies run ("items: take ... from
+  40841 ...: done"). Server up 22:32 -> 02:13 without a fault (idle minutes "SLOW" = no player, waiting).
