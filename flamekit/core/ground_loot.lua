@@ -57,6 +57,12 @@ end
 function ground.pickup_of(world, id)
   local ok, d = pcall(world.get, world, "DynamicRuntimePickupItem", id)
   local p = ok and d and d.data
+  if p and (tonumber(p.itemId) or 0) == 0 then p = nil end
+  if not p then  -- (18:34 live: chopped wood was not taken) the template's own item (a drop the game made from its template)
+    local okt, td = pcall(world.template, world, "RuntimePickupItem", id)
+    p = okt and td and td.data or nil
+    if p and (tonumber(p.itemId) or 0) == 0 then p = nil end
+  end
   if not p then  -- an older game: PickupItem holds the item itself
     local okp, q = pcall(world.get, world, "PickupItem", id)
     if okp and q and pcall(function() return q.itemId end) then p = q end
