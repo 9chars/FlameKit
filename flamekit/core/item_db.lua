@@ -341,6 +341,17 @@ db.GEAR = {
       "Weapon_TX_2H_Hammer_HollowHall",
       "Weapon_TX_2H_Staff_FogNest",
       "Weapon_TX_2H_Staff_HollowHall",
+      -- (owner 2026-12-02 21:21 "add the new rewards": new in game build 1313305, tools/gamedata/item_names_1313305.txt)
+      "Weapon_TX_1H_Axe_Fishing",
+      "Weapon_TX_1H_Mace_Fishing",
+      "Weapon_TX_1H_Sword_Fishing",
+      "Weapon_TX_1H_Wand_Fishing_Ice",
+      "Weapon_TX_2H_Bow_Fishing",
+      "Weapon_TX_2H_Daggers_DPS_Fishing",
+      "Weapon_TX_2H_GreatAxe_Fishing",
+      "Weapon_TX_2H_GreatSword_Fishing",
+      "Weapon_TX_2H_Hammer_Fishing",
+      "Weapon_TX_2H_Staff_Fishing",
     },
   },
   armor = {
@@ -988,6 +999,8 @@ db.GEAR = {
       -- (0.15.374, owner 2026-11-20 20:36 "yes, add them": found with the full item list, tools/gamedata/item_names_1287369.txt)
       "Ward_T7",
       "Ward_T7_Loot",
+      -- (owner 2026-12-02 21:21 "add the new rewards": new in game build 1313305, tools/gamedata/item_names_1313305.txt)
+      "Shield_TX_Fishing",
     },
   },
   ring = {
@@ -1292,6 +1305,20 @@ db.COSMETICS = {
   "Vanity_TX_skeleton_armor_purple_Gloves",
   "Vanity_TX_skeleton_armor_purple_Helmet",
   "Vanity_TX_skeleton_armor_purple_Legs",
+  -- (owner 2026-12-02 21:21 "add the new rewards": new in game build 1313305, tools/gamedata/item_names_1313305.txt)
+  "Vanity_TX_WinterSeason01_Cozy_Sweater_FaeDeer",
+  "Vanity_Tx_DLC_Cozy_Christmas_Helmet_BobbleHat",
+  "Vanity_Tx_DLC_Cozy_Christmas_Sweater_Vukah",
+  "Vanity_Tx_DLC_Cozy_Female_Boots",
+  "Vanity_Tx_DLC_Cozy_Female_Chest",
+  "Vanity_Tx_DLC_Cozy_Female_Gloves",
+  "Vanity_Tx_DLC_Cozy_Female_Helmet",
+  "Vanity_Tx_DLC_Cozy_Female_Legs",
+  "Vanity_Tx_DLC_Cozy_Male_Boots",
+  "Vanity_Tx_DLC_Cozy_Male_Chest",
+  "Vanity_Tx_DLC_Cozy_Male_Gloves",
+  "Vanity_Tx_DLC_Cozy_Male_Helmet",
+  "Vanity_Tx_DLC_Cozy_Male_Legs",
 }
 
 -- The gear tier for a monster level (the game's item tiers and the levels they cover; the game also caps an item's

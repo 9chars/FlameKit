@@ -5195,3 +5195,8 @@ the game, each now read at start instead of fixed:
   epic: Axe, Mace, Sword, GreatAxe, Hammer; Wand rarity 1), Shield_TX_Fishing, Ring_TX_Fishing / Ring_TX_HollowHall
   (rarity 1), T5_Gem_GemOfNecromancy (rarity 2), 15 cosmetics (Cozy DLC set, BobbleHat, Vukah / FaeDeer sweaters),
   2 enemy maces (Scavenger). Asked the owner which to add.
+- 21:30 (owner 21:21 "add the new rewards"): core/item_db.lua: weapon [7] + 10 Fishing weapons, armor [7] +
+  Shield_TX_Fishing, COSMETICS + 13 (Cozy DLC set, BobbleHat, Vukah / FaeDeer sweaters). NOT added: Ring_TX_Fishing /
+  Ring_TX_HollowHall (rarity 1) and T5_Gem_GemOfNecromancy (rarity 2): rings and gems keep their type's rarity
+  (0.15.168, owner: no uncommon rings / gems), so only legendary-by-type ones drop; the 2 Scavenger enemy maces.
+  tools/gamedata/item_names_1313305.txt = the full list. Installed on server and game (md5 0d752b98...): next restart.
