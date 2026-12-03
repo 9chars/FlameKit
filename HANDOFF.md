@@ -5648,3 +5648,18 @@ the game, each now read at start instead of fixed:
 - Building-category cluster (callers of 0x140eafca0, item type -> equipment slot): 16 functions; lists of 64 there:
   0x140415110 (kInvCommit) a stack list of 12-byte entries at rbp+0x70 (type 0x14041e250), 0x1402bb320 type
   0x1402b5a80 (76-byte entries). NOT yet known what they hold.
+- 14:32 owner "yes" to a LIST TEST BUILD (his game only). Done 14:43:
+  - 0.15.580 on Development + local server (Lua reloaded 14:40:20): features/list_test.lua `/flamekit.listtest [n]`
+    (admins) puts n of every building block and ground material (160 game from item_names_1313305.txt + 24 FlameKit)
+    into loot chests beside the player (core/loot_chest.lua; it now also ticks loot_chest every server step).
+    Native: list_test.cpp + list_test_config.h (FK_LIST_TEST 0 in every release; the release DLL d6066e14 has no test
+    code) + list_test_table.inc (933 grow functions: rva, kind, room, first 16 bytes; tools/re/list_audit). Commit 19d4c0f.
+  - The TEST DLL (FK_LIST_TEST 1, md5 927194966783ddfb85b35afd954bccdd, work folder claude_staging\flamekit_native.dll.listtest)
+    is in the owner's game folder as flamekit_native.dll; the release 580 DLL beside it as .old (also
+    claude_staging\flamekit_native.dll.rel580). The work folder's out\ holds the release DLL again and list_test_config.h
+    is back to 0 (md5 835ad515...). It hooks the 933 grow functions (when a list would stop the game: list_test.txt next
+    to the DLL gets room, count, FlameKit ids in it, the calling code; the list gets the test's own allocator, which
+    ignores frees of buffers it did not make) and the game's message function 0x1408bb940 (the other full-list stops:
+    message, numbers, calling code, then the game still stops). Startup line in FlameKit's log: "LIST TEST BUILD: ...".
+  - AFTER THE TEST: put the release DLL back in the owner's game (or the next release replaces it), then fix only the
+    lists list_test.txt names that FlameKit's real counts can fill (game count < room <= game + FlameKit).
