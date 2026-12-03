@@ -27,6 +27,18 @@ bool available();
 // A rule's id (> 0), or 0 when the hook is not there.
 uint32_t add(const Rule& r);
 bool remove(uint32_t id);
+// (2026-12-02 20:55) FlameKit Native's own checks before a hit lands (EMF's on_hit_before, off on 1313305): raid
+// protection and the raid monsters' "spare" (build_anywhere.cpp). Each is asked once per entity hit, before the rules,
+// on the thread that applies hits; true cancels it. At most 4; install() is called by add_before when needed.
+struct HitInfo {
+    uint32_t attacker = 0, source = 0;  // rootSourceId (the shooter of an arrow), sourceId
+    uint32_t target = 0, part = 0;      // rootTargetId, targetId (the part hit)
+    uint32_t flags = 0;                 // keen::ecs::HitEventFlags
+    bool healing = false;
+    int32_t health_change = 0;          // negative for damage
+};
+using BeforeFn = bool (*)(const HitInfo& h);
+bool add_before(BeforeFn fn);
 // Whether damage of `kinds` beyond hits (fall, shroud, cold, drowning) can be ruled (FlameKit's hooks on those programs).
 bool env_available();
 // Hooks the game's fall / shroud / cold / drowning programs (once; after fkattrs::install: the give-back is the game's

@@ -86,6 +86,7 @@
 #include <tuple>
 #include <vector>
 
+#include "core_hits.hpp"
 #include "fk_sig.hpp"
 #include "fk_switch.hpp"
 
@@ -1254,7 +1255,7 @@ void read_spare() {  // every 15 server steps, with read_raid_protect
         }
         g_spare_any = count > 0;
         EMF_LOG(kMod, "spare: %zu raid monster(s) listed: their hits on animals, pets and villagers are cancelled, on monsters and players they land%s", count,
-                g_protect_hook ? "" : " (NOT in force: EMF's on_hit_before is not available here)");
+                g_protect_hook ? "" : " (NOT in force: no hook before hits here)");
     }
     static uint32_t steps = 0;
     if (++steps % 60 == 0) {  // every 15 s
@@ -1297,6 +1298,36 @@ void protect_hit(EmfWorld* w, EmfHit* hit, void*) {
     g_protect_last_attacker.store(hit->attacker, std::memory_order_relaxed);
 }
 
+// (2026-12-02 20:55) FlameKit's own hook before hits (core_hits.cpp): on game build 1313305 EMF's on_hit_before is off
+// ("the ApplyHitToEntity signature is not usable"), so raid protection and the raid monsters' "spare" did nothing since
+// the update (the log: "NOT in force"). The same checks (protect_hit) run on FlameKit's hook: the hit as EMF gave it,
+// with the target's faction from its Faction (the entity's, else its template's), as EMF's target_faction.
+uint8_t faction_of(EmfWorld* w, uint32_t id) {
+    auto* a = emf::api();
+    uint64_t size = 0;
+    const void* f = a->get_component(w, gen::ecs::Faction::kHash, id, &size);
+    if (!f && a->get_template_component) f = a->get_template_component(w, gen::ecs::Faction::kHash, id, &size);
+    return f ? *static_cast<const uint8_t*>(f) : 0;
+}
+bool protect_before(const fkhits::HitInfo& h) {
+    if (!g_spare_any.load(std::memory_order_relaxed) && !g_protect_objects.load(std::memory_order_relaxed)) return false;
+    auto* a = emf::api();
+    EmfWorld* w = a && a->server_world ? a->server_world() : nullptr;
+    if (!w) return false;
+    EmfHit hit{};
+    hit.size = sizeof hit;
+    hit.attacker = h.attacker;
+    hit.source = h.source;
+    hit.target = h.target;
+    hit.part = h.part ? h.part : h.target;
+    hit.amount = -h.health_change;
+    hit.flags = h.flags;
+    hit.kind = EMF_HIT_KIND_HIT;
+    hit.target_faction = faction_of(w, h.target);
+    protect_hit(w, &hit, nullptr);
+    return hit.cancel != 0;
+}
+
 void read_raid_protect() {  // every 15 server steps
     bool on = false;
     if (FILE* f = _wfopen(lua_file(L"raid_protect_server.txt").c_str(), L"r")) {
@@ -1307,7 +1338,7 @@ void read_raid_protect() {  // every 15 server steps
     if (on != g_protect_objects.load()) {
         g_protect_objects = on;
         EMF_LOG(kMod, "raid protection: players' hits on placed objects (anything without a faction) and on pets and animals (tame or farm animals) are %s%s", on ? "cancelled now" : "allowed again",
-                g_protect_hook ? "" : " (NOT in force: EMF's on_hit_before is not available here)");
+                g_protect_hook ? "" : " (NOT in force: no hook before hits here)");
     }
     static uint32_t steps = 0;
     if (++steps % 60 == 0) {  // every 15 s
@@ -2022,8 +2053,19 @@ bool fk_build_anywhere_load(bool dedicated) {
     EMF_LOG(kMod, "free build: FlameKit's zones are added %s", g_clear_path.load() ? "right after the game empties its zone list (no altar needed)"
                                                                                   : "with the first altar of each rebuild (the old way: an altar is needed)");
     write_way();  // (0.15.461)
-    g_protect_hook = !fksw::off("ba.protect") && emf::api()->on_hit_before && emf::api()->on_hit_before(protect_hit, nullptr);  // (0.15.486)
-    EMF_LOG(kMod, "raid protection: placed objects hook %s", g_protect_hook ? "on" : "NOT on (EMF's on_hit_before is not available)");
+    // (0.15.486) EMF's on_hit_before; (2026-12-02) FlameKit's own hook first (EMF's is off on game build 1313305)
+    const char* protect_by = "";
+    if (!fksw::off("ba.protect")) {
+        if (fkhits::add_before(&protect_before)) {
+            g_protect_hook = true;
+            protect_by = " (FlameKit's own hook before hits)";
+        } else if (emf::api()->on_hit_before && emf::api()->on_hit_before(protect_hit, nullptr)) {
+            g_protect_hook = true;
+            protect_by = " (EMF's on_hit_before)";
+        }
+    }
+    EMF_LOG(kMod, "raid protection and spare: hook before hits %s%s", g_protect_hook ? "on" : "NOT on (neither FlameKit's own nor EMF's on_hit_before is available)",
+            protect_by);
     if (!fksw::off("ba.tick")) emf::on_tick([](emf::World w) {  // the lists of players and the factor, every 15 steps of each world
         g_steps.fetch_add(1);  // the player boxes: once per step
         static uint32_t steps_server = 0, steps_client = 0;

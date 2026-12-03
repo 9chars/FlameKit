@@ -107,6 +107,9 @@ thread_local std::vector<Rule> t_rules;
 
 std::atomic<int> g_seen{0};
 
+BeforeFn g_before[4] = {};  // FlameKit Native's own checks (add_before)
+std::atomic<int> g_before_n{0};
+
 void detour(void* a, void* b, void* c, void* hit) {
     auto* h = static_cast<uint8_t*>(hit);
     if (!h || !g_ok.load(std::memory_order_relaxed)) return g_original(a, b, c, hit);
@@ -124,7 +127,8 @@ void detour(void* a, void* b, void* c, void* hit) {
         for (const auto& r : g_rules) t_rules.push_back(r.second);
         t_gen = gen;
     }
-    if (t_rules.empty()) return g_original(a, b, c, hit);
+    const int natives = g_before_n.load(std::memory_order_acquire);
+    if (t_rules.empty() && !natives) return g_original(a, b, c, hit);
     int64_t stamp;
     std::memcpy(&stamp, h + O.stamp, 8);
     const uint32_t impact = static_cast<uint32_t>(rd32(h, O.impact)), counter = *reinterpret_cast<const uint16_t*>(h + O.counter);
@@ -143,7 +147,19 @@ void detour(void* a, void* b, void* c, void* hit) {
     int64_t stamina = -static_cast<int64_t>(rd32(h, O.stamina));
     bool cancel = false, changed = false;
     int64_t keep = -1;
+    if (natives) {
+        HitInfo hi;
+        hi.attacker = attacker;
+        hi.source = source;
+        hi.target = root;
+        hi.part = part;
+        hi.flags = flags;
+        hi.healing = healing;
+        hi.health_change = rd32(h, O.health);
+        for (int i = 0; i < natives && !cancel; ++i) cancel = g_before[i] && g_before[i](hi);
+    }
     for (const Rule& r : t_rules) {
+        if (cancel) break;
         if (!(r.kinds & 1)) continue;  // fall, shroud, cold, drowning only: not an entity hit
         if (r.healing != healing) continue;
         if ((r.crit && !((flags >> 3) & 1)) || (r.backstab && !((flags >> 5) & 1)) || (r.weakspot && !((flags >> 6) & 1))) continue;
@@ -358,6 +374,16 @@ bool install() {
 }
 
 bool available() { return g_ok; }
+
+bool add_before(BeforeFn fn) {
+    if (!fn || !install()) return false;
+    std::lock_guard<std::mutex> l(g_mx);
+    const int n = g_before_n.load();
+    if (n >= 4) return false;
+    g_before[n] = fn;
+    g_before_n.store(n + 1, std::memory_order_release);
+    return true;
+}
 
 bool env_available() { return g_env_ok.load(); }
 

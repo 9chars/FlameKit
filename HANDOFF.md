@@ -5145,3 +5145,20 @@ the game, each now read at start instead of fixed:
   bytes ("was changed by the game"); a healthy entry's bytes are logged once a minute (up to 10, "check N") to compare.
   If icons still go missing and NO "was changed" line comes, the cause is elsewhere (content requests / renderer).
 - DLL 48eb43a41e5004ad8b5364fbe3e5e110 installed on game and server (old: .old_2043); not restarted yet.
+
+## 2026-12-02 21:01 RAID PROTECTION + SPARE ON FLAMEKIT'S OWN HIT HOOK (owner 20:52 "continue": the remaining things)
+- The server log said "spare: ... (NOT in force: EMF's on_hit_before is not available here)" and "raid protection:
+  placed objects hook NOT on": both spawn-node features (build_anywhere.cpp protect_hit / spare_hit) hung on EMF's
+  on_hit_before, which is off on 1313305 since the update.
+- core_hits: fkhits::add_before(fn) (at most 4; installs the hook if needed): native checks asked before the rules on
+  every entity hit (HitInfo: attacker, source, target, part, flags, healing, health_change); true cancels the hit.
+- build_anywhere: protect_before builds the EmfHit protect_hit expects (target_faction from the target's Faction, entity
+  else template) and runs the same code; registered with FlameKit's hook first, EMF's on_hit_before only as a fallback.
+  Start line now: "raid protection and spare: hook before hits on (FlameKit's own hook before hits)".
+- STILL NOT WORKING (needs new work, owner to decide): markers are not DRAWN on 1313305 ("markers: drawing off (the UI
+  scope hooks ...); marker_send works"): EMF's drawing is off, so spawn nodes' markers (sent fine now) show nothing.
+  FlameKit has no world-to-screen of its own yet. path_find: EMF off (see 20:36).
+- Companion Lua errors at a pet's spawn (pcall-caught, shown once by FlameKit's host; EMF's lua.dll never logged them):
+  the pet has no Health / DynamicEnemy01BehaviorState component, diagnostics read HealthRecharge.dataStorage (no fields
+  on 1313305) and RecoverHealthSetup (enemy01 namespace). Harmless; left.
+- DLL d28b6256d0c835e5ac286a1448daad03 installed (old: .old_2101); not restarted yet.
