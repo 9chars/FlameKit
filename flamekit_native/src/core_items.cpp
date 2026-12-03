@@ -94,6 +94,7 @@ struct Host {
     int items = -1, balancing = -1, setup_r = -1, setup_w = -1, inventory = -1, slotsel = -1, itemstate = -1, owner = -1, empty = -1, full = -1,
         pickup = -1;  // the PickupEvent writer (a host that sends PickupEvent)
     bool checked = false;  // its singletons were compared with the world's once
+    bool bad = false;      // (22:08) they were not: this host is left out (the others go on)
     std::atomic<uint64_t> runs{0}, views{0};
 };
 Host g_hosts[8];
@@ -304,6 +305,25 @@ void post(void* ctx, void* user) {
     }
     if (it == 0) return;  // no entity of this program this step: another host program, or later
     ++H.views;
+    auto q = [&](int off) { uint64_t v = 0; if (off >= 0) std::memcpy(&v, view + off, 8); return v; };
+    if (H.bad) return;
+    if (!H.checked) {  // the view's singletons must be the world's own (else the layout is not what was found)
+        // (2026-12-02 22:08: loot_pickup_item's view had them one slot off, and that turned put / take off for every host
+        // until a restart: the runes and the loot chests got nothing) a host whose view is not as found is left out
+        // alone, before it takes any request
+        H.checked = true;
+        EmfWorld* w = emf::api() && emf::api()->server_world ? emf::api()->server_world() : nullptr;
+        const uint64_t items = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "g38_items::ItemRegistry") : nullptr);
+        const uint64_t bal = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "BalancingRegistry") : nullptr);
+        const bool ok = items && q(H.items) == items && q(H.balancing) == bal;
+        EMF_LOG(kMod, "items: %s's view (%u bytes): ItemRegistry %llx (world %llx), BalancingRegistry %llx (world %llx): %s", H.prog.c_str(),
+                H.view_size, (unsigned long long)q(H.items), (unsigned long long)items, (unsigned long long)q(H.balancing),
+                (unsigned long long)bal, ok ? "as found, used" : "NOT as found: this host program is left out (the others go on)");
+        if (!ok) {
+            H.bad = true;
+            return;
+        }
+    }
     {
         // (2026-12-02 21:56, owner: still no pickup on screen: every put ran in swap_equipment_set_actions, item_state never
         // had a view) a put into a player waits up to kPickupWaitMs for a host that sends PickupEvent; the others take
@@ -328,22 +348,6 @@ void post(void* ctx, void* user) {
         g_queue.swap(keep);
         g_queued_at.swap(keep_at);
         if (todo.empty()) return;
-    }
-    auto q = [&](int off) { uint64_t v = 0; if (off >= 0) std::memcpy(&v, view + off, 8); return v; };
-    if (!H.checked) {  // the view's singletons must be the world's own (else the layout is not what was found)
-        H.checked = true;
-        EmfWorld* w = static_cast<EmfWorld*>(todo[0].world);
-        const uint64_t items = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "g38_items::ItemRegistry") : nullptr);
-        const uint64_t bal = reinterpret_cast<uint64_t>(w && emf::api()->singleton ? emf::api()->singleton(w, "BalancingRegistry") : nullptr);
-        EMF_LOG(kMod, "items: %s's view (%u bytes): ItemRegistry %llx (world %llx), BalancingRegistry %llx (world %llx)", H.prog.c_str(), H.view_size,
-                (unsigned long long)q(H.items), (unsigned long long)items, (unsigned long long)q(H.balancing), (unsigned long long)bal);
-        if (!items || q(H.items) != items || q(H.balancing) != bal) {
-            g_faulted = true;
-            EMF_LOG(kMod, "items: the view does NOT hold the world's registries where expected: FlameKit's put / take are off");
-            std::lock_guard<std::mutex> l(g_mx);
-            for (const Request& r : todo) g_done.push_back({r.world, r.token, 0});
-            return;
-        }
     }
     Setup s{};
     auto put = [&](int at, uint64_t v) { std::memcpy(s.b + at, &v, 8); };

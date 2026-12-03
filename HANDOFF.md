@@ -5246,3 +5246,9 @@ the game, each now read at start instead of fixed:
   three (g_hosts[8]); a put into a player waits up to kPickupWaitMs (600 ms) for a PickupEvent host, then any host
   takes it (never lost). "items: host programs: ... N runs, M with an entity" logged once a minute for 5 minutes.
   DLL 4275e11aae6677ec81d45ccf5aed44e4 installed (old .old_2212); next restart.
+- 22:08 BROKE IT (owner 22:06 "I didnt get any messages and none of the loot went into a chest"): the first host with an
+  entity was loot_pickup_item, its view held the registries one slot off ("view does NOT hold the world's registries"),
+  and that check set g_faulted: put / take OFF for every host until a restart (runes, loot chests, all puts). FIX: the
+  view check runs right after IterBegin, BEFORE the host takes any request; a host whose view is not as found is left
+  out alone (H.bad), the others go on ("...: as found, used" / "NOT as found: this host program is left out").
+  DLL 8d426809ad1326049b60083b37ab8547 installed (old .old_2217); needs a restart.
