@@ -35,6 +35,7 @@ local spots = require("core.loot_spots")
 local news = require("core.loot_news")      -- (0.15.547) loose drops, the moment the game makes them
 local ground = require("core.ground_loot")  -- (0.15.547) FlameKit's own loot marks: never removed
 
+M.WINTER_CHANCE = 4  -- (2026-12-02) a Christmas decoration with one kill in 4 in the season (see M.give)
 M.KINDS = { "cosmetic", "weapon", "armor", "ring", "gem" }  -- (0.15.162, owner: "we want cosmetics too")
 local PICK_TRIES = 5
 local not_legendary = {}  -- debug names that came out of the chest below legendary (0.15.168)
@@ -110,8 +111,18 @@ function M.give(world, x, y, z, killer, level, boss)
     if name and not not_legendary[name] then break end
   end
   if name then give_legendary(world, key, x, y, z, name, level, PICK_TRIES) end
-  return string.format("%d runes and %d legendary runes to %s, %s %s level %d legendary to the chest", runes, lrunes,
-    killer and ("player entity " .. tostring(killer) .. "'s bag") or "the chest (no killer known)", tostring(kind), tostring(name), level)
+  -- (owner 2026-12-02 21:51 "you tell me": the Christmas decorations) from December 1 to January 6, one kill in
+  -- WINTER_CHANCE also puts one Christmas decoration into the chest, besides the legendary item (decorations have no
+  -- rarity: they are not the legendary pick); a boss always gives one
+  local extra = ""
+  local d = os.date("*t")
+  if (d.month == 12 or (d.month == 1 and d.day <= 6)) and #item_db.WINTER_DECOR > 0 and (boss or math.random(M.WINTER_CHANCE) == 1) then
+    local deco = item_db.WINTER_DECOR[math.random(#item_db.WINTER_DECOR)]
+    loot_chest.put(world, key, x, y, z, deco, 1, 0, 0)
+    extra = ", Christmas decoration " .. deco .. " to the chest"
+  end
+  return string.format("%d runes and %d legendary runes to %s, %s %s level %d legendary to the chest%s", runes, lrunes,
+    killer and ("player entity " .. tostring(killer) .. "'s bag") or "the chest (no killer known)", tostring(kind), tostring(name), level, extra)
 end
 
 function M.clear_game_loot(world, id, x, z, y)
