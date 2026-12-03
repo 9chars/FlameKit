@@ -5694,3 +5694,8 @@ the game, each now read at start instead of fixed:
   needed for this fix (client-only); its server Lua is older than 0.15.580 (list_test.lua not there).
 - OPEN: the rest of the list audit (static: 473 sites in the risky sizes, tools/re/list_audit; the test found no
   list that would stop the game besides the known ones). The test DLL code (list_test.cpp, off) is kept for it.
+- 16:15-16:23 list test round 2 (test DLL fd756863 = 0.15.581 + list_test, table of 939: all proven grow functions minus
+  FlameKit's 7): workbench (FlameKit tab, crafting), other stations, build tool, chests, sorting: nothing would have
+  stopped the game; refusals only the known game limits plus one new benign one: 0x1402bb320 at 0x1402c0785 collects
+  entries older than 1 s (rsi+0x14f78, 76-byte values) into a stack list of 64 per pass (stops at 64, rest next pass;
+  time-based, no items). 16:30 owner's game back on the release 0.15.581 (install check clean; put/take etc. ON).
