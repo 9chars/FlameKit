@@ -5598,3 +5598,30 @@ the game, each now read at start instead of fixed:
 - 13:51 owner: the Windows 11 player "said it looks good now" (0.15.578): icons and FlameKit's blocks right on Windows 11.
   CONFIRMED FIX: FlameKit's read + pop in each IoRing queue's API table. His log was not sent (the "IoRing:" lines are
   not yet seen in a real log); ask for one at the next chance to record which hooks found the queues.
+
+## 2026-12-03 14:08 THE WINDOWS 11 TESTER'S CRASH CRAFTING THE AMETHYST BLOCK -> 0.15.579 (Development)
+- Owner 13:59 "he tried to make the Amethyst Block and he crashed again, but its rendering graphics correctly now",
+  14:04 "it crashed when he tried to make it from the work bench", 14:05 "it does not crash on mine". Not Windows 11
+  related: his list was full, the owner's is not.
+- His enshrouded.log: "[X 00:03:17,268] No allocator set in BaseDynamicArray", 7 s after "opened NPC Crafting Menu".
+  (The "[session] ... Drop received message! Out of Memory" lines at 00:01:13-00:01:19 are during loading, before
+  isReadyForRendering; the game played on for 2 minutes after them. The FlameKit "process: memory" climb 2.6 -> 9 GB
+  is the working set filling while private memory stays ~12 GB = the map loading, not a leak.)
+- His crash dump (fce238c3-enshrouded.dmp, thread 17680 = the game's main thread): access violation at enshrouded.exe
+  +0x3042bf = the game's deliberate crash after that message, in the grow function 0x140304120 (build 1313305): list
+  rdi=0x3004eefb218 {data, count 64, capacity 64, grow 0x1402fbf50 (a wrapper that tail-jumps into 0x140304120),
+  allocator 0, 64 x 4-byte entries inline at +0x28}, asked for 128 (rsi). Caller 0x140412340: per building tool
+  category (item types 17/18/19, lists at owner +0x250 / +0 / +0x128) the materials last picked or made: the id is
+  taken out and put in front, the list never gets shorter. His held 64 ids; crafting a 65th kind crashed (picking a
+  65th kind in the build tool would too; the earlier "Jade Marble crashed when selected" was probably this as well).
+- The game's "No allocator set" message is referenced ~1045 times (one per list grow function copy). Same template
+  (push rsi/rdi/r14|r15, sub rsp,30h, mov r1x,[rcx+10h]; allocator +0x20, inline +0x28): 24-byte x 64 = 7 functions
+  (all 7 already hooked: kGrow24x64), 4-byte x 64 = 6 functions (0x14015f390, 0x14015fe90, 0x140304120, 0x14032e170,
+  0x14044c780, 0x140fde9f0). tools: /tmp/re/grows4.py (lost with the container; it classifies by entry size/inline).
+- FIX 0.15.579: kGrow4x64 (212 bytes, 6 matches, all 16-aligned) is hooked by hook_grow_functions with the same
+  grow_detour (capacity > 64 -> FlameKit's allocator, then the game's own grow). kGrowMax 16 -> 24. Log line: "hooks
+  (this game): 13 grow functions of 64-entry lists (materials on hand, materials last picked or made)" (13 expected).
+  Build OK + all tests (helper build 14:06, DLL md5 af6d5ff6552d9effa654b56c225cc690), install check clean, signed
+  (check_sig good), commit 2bb9741. Lua part (changes.txt, mod.json) on the local server + work folder. The local
+  server DLL is still 0.15.575 (needs a restart, ask). NOT on Stable: the tester is on Stable (channel players), so he
+  gets it only after the owner says "stable".
