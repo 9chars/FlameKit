@@ -5216,3 +5216,12 @@ the game, each now read at start instead of fixed:
   around the player with every component FlameKit knows (npc_fields) and the entities within 1.5 m (offset +
   components), to find what tells a left loot chest from a built one. Installed (loot_chest 529e8462..., experimental
   1c7b0cad...); needs a restart.
+- 21:36 the GAME crashed at start (VK_ERROR_DEVICE_LOST 12 s in, loading; AMD): the 13th such GPU crash in crash_dumps
+  since 11-11 (before FlameKit's textures existed); none of tonight's code had run yet. Owner restarted it himself.
+- 21:39 "leftchests near 1 40" at the owner's base (near_2139.txt in Claude outputs\sp1): 91 containers, 82 alike =
+  InventorySetup, RandomLootSlotCount, ScaleComponent, no DynamicInventoryCraftingStock, no UsedItem, <= 40 stacks
+  (40-slot loot chests), mostly on the ground (y 895-896) where the raids were; 9 = the owner's own (crafting stock,
+  UsedItem, 72 stacks). New rule (M.is_left): container + ScaleComponent, without DynamicInventoryCraftingStock,
+  UsedItem, DoNotSave, CustomPlayerString (this run's spawns, a companion's chest), Health, Faction, PlayerState, and
+  not one of this run's loot chests. "flamekit.leftchests list|clear [<player> <m>]". Installed (loot_chest da642708...,
+  experimental 4628b744...); needs a restart; then list 1 40 (expect about 82), then clear 1 40.

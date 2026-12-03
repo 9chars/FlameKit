@@ -271,64 +271,45 @@ function M.tick(world, bag)
 end
 
 -- (2026-12-02, owner 21:23 "anyways to clear these out?") The loot chests earlier server runs left (kept by the world's
--- save on 1313305, see spawn_chest). Without M.CHEST's template id to go by, a left chest is told by what FlameKit gave
--- it: a container (InventorySetup; no Health, Faction or PlayerState) with its glow - another entity, no container,
--- 0.5 m straight above its spot (within 0.15 m) - that is none of this run's loot chests. A chest a player built has no
--- entity there. clear = false: only listed in emf_core.log (each with its stacks, glow, DoNotSave and a few components,
--- to check the rule); true: removed, with its glow and what is in it. Returns found, removed, and the lines.
+-- save on 1313305, see spawn_chest).
 local function comp(world, name, id)
   local ok, v = pcall(world.get, world, name, id)
   return ok and v ~= nil
 end
-function M.leftovers(world, clear, bag)
+-- (21:31: a rule by the glow 0.5 m above found none: the save kept no glows. 21:39 "near 1 40" at the owner's base,
+-- 91 containers: 82 alike - InventorySetup, RandomLootSlotCount, ScaleComponent, NO DynamicInventoryCraftingStock and
+-- NO UsedItem, at most 40 stacks, on the ground where the raids were - and 9 with DynamicInventoryCraftingStock and
+-- UsedItem: the owner's own chests, 72 stacks; a chest built in a base feeds its crafting, a spawned one does not.) A
+-- left loot chest: a container (InventorySetup; no Health, Faction or PlayerState) with ScaleComponent, without
+-- DynamicInventoryCraftingStock and UsedItem, that is none of this run's loot chests. `around`, `r`: only within r m
+-- of that entity (nil: every loaded one). clear = false: listed only; true: removed with what is in it.
+function M.is_left(world, id)
+  return not chests[id] and comp(world, "InventorySetup", id) and comp(world, "ScaleComponent", id)
+    and not comp(world, "DynamicInventoryCraftingStock", id) and not comp(world, "UsedItem", id)
+    and not comp(world, "DoNotSave", id) and not comp(world, "CustomPlayerString", id)  -- this run's spawns (a companion's chest)
+    and not comp(world, "Health", id) and not comp(world, "Faction", id) and not comp(world, "PlayerState", id)
+end
+function M.leftovers(world, clear, bag, around, r)
   if not loaded then pcall(load, world) end
-  local ents = world:entities()
-  local mine = {}
-  for id, c in pairs(chests) do mine[id] = true if c.fx then mine[c.fx] = true end end
-  -- every entity's place, by a coarse cell (1 m), to find what stands 0.5 m above a container
-  local cells, pos = {}, {}
-  for _, id in ipairs(ents) do
-    local okp, x, y, z = pcall(world.position, world, id)
-    if okp and x then
-      pos[id] = { x, y, z }
-      local k = math.floor(x) .. ":" .. math.floor(z)
-      local list = cells[k]
-      if not list then list = {} cells[k] = list end
-      list[#list + 1] = id
-    end
+  local ax, az
+  if around then
+    local x, _, z = world:position(around)
+    if not x then return 0, 0, { "no position for entity " .. tostring(around) } end
+    ax, az = x, z
   end
   local found, removed, lines = 0, 0, {}
-  for _, id in ipairs(ents) do
-    local p = pos[id]
-    if p and not mine[id] and comp(world, "InventorySetup", id) and not comp(world, "Health", id) and not comp(world, "Faction", id)
-      and not comp(world, "PlayerState", id) then
-      local glow
-      for dx = -1, 1 do
-        for dz = -1, 1 do
-          for _, o in ipairs(cells[(math.floor(p[1]) + dx) .. ":" .. (math.floor(p[3]) + dz)] or {}) do
-            local q = pos[o]
-            if o ~= id and not glow and math.abs(q[1] - p[1]) < 0.15 and math.abs(q[3] - p[3]) < 0.15 and math.abs(q[2] - p[2] - 0.5) < 0.15
-              and not comp(world, "InventorySetup", o) then glow = o end
-          end
-        end
+  for _, id in ipairs(world:entities()) do
+    local okp, x, y, z = pcall(world.position, world, id)
+    if okp and x and (not ax or (x - ax) ^ 2 + (z - az) ^ 2 <= r * r) and M.is_left(world, id) then
+      found = found + 1
+      local stacks = bag and #bag.entity_stacks(world, id) or -1
+      local done = ""
+      if clear then
+        local okd = pcall(emf.destroy, world, id)
+        removed = removed + (okd and 1 or 0)
+        done = okd and ": removed" or ": could NOT be removed"
       end
-      if glow then
-        found = found + 1
-        local stacks = bag and #bag.entity_stacks(world, id) or -1
-        local parts = {}
-        for _, c in ipairs({ "DoNotSave", "OwnerRelationship", "SpawnTime", "Destructible", "DismantleOverride", "CustomPlayerString" }) do
-          if comp(world, c, id) then parts[#parts + 1] = c end
-        end
-        local done = ""
-        if clear then
-          local okd = pcall(emf.destroy, world, id)
-          pcall(emf.destroy, world, glow)
-          removed = removed + (okd and 1 or 0)
-          done = okd and ": removed" or ": could NOT be removed"
-        end
-        lines[#lines + 1] = string.format("left chest %s at %.1f %.1f %.1f (glow %s), %d stack(s), %s%s", tostring(id), p[1], p[2], p[3],
-          tostring(glow), stacks, #parts > 0 and table.concat(parts, " ") or "no DoNotSave / owner / spawn time", done)
-      end
+      lines[#lines + 1] = string.format("left chest %s at %.1f %.1f %.1f, %d stack(s)%s", tostring(id), x, y, z, stacks, done)
     end
   end
   return found, removed, lines
