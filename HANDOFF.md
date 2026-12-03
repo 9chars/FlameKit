@@ -5595,3 +5595,6 @@ the game, each now read at start instead of fixed:
   his enshrouded.log names the backend ("[os] Using ... API for async io queue").
 - 13:46 owner "push it to stable": dist = 0.15.578, check_sig good, commit e012a3e. Waiting: the Windows 11 player
   (two restarts; then his FlameKit log, and enshrouded.log if it still fails).
+- 13:51 owner: the Windows 11 player "said it looks good now" (0.15.578): icons and FlameKit's blocks right on Windows 11.
+  CONFIRMED FIX: FlameKit's read + pop in each IoRing queue's API table. His log was not sent (the "IoRing:" lines are
+  not yet seen in a real log); ask for one at the next chance to record which hooks found the queues.
