@@ -5133,3 +5133,15 @@ the game, each now read at start instead of fixed:
   enemy_order with damage is refused by EMF (spawn_nodes gives no damage).
 - Tests: lua_host_test 189/189 (container g++ and PC MSVC 20:35). DLL d45cd0d5603810870a82a0d8d066ea4e installed on game and
   server (old one kept as flamekit_native.dll.old_2036) with spawn_nodes.lua; NOT RESTARTED YET (soak test running).
+
+## 2026-12-02 20:44 ICONS MISSING (owner 20:37 action bar + build tool: Amethyst, Ice and the other new blocks; 20:40 "the shape types in the build menu are missing as well")
+- Not a change of today (the window picture code only reads block_icons.h). It is the OPEN intermittent icon miss.
+- The 20:18 game log was useless after 20:28: custom_blocks' say() kept at most 400 different lines FOR EVERYTHING and
+  the run hit exactly 400 at 20:28:20. Now info lines up to 1500, warnings always (each once).
+- Reads were fine while logged (Amethyst 20:18:58, Ice 20:26:07, another 20:28:20 from FlameKit's virtual places).
+- Fix + diagnostic (custom_blocks.cpp verify_icons, from ensure_all_icons on the UI texture lookups, every 250 ms): each of
+  FlameKit's UI texture entries (and its alias under the item's GUID) is checked; when its data (+0x30 our 56-byte icon
+  record, +0x38 size 56) is no longer ours it is given back and the first 8 are logged as a WARNING with the entry's 80
+  bytes ("was changed by the game"); a healthy entry's bytes are logged once a minute (up to 10, "check N") to compare.
+  If icons still go missing and NO "was changed" line comes, the cause is elsewhere (content requests / renderer).
+- DLL 48eb43a41e5004ad8b5364fbe3e5e110 installed on game and server (old: .old_2043); not restarted yet.

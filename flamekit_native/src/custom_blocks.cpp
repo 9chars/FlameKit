@@ -397,7 +397,10 @@ void say(fklog::Level level, const char* fmt, A... a) {
     snprintf(buf, sizeof buf, fmt, a...);
     {
         std::lock_guard<std::mutex> l(g_said_mx);
-        if (!g_said.insert(buf).second || g_said.size() > 400) return;
+        // (2026-12-02 20:40) the cap was 400 lines for everything: on a long game run the icon and texture lines after
+        // it were lost (the 20:18 run hit it at 20:28). Now info up to 1500 different lines, warnings always (once each).
+        if (!g_said.insert(buf).second) return;
+        if (level > fklog::kWarn && g_said.size() > 1500) return;
     }
     EMF_LOG(kMod, "%s", buf);
     FK_LOG(level, "blocks: %s", buf);
@@ -4012,6 +4015,7 @@ FindSlotFn g_find_slot = nullptr;
 NewEntryFn g_new_entry = nullptr;
 void* g_icons_mgr = nullptr;
 bool g_icon_in[kDonorCount] = {};
+uint32_t g_icon_entry[kDonorCount] = {}, g_icon_alias[kDonorCount] = {};  // their entries in the list (alias ~0u: none)
 std::mutex g_icon_mx;
 bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
     std::lock_guard<std::mutex> l(g_icon_mx);
@@ -4057,6 +4061,8 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
     // (owner 2026-11-30 20:43 "the icons for the bag item tiles are all missing for the FlameKit materials") a block's
     // icon also under the block item's own GUID: a lookup that does not come through tex_detour finds it too
     const bool aliased = bi < kBlockCount && put(kBlocks[bi].g, &alias);
+    g_icon_entry[bi] = entry;
+    g_icon_alias[bi] = aliased ? alias : ~0u;
     g_icon_in[bi] = true;
     if (aliased)
         say(fklog::kInfo, "icon: %s's own icon is in the game's UI texture list (entries %u, %u under the item's GUID)", donor_name(bi), entry, alias);
@@ -4071,11 +4077,59 @@ bool ensure_icon_entry(void* mgr, int bi, const uint8_t* key32) {
 // keys are in (+0x36c0), for each list (manager) the game makes.
 // If the game makes its entries anew (their array at +0x3538 changes: the list was emptied or moved), they go in again.
 std::atomic<void*> g_all_icons_mgr{nullptr}, g_all_icons_entries{nullptr};
+// (owner 2026-12-02 20:37 "the Amethyst Block tile icon is missing in the action bar. Ice block and the other new ones
+// are missing as well. missing in the build tool as well"; the OPEN intermittent icon miss since 11-30) An icon's entry
+// was given FlameKit's icon record once (+0x30, ensure_icon_entry) and never looked at again. If the game later empties
+// an entry's data (when it lets a UI texture go), it resolves the entry by its GUID, which only FlameKit knows: the tile
+// stays empty for the rest of the run. So every 250 ms (on the UI texture lookups) each of FlameKit's entries is checked
+// and given its record again; the first changes are logged with the entry's bytes (what the game did to it).
+std::atomic<uint64_t> g_icons_checked_at{0};
+std::atomic<int> g_icons_fixed{0};
+void verify_icons(uint8_t* m) {
+    const uint64_t now = GetTickCount64();
+    uint64_t was = g_icons_checked_at.load(std::memory_order_relaxed);
+    if (now - was < 250 || !g_icons_checked_at.compare_exchange_strong(was, now)) return;
+    std::lock_guard<std::mutex> l(g_icon_mx);
+    if (m != g_icons_mgr) return;
+    uint8_t* const ents = *reinterpret_cast<uint8_t**>(m + E.ui_icon_entries);
+    if (!ents || ents != g_all_icons_entries.load()) return;  // (made anew or moved: ensure_all_icons puts them in again)
+    for (int bi = 0; bi < kDonorCount; ++bi) {
+        if (!g_icon_in[bi]) continue;
+        for (int which = 0; which < 2; ++which) {
+            const uint32_t idx = which ? g_icon_alias[bi] : g_icon_entry[bi];
+            if (idx == ~0u) continue;
+            uint8_t* e = ents + static_cast<size_t>(idx) * 80;
+            const bool same = *reinterpret_cast<const uint8_t* const*>(e + 0x30) == g_icon_res[bi] && *reinterpret_cast<uint32_t*>(e + 0x38) == 56;
+            static std::atomic<int> base{0};  // a healthy entry once a minute (up to 10), to compare with a changed one
+            static std::atomic<uint64_t> base_at{0};
+            if (same && which == 0 && bi < kBlockCount && kBlocks[bi].icon >= 0 && now - base_at.load() >= 60000 && base.load() < 10) {
+                base_at = now;
+                char hex[80 * 3 + 1];
+                for (int i = 0; i < 80; ++i) snprintf(hex + i * 3, 4, "%02x ", e[i]);
+                say(fklog::kInfo, "icon: check %d: %s's entry %u as the game holds it: %s", base.fetch_add(1) + 1, donor_name(bi), idx, hex);
+            }
+            if (same) continue;
+            const int n = g_icons_fixed.fetch_add(1);
+            if (n < 8) {
+                char hex[80 * 3 + 1];
+                for (int i = 0; i < 80; ++i) snprintf(hex + i * 3, 4, "%02x ", e[i]);
+                say(fklog::kWarn, "icon: %s's entry %u%s was changed by the game (fix %d): given FlameKit's icon again; it was: %s", donor_name(bi), idx,
+                    which ? " (under the item's GUID)" : "", n + 1, hex);
+            }
+            *reinterpret_cast<const uint8_t**>(e + 0x30) = g_icon_res[bi];
+            *reinterpret_cast<uint32_t*>(e + 0x38) = 56;
+            *reinterpret_cast<uint32_t*>(e + 0x3c) = 0;
+        }
+    }
+}
 void ensure_all_icons(void* mgr) {
     if (!mgr || !g_ok.load() || g_donor_state.load() != 1 || !g_find_slot || !g_new_entry || !E.icons) return;
     uint8_t* m = static_cast<uint8_t*>(mgr);
     void* const ents = *reinterpret_cast<void**>(m + E.ui_icon_entries);
-    if (g_all_icons_mgr.load() == mgr && g_all_icons_entries.load() == ents) return;
+    if (g_all_icons_mgr.load() == mgr && g_all_icons_entries.load() == ents) {
+        verify_icons(m);
+        return;
+    }
     if (*reinterpret_cast<uint8_t*>(m + E.ui_icons_state) != 1 || !ents) return;
     const bool again = g_all_icons_mgr.load() == mgr;
     g_all_icons_mgr.store(mgr);
