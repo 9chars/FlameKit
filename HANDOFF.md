@@ -5164,3 +5164,14 @@ the game, each now read at start instead of fixed:
   the pet has no Health / DynamicEnemy01BehaviorState component, diagnostics read HealthRecharge.dataStorage (no fields
   on 1313305) and RecoverHealthSetup (enemy01 namespace). Harmless; left.
 - DLL d28b6256d0c835e5ac286a1448daad03 installed (old: .old_2101); not restarted yet.
+
+## 2026-12-02 21:15 RAID TEST 21:10 (owner 21:12 "looks like it worked")
+- Raid protection LIVE on FlameKit's hook: "raid protection: 7 / 13 / 1 player hit(s) on placed objects cancelled".
+- EMF's enemy_order REFUSES every raid monster on 1313305: "it has no enemy AI to send (DynamicAggro, SelectedTargets)"
+  (both types grew/changed: DynamicAggro 2800 B, SelectedTargets 2184 B; EMF's check fails). So "0 with an order".
+  Needs FlameKit's own enemy order (write the pick + aggro slot + fight state each step) - not done yet.
+- core/threat.lua: on 1313305 AggroTarget has entityId, state, aggro (+ 3 aggroPools, currentTargetId), NO targetId and
+  NO faction: every threat write failed ("AggroTarget has no field targetId; table now [empty]"). Fixed: those two are
+  written only where they exist (pcall). Installed on server and game (md5 7b93309a...), takes effect at the next
+  restart. Check after it: "threat: ... table now [3: ...]" instead of [empty].
+- Reflection note: 1313305 has every ecs type twice, keen::ecs::X and keen::ds::ecs::X (same layouts).

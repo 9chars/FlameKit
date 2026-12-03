@@ -47,9 +47,11 @@ function M.alarm(world, monster, player, dist)
   end
   if not slot then return "full" end
   set_id(slot, "entityId", player)
-  set_id(slot, "targetId", player)
+  -- (2026-12-02, game build 1313305) AggroTarget has no targetId and no faction any more (entityId, state, aggro and
+  -- three aggro pools): those two are written only where the game still has them
+  pcall(set_id, slot, "targetId", player)
   if tonumber(tostring(slot.state)) ~= M.ALARMED then slot.state = M.ALARMED end
-  if tonumber(tostring(slot.faction)) ~= M.PLAYER_FACTION then slot.faction = M.PLAYER_FACTION end
+  pcall(function() if tonumber(tostring(slot.faction)) ~= M.PLAYER_FACTION then slot.faction = M.PLAYER_FACTION end end)
   if fresh then
     slot.aggro = M.start_aggro(dist)
   elseif slot.aggro < M.FLOOR then
@@ -95,7 +97,10 @@ function M.line(world, id)
   for i = 1, 6 do
     local t = ag.targets[i]
     local st = tonumber(tostring(t.state)) or -1
-    if st ~= 0 then parts[#parts + 1] = string.format("%d: %d e%s f%s a%.0f", i, st, tostring(eid(t.entityId)), tostring(t.faction), t.aggro or -1) end
+    if st ~= 0 then
+      local okf, f = pcall(function() return t.faction end)  -- (1313305: no faction)
+      parts[#parts + 1] = string.format("%d: %d e%s f%s a%.0f", i, st, tostring(eid(t.entityId)), okf and tostring(f) or "-", t.aggro or -1)
+    end
   end
   return #parts > 0 and table.concat(parts, "; ") or "empty"
 end
