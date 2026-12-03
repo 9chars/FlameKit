@@ -5462,3 +5462,25 @@ the game, each now read at start instead of fixed:
   NOT yet in the owner's game (install check before the release). emf.tell on 1313305 NOT yet tested (fkplayers warn).
 - 11:40 owner 11:39: the warning has no download link (no place for players to get FlameKit yet): "This server runs FlameKit.
   Without it, parts of bases on this map can look broken or missing and many features are not there."
+
+## 2026-12-03 12:10 RELEASE 0.15.574 TO DEVELOPMENT: JUNK DROP LOOP, MESSAGES TAB STOOD STILL (owner 11:55 "one of the items in my bag is flickering. It's Sulfer"; 12:00 "the loot window no longer outputs the message that loot was collected"; 12:06 "as soon as I set focus to the window it renders")
+- Cause of the flicker: the Auto Junk List (features/loot_filter/server.lua) dropped junk with **emf.give, which is broken on
+  game build 1313305** (EMF log "give_item refused: the game created no entity": EMF still builds the pickup as
+  PickupItem.itemId; the game moved it to DynamicRuntimePickupItem, core/ground_loot.lua). Each refused stack was put back,
+  the put-back's PickupEvent started the next sweep 3 steps later: about 12 takes and puts a second for 6 minutes (3162
+  refusals), the bag tile flickered and the Loot tab got ~3400 "Sulfur x2" lines. Add emf.give to the BROKEN EMF PARTS list.
+- Fix: the drop goes through ground.drop (the same as Auto Loot; keeps level and quality) at the player's feet; a stack
+  that still cannot be dropped goes back once (own_puts.note: no Loot line), is skipped by sweeps for STUCK_STEPS (10 min),
+  the player is told once. Tests (run.lua): drop = the game's pickups, never emf.give; a refused drop goes back once and stays.
+- Messages window (flamekit_native.cpp MessagesLayer::refresh): a tab at its cap (Loot 300, Chat 20) has the same indices
+  before and after a new line, so the window said "nothing changed" until something else (focus, a click) laid it out
+  again. Now a new read of the shown tab's file is a change (`shown_changed`). Old bug, shown up by the flood.
+- Hot fix first: server.lua copied into the local server (EMF reloaded 11:59:42 and 12:01:36: loop stopped, 0 refusals
+  since), the game and the work folder. Then 0.15.574: both mod.json, changes.txt, build (OK, all tests), make_dist,
+  sign, check_sig good, commit 4b84605 pushed (dist-test). NOT yet: owner restarts game + server, install check (5b).
+- STILL OPEN: item names. EMF's emf.item_name is off on 1313305 ("item names: off (EMF does not know where this game build
+  keeps its text pool)"), so the Loot tab shows debug names ("Build_TerrainMaterial_T2_Stone_Talltree"). The fix is
+  FlameKit's own name lookup: the DLL already hooks the game's text lookups for its blocks (custom_blocks.cpp, hooks
+  'item names (blocks)'), so an item's name tag (LY.item_name, FNV-1a) can be looked up there for every item. Next task.
+- Test harness note: run.lua needs a FRESH temp folder each run (step 2 says so); a reused /tmp/fkj fails the tab test at
+  line 483/491 with a stale ui_actions.txt, which looks like a real failure.
