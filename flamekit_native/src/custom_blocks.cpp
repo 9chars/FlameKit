@@ -4083,41 +4083,54 @@ BOOL WINAPI gqcs_detour(HANDLE port, LPDWORD n, PULONG_PTR key, LPOVERLAPPED* ov
 // ---- the same on Windows 11: the game's IoRing reads (2026-12-03) ----
 // (owner 12:58: another player's build menu showed noise and pink for FlameKit's pieces; 12:59 his Amethyst Obsidian
 // Block came out black; 13:00 the Jade Marble Block crashed his game when he picked it) Where Windows has IoRing (Windows
-// 11), the game reads its data files with it ("[os] Using IoRing for async io"); the owner's Windows 10 has none ("IORing
-// not available ... Using IOCP"), so read_detour and gqcs_detour above saw every read there and none on Windows 11: the
-// player's game got the file's own bytes in place of FlameKit's icons and textures (noise, black, a picture the game
-// could not use). The game opens every data file at the start and registers their handles and its read buffers with the
-// ring (kIoRingFiles: the ring object keeps both lists), then reads through one function of its own (kIoRingRead: file
-// and buffer by index) and takes the finished reads with PopIoRingCompletion through its API table (kIoRingPop). FlameKit
-// hooks that read function, notes each read of a FlameKit place (a place past 3 GB becomes the file's start, as in
-// read_detour) by its user data, and puts its own pop into the table's slot: when such a read is finished, FlameKit's
-// bytes go into the game's buffer before the game sees it. Windows 10 never calls the read function (nothing changes there).
+// 11; the player's log: "Windows 10.0 build 26200"), the game reads its data files with it; the owner's Windows 10 has
+// none ("IORing not available ... Using IOCP"), so read_detour and gqcs_detour above saw every read there and none on
+// Windows 11 (his load screen: "0 MB read"): his game got the file's own bytes in place of FlameKit's icons and textures.
+// How the game does IoRing (build 1313305): each IO queue has a ring object (ring +8: its API table of IoRing functions
+// from GetProcAddress, +0x10 the HIORING, +0x20 the file handles it registered (every data file), +0x38 the read buffers
+// it registered, IORING_BUFFER_INFO {Address, Length}); every read goes through the table's BuildIoRingReadFile with
+// REGISTERED refs (file by index, buffer by index + offset), every finished read comes out of the table's
+// PopIoRingCompletion. The reads are built in several places of the game (kIoRingSubmit, kIoRingSubmit2 and kIoRingRead
+// all do it; 0.15.576/577 hooked kIoRingRead only, which the player's game never called), so FlameKit works at the table:
+// its own read and pop go into each ring's table (found when a queue first submits: kIoRingSubmit/2 and kIoRingRead are
+// hooked only to find the ring objects). FlameKit's read notes a read of a FlameKit place by its user data (a place past
+// 3 GB becomes the file's start, as in read_detour); FlameKit's pop puts FlameKit's bytes into the game's buffer when that
+// read is finished, before the game sees it. Windows 10 never makes a ring: nothing changes there.
 struct RingCqe {  // IORING_CQE
     uint64_t user;
     int32_t result;
     uint64_t info;
 };
-using RingReadFn = void* (*)(void* out, uint8_t* ring, uint64_t buf_index, uint64_t file_index, uint64_t a5, uint64_t bytes,
-                             uint64_t offset, uint64_t user);
+struct RingRef {  // IORING_HANDLE_REF / IORING_BUFFER_REF: kind 1 = registered (index; a buffer: index and offset)
+    uint32_t kind;
+    uint32_t pad;
+    union {
+        uint64_t raw;  // a handle or an address (kind 0)
+        struct {
+            uint32_t index, offset;
+        } reg;
+    } u;
+};
+using RingBuildReadFn = int32_t (*)(void* ring, const RingRef* file, const RingRef* data, uint32_t bytes, uint64_t offset, uint64_t user,
+                                    uint32_t flags);
 using RingPopFn = int32_t (*)(void* ring, RingCqe* cqe);
-RingReadFn g_ring_read = nullptr;
+using RingFindFn = void* (*)(void* a, void* b, void* c, void* d);  // the queues' submit functions (no stack arguments)
+RingBuildReadFn g_ring_build = nullptr;
 RingPopFn g_ring_pop = nullptr;
+RingFindFn g_ring_submit = nullptr, g_ring_submit2 = nullptr;  // both take (system, batch): 2 arguments
 struct RingLayout {
-    int table = 8, pop = 0x38, handles = 0x20, handle_n = 0x28, buffers = 0x38, buffer_n = 0x40;
+    int table = 8, hioring = 0x10, read = 0x48, pop = 0x38, handles = 0x20, handle_n = 0x28, buffers = 0x38, buffer_n = 0x40, sys_ring = 0x78;
 } g_rl;
 std::mutex g_ring_mx;
 // by the read's user data; several reads with the same user data are taken in the order they were made
 std::unordered_map<uint64_t, std::vector<Pending>> g_ring_pending;
 std::atomic<int> g_ring_pending_n{0};
 std::atomic<uint32_t> g_ring_reads{0}, g_ring_done{0};
-std::atomic<bool> g_ring_pop_in{false};
-// (13:20, the Windows 11 player's build menu after 0.15.576: FlameKit's icons showed other textures of the game's file,
-// so the reads went to the right place but FlameKit's bytes never went in) the game makes TWO IoRing queues (the table
-// maker 0x140f64f60 is called from two places), each with an API table of its own; 0.15.576 put FlameKit's pop into the
-// first one it saw only. Now every table a read comes from gets it.
-constexpr int kRingTables = 8;
-void** g_ring_tables[kRingTables] = {};
-std::atomic<int> g_ring_table_n{0};  // entries are written before the count grows
+// the ring objects FlameKit found, with their HIORING (entries are written before the count grows)
+constexpr int kRings = 8;
+uint8_t* g_rings[kRings] = {};
+void* g_ring_h[kRings] = {};
+std::atomic<int> g_ring_n{0};
 void ring_pending_count() {
     int n = 0;
     for (const auto& kv : g_ring_pending) n += static_cast<int>(kv.second.size());
@@ -4152,78 +4165,54 @@ int32_t ring_pop_detour(void* ring, RingCqe* cqe) {
     }
     return hr;
 }
-// The ring object's file handle and buffer address by index (false: the lists do not look as expected).
-bool ring_target(const uint8_t* ring, uint32_t file, uint32_t buf, HANDLE* h, uint8_t** addr) {
+// The ring object of HIORING `h`, or nullptr.
+uint8_t* ring_of(void* h) {
+    const int n = g_ring_n.load(std::memory_order_acquire);
+    for (int i = 0; i < n; ++i)
+        if (g_ring_h[i] == h) return g_rings[i];
+    return nullptr;
+}
+// The file handle and buffer address a read names (registered refs through the ring object's lists), or false.
+bool ring_target(const uint8_t* ring, const RingRef* file, const RingRef* data, HANDLE* h, uint8_t** addr) {
     __try {
-        const HANDLE* handles = *reinterpret_cast<HANDLE* const*>(ring + g_rl.handles);
-        const uint32_t hn = *reinterpret_cast<const uint32_t*>(ring + g_rl.handle_n);
-        const uint8_t* bufs = *reinterpret_cast<uint8_t* const*>(ring + g_rl.buffers);  // IORING_BUFFER_INFO {Address, Length}: 16 bytes
-        const uint32_t bn = *reinterpret_cast<const uint32_t*>(ring + g_rl.buffer_n);
-        if (!handles || !bufs || file >= hn || buf >= bn || hn > 4096 || bn > 65536) return false;
-        *h = handles[file];
-        *addr = *reinterpret_cast<uint8_t* const*>(bufs + static_cast<size_t>(buf) * 16);
+        if (file->kind == 0) {
+            *h = reinterpret_cast<HANDLE>(file->u.raw);
+        } else {
+            const HANDLE* handles = *reinterpret_cast<HANDLE* const*>(ring + g_rl.handles);
+            const uint32_t hn = *reinterpret_cast<const uint32_t*>(ring + g_rl.handle_n);
+            if (!handles || file->u.reg.index >= hn || hn > 4096) return false;
+            *h = handles[file->u.reg.index];
+        }
+        if (data->kind == 0) {
+            *addr = reinterpret_cast<uint8_t*>(data->u.raw);
+        } else {
+            const uint8_t* bufs = *reinterpret_cast<uint8_t* const*>(ring + g_rl.buffers);  // IORING_BUFFER_INFO: 16 bytes
+            const uint32_t bn = *reinterpret_cast<const uint32_t*>(ring + g_rl.buffer_n);
+            if (!bufs || data->u.reg.index >= bn || bn > 65536) return false;
+            uint8_t* const base = *reinterpret_cast<uint8_t* const*>(bufs + static_cast<size_t>(data->u.reg.index) * 16);
+            *addr = base ? base + data->u.reg.offset : nullptr;
+        }
         return *h && *h != INVALID_HANDLE_VALUE && *addr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
-// The ring object's API table, or nullptr (the read failed).
-void** ring_table(const uint8_t* ring) {
-    __try {
-        return *reinterpret_cast<void** const*>(ring + g_rl.table);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return nullptr;
-    }
-}
-// Puts FlameKit's pop into the API table of the ring a read comes from (each table once; the game calls the pop through
-// that slot every time).
-void ring_take_pop(uint8_t* ring) {
-    void** const table = ring_table(ring);
-    if (!table) return;
-    for (int i = 0; i < g_ring_table_n; ++i)
-        if (g_ring_tables[i] == table) return;  // (a plain read: the list only grows, under the lock below)
-    std::lock_guard<std::mutex> l(g_ring_mx);
-    for (int i = 0; i < g_ring_table_n; ++i)
-        if (g_ring_tables[i] == table) return;
-    if (g_ring_table_n >= kRingTables) return;
-    void** slot = reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(table) + g_rl.pop);
-    void* const was = *slot;
-    if (!was) return;
-    if (was != reinterpret_cast<void*>(&ring_pop_detour)) {
-        if (!g_ring_pop) g_ring_pop = reinterpret_cast<RingPopFn>(was);
-        if (reinterpret_cast<void*>(g_ring_pop) != was) {  // another pop function than the first table's: left alone (logged)
-            say(fklog::kWarn, "IoRing: a queue's pop function is not the others' (%p, %p): its reads keep the file's bytes", was,
-                reinterpret_cast<void*>(g_ring_pop));
-            g_ring_tables[g_ring_table_n.load()] = table;
-            g_ring_table_n.fetch_add(1);
-            return;
-        }
-        *slot = reinterpret_cast<void*>(&ring_pop_detour);
-    }
-    g_ring_tables[g_ring_table_n.load()] = table;
-    g_ring_table_n.fetch_add(1);
-    g_ring_pop_in = true;
-    say(fklog::kInfo, "IoRing: this game reads its files with IoRing (Windows 11): FlameKit's pictures are handed over there too (queue %d)",
-        g_ring_table_n.load());
-}
-void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t file_index, uint64_t a5, uint64_t bytes, uint64_t offset,
-                       uint64_t user) {
-    if (ring) ring_take_pop(ring);
-    const bool watch = g_ring_pop_in.load(std::memory_order_relaxed) &&
-                       (g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed));
+int32_t ring_build_detour(void* hr, const RingRef* file, const RingRef* data, uint32_t bytes, uint64_t offset, uint64_t user,
+                          uint32_t flags) {
+    const bool watch = g_donor_state.load(std::memory_order_relaxed) == 1 || g_tex_ready.load(std::memory_order_relaxed);
+    uint8_t* const ring = watch ? ring_of(hr) : nullptr;
     HANDLE h = nullptr;
     uint8_t* buf = nullptr;
-    if (watch && ring_target(ring, static_cast<uint32_t>(file_index), static_cast<uint32_t>(buf_index), &h, &buf)) {
-        const uint32_t len = static_cast<uint32_t>(bytes);
-        Pending p{nullptr, buf, offset, len, {}, {}, 0};
-        p.n = regions_of(h, offset, len, p.d, p.who);
+    if (ring && file && data && ring_target(ring, file, data, &h, &buf)) {
+        Pending p{nullptr, buf, offset, bytes, {}, {}, 0};
+        p.n = regions_of(h, offset, bytes, p.d, p.who);
         if (p.n > 0) {
             uint64_t real = offset;
             if (offset >= kVirtualBase) {  // a place of FlameKit's own: the file's start is read (a real place), the bytes are FlameKit's
                 real = (offset - kVirtualBase) & 0x0fffffffull;
                 const uint32_t n = g_virtual_reads.fetch_add(1);
                 if (n < 6) say(fklog::kInfo, "new textures: the game reads FlameKit's new texture data through IoRing (enshrouded_%03u.dat 0x%llx, %u bytes)",
-                               p.d[0]->file, static_cast<unsigned long long>(offset), len);
+                               p.d[0]->file, static_cast<unsigned long long>(offset), bytes);
             }
             {
                 std::lock_guard<std::mutex> l(g_ring_mx);
@@ -4231,10 +4220,9 @@ void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t fi
                 ring_pending_count();
             }
             const uint32_t n = g_ring_reads.fetch_add(1);
-            if (n < 4) say(fklog::kInfo, "IoRing: a read of FlameKit's pictures (%u bytes): FlameKit's bytes go in when it is finished", len);
-            void* r = g_ring_read(out, ring, buf_index, file_index, a5, bytes, real, user);
-            // a read the ring refused (its result's first byte is not 0) never finishes: nothing waits for it
-            if (r && *static_cast<uint8_t*>(r) != 0) {
+            if (n < 4) say(fklog::kInfo, "IoRing: a read of FlameKit's pictures (%u bytes): FlameKit's bytes go in when it is finished", bytes);
+            const int32_t r = g_ring_build(hr, file, data, bytes, real, user, flags);
+            if (r < 0) {  // refused: it never finishes, nothing waits for it
                 std::lock_guard<std::mutex> l(g_ring_mx);
                 const auto it = g_ring_pending.find(user);
                 if (it != g_ring_pending.end() && !it->second.empty()) {
@@ -4246,18 +4234,105 @@ void* ring_read_detour(void* out, uint8_t* ring, uint64_t buf_index, uint64_t fi
             return r;
         }
     }
-    return g_ring_read(out, ring, buf_index, file_index, a5, bytes, offset, user);
+    return g_ring_build(hr, file, data, bytes, offset, user, flags);
+}
+// The ring object's API table and HIORING (false: the reads failed).
+bool ring_fields(const uint8_t* ring, void*** table, void** h) {
+    __try {
+        *table = *reinterpret_cast<void** const*>(ring + g_rl.table);
+        *h = *reinterpret_cast<void* const*>(ring + g_rl.hioring);
+        return *table && *h;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// Takes in a ring object, once: FlameKit's read and pop go into its API table (the game calls both through the table).
+void ring_found(uint8_t* ring) {
+    if (!ring) return;
+    const int known = g_ring_n.load(std::memory_order_acquire);
+    for (int i = 0; i < known; ++i)
+        if (g_rings[i] == ring) return;
+    std::lock_guard<std::mutex> l(g_ring_mx);
+    const int n = g_ring_n.load();
+    for (int i = 0; i < n; ++i)
+        if (g_rings[i] == ring) return;
+    if (n >= kRings) return;
+    void** table = nullptr;
+    void* h = nullptr;
+    if (!ring_fields(ring, &table, &h)) return;
+    void** const read_slot = reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(table) + g_rl.read);
+    void** const pop_slot = reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(table) + g_rl.pop);
+    void* const read_was = *read_slot;
+    void* const pop_was = *pop_slot;
+    const bool read_ours = read_was == reinterpret_cast<void*>(&ring_build_detour), pop_ours = pop_was == reinterpret_cast<void*>(&ring_pop_detour);
+    if (!read_ours && !g_ring_build) g_ring_build = reinterpret_cast<RingBuildReadFn>(read_was);
+    if (!pop_ours && !g_ring_pop) g_ring_pop = reinterpret_cast<RingPopFn>(pop_was);
+    if ((!read_ours && reinterpret_cast<void*>(g_ring_build) != read_was) || (!pop_ours && reinterpret_cast<void*>(g_ring_pop) != pop_was) ||
+        !g_ring_build || !g_ring_pop) {
+        say(fklog::kWarn, "IoRing: a queue's IoRing functions are not the others' (%p, %p): its reads keep the file's bytes", read_was, pop_was);
+        return;
+    }
+    // the ring is listed before its table is changed: a read through FlameKit's function finds it
+    g_rings[n] = ring;
+    g_ring_h[n] = h;
+    g_ring_n.store(n + 1, std::memory_order_release);
+    *pop_slot = reinterpret_cast<void*>(&ring_pop_detour);
+    *read_slot = reinterpret_cast<void*>(&ring_build_detour);
+    say(fklog::kInfo, "IoRing: this game reads its files with IoRing (Windows 11): queue %d's reads and finished reads go through FlameKit now",
+        n + 1);
+}
+// The ring object a system names (+0x78), or nullptr.
+uint8_t* ring_of_system(const uint8_t* sys) {
+    __try {
+        return sys ? *reinterpret_cast<uint8_t* const*>(sys + g_rl.sys_ring) : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+void* ring_submit_detour(void* sys, void* b, void* c, void* d) {
+    ring_found(ring_of_system(static_cast<uint8_t*>(sys)));
+    return g_ring_submit(sys, b, c, d);
+}
+void* ring_submit2_detour(void* sys, void* b, void* c, void* d) {
+    ring_found(ring_of_system(static_cast<uint8_t*>(sys)));
+    return g_ring_submit2(sys, b, c, d);
+}
+// kIoRingRead (out, ring object, file index, buffer index, buffer offset, bytes, file offset, user data): its ring object;
+// everything is passed on as it came (the read itself goes through the table's read, ring_build_detour).
+using RingReadFn = void* (*)(void* out, void* ring, uint64_t file, uint64_t buf, uint64_t buf_off, uint64_t bytes, uint64_t offset, uint64_t user);
+RingReadFn g_ring_read_fn = nullptr;
+void* ring_read_fn_detour(void* out, void* ring, uint64_t file, uint64_t buf, uint64_t buf_off, uint64_t bytes, uint64_t offset, uint64_t user) {
+    ring_found(static_cast<uint8_t*>(ring));
+    return g_ring_read_fn(out, ring, file, buf, buf_off, bytes, offset, user);
+}
+// kIoRingPop (out, finished read, ring object): the queue's thread calls it all the time: its ring object.
+RingFindFn g_ring_pop_fn = nullptr;
+void* ring_pop_fn_detour(void* out, void* done, void* ring, void* d) {
+    ring_found(static_cast<uint8_t*>(ring));
+    return g_ring_pop_fn(out, done, ring, d);
 }
 bool hook_ring_reads() {
-    if (!sig::ok(sig::kIoRingRead) || !sig::ok(sig::kIoRingFiles) || !sig::ok(sig::kIoRingPop)) return false;
+    if (!sig::ok(sig::kIoRingRead) || !sig::ok(sig::kIoRingFiles) || !sig::ok(sig::kIoRingPop) || !sig::ok(sig::kIoRingSubmit) ||
+        !sig::ok(sig::kIoRingSubmit2))
+        return false;
+    g_rl.hioring = static_cast<int>(sig::cap(sig::kIoRingRead, 0));
     g_rl.table = static_cast<int>(sig::cap(sig::kIoRingRead, 1));
+    g_rl.read = static_cast<int>(sig::cap(sig::kIoRingRead, 2));
     g_rl.handles = static_cast<int>(sig::cap(sig::kIoRingFiles, 1));
     g_rl.handle_n = static_cast<int>(sig::cap(sig::kIoRingFiles, 2));
     g_rl.buffers = static_cast<int>(sig::cap(sig::kIoRingFiles, 4));
     g_rl.buffer_n = static_cast<int>(sig::cap(sig::kIoRingFiles, 5));
     g_rl.pop = static_cast<int>(sig::cap(sig::kIoRingPop, 2));
-    if (sig::cap(sig::kIoRingPop, 0) != g_rl.table) return false;  // both name the same API table field
-    return sig::hook(sig::kIoRingRead, reinterpret_cast<void*>(&ring_read_detour), reinterpret_cast<void**>(&g_ring_read));
+    g_rl.sys_ring = static_cast<int>(sig::cap(sig::kIoRingSubmit, 0));
+    // the places agree on the ring object's fields (the API table, the HIORING)
+    if (sig::cap(sig::kIoRingPop, 0) != g_rl.table || sig::cap(sig::kIoRingPop, 1) != g_rl.hioring) return false;
+    const bool a = sig::hook(sig::kIoRingSubmit, reinterpret_cast<void*>(&ring_submit_detour), reinterpret_cast<void**>(&g_ring_submit));
+    const bool b = sig::hook(sig::kIoRingSubmit2, reinterpret_cast<void*>(&ring_submit2_detour), reinterpret_cast<void**>(&g_ring_submit2));
+    const bool c = sig::hook(sig::kIoRingRead, reinterpret_cast<void*>(&ring_read_fn_detour), reinterpret_cast<void**>(&g_ring_read_fn));
+    const bool d = sig::hook(sig::kIoRingPop, reinterpret_cast<void*>(&ring_pop_fn_detour), reinterpret_cast<void**>(&g_ring_pop_fn));
+    say(fklog::kInfo, "hooks (this game): IoRing queues found through: read batch %s, read batch 2 %s, single read %s, finished reads %s",
+        a ? "on" : "OFF", b ? "on" : "OFF", c ? "on" : "OFF", d ? "on" : "OFF");
+    return a || b || c || d;
 }
 
 // Replaces the game exe's import of kernel32's `name` with `fn`; the previous one goes to *old.

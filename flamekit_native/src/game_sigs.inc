@@ -245,3 +245,9 @@ FK_SIG(kIoRingFiles, kClient, "IoRing: its file handles and buffers (read)",
 // the completion pop (read): API table +8, ring +0x10, pop fn +0x38
 FK_SIG(kIoRingPop, kClient, "IoRing: its completion pop (read)",
        "48 89 5C 24 08 56 48 81 EC 90 00 00 00 49 8B 40 [08] 48 8B F2 48 8B D9 48 8D 54 24 20 49 8B 48 [10] 4C 8B 48 [38] 41 FF D1 85 C0 79", 0, false)
+// (2026-12-03 13:40, the Windows 11 player's log: kIoRingRead never ran, "0 MB read") the queues submit their reads in
+// batches here (each builds every read itself through the API table): hooked to find each queue's ring object (system +0x78)
+FK_SIG(kIoRingSubmit, kClient, "IoRing: a queue's read batch (pictures on Windows 11)",
+       "48 8B C4 48 89 58 20 57 48 81 EC 80 00 00 00 48 83 79 [78] 00 48 8B FA 48 8B D9 0F 84 ?? ?? ?? ?? 48 89 68 10 33 ED 48 89 70 18 8B F5 39 6A 08", 0, false)
+FK_SIG(kIoRingSubmit2, kClient, "IoRing: a queue's read batch 2 (pictures on Windows 11)",
+       "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 81 EC 80 00 00 00 48 8B 01 48 8B FA 48 8B D9 80 78 30 00 0F 84 ?? ?? ?? ?? 48 8D B1 C8 00 00 00 48 8B CE E8", 0, false)

@@ -1,3 +1,6 @@
+0.15.578 Dec 3, 2026
+- Windows 11: FlameKit's block textures and icons, third try. The tester's log showed that 0.15.576 and 0.15.577 hooked a read function his game never uses: on Windows 11 the game reads its files from several places of its own code. FlameKit now works one level lower, at the game's own list of Windows read functions, so every read of FlameKit's pictures goes through it whichever place makes it. Needs FlameKit Native 0.15.578; restart the game after the update.
+
 0.15.577 Dec 3, 2026
 - Windows 11: the fix of 0.15.576 reached only one of the game's two file reading queues, so FlameKit's icons and block textures were still wrong there (other textures of the game in their place). Now both. Needs FlameKit Native 0.15.577; restart the game after the update.
 
