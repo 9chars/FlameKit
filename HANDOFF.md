@@ -5558,3 +5558,13 @@ the game, each now read at start instead of fixed:
   install check MISSING 0 / DIFFERENT 0). Owner 13:12 "push it to stable now yes": dist = 0.15.576, check_sig good,
   commit c4ab1a8. G-Portal stays on 0.15.575 (0.15.576 changes only the players' games). Waiting: the Windows 11
   player's test (two restarts; his log should show "IoRing:" lines and the icons/blocks right, no Jade Marble crash).
+- 13:20 owner (photo of the Windows 11 player's build menu on 0.15.576): FlameKit's icons now show OTHER textures of the
+  game's file (wood planks) instead of noise: the place rewrite works (the read lands at the file's start + n x
+  0x80000), but FlameKit's bytes never went in. Cause found: the game makes TWO IoRing queues (the API table maker
+  0x140f64f60 is called from 0x140f636e7 and 0x140f7409e, each next to its own "Using IoRing" log), each with its own
+  API table; 0.15.576 put FlameKit's pop into the first table it saw only (ring_take_pop returned once g_ring_pop_in was
+  set). 0.15.577: every table a read comes from gets FlameKit's pop (up to 8, logged "queue N"); several pending reads
+  with the same user data are kept in order; a log line per finished read FlameKit filled (first 4, then every 200):
+  "IoRing: FlameKit's bytes put into a finished read". Build OK + tests, host + joined pass, signed, commit 4bd4485,
+  Lua on the local server + work folder. Asked the owner for the player's log (newest in emf\mods\flamekit\logs).
+  NOT yet on Stable (owner's word).
