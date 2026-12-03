@@ -14,6 +14,17 @@ shutil.copytree(os.path.join(repo, 'flamekit'), os.path.join(out, 'flamekit'))
 os.makedirs(os.path.join(out, 'flamekit_native'))
 shutil.copyfile(dll, os.path.join(out, 'flamekit_native', 'flamekit_native.dll'))
 shutil.copyfile(dll_json, os.path.join(out, 'flamekit_native', 'mod.json'))
+# (2026-12-03, owner 10:10: another player's Amethyst Obsidian Block looked like wood) FlameKit's own block textures,
+# next to the DLL: never in the update list before, so only games it was copied into by hand had them.
+# The updater takes no file over 16 MB (web_update.hpp): the file goes out in parts of 15 MB, fk_textures_1.bin, _2, ...,
+# which the DLL (custom_blocks.cpp load_texture_slots, 0.15.572) puts together in order.
+tex = os.path.join(repo, 'flamekit_native', 'fk_textures.bin')
+assert os.path.isfile(tex), 'flamekit_native/fk_textures.bin is missing: the blocks would look like other blocks'
+tb = open(tex, 'rb').read()
+assert tb[:4] == b'FKTX', 'flamekit_native/fk_textures.bin is not a FlameKit texture file'
+PART = 15 << 20
+for i in range(0, len(tb), PART):
+    open(os.path.join(out, 'flamekit_native', 'fk_textures_%d.bin' % (i // PART + 1)), 'wb').write(tb[i:i + PART])
 version = json.load(open(os.path.join(out, 'flamekit', 'mod.json'), encoding='utf-8-sig'))['version']
 assert version == json.load(open(dll_json, encoding='utf-8-sig'))['version'], 'the two parts have different versions'
 lines = [version]

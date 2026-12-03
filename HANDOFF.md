@@ -2980,7 +2980,7 @@ entities with BlockWater/WaterDispenser/WaterDrain/WaterEffector within radius i
 2. Lua tests: `texlua flamekit_native/notes/tests/run.lua flamekit /tmp/fkj host` and `... joined`; both must print `ALL PASSED`. Before each run: `rm -rf /tmp/fkj /tmp/fkj\\*` (run.lua's backslash paths land next to the folder; a stale `ui_actions.txt` breaks the tab test).
 3. Native build (only when `src\` or `flamekit_native/mod.json` changed): copy the changed files into `<work folder>\flamekit_native\` (fresh staged folder, check md5 on the PC), then restart helper request `build`. Result: `restart.done` `ok build`, `build.log` ends `BUILD OK`, the DLL in `out\flamekit_native\`. The build never copies into the client. Every build gives a different DLL (timestamps), so an unchanged source still makes a new update.
 4. Lua part for the local server: copy the changed files into `<server folder>\emf\mods\flamekit`, `mod.json` last (EMF reloads Lua live on the server; check `reloaded` in `emf\emf_core.log`). Same files into `<work folder>\flamekit`.
-5. Make the list: `python3 flamekit_native/notes/make_dist.py . dist-test <built dll> flamekit_native/mod.json`.
+5. Make the list: `python3 flamekit_native/notes/make_dist.py . dist-test <built dll> flamekit_native/mod.json`. It also puts FlameKit's block textures in (`flamekit_native/fk_textures.bin` in the repo, cut into `fk_textures_1.bin`, `_2`, ... of 15 MB) and stops when that file is missing. **When the textures change** (tools/content/fk_textures/encode.py), the new `fk_textures.bin` goes into the repo's `flamekit_native/` before this step: the copy next to a game's DLL is not what players get.
 6. Sign it (since 0.15.45; an unsigned list is refused by every client): copy `dist-test/update.txt` to `<work folder>\restart_helper\signing\update.txt`, restart helper request `sign`, read `signing\update.sig` (128 hex digits) into `dist-test/update.sig`, run `python3 tools/check_sig.py dist-test` (must say `update.sig is good`).
 8. G-Portal (only with the owner's word for it): put the changed server files in `<work folder>\outbox\` (same layout as `emf\mods\flamekit`, replace what is there), restart helper request `upload`; it uploads, waits for EMF's reload and fetches the logs into `<work folder>\production_stable_logs\` (an `upload` with an empty outbox just fetches the logs). Check `production_stable_logs\emf_core.log` for "reloaded" and for "is new since the game started: restart the game" lines (then the server needs a restart for that event).
 9. Stable (only with the owner's yes for that exact version): `rm -rf dist && cp -r dist-test dist`, `check_sig.py dist`, commit, push.
@@ -5376,3 +5376,19 @@ the game, each now read at start instead of fixed:
   cleared and presented; a layer that stops being visible clears its pixels; the load screen fades out over black when
   the world comes up (kOut 700 ms: the last picture into opaque black, then the black away; the game shows the world
   ~20 ms after "pending scene render finished flags: {}", so no fade before it).
+
+## 2026-12-03 10:20 THE BLOCK TEXTURES NEVER SHIPPED (owner 10:10 "he has the new Amethyst Obsidian Block, he puts it down and its like a wood texture to him"; 10:15 "I fail to understand why you wouldn't include that as a documented step when deploying an update")
+- fk_textures.bin (40 MB, 50ab3dd8, FKTX v2) was only ever copied by hand into the owner's game and the local server
+  (the Nov 30 "OPEN: fk_textures.bin must ship with the DLL" never became a release step). Every updater-installed game
+  drew FlameKit's own-texture blocks (Amethyst, Amethyst Obsidian, Ice, Jade Marble) with a borrowed texture.
+- Fix 0.15.572: the file is in the repo (flamekit_native/fk_textures.bin); make_dist.py puts it into the channel in 15 MB
+  parts fk_textures_1..3.bin (asserts it exists and starts with FKTX); custom_blocks load_texture_slots reads the parts
+  in order, else fk_textures.bin; the load screen part "Block textures" is ✗ with "the texture file is missing/damaged".
+- Updater limit (owner 10:16 "why is the updater limited to 16 MB?", 10:17 "there should be no limit"): web_update fetch()
+  had a fixed 16 MB guard. Now a listed file may be as big as its size in the signed list (a byte more fails), other
+  downloads as big as their Content-Length, 256 MB only without either. Games on 0.15.571 or older keep 16 MB: that is why
+  0.15.572 still ships the textures in parts.
+- 0.15.572 DLL 189bcf70a3b02d83c94590fd4f3f0e23 (src = repo), Development only first (the owner's game follows it) to
+  test the download of the parts; Stable after.
+- The build preview mismatch (owner 10:08: the other player's wall shows as an 8m half dome) is NOT explained yet: the
+  item and shape lists are identical on G-Portal, the local server and the owner's game (same order, same ids).

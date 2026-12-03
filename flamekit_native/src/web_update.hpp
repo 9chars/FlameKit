@@ -167,7 +167,12 @@ inline bool signed_by_release_key(const std::vector<uint8_t>& data, std::string 
 inline thread_local std::string g_fetch_error;
 
 // Downloads https://<host><path> (WinHTTP) into `out`, counting the bytes in `got`; false (and g_fetch_error) when it failed.
-inline bool fetch(const std::wstring& path, std::vector<uint8_t>& out, std::atomic<uint64_t>* got, const wchar_t* host = L"raw.githubusercontent.com") {
+// (2026-12-03, owner 10:17 "there should be no limit on the updater") No fixed size limit: a file of the update list
+// may be as big as the signed list says (`expect`, its size there: a byte more and it is not the listed file); anything
+// else as big as the server's own Content-Length says. Only an answer with neither stops at 256 MB, so an endless
+// wrong answer cannot use up the memory.
+inline bool fetch(const std::wstring& path, std::vector<uint8_t>& out, std::atomic<uint64_t>* got, const wchar_t* host = L"raw.githubusercontent.com",
+                  uint64_t expect = 0) {
     out.clear();
     bool ok = false;
     g_fetch_error = "no connection (WinHTTP error ";
@@ -187,6 +192,14 @@ inline bool fetch(const std::wstring& path, std::vector<uint8_t>& out, std::atom
         if (code == 200) {
             ok = true;
             g_fetch_error = "the download broke off";
+            uint64_t limit = expect;
+            if (!limit) {
+                wchar_t cl[32] = {};
+                DWORD cl_len = sizeof cl;
+                if (WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, cl, &cl_len, WINHTTP_NO_HEADER_INDEX))
+                    limit = _wcstoui64(cl, nullptr, 10);
+            }
+            if (!limit) limit = 256ull << 20;
             for (;;) {
                 DWORD avail = 0;
                 if (!WinHttpQueryDataAvailable(request, &avail)) {
@@ -195,7 +208,10 @@ inline bool fetch(const std::wstring& path, std::vector<uint8_t>& out, std::atom
                 }
                 if (avail == 0) break;
                 const size_t at = out.size();
-                if (at + avail > (16u << 20)) {  // no file of this mod is anywhere near 16 MB
+                // (the limit above; until 0.15.572 a fixed 16 MB: "no file of this mod is anywhere near 16 MB". Games
+                // running 0.15.571 or older keep that, so the block textures still go out in 15 MB parts.)
+                if (at + avail > limit) {
+                    g_fetch_error = "the answer is bigger than the file should be";
                     ok = false;
                     break;
                 }
@@ -503,7 +519,7 @@ struct Updater {
         for (File* f : want) {
             if (!f->data.empty()) continue;  // taken from the hold
             status("busy|Downloading update v" + version + ": " + std::to_string(total ? got.load() * 100 / total : 100) + "%");
-            if (!fetch(base + wide(f->path), f->data, &got) || f->data.size() != f->size || fnv(f->data) != f->hash) {
+            if (!fetch(base + wide(f->path), f->data, &got, L"raw.githubusercontent.com", f->size) || f->data.size() != f->size || fnv(f->data) != f->hash) {
                 say("update: download failed: " + f->path + " did not arrive as listed (" + (g_fetch_error.empty() ? std::string("wrong size or fingerprint") : g_fetch_error) + "): nothing was changed", 2);
                 status("failed|Update v" + version + " failed: it is tried again later");
                 return false;
@@ -607,7 +623,7 @@ struct Updater {
         int restored = 0;
         for (File& f : missing) {
             status("busy|Restoring missing FlameKit files: " + std::to_string(restored) + " of " + std::to_string(missing.size()));
-            if (!fetch(base + wide(f.path), f.data, nullptr) || f.data.size() != f.size || fnv(f.data) != f.hash) {
+            if (!fetch(base + wide(f.path), f.data, nullptr, L"raw.githubusercontent.com", f.size) || f.data.size() != f.size || fnv(f.data) != f.hash) {
                 say("update: repair: " + f.path + " could not be downloaded as listed (" + (g_fetch_error.empty() ? std::string("wrong size or fingerprint") : g_fetch_error) + ")", 2);
                 continue;
             }

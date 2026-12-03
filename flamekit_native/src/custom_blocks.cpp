@@ -3462,18 +3462,32 @@ void load_texture_slots() {
     wchar_t path[MAX_PATH * 2];
     const DWORD pn = self ? GetModuleFileNameW(self, path, MAX_PATH * 2) : 0;
     std::wstring file(path, pn);
-    file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"fk_textures.bin";
+    const std::wstring dir = file.substr(0, file.find_last_of(L"\\/") + 1);
+    file = dir + L"fk_textures.bin";
     std::vector<uint8_t> d;
-    if (FILE* f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO)) {
+    auto append = [&](const std::wstring& name) {  // the file's bytes after d; false when it is not there or unreadable
+        FILE* f = _wfsopen(name.c_str(), L"rb", _SH_DENYNO);
+        if (!f) return false;
         fseek(f, 0, SEEK_END);
         const long size = ftell(f);
         fseek(f, 0, SEEK_SET);
-        if (size > 0 && size < (64L << 20)) {
-            d.resize(static_cast<size_t>(size));
-            if (fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
+        bool ok = size > 0 && d.size() + static_cast<size_t>(size) < (64u << 20);
+        if (ok) {
+            const size_t at = d.size();
+            d.resize(at + static_cast<size_t>(size));
+            ok = fread(d.data() + at, 1, static_cast<size_t>(size), f) == static_cast<size_t>(size);
         }
         fclose(f);
-    }
+        return ok;
+    };
+    // (2026-12-03, owner 10:10: another player's Amethyst Obsidian Block looked like wood) The textures come with the
+    // update now, in parts of at most 15 MB (fk_textures_1.bin, _2, ...: the updater takes no file over 16 MB), put
+    // together here in order. fk_textures.bin (one file, copied by hand before 0.15.572) is read when there are no parts.
+    int parts = 0;
+    for (; parts < 16; ++parts)
+        if (!append(dir + L"fk_textures_" + std::to_wstring(parts + 1) + L".bin")) break;
+    if (parts == 0 && !append(file)) d.clear();
+    say(fklog::kInfo, "texture slots: %d part file(s) read, %zu bytes", parts, d.size());
     auto u = [&](size_t at) { uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
     // version 2: "FKTX", 2, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
     // materials {material, template, 12 content indices}, blob size, packed size, zstd blob (tools/content/fk_textures/encode.py)
@@ -3483,6 +3497,7 @@ void load_texture_slots() {
     const size_t at_con = p + 4, at_mat = at_con + ncon * 24 + 4, hdr = at_mat + nmat * 56;
     if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 2 || count == 0 || count > 256 || ncon > 256 || nmat > 64 ||
         d.size() < hdr + 8) {
+        fkstat::set("Block textures", false, d.empty() ? "the texture file is missing" : "the texture file is damaged");
         say(fklog::kWarn, "texture slots: fk_textures.bin %s: FlameKit's own textures are missing (their blocks look like other blocks)",
             d.empty() ? "is missing" : "is not as expected");
         return;
@@ -3492,6 +3507,7 @@ void load_texture_slots() {
     g_tex_blob.resize(full);
     const size_t got = ZSTD_decompress(g_tex_blob.data(), full, &d[hdr + 8], packed);
     if (ZSTD_isError(got) || got != full) {
+        fkstat::set("Block textures", false, "the texture file is damaged");
         say(fklog::kWarn, "texture slots: fk_textures.bin could not be unpacked: FlameKit's own textures are missing");
         g_tex_blob.clear();
         return;
@@ -3536,6 +3552,7 @@ void load_texture_slots() {
         if (ok) g_own_materials.push_back(m);
     }
     g_tex_ready = !g_tex_slots.empty();
+    fkstat::set("Block textures", g_tex_ready, g_tex_ready ? std::string() : std::string("no textures in the file"));
     say(fklog::kInfo, "own textures: %zu regions of FlameKit's textures ready (%u bytes), %zu new texture entries, %zu own materials",
         g_tex_slots.size(), full, g_new_contents.size(), g_own_materials.size());
 }

@@ -1,3 +1,6 @@
+0.15.572 Dec 3, 2026
+- FlameKit's own block textures now come with the update: the Amethyst Block, the Amethyst Obsidian Block, the Ice Block and the Jade Marble Block looked like other blocks (wood, for example) in games that got FlameKit through the updater. Restart your game once after the update.
+
 0.15.571 Dec 3, 2026
 - The load screen now fades out over black when the world comes up, and no longer flashes back for a moment when you click the game window again after the world loaded while the game was not in front. Needs FlameKit Native 0.15.571 in your game.
 
