@@ -2,7 +2,7 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 18:30 LOOT TO THE GROUND (newest; read first. Lua only; INSTALLED on server + game, takes effect at the next start)
+## 2026-12-02 18:30 LOOT TO THE GROUND (newest; read first. INSTALLED; LIVE OK 18:31: "ground loot: pickup ... (as asked)" x4, owner "I do see loot going back to the ground now")
 - Owner 18:23 "I dont think I saw any loot go to the ground". Log 18:19:34: "PickupItem has no field itemId"
   (core/ground_loot.lua): on 1313305 keen::ecs::PickupItem (20 bytes) is {item: ItemReference (16), level, rarity,
   pickupAmount} - the template's reference - and the entity's own item is DynamicRuntimePickupItem.data =
