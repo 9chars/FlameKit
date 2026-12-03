@@ -5239,3 +5239,4 @@ the game, each now read at start instead of fixed:
   Supporter thrones 3 + banners 6, Early Access book / badge / logo; not the DLC delivery boxes): reward_loot puts one
   into the chest with one kill in M.DLC_CHANCE (8), a boss one in 2, all year. Installed (item_db 40b585ff...,
   reward_loot d2dd3d72...); next restart.
+- 22:03 (owner 21:55 "you can make it more common"): M.DLC_CHANCE 8 -> 3, a boss always (reward_loot 64598ade...).
