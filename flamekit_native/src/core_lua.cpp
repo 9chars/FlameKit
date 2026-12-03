@@ -38,12 +38,14 @@
 #include "core_teleport.hpp"
 #include "core_offers.hpp"
 #include "core_items.hpp"
+#include "emf_more.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
 
 // whether the core's table has the function (an older core's table is shorter)
 #define FK_HAS(f) (emf::api() && emf::api()->size >= offsetof(EmfApi, f) + sizeof(emf::api()->f) && emf::api()->f)
 
+const EmfApi* fk_core_emf_api();  // core_shadow.cpp: EMF's own table (all of it: EMF 0.6.19's calls past 0.6.6's)
 namespace {
 constexpr const char* kLuaMod = "flamekit";  // the Lua part's mod id: its log prefix, its settings, its world data
 // EMF puts a DLL's mod messages under its own mod id ("a channel goes under your own mod id"; only EMF's lua.dll may
@@ -615,6 +617,186 @@ public:
         return fkhits::add(r);
     }
     bool hit_rule_remove(uint32_t id) override { return fkhits::remove(id); }
+
+    // ---- markers, blocks, enemy orders, paths: EMF 0.6.19's own (emf_more.hpp; its table, not FlameKit's 0.6.6 copy) ----
+    static const EmfApi* more() { return fk_core_emf_api(); }
+    static emf_more::Marker emf_marker(const fklua::Marker& m) {
+        emf_more::Marker e{};
+        e.size = sizeof e;
+        e.entity = m.entity;
+        e.id = m.id.c_str();
+        e.x = m.x; e.y = m.y; e.z = m.z;
+        e.text = m.text.empty() ? nullptr : m.text.c_str();
+        e.height = m.height;
+        e.max_distance = m.max_distance;
+        e.rgba = m.rgba;
+        e.icon = m.icon;
+        e.flags = m.flags;
+        e.shape = m.shape;
+        e.game_icon = m.game_icon;
+        e.bar = m.bar;
+        return e;
+    }
+    bool marker_set(const fklua::Marker& m) override {
+        auto f = emf_more::get(more(), &emf_more::Table::marker_set);
+        if (!f) return false;
+        const emf_more::Marker e = emf_marker(m);
+        return f(&e);
+    }
+    bool marker_remove(const std::string& id) override {
+        auto f = emf_more::get(more(), &emf_more::Table::marker_remove);
+        return f && f(id.c_str());
+    }
+    uint32_t marker_clear() override {
+        auto f = emf_more::get(more(), &emf_more::Table::marker_clear);
+        return f ? f() : 0;
+    }
+    uint32_t marker_send(uint32_t player, const fklua::Marker& m) override {
+        auto f = emf_more::get(more(), &emf_more::Table::marker_send);
+        if (!f) return 0;
+        const emf_more::Marker e = emf_marker(m);
+        return f(player, &e, 1);
+    }
+    uint32_t marker_unsend(uint32_t player, const std::string& id) override {
+        auto f = emf_more::get(more(), &emf_more::Table::marker_unsend);
+        return f ? f(player, id.c_str()) : 0;
+    }
+    static void block_info(const emf_more::BlockInfo& b, fklua::BlockInfo* out) {
+        out->kind = b.kind;
+        out->material = b.material;
+        out->fill = b.fill;
+        out->hardness = b.hardness;
+        out->health = b.health;
+        out->damage = b.damage;
+        out->x = b.x; out->y = b.y; out->z = b.z;
+        out->world = b.kind == 0 ? -1 : b.world;
+    }
+    bool block_at(uintptr_t w, float x, float y, float z, fklua::BlockInfo* out) override {
+        auto f = emf_more::get(more(), &emf_more::Table::block_at);
+        if (!f || !w) return false;
+        emf_more::BlockInfo b{};
+        b.size = sizeof b;
+        b.world = -1;
+        if (!f(raw(w), x, y, z, &b)) return false;
+        block_info(b, out);
+        return true;
+    }
+    bool find_wall(uintptr_t w, const float* from, const float* to, bool terrain, fklua::BlockInfo* out) override {
+        if (!w) return false;
+        emf_more::BlockInfo b{};
+        b.size = sizeof b;
+        b.world = -1;
+        bool hit = false;
+        auto ex = emf_more::get(more(), &emf_more::Table::find_wall_ex);
+        if (ex) {
+            hit = ex(raw(w), from, to, terrain ? 0x1u : 0u, &b);
+        } else {
+            auto f = emf_more::get(more(), &emf_more::Table::find_wall);
+            if (!f) return false;
+            hit = f(raw(w), from, to, &b);  // an EMF before v47: building blocks only
+        }
+        if (!hit) return false;
+        block_info(b, out);
+        return true;
+    }
+    uint32_t break_blocks(uintptr_t w, const fklua::BreakRequest& r, uint64_t token, std::string* why) override {
+        auto f = emf_more::get(more(), &emf_more::Table::break_blocks);
+        if (!f) {
+            *why = "this EMF has no break_blocks (EMF 0.6.19 or newer)";
+            return 0;
+        }
+        emf_more::BreakBlocks b{};
+        b.size = sizeof b;
+        b.flags = r.flags;
+        b.x = r.x; b.y = r.y; b.z = r.z;
+        b.radius = r.radius;
+        b.height = r.height;
+        for (int i = 0; i < 5; ++i) b.damage[i] = r.damage[i];
+        b.material_count = static_cast<uint32_t>(r.materials.size());
+        b.materials = r.materials.empty() ? nullptr : r.materials.data();
+        const uint32_t id = f(raw(w), &b, [](EmfWorld* world, uint32_t, const emf_more::BreakResult* res, void* user) {
+            const uint64_t t = reinterpret_cast<uint64_t>(user);
+            const uint32_t status = res ? res->status : 2, damaged = res ? res->damaged : 0, removed = res ? res->removed : 0,
+                           dropped = res ? res->dropped : 0;
+            defer(world, [world, t, status, damaged, removed, dropped] {
+                if (g_host) g_host->break_done(reinterpret_cast<uintptr_t>(world), t, status, damaged, removed, dropped);
+            });
+        }, reinterpret_cast<void*>(token));
+        if (!id) why->assign(b.why, strnlen(b.why, sizeof b.why));
+        return id;
+    }
+    uint32_t enemy_order(uintptr_t w, const fklua::EnemyOrder& o, std::string* why) override {
+        auto f = emf_more::get(more(), &emf_more::Table::enemy_order);
+        if (!f) {
+            *why = "this EMF has no enemy orders (EMF 0.6.19 or newer)";
+            return 0;
+        }
+        emf_more::EnemyOrder e{};
+        e.size = sizeof e;
+        e.enemy = o.enemy;
+        e.target = o.target;
+        e.flags = o.flags;
+        e.seconds = o.seconds;
+        e.damage = o.damage;
+        const uint32_t id = f(raw(w), &e);
+        if (!id) why->assign(e.why, strnlen(e.why, sizeof e.why));
+        return id;
+    }
+    bool enemy_order_cancel(uint32_t id) override {
+        auto f = emf_more::get(more(), &emf_more::Table::enemy_order_cancel);
+        return f && f(id);
+    }
+    uint32_t enemy_target(uintptr_t w, uint32_t enemy) override {
+        auto f = emf_more::get(more(), &emf_more::Table::enemy_target);
+        return f && w ? f(raw(w), enemy) : 0;
+    }
+    uint32_t path_find(uintptr_t w, const fklua::PathQuery& q, uint64_t token, std::string* why) override {
+        auto f = emf_more::get(more(), &emf_more::Table::path_find);
+        if (!f) {
+            *why = "this EMF has no path_find (EMF 0.6.19 or newer)";
+            return 0;
+        }
+        emf_more::PathQuery e{};
+        e.size = sizeof e;
+        e.owner = q.owner;
+        for (int i = 0; i < 3; ++i) { e.from[i] = q.from[i]; e.to[i] = q.to[i]; }
+        e.moves = q.moves;
+        e.max_jump_up = q.max_jump_up;
+        e.max_jump_down = q.max_jump_down;
+        e.width = q.width;
+        e.height = q.height;
+        e.closest = q.closest ? 1 : 0;
+        e.max_nodes = q.nodes;
+        const uint32_t id = f(raw(w), &e, [](EmfWorld* world, uint32_t, const emf_more::PathResult* res, const emf_more::PathPoint* pts, void* user) {
+            const uint64_t t = reinterpret_cast<uint64_t>(user);
+            std::vector<fklua::PathPoint> points;
+            const uint32_t status = res ? res->status : 8;
+            const bool reaches = res && res->reaches;
+            const float length = res ? res->length : 0.0f;
+            if (res && pts) {
+                const bool doors = res->size >= offsetof(emf_more::PathResult, doors) + sizeof(res->doors) && res->doors;
+                const uint32_t n = res->count > 512 ? 512 : res->count;
+                points.reserve(n);
+                for (uint32_t i = 0; i < n; ++i) {
+                    fklua::PathPoint p;
+                    p.x = pts[i].x; p.y = pts[i].y; p.z = pts[i].z;
+                    p.move = pts[i].move;
+                    p.door = doors ? res->doors[i] : 0;
+                    points.push_back(p);
+                }
+            }
+            defer(world, [world, t, status, reaches, length, points = std::move(points)] {
+                if (g_host) g_host->path_done(reinterpret_cast<uintptr_t>(world), t, status, reaches, length, points);
+            });
+        }, reinterpret_cast<void*>(token));
+        if (!id) *why = "EMF refused the path query (its log says why; on game build 1313305 EMF has paths off)";
+        return id;
+    }
+    bool path_cancel(uint32_t id) override {
+        auto f = emf_more::get(more(), &emf_more::Table::path_cancel);
+        return f && f(id);
+    }
+
     void entities(uintptr_t w, std::vector<uint32_t>* out) override {
         if (!FK_HAS(for_each_entity) || !w) return;
         emf::api()->for_each_entity(raw(w), [](uint32_t e, void* u) { static_cast<std::vector<uint32_t>*>(u)->push_back(e); }, out);
@@ -634,8 +816,6 @@ std::string utf8(const std::wstring& w) {
 
 // Called by flamekit_native's emf_mod_load once emf::init and core_shadow are set up, in every process.
 // `flamekit_dir`: <game>\emf\mods\flamekit\ (with the slash). True when the host runs FlameKit's Lua.
-const EmfApi* fk_core_emf_api();  // core_shadow.cpp: EMF's own table
-
 bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     // (owner 2026-12-02 20:12 "I don't need backwards compatibility for a big change like this") FlameKit's own host is
     // ON by default from 0.15.569: the server and the players' games change together with the update (a game and a
@@ -727,5 +907,15 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "
                      "hits %s, players' chat %s; mod messages go as \"%s<name>\"", g_players ? "yes" : "NO", g_hits ? "yes" : "NO",
             g_chat ? "yes" : "NO", kNetPrefix);
+    {
+        using emf_more::Table;
+        const EmfApi* t = fk_core_emf_api();
+        EMF_LOG(kLuaMod, "FlameKit's Lua host: from EMF's table (size %u): markers %s, sent markers %s, block_at / find_wall %s / %s, "
+                         "break_blocks %s, enemy orders %s, path_find %s", t ? t->size : 0u,
+                emf_more::get(t, &Table::marker_set) ? "yes" : "NO", emf_more::get(t, &Table::marker_send) ? "yes" : "NO",
+                emf_more::get(t, &Table::block_at) ? "yes" : "NO", emf_more::get(t, &Table::find_wall_ex) ? "yes" : "NO",
+                emf_more::get(t, &Table::break_blocks) ? "yes" : "NO", emf_more::get(t, &Table::enemy_order) ? "yes" : "NO",
+                emf_more::get(t, &Table::path_find) ? "yes" : "NO");
+    }
     return true;
 }

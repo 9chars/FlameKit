@@ -119,6 +119,44 @@ struct ItemsRequest {  // EMF's EmfItemsRequest (put_items_ex / take_items)
     bool exact = false;
 };
 
+// ---- markers, blocks, enemy orders, paths (fk_lua_space.cpp; EMF 0.6.19's lua.md 1.25, 1.29, 1.32, 1.37) ----
+struct Marker {  // EMF's EmfMarker
+    uint32_t entity = 0;
+    std::string id, text;
+    double x = 0, y = 0, z = 0;
+    float height = 0, max_distance = 0, bar = 0;
+    uint32_t rgba = 0, icon = 0, flags = 0, game_icon = 0;  // flags: 1 world, 2 game map, 4 edge arrow, 8 distance, 16 minimap, 32 bar
+    uint8_t shape = 0;  // 0 diamond, 1 circle, 2 square, 3 none
+};
+struct BlockInfo {  // EMF's EmfBlockInfo
+    uint32_t kind = 0;  // 0 empty, 1 terrain, 2 building
+    uint32_t material = 0, fill = 0, hardness = 0;
+    int32_t health = 0, damage = -1;  // damage -1: not known
+    float x = 0, y = 0, z = 0;
+    int32_t world = -1;  // 1 the world's own, 0 a player's, -1 not known
+};
+struct BreakRequest {  // EMF's EmfBreakBlocks
+    uint32_t flags = 0;  // 1 at once, 2 drops, 4 the world's own blocks too, 8 terrain a player placed too
+    float x = 0, y = 0, z = 0, radius = 1, height = 0;
+    int32_t damage[5] = {0, 0, 0, 0, 0};  // all 0: the game's T4 pickaxe
+    std::vector<uint8_t> materials;       // empty: every material
+};
+struct EnemyOrder {  // EMF's EmfEnemyOrder
+    uint32_t enemy = 0, target = 0, flags = 0;  // flags 1: allies
+    float seconds = 0;
+    int32_t damage = 0;
+};
+struct PathQuery {  // EMF's EmfPathQuery
+    uint32_t owner = 0;
+    float from[3] = {0, 0, 0}, to[3] = {0, 0, 0};
+    uint16_t moves = 0;  // 1 walk, 4|8|16 jumps, 32 doors, 64 swim
+    uint8_t max_jump_up = 0, max_jump_down = 0;
+    float width = 0, height = 0;
+    bool closest = false;
+    uint32_t nodes = 0;
+};
+struct PathPoint { float x = 0, y = 0, z = 0; uint32_t move = 0, door = 0; };
+
 struct HitRule {  // emf.hit_rule (lua.md "Hits"): who: 0 any, 1 an entity, 2 players, 3 creatures, 4 objects
     int from = 0, to = 0;
     uint32_t from_id = 0, to_id = 0;
@@ -230,6 +268,34 @@ public:
     virtual bool wheel_open(const std::string& /*title*/, const std::vector<std::string>& /*labels*/, uint32_t /*hold_key*/,
                             uint64_t /*token*/) { return false; }
 
+    // ---- markers (EMF v33): this game's own (false where nothing draws) / sent to a player's game (0 = every player) ----
+    virtual bool marker_set(const Marker& /*m*/) { return false; }
+    virtual bool marker_remove(const std::string& /*id*/) { return false; }
+    virtual uint32_t marker_clear() { return 0; }
+    virtual uint32_t marker_send(uint32_t /*player*/, const Marker& /*m*/) { return 0; }
+    virtual uint32_t marker_unsend(uint32_t /*player*/, const std::string& /*id*/) { return 0; }
+    // ---- blocks (EMF v44 / v47) on the server world: false = nil (clear line, not loaded, not the server world) ----
+    virtual bool block_at(uintptr_t /*world*/, float /*x*/, float /*y*/, float /*z*/, BlockInfo* /*out*/) { return false; }
+    virtual bool find_wall(uintptr_t /*world*/, const float* /*from*/, const float* /*to*/, bool /*terrain*/, BlockInfo* /*out*/) { return false; }
+    // the answer comes as Host::break_done(world, token, ...); 0: refused (why)
+    virtual uint32_t break_blocks(uintptr_t /*world*/, const BreakRequest& /*r*/, uint64_t /*token*/, std::string* why) {
+        *why = "breaking blocks is not in this host";
+        return 0;
+    }
+    // ---- enemy orders (EMF v39) ----
+    virtual uint32_t enemy_order(uintptr_t /*world*/, const EnemyOrder& /*o*/, std::string* why) {
+        *why = "enemy orders are not in this host";
+        return 0;
+    }
+    virtual bool enemy_order_cancel(uint32_t /*id*/) { return false; }
+    virtual uint32_t enemy_target(uintptr_t /*world*/, uint32_t /*enemy*/) { return 0; }
+    // ---- paths on the game's path grid (EMF v37): the answer comes as Host::path_done; 0: refused (why) ----
+    virtual uint32_t path_find(uintptr_t /*world*/, const PathQuery& /*q*/, uint64_t /*token*/, std::string* why) {
+        *why = "paths are not in this host";
+        return 0;
+    }
+    virtual bool path_cancel(uint32_t /*id*/) { return false; }
+
     // ---- the game's data (fk_lua_data.cpp: the decoder; types from the game's own reflection, game_types.cpp) ----
     // a component's data / its template half (hash: the type's FNV-1a-32 hash; size: the game's size), nullptr if none
     virtual void* component(uintptr_t /*world*/, uint32_t /*hash*/, uint32_t /*entity*/, uint64_t* /*size*/) { return nullptr; }
@@ -288,6 +354,11 @@ public:
     // a player pressed E on an entity with the mod's offer (emf.offer) / picked in a wheel (choice 0-based, -1 cancelled)
     void offer_used(uintptr_t world, uint32_t player, uint32_t entity);
     void wheel_done(uintptr_t world, uint64_t token, int choice);
+
+    // emf.break_blocks' answer (status 0 done, 1 cancelled, 2 failed): fn(world, result)
+    void break_done(uintptr_t world, uint64_t token, uint32_t status, uint32_t damaged, uint32_t removed, uint32_t dropped);
+    // emf.path_find's answer (status: EMF_PATH_* 1..8): fn(world, result, points)
+    void path_done(uintptr_t world, uint64_t token, uint32_t status, bool reaches, float length, const std::vector<PathPoint>& points);
 
     // Tests: run a chunk in the mod's state; false and `error` when it fails.
     bool run(const std::string& code, std::string* error = nullptr);

@@ -182,6 +182,51 @@ struct FakeBackend : fklua::Backend {
     }
     bool time_of_day(uintptr_t, double* h) override { *h = 19.5; return true; }
     std::vector<std::pair<fklua::TeleportRequest, uint64_t>> tps;  // (part 4) emf.teleport's requests
+    // markers, blocks, enemy orders, paths (fk_lua_space.cpp)
+    std::vector<std::pair<uint32_t, fklua::Marker>> marks;  // (player, marker); player ~0u: emf.marker on this game
+    std::vector<fklua::BreakRequest> breaks_seen;
+    std::vector<uint64_t> break_tokens, path_tokens;
+    std::vector<fklua::EnemyOrder> orders_seen;
+    std::vector<fklua::PathQuery> paths_seen;
+    bool find_terrain = false;
+    bool marker_set(const fklua::Marker& m) override { marks.push_back({~0u, m}); return true; }
+    bool marker_remove(const std::string& id) override { return id == "home"; }
+    uint32_t marker_clear() override { return 2; }
+    uint32_t marker_send(uint32_t player, const fklua::Marker& m) override { marks.push_back({player, m}); return player ? 1 : 3; }
+    uint32_t marker_unsend(uint32_t player, const std::string& id) override { return id == "pet" ? (player ? 1 : 3) : 0; }
+    bool block_at(uintptr_t, float x, float y, float z, fklua::BlockInfo* out) override {
+        if (x > 1000) return false;
+        out->kind = 2; out->material = 7; out->fill = 0; out->hardness = 1; out->health = 40; out->damage = -1;
+        out->x = x; out->y = y; out->z = z; out->world = 0;
+        return true;
+    }
+    bool find_wall(uintptr_t, const float* from, const float* to, bool terrain, fklua::BlockInfo* out) override {
+        find_terrain = find_terrain || terrain;
+        if (to[0] - from[0] < 2) return false;  // a short line: clear
+        out->kind = terrain ? 1 : 2; out->material = 3; out->hardness = 2; out->health = 90; out->damage = 12;
+        out->x = from[0] + 1; out->y = from[1]; out->z = from[2]; out->world = terrain ? 0 : -1;
+        return true;
+    }
+    uint32_t break_blocks(uintptr_t, const fklua::BreakRequest& r, uint64_t token, std::string* why) override {
+        if (r.radius > 3.5f) { *why = "radius over 3.5"; return 0; }
+        breaks_seen.push_back(r);
+        break_tokens.push_back(token);
+        return 40 + static_cast<uint32_t>(breaks_seen.size());
+    }
+    uint32_t enemy_order(uintptr_t, const fklua::EnemyOrder& o, std::string* why) override {
+        if (o.enemy == o.target) { *why = "the enemy as its own target"; return 0; }
+        orders_seen.push_back(o);
+        return 7;
+    }
+    bool enemy_order_cancel(uint32_t id) override { return id == 7; }
+    uint32_t enemy_target(uintptr_t, uint32_t enemy) override { return enemy == 5 ? 11 : 0; }
+    uint32_t path_find(uintptr_t, const fklua::PathQuery& q, uint64_t token, std::string* why) override {
+        if (q.from[0] > 1000) { *why = "a test refusal"; return 0; }
+        paths_seen.push_back(q);
+        path_tokens.push_back(token);
+        return 9;
+    }
+    bool path_cancel(uint32_t id) override { return id == 9; }
     bool teleport(uintptr_t, const fklua::TeleportRequest& r, uint64_t token, std::string* why) override {
         if (r.entity == 99) { *why = "a test refusal"; return false; }
         tps.push_back({r, token});
@@ -381,7 +426,7 @@ emf.on_setting_changed(function(key) changed = (changed or "") .. key .. ";" end
     h.tick(0x3000);
     CHECK(eval(h, "r = tostring(#order)") == "0", "the prediction world gets no on_tick");
     CHECK(eval(h, "local ok, m = pcall(function() return last_world:permissions(1) end) r = m").find("world:permissions is not in FlameKit's Lua host yet") != std::string::npos, "a world method not here yet: a clear error");
-    CHECK(eval(h, "r = tostring(emf.marker)") == "nil" && be.logged("emf.marker is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
+    CHECK(eval(h, "r = tostring(emf.door)") == "nil" && be.logged("emf.door is not in FlameKit's Lua host yet"), "an emf name not here yet: nil, logged");
 
     std::printf("-- the 250 ms stop, memory\n");
     be.quiet = true;
@@ -718,6 +763,97 @@ static void test_world_calls(const fs::path& scratch) {
         CHECK(eval(h, "r = got.tcb") == "true 10.5 moved false 3 true", "emf.teleport's fn(moved, x, y, z, info, world) after the game moved it");
         h.teleport_done(0x1000, be.tps[1].second, false, 0, 0, 0, 0, false, "no", 4);  // no fn: nothing happens
     }
+    // markers (lua.md 1.25)
+    in_tick("got.m1 = emf.marker('home', {x = 4120, y = 96, z = 7333, text = 'Home', game_map = true}) "
+            "got.m2 = emf.send_marker(nil, 'm5', {entity = 5, height = 2.2, text = 'Bjorn', edge_arrow = true, bar = 1.5, colour = 0xff4040ff}) "
+            "got.m3 = emf.send_marker(8, 'raid', {x = 1, y = 2, z = 3, distance = false, world = false, shape = 'circle', max_distance = 600}) "
+            "got.m4 = tostring(emf.remove_marker('home')) .. tostring(emf.remove_marker('x')) .. emf.clear_markers() "
+            "got.m5 = emf.unsend_marker(nil, 'pet') .. emf.unsend_marker(8, 'pet') .. emf.unsend_marker(8, 'x') "
+            "got.me1 = select(2, pcall(emf.marker, 'a', {x = 1, y = 2, z = 3, glow = true})) "
+            "got.me2 = select(2, pcall(emf.send_marker, nil, 'a', {x = 1, y = 2, z = 3, icon = 4})) "
+            "got.me3 = select(2, pcall(emf.marker, 'a', {text = 'nowhere'})) "
+            "got.me4 = select(2, pcall(emf.marker, 'a', {entity = 2.5}))");
+    CHECK(eval(h, "r = tostring(got.m1) .. ' ' .. got.m2 .. ' ' .. got.m3 .. ' ' .. got.m4 .. ' ' .. got.m5") == "true 3 1 truefalse2 310",
+          "emf.marker / send_marker / remove_marker / clear_markers / unsend_marker: the answers");
+    if (be.marks.size() == 3) {
+        const fklua::Marker& a = be.marks[0].second;
+        const fklua::Marker& b = be.marks[1].second;
+        const fklua::Marker& c = be.marks[2].second;
+        CHECK(be.marks[0].first == ~0u && a.id == "home" && a.x == 4120 && a.z == 7333 && a.text == "Home" && a.flags == (0x01u | 0x02u | 0x08u),
+              "emf.marker: id, position, text; world and distance by default, game_map");
+        CHECK(be.marks[1].first == 0 && b.entity == 5 && b.height > 2.19f && b.flags == (0x01u | 0x04u | 0x08u | 0x20u) && b.bar == 1.0f &&
+                  b.rgba == 0xff4040ffu,
+              "emf.send_marker(nil): every player; entity, edge_arrow, bar (cut to 1), colour");
+        CHECK(be.marks[2].first == 8 && c.flags == 0 && c.shape == 1 && c.max_distance == 600, "emf.send_marker(player): world / distance off, shape");
+    } else {
+        CHECK(false, "three markers reached the game");
+    }
+    CHECK(eval(h, "r = got.me1").find("unknown spec key 'glow'") != std::string::npos, "a marker's unknown key is an error");
+    CHECK(eval(h, "r = got.me2").find("icon is only for emf.marker") != std::string::npos, "icon only for emf.marker");
+    CHECK(eval(h, "r = got.me3").find("needs x, y, z or entity") != std::string::npos, "a marker needs a place");
+    CHECK(eval(h, "r = got.me4").find("whole number") != std::string::npos, "entity must be whole");
+    // blocks (lua.md 1.37 / 1.40)
+    in_tick("local b = emf.block_at(world, 1, 2, 3) got.b1 = b.kind .. ' ' .. b.material .. ' ' .. b.hardness .. ' ' .. tostring(b.damage) .. ' ' .. tostring(b.world) "
+            "got.b2 = tostring(emf.block_at(world, 2000, 2, 3)) "
+            "local w = emf.find_wall(world, {0, 1, 0}, {x = 5, y = 1, z = 0}, {terrain = true}) got.w1 = w.kind .. ' ' .. w.x .. ' ' .. w.damage .. ' ' .. tostring(w.world) "
+            "got.w2 = tostring(emf.find_wall(world, {0, 1, 0}, {1, 1, 0})) "
+            "got.we = select(2, pcall(emf.find_wall, world, {0, 1}, {1, 1, 0})) "
+            "got.br1 = emf.break_blocks(world, 1, 2, 3, {radius = 2, damage = {400, 300, 200, 50, 20}, drops = true, materials = {3, 7}}, function(w2, r2) "
+            "  got.brcb = r2.status .. ' ' .. r2.damaged .. ' ' .. r2.removed .. ' ' .. r2.dropped .. ' ' .. tostring(w2 == world) end) "
+            "got.br2 = emf.break_blocks(world, 1, 2, 3, {mode = 'break', damage = 50, terrain = true, world = true}) "
+            "got.br3 = tostring(emf.break_blocks(world, 1, 2, 3, {radius = 9}, function() end)) "
+            "got.bre1 = select(2, pcall(emf.break_blocks, world, 1, 2, 3, {damage = '50'})) "
+            "got.bre2 = select(2, pcall(emf.break_blocks, world, 1, 2, 3, {materials = {}})) "
+            "got.bre3 = select(2, pcall(emf.break_blocks, world, 1, 2, 3, {size = 2}))");
+    CHECK(eval(h, "r = got.b1") == "building 7 1 nil false" && eval(h, "r = got.b2") == "nil", "emf.block_at: the block, or nil");
+    CHECK(eval(h, "r = got.w1") == "terrain 1.0 12 false" && be.find_terrain && eval(h, "r = got.w2") == "nil",
+          "emf.find_wall: {x, y, z} and {x =, y =, z =}, terrain = true; nil for a clear line");
+    CHECK(eval(h, "r = got.we").find("three numbers") != std::string::npos, "emf.find_wall: a bad position is an error");
+    CHECK(eval(h, "r = got.br1 .. ' ' .. got.br2 .. ' ' .. got.br3") == "41 42 nil" && be.logged("emf.break_blocks refused: radius over 3.5"),
+          "emf.break_blocks: ids, a refusal is nil and logged");
+    if (be.breaks_seen.size() == 2) {
+        const fklua::BreakRequest& a = be.breaks_seen[0];
+        const fklua::BreakRequest& b = be.breaks_seen[1];
+        CHECK(a.radius == 2 && a.damage[0] == 400 && a.damage[4] == 20 && a.flags == 0x2u && a.materials.size() == 2 && a.materials[1] == 7 &&
+                  b.flags == (0x1u | 0x4u | 0x8u) && b.damage[2] == 50 && b.radius == 1,
+              "emf.break_blocks: radius, damage list / number, drops, materials, mode, world, terrain");
+        h.break_done(0x1000, be.break_tokens[0], 0, 5, 3, 1);
+        CHECK(eval(h, "r = got.brcb") == "done 5 3 1 true", "emf.break_blocks' fn(world, result) after the step");
+        h.break_done(0x1000, be.break_tokens[1], 1, 0, 0, 0);  // no fn: nothing happens
+    } else {
+        CHECK(false, "two breaks reached the game");
+    }
+    CHECK(eval(h, "r = got.bre1").find("whole number") != std::string::npos && eval(h, "r = got.bre2").find("at least one") != std::string::npos &&
+              eval(h, "r = got.bre3").find("unknown option 'size'") != std::string::npos,
+          "emf.break_blocks: numbers as text, an empty materials list, unknown keys are errors");
+    // enemy orders (lua.md 1.32)
+    in_tick("got.o1 = emf.enemy_order(world, 5, 3, {seconds = 20, damage = 200, allies = true}) "
+            "local id, why = emf.enemy_order(world, 5, 5) got.o2 = tostring(id) .. ' ' .. why "
+            "got.o3 = tostring(emf.enemy_order_cancel(7)) .. tostring(emf.enemy_order_cancel(8)) "
+            "got.o4 = tostring(emf.enemy_target(world, 5)) .. ' ' .. tostring(emf.enemy_target(world, 6)) "
+            "got.oe1 = select(2, pcall(emf.enemy_order, world, 5, 3, {allies = 'no'})) "
+            "got.oe2 = select(2, pcall(emf.enemy_order, world, 5, 3, {damage = 2.5}))");
+    CHECK(eval(h, "r = got.o1 .. ' ' .. got.o2 .. ' ' .. got.o3 .. ' ' .. got.o4") == "7 nil the enemy as its own target truefalse 11 nil" &&
+              be.orders_seen.size() == 1 && be.orders_seen[0].seconds == 20 && be.orders_seen[0].damage == 200 && be.orders_seen[0].flags == 1,
+          "emf.enemy_order (id, or nil and why) / enemy_order_cancel / enemy_target");
+    CHECK(eval(h, "r = got.oe1").find("true or false") != std::string::npos && eval(h, "r = got.oe2").find("whole number") != std::string::npos,
+          "emf.enemy_order: wrong types are errors");
+    // paths (lua.md 1.29)
+    in_tick("got.p1 = emf.path_find(world, {1, 2, 3}, {4, 5, 6}, {closest = true, jumps = true, width = 0.5, height = 2, nodes = 1500}, "
+            "function(w2, r2, pts) got.pcb = r2.status .. ' ' .. tostring(r2.reaches) .. ' ' .. r2.length .. ' ' .. r2.count .. ' ' .. pts[2].x .. ' ' .. pts[2][4] .. ' ' .. tostring(pts[2].door) end) "
+            "got.p2 = tostring(emf.path_find(world, {2000, 2, 3}, {4, 5, 6}, function() end)) "
+            "got.p3 = tostring(emf.path_cancel(9)) .. tostring(emf.path_cancel(10)) "
+            "got.pe = select(2, pcall(emf.path_find, world, {1, 2, 3}, {4, 5, 6}, {nodes = 30000}))");
+    CHECK(eval(h, "r = got.p1 .. ' ' .. got.p2 .. ' ' .. got.p3") == "9 nil truefalse" && be.logged("emf.path_find refused: a test refusal") &&
+              be.paths_seen.size() == 1 && be.paths_seen[0].closest && be.paths_seen[0].moves == (1 | 4 | 8 | 16) && be.paths_seen[0].nodes == 1500,
+          "emf.path_find: id, or nil (logged); options");
+    if (be.path_tokens.size() == 1) {
+        std::vector<fklua::PathPoint> pts(2);
+        pts[1].x = 4; pts[1].move = 5; pts[1].door = 77;
+        h.path_done(0x1000, be.path_tokens[0], 1, true, 6.5f, pts);
+        CHECK(eval(h, "r = got.pcb") == "found true 6.5 2 4.0 5 77", "emf.path_find's fn(world, result, points)");
+    }
+    CHECK(eval(h, "r = got.pe").find("0 to 20000") != std::string::npos, "emf.path_find: nodes over 20000 is an error");
     CHECK(eval(h, "r = got.hp") == "50/60", "emf.health: the game's attribute registry when there is no NetworkHealth");
     CHECK(eval(h, "r = got.hr") == "nilfalse" && be.logged("emf.hit_rule: refused (nil)"), "emf.hit_rule: refused, said once");
     // hit rules: parsed as lua.md says, through the hook when it is there

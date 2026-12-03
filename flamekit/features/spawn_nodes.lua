@@ -1789,12 +1789,12 @@ local function stuck_tick(world)
           local head = string.format("spawn nodes: stuck detail: monster %s (%s) at %.0f %.0f %.0f: order %s at player %s, going for %s, nearest player %s %.0f m",
             tostring(id), why, x, y, z, tostring(o and o.id), tostring(o and o.target), tostring(okt and tgt), tostring(pl0 and pl0[1]), b0 and math.sqrt(b0) or -1)
           if emf.path_find and pl0 then
-            local okq = pcall(emf.path_find, world, { x, y + 0.5, z }, { pl0[2], pl0[3] + 0.5, pl0[4] }, { closest = true, jumps = true, width = 0.5, height = 2, nodes = 1500 },
+            local okq, qid = pcall(emf.path_find, world, { x, y + 0.5, z }, { pl0[2], pl0[3] + 0.5, pl0[4] }, { closest = true, jumps = true, width = 0.5, height = 2, nodes = 1500 },
               function(w, result)
                 emf.log(string.format("%s; path from it to him: %s, %.0f m along%s", head, tostring(type(result) == "table" and result.status),
                   type(result) == "table" and tonumber(result.length) or 0, type(result) == "table" and result.reaches and ", reaches him" or ", does not reach him"))
               end)
-            if not okq then emf.log(head .. "; no path query") end
+            if not (okq and qid) then emf.log(head .. "; no path query") end  -- (0.15.569) nil: the game build has paths off
           else
             emf.log(head)
           end

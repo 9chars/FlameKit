@@ -537,6 +537,7 @@ bool Host::Impl::open() {
     open_game(L);  // fk_lua_game.cpp: session, commands, emf.net, world and player data, player events, hits
     open_data(L);  // fk_lua_data.cpp: on_event, emits, emit
     open_world_calls(L);  // fk_lua_world.cpp: items, spawn, destroy, give, put, take, tell, time_of_day, ...
+    open_space_calls(L);  // fk_lua_space.cpp: markers, block_at, find_wall, break_blocks, enemy orders, paths
     open_json(L);
     lua_setfield(L, -2, "json");
     lua_newtable(L);

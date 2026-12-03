@@ -85,6 +85,9 @@ struct Host::Impl {
     std::map<uint64_t, TeleportWait> teleports;  // emf.teleport: token -> its fn, until the game's answer
     std::map<uint32_t, int> offers;  // emf.offer: entity -> its fn (one per entity: offering again replaces it)
     std::map<uint64_t, int> wheels;  // emf.wheel: token -> its fn, until the pick
+    // fk_lua_space.cpp: emf.break_blocks / emf.path_find waiting for the answer (token -> fn)
+    struct SpaceWait { int fn = LUA_NOREF; uint32_t session = 0; };
+    std::map<uint64_t, SpaceWait> breaks, paths;
     // errors the scripts raised (fklua_note_throw): the first of each kind is logged once, at most 40
     std::unordered_map<std::string, bool> traced;
 
@@ -153,6 +156,8 @@ void open_world_game(lua_State* L);  // fk_lua_game.cpp: world:name, world:chara
 // fk_lua_world.cpp: items (item, item_info, item_name, language), spawn, destroy, give, put, take, tell, time_of_day,
 // attribute_add, damage, hit_rule (refused) into emf
 void open_world_calls(lua_State* L);
+// fk_lua_space.cpp: markers, blocks (block_at, find_wall, break_blocks), enemy orders, paths into emf
+void open_space_calls(lua_State* L);
 // fk_lua_data.cpp: a spawn's components {Name = {field = value}} at idx as the game's bytes (EMF's rules and texts);
 // raises the error
 void spawn_parts(lua_State* L, int idx, std::vector<SpawnPart>* out);

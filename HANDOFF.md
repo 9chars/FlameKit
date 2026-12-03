@@ -5113,3 +5113,23 @@ the game, each now read at start instead of fixed:
   shader data in the building texture table (60 B faces). The minimap's own memory reads stay OFF on 1313305 (still
   tied to EMF's build number; EMF does not know 1313305).
 
+
+## 2026-12-02 20:36 SPAWN NODES: the missing Lua host calls (owner 20:23 "I want spawn nodes to work and have the remaining things fixed")
+- The live logs (server and game, 0.15.569 own host) listed only these as missing: emf.send_marker, emf.find_wall (server),
+  emf.marker (game). spawn_nodes also uses block_at, break_blocks, unsend_marker, remove_marker, enemy_order(_cancel),
+  enemy_target, path_find, path_cancel.
+- NEW flamekit_native/src/fk_lua_space.cpp: emf.marker / remove_marker / clear_markers / send_marker / unsend_marker,
+  emf.block_at / find_wall ({terrain = true}) / break_blocks (fn(world, result) via Host::break_done), emf.enemy_order
+  (id or nil, why) / enemy_order_cancel / enemy_target, emf.path_find (fn(world, result, points) via Host::path_done) /
+  path_cancel; lua.md 0.6.19 semantics (unknown keys and wrong types are Lua errors, nil answers pushed as nil).
+- Backend calls go to EMF 0.6.19's OWN table (fk_core_emf_api(), not FlameKit's 0.6.6-sized copy): NEW src/emf_more.hpp has
+  the 37 functions 0.6.19 appends after 0.6.6's EmfApi (offset 864, checked by compiling both headers) and the structs
+  (EmfMarker 80, EmfPathQuery 52, EmfEnemyOrder 120, EmfBreakBlocks 160, EmfBlockInfo 44: static_asserts); each call checks
+  the table's size. find_wall uses find_wall_ex when there. EMF callbacks (break, path) are deferred to the world's next step.
+  Load line: "FlameKit's Lua host: from EMF's table (size N): markers yes, ..." lists what EMF has.
+- On 1313305 EMF itself has path_find OFF ("its signatures are not usable on this game build"): emf.path_find returns nil
+  (said once in the log). spawn_nodes' stuck detail now checks the id (before: nothing logged for nil). PATH_CHECK and
+  HUNT_ON in spawn_nodes stay as they were (off since 0.15.523/524). EMF's hit rules are off on 1313305 too, so an
+  enemy_order with damage is refused by EMF (spawn_nodes gives no damage).
+- Tests: lua_host_test 189/189 (container g++ and PC MSVC 20:35). DLL d45cd0d5603810870a82a0d8d066ea4e installed on game and
+  server (old one kept as flamekit_native.dll.old_2036) with spawn_nodes.lua; NOT RESTARTED YET (soak test running).

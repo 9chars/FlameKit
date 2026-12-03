@@ -30,7 +30,7 @@ if not exist "%~dp0tests\lua_host_test.cpp" goto :nohosttest
 if exist "%~dp0obj\lua_host_test" rmdir /s /q "%~dp0obj\lua_host_test"
 mkdir "%~dp0obj\lua_host_test\obj"
 echo Compiling lua_host_test ...
-cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\lua_host_test\obj/" /Fe"%~dp0obj\lua_host_test.exe" /Fm"%~dp0obj\lua_host_test.map" "%~dp0tests\lua_host_test.cpp" "%~dp0src\fk_lua_host.cpp" "%~dp0src\fk_lua_json.cpp" "%~dp0src\fk_lua_game.cpp" "%~dp0src\fk_lua_data.cpp" "%~dp0src\fk_lua_world.cpp" "%~dp0src\game_types.cpp" "%~dp0src\fk_lua_all.cpp" /link /NOLOGO
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\lua_host_test\obj/" /Fe"%~dp0obj\lua_host_test.exe" /Fm"%~dp0obj\lua_host_test.map" "%~dp0tests\lua_host_test.cpp" "%~dp0src\fk_lua_host.cpp" "%~dp0src\fk_lua_json.cpp" "%~dp0src\fk_lua_game.cpp" "%~dp0src\fk_lua_data.cpp" "%~dp0src\fk_lua_world.cpp" "%~dp0src\fk_lua_space.cpp" "%~dp0src\game_types.cpp" "%~dp0src\fk_lua_all.cpp" /link /NOLOGO
 if errorlevel 1 goto :hosttestfailed
 if exist "%~dp0..\flamekit\main.lua" xcopy "%~dp0..\flamekit" "%~dp0obj\lua_host_test\flamekit_copy\" /E /I /Q /Y >nul
 "%~dp0obj\lua_host_test.exe" "%~dp0obj\lua_host_test\scratch" "%~dp0obj\lua_host_test\flamekit_copy"
