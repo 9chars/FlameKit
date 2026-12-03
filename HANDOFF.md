@@ -5568,3 +5568,6 @@ the game, each now read at start instead of fixed:
   "IoRing: FlameKit's bytes put into a finished read". Build OK + tests, host + joined pass, signed, commit 4bd4485,
   Lua on the local server + work folder. Asked the owner for the player's log (newest in emf\mods\flamekit\logs).
   NOT yet on Stable (owner's word).
+- 13:27 owner "push to stable": dist = 0.15.577, check_sig good, commit 6f65b5f. Waiting: the Windows 11 player (two
+  restarts; log lines "IoRing: ... (queue 1)", "(queue 2)", "IoRing: FlameKit's bytes put into a finished read").
+  The owner's own game still on 0.15.576 until its next restart (Windows 10: the IoRing code is never used there).
