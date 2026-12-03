@@ -7327,6 +7327,11 @@ struct LoadScreenLayer : Layer {
     // layer) the load screen is the one layer shown through FlameKit's hides
     bool ignores_hides() const override { return true; }
     bool done = false, art_ok = false, tried = false;
+    // (2026-12-03) the fade out when the world comes up: its start, the last picture and where it was
+    static constexpr uint64_t kOut = 700;
+    uint64_t leaving = 0;
+    std::vector<uint32_t> last;
+    int last_w = 0, last_h = 0, last_x = 0, last_y = 0;
     uint64_t start = 0, bytes_at = 0, said_at = 0;
     unsigned long long bytes = 0;
     std::vector<uint8_t> art;  // the unpacked art
@@ -7581,6 +7586,18 @@ struct LoadScreenLayer : Layer {
         else if (world && !start && !done) begin("the world's first step");
         if (start && !done && (ev_done != dones || f.in_world)) {
             done = true;
+            // (owner 09:24 "fade that flame kit load screen to black before the main world loads up ... and make sure it
+            // can't reappear when the user clicks back") the game shows the world about 20 ms after its last "still
+            // preparing" line, too soon to fade before it: the screen goes out over black instead (the last picture fades
+            // into black, then the black fades away from the world), kOut ms in all
+            if (was && !pixels.empty()) {
+                leaving = f.now;
+                last = pixels;
+                last_w = canvas.w;
+                last_h = canvas.h;
+                last_x = rect.left;
+                last_y = rect.top;
+            }
             fk_blocks_status(nullptr, nullptr, nullptr, &bytes);
             FK_LOG(fklog::kInfo, "load screen: done (%s after %.1f s, %llu MB read)", ev_done != dones ? "the game's loading screen ended" : "in the world",
                    (f.now - start) / 1000.0, (bytes - bytes_at) >> 20);
@@ -7588,10 +7605,16 @@ struct LoadScreenLayer : Layer {
         if (done && !world) {  // the world is over: ready for the next
             done = false;
             start = 0;
+            leaving = 0;
+        }
+        if (leaving && f.now - leaving >= kOut) {  // the fade out is over: nothing of the load screen is kept
+            leaving = 0;
+            last.clear();
+            last.shrink_to_fit();
         }
         // (owner 09:45 "it never showed up at all": the Claude app was the front window, the game on screen beside it) not
         // only while the game is in front: the overlay then sits just above the game's window, under the front window
-        visible = start && !done && f.game && !IsIconic(f.game) && f.gw >= 320 && f.gh >= 240 && (art_ok || (!tried && unpack()));
+        visible = start && (!done || leaving) && f.game && !IsIconic(f.game) && f.gw >= 320 && f.gh >= 240 && (art_ok || (!tried && unpack()));
         if (start && !done && f.now - said_at >= 2000) {  // (while a world is entered: what the screen does, every 2 s)
             said_at = f.now;
             FK_LOG(fklog::kInfo, "load screen: %s (game window %s, game in front %d, ours in front %d, %dx%d, travel hide %d, build hide %d)",
@@ -7599,7 +7622,36 @@ struct LoadScreenLayer : Layer {
                    g_travel_hide.load() ? 1 : 0, g_build_hide.load() ? 1 : 0);
         }
         if (!visible) {
-            if (was) changed = true;
+            if (was) {
+                changed = true;
+                std::fill(pixels.begin(), pixels.end(), 0u);  // nothing of it left in the layer's picture either
+            }
+            return;
+        }
+        if (leaving) {  // the fade out: over the whole game window
+            resize(f.gw, f.gh);
+            place(0, 0);
+            const float t = static_cast<float>(f.now - leaving);
+            const float half = kOut * 0.5f;
+            if (t < half) {  // the last picture into black (the black opaque)
+                const uint32_t k = static_cast<uint32_t>((1.0f - t / half) * (1.0f - t / half) * 256.0f);
+                std::fill(pixels.begin(), pixels.end(), 0xFF000000u);
+                for (int y = 0; y < last_h; ++y) {
+                    const int py = last_y + y;
+                    if (py < 0 || py >= f.gh) continue;
+                    for (int x = 0; x < last_w; ++x) {
+                        const int px = last_x + x;
+                        if (px < 0 || px >= f.gw) continue;
+                        const uint32_t v = last[static_cast<size_t>(y) * last_w + x];
+                        const uint32_t rb = ((v & 0x00FF00FFu) * k >> 8) & 0x00FF00FFu, g = (((v >> 8) & 0xFFu) * k >> 8) << 8;
+                        pixels[static_cast<size_t>(py) * f.gw + px] = 0xFF000000u | rb | g;
+                    }
+                }
+            } else {  // the black away from the world
+                const float a = std::clamp(1.0f - (t - half) / half, 0.0f, 1.0f);
+                std::fill(pixels.begin(), pixels.end(), static_cast<uint32_t>(a * a * 255.0f) << 24);
+            }
+            changed = true;
             return;
         }
         // (2026-12-03 09:01, owner on the first two-column screen: "this whole screen needs to get cleaned up and
@@ -8027,6 +8079,14 @@ void ui_thread_body() {
             }
         } else {
             g_compositor.compose(g_presenter.bits ? g_presenter.bits : nullptr, 0, 0, false);  // keeps the layers' "was" in step
+            // (2026-12-03, owner 09:24: "when I click back to that window, I briefly see the flame kit load screen reappear
+            // for a split second") Hidden, the overlay window kept its last picture (the load screen when it ended while
+            // the game was not in front: 09:15:20 hidden, 09:15:40 shown again) and Windows showed it for a moment when
+            // the window came back. Before it is hidden it now gets an empty picture.
+            if (g_presenter.shown && g_presenter.bits) {
+                std::fill(g_presenter.bits, g_presenter.bits + static_cast<size_t>(g_presenter.w) * g_presenter.h, 0u);
+                g_presenter.present(f.origin, RECT{}, true);
+            }
             g_presenter.show(false);
         }
         if (g_presenter.shown && (g_reorder.exchange(false) || f.now - ordered > 500)) {

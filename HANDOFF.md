@@ -5359,3 +5359,20 @@ the game, each now read at start instead of fixed:
   through the world step's call (find_simstep) and hooks it in front of EMF's ("own sim step hook ... installed").
   sig::found_elsewhere(id, address, how): counted as found (load screen 79 of 79), game_report.txt says "found another
   way" with the address and how. DLL f08fb8de1b64f6218dd48865fba3a39d installed locally (old .6869_before_sig_0920).
+
+## 2026-12-03 09:23 RELEASE 0.15.570 (owner 09:19 "test it quick and then we need to push updates to stable and update g-portal")
+- Test restart 09:19 (DLL f08fb8de): server near memory 0 ms, Load 45.8 s; client PreGame 1.8 s; game_report kSimStep
+  "found another way". changes.txt 0.15.570 (startup freeze, load screen, server logs, chunk count); both mod.json
+  0.15.570; texlua host + joined ALL PASSED; PC build d501458a15dd4c6c7aee407d915f7390 (src = repo, 54 files; NOTE the
+  PC work folder's flamekit\ Lua differs from the repo: loot_filter/client.lua is the Nov 24 one, plus stale
+  core/server_settings.lua, features/chop_loot.lua, features/server_tab.lua; dist is made from the repo). Signed, good.
+- PUBLISHED: Development 22e7654, Stable f1d5cdb (dist = dist-test, sig good). The local game's updater fetched it 09:24.
+- G-Portal outbox: dist570.tar unpacked (flamekit/* at the outbox root, _flamekit_native/{dll d501458a, mod.json}),
+  82 files. Waiting for the owner to stop G-Portal.
+- 09:30 owner 09:24: the load screen flashes for a moment when the game window is clicked again after the world loaded
+  while the game was not in front. Log: 09:15:20 load screen done -> "overlay: hidden (nothing to show)", 09:15:40
+  "overlay: shown" (the layered window kept its last picture). Fix (flamekit_native.cpp, DLL 850af37fcd63bd1b72081ac9721c3816,
+  installed locally on game + server, NOT released: next version 0.15.571): before the overlay hides, its surface is
+  cleared and presented; a layer that stops being visible clears its pixels; the load screen fades out over black when
+  the world comes up (kOut 700 ms: the last picture into opaque black, then the black away; the game shows the world
+  ~20 ms after "pending scene render finished flags: {}", so no fade before it).
