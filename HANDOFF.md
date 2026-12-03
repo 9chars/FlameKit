@@ -2983,6 +2983,7 @@ entities with BlockWater/WaterDispenser/WaterDrain/WaterEffector within radius i
 5. Make the list: `python3 flamekit_native/notes/make_dist.py . dist-test <built dll> flamekit_native/mod.json`. It also puts FlameKit's block textures in (`flamekit_native/fk_textures.bin` in the repo, cut into `fk_textures_1.bin`, `_2`, ... of 15 MB) and stops when that file is missing. **When the textures change** (tools/content/fk_textures/encode.py), the new `fk_textures.bin` goes into the repo's `flamekit_native/` before this step: the copy next to a game's DLL is not what players get.
 6. Sign it (since 0.15.45; an unsigned list is refused by every client): copy `dist-test/update.txt` to `<work folder>\restart_helper\signing\update.txt`, restart helper request `sign`, read `signing\update.sig` (128 hex digits) into `dist-test/update.sig`, run `python3 tools/check_sig.py dist-test` (must say `update.sig is good`).
 8. G-Portal (only with the owner's word for it): put the changed server files in `<work folder>\outbox\` (same layout as `emf\mods\flamekit`, replace what is there), restart helper request `upload`; it uploads, waits for EMF's reload and fetches the logs into `<work folder>\production_stable_logs\` (an `upload` with an empty outbox just fetches the logs). Check `production_stable_logs\emf_core.log` for "reloaded" and for "is new since the game started: restart the game" lines (then the server needs a restart for that event).
+5b. **Install check (2026-12-03, required before Development is called tested and before Stable/G-Portal):** `python3 tools/release/check_install.py <channel>/update.txt "<game folder>\emf\mods"` for the owner's game AND the local server (on the PC: copy the channel's update.txt next to the script). Every FlameKit file the tested game has must be in the release (MISSING FROM RELEASE = not ready), and the tested folders must BE the release (DIFFERENT / NOT IN THE GAME: install the release there and test again). Stale files of older versions go to `_to_delete\` in that folder. Runtime state (logs, .json other than mod.json, test logs) is skipped by the script; a new kind of runtime file goes into its RUNTIME lists with a reason.
 9. Stable (only with the owner's yes for that exact version): `rm -rf dist && cp -r dist-test dist`, `check_sig.py dist`, commit, push.
 7. Commit `dist-test/` (list and signature together) and push. The client's log (`emf\mods\flamekit\logs\`, newest file) shows `update: vX is ready` within about a minute; `update_status.txt` says `ready|...`. Nothing changes in a running game: everything switches at the next game start.
 
@@ -5392,3 +5393,10 @@ the game, each now read at start instead of fixed:
   test the download of the parts; Stable after.
 - The build preview mismatch (owner 10:08: the other player's wall shows as an 8m half dome) is NOT explained yet: the
   item and shape lists are identical on G-Portal, the local server and the owner's game (same order, same ids).
+- 10:30 owner 10:22-10:24 ("you don't have a documented procedure...", "did you fix your procedures and update them?"):
+  tools/release/check_install.py + procedure step 5b. First run against 0.15.572: the owner's game had 26 files players
+  never get (icons/*.png of Nov 13 and core/server_settings.lua, features/server_tab.lua: stale, unused by the current
+  code; moved to emf\mods\flamekit\_to_delete\stale_2026-12-03 in the game and the local server). The LOCAL SERVER
+  was running older Lua than the releases (loot_filter/client.lua of Nov 24, wake_mark.lua, water_debug.lua differed):
+  it is now exactly 0.15.572 (files copied from the game, which the updater had made the release; DLL 189bcf70, old
+  .850a_before_572_1030). Both pass the check now.
