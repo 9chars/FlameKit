@@ -1,3 +1,9 @@
+0.15.570 Dec 3, 2026
+- Starting your game or a server no longer freezes now and then for half a minute to several minutes (in your game on the "Keen" screen; on a server before the world loads). FlameKit Native asked Windows for memory near the game's data in a way that had to wait for the game's own loading; Windows now finds it in one step. Needs FlameKit Native 0.15.570.
+- New load screen when you enter a world: the FlameKit logo with its flame beside the name, what is loading on the left, and on the right what FlameKit found in the game (its hooks, the game data fields and code places it needs), how many features are on, and each part of FlameKit that is on or off, with the reason when one is off.
+- Servers: FlameKit's own log on the server (emf\mods\flamekit\logs) now holds the whole run, EMF's log included: one file per server start, the last 30 kept.
+- Servers: the log says how many map chunks the map holds, and warns when that is more than a game without FlameKit Native has room for (such players see parts of bases missing).
+
 0.15.569 Dec 3, 2026
 - FlameKit now runs its Lua part on FlameKit Native's own Lua host instead of EMF's, which broke with the game update of Dec 1. This is a big change: the server AND every player's game need FlameKit 0.15.569; with an older version in your game most FlameKit features do not work on a 0.15.569 server. Restart your game after the update.
 - Works with the game update of Dec 1 again: Unlimited Stamina and Unlimited Mana, the teleport buttons, the companions' E prompt and wheel, Loot Drop (loot to the ground, also what an axe knocks loose), Auto Loot and the junk list.
