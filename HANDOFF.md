@@ -16,6 +16,9 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - Tests: lua_data_test 64/64 both exes (new: the spawn's bytes and the read, by the real types); a mock run of ground.drop.
 - To check live: the "ground loot: pickup ... (as asked)" lines, the item visible on the ground with the right model,
   and that picking it up gives the item.
+- 18:34 owner: chopped wood not auto-looted. Fix (29b5228): ground.pickup_of also reads the template's
+  RuntimePickupItem.data (the game's own drops), loose_loot logs why a drop is not taken. LIVE OK 18:42: "pickup N
+  (item X xN) to player 1's companion", Poop Eater took them (owner 18:43: works; Poop Eater was out).
 
 ## 2026-12-02 18:15 SERVER CRASH FOUND AND FIXED: emf.take {exact = true} overran the stack (DLL 09cb5020 INSTALLED; LIVE 18:19: takes work, the server stays up)
 - 17:48 and 18:09 the server ended with no dump (owner: using the wand; then on purpose: one kill with the Auto Loot
