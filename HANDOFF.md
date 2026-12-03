@@ -5260,3 +5260,13 @@ the game, each now read at start instead of fixed:
   "proven"; the PickupEvent hosts take ONLY plain puts into a player (no level, no rarity: runes, materials). Takes, puts
   into chests and puts with level / rarity run in the proven hosts only, as before tonight. Item log lines 8 -> 40.
   To check after the restart: no "came out rarity 0" lines; body stacks taken; runes with PickupEvent.
+- 22:36 (owner 22:30 "theres no weapons or armor or gems.. its not dropping right"): even in the proven host EVERY chest
+  item "came out rarity 0" (285 in 2 min) -> taken back and marked never legendary -> no weapons / armour / gems. So not
+  the hosts: ItemState.itemRarityUi is the game's UI copy, filled a step or more later; the check read it at once.
+  core/reward_loot.lua: the rarity check runs 1 s after the put (checks list in M.tick), a 0 again 2 s later, then
+  decides; the first 12 checks are logged ("reward loot: rarity check: ... rarity R level L (1 s / 3 s after)").
+  Installed (reward_loot e04eda9a...); next restart. If they still read 0 after 3 s, the put's rarity option itself
+  does not work (OptU8 in core_items) - look there next.
+- OPEN: "loot left in the bodies, the bodies aren't clearing": 0 "pile removed" lines and no takes from bodies in the
+  log since the restart; on 1313305 a body / pile may hold its loot only once opened (HANDOFF 0.15.393: "empty until
+  opened"). Not looked into yet.
