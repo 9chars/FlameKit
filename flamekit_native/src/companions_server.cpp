@@ -22,6 +22,7 @@
 #include "emf/emf.hpp"
 #include "fk_sig.hpp"
 #include "emf/query.hpp"
+#include "fk_status.hpp"
 
 namespace {
 constexpr const char* kMod = "flamekit companions";
@@ -1147,6 +1148,7 @@ bool fk_companions_load() {
                          { std::lock_guard<std::mutex> lk(g_walk_mx); g_walk.push_back(a); }
                          EMF_REPLY("walk %.1f %.1f %.1f queued", a.p[0], a.p[1], a.p[2]);
                      });
+    fkstat::set("Companions", true);
     EMF_LOG(kMod, "loaded (the drive, pets' offers, the pet boost, name labels, the ground ray; test commands: fkcomp.drive, fkcomp.bite, fkcomp.face, fkcomp.ground, fkcomp.ahead, fkcomp.jump, fkcomp.walk)");
     return true;
 }

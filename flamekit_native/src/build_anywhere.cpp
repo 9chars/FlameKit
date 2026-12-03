@@ -92,6 +92,7 @@
 
 #include "emf/generated/components.hpp"
 #include "emf/emf.hpp"
+#include "fk_status.hpp"
 
 namespace gen = emf::gen;
 
@@ -282,6 +283,11 @@ void apply_altar_table(float f) {
     EMF_LOG(kMod, "bigger altar areas: the game's altar sizes are now x%.2f (level 4: %.0f m) in %zu copies", f,
             double(160.0f * f), g_tabs.size());
     g_tab_now = f;
+    {
+        char x[32];
+        std::snprintf(x, sizeof x, "x%.2g", double(f));
+        fkstat::set("Bigger altar areas", f > 1.001f, f > 1.001f ? std::string(x) : std::string("x1 (the world's option)"));
+    }
 }
 
 void start_altar_table_search() {
@@ -322,6 +328,7 @@ void start_altar_table_search() {
             }
             Sleep(100);
         }
+        fkstat::set("Bigger altar areas", false, fkstat::kNotFound);
         EMF_LOG(kMod, "bigger altar areas: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
     }).detach();
 }
@@ -2009,6 +2016,7 @@ bool fk_build_anywhere_load(bool dedicated) {
     if (!fksw::off("ba.pool")) {  // (0.15.566) the map's chunk memory (see kPoolBytes)
         const bool vc = sig::hook(sig::kVoxelCreate, reinterpret_cast<void*>(&voxel_create_detour), reinterpret_cast<void**>(&g_voxel_create));
         const bool sl = sig::hook(sig::kChunkSlot, reinterpret_cast<void*>(&slot_detour), reinterpret_cast<void**>(&g_slot));
+        fkstat::set("Map chunk memory x2", vc, vc ? std::string("76 MiB") : std::string(fkstat::kNotFound));
         EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s", vc ? "on" : "NOT on (the game's 38 MiB)", sl ? "on" : "NOT on");
         if (sl) start_pool_status();
         g_voxel_hook = vc;  // (0.15.568) before the altar size search starts (it waits for a world)
@@ -2039,6 +2047,7 @@ bool fk_build_anywhere_load(bool dedicated) {
         const bool gb = zd && sig::hook(sig::kGather2,
             reinterpret_cast<void*>(&gather2_detour), reinterpret_cast<void**>(&g_gather2));
         if (!gb) g_gather2 = nullptr;
+        fkstat::set("Free build", ga && gb, ga && gb ? std::string() : std::string("could not be hooked"));
         EMF_LOG(kMod, "free build: hooks on the zone gatherings: %s, %s", ga ? "installed" : "NOT installed", gb ? "installed" : "NOT installed");
         EMF_LOG(kMod, "free build: hook on the zone diff %s", zd ? "installed (it forgets each rebuild's moving areas)"
                                                                  : "NOT installed (the remembered spots are not kept out of the gatherings)");
@@ -2085,6 +2094,7 @@ bool fk_build_anywhere_load(bool dedicated) {
             protect_by = " (EMF's on_hit_before)";
         }
     }
+    fkstat::set("Raid protection", g_protect_hook, g_protect_hook ? std::string() : std::string("needs Hit rules"));
     EMF_LOG(kMod, "raid protection and spare: hook before hits %s%s", g_protect_hook ? "on" : "NOT on (neither FlameKit's own nor EMF's on_hit_before is available)",
             protect_by);
     if (!fksw::off("ba.tick")) emf::on_tick([](emf::World w) {  // the lists of players and the factor, every 15 steps of each world

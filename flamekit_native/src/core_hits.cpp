@@ -41,6 +41,7 @@
 #include "fk_sig.hpp"
 #include "fk_switch.hpp"
 #include "game_types.hpp"
+#include "fk_status.hpp"
 
 namespace fkhits {
 namespace {
@@ -318,11 +319,13 @@ bool install() {
     if (tried) return g_ok;
     tried = true;
     if (fksw::off("core.hits")) {
+        fkstat::set("Hit rules (before hits land)", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "hits before they land: off (\"off core.hits\" in fk_switches.txt)");
         return false;
     }
     const uintptr_t fn = sig::addr(sig::kApplyHit);
     if (!fn) {
+        fkstat::set("Hit rules (before hits land)", false, fkstat::kNotFound);
         EMF_LOG(kMod, "hits before they land: OFF: applyHitToEntity was not found in this game build (hit rules are refused)");
         return false;
     }
@@ -342,6 +345,7 @@ bool install() {
                         &O.impact, &O.counter, &O.stamp};
     for (const int* f : all)
         if (*f < 0) {
+            fkstat::set("Hit rules (before hits land)", false, fkstat::kNotAsExpected);
             EMF_LOG(kMod, "hits before they land: OFF: keen::ecs::HitCandidate is not as expected in the game's types");
             return false;
         }
@@ -354,6 +358,7 @@ bool install() {
         reads = code[i] == 0x41 && code[i + 1] == 0x8B && code[i + 2] == 0xB5 && d == O.health;
     }
     if (!reads) {
+        fkstat::set("Hit rules (before hits land)", false, fkstat::kNotAsExpected);
         EMF_LOG(kMod, "hits before they land: OFF: applyHitToEntity does not read HitCandidate.healthChange (+%d) as on 1313305", O.health);
         return false;
     }
@@ -362,11 +367,13 @@ bool install() {
     g_hash_health = gt::hash(gt::find("keen::ecs::Health"));
     if (!fkhook::install("applyHitToEntity (hit rules)", reinterpret_cast<void*>(fn), reinterpret_cast<void*>(&detour),
                          reinterpret_cast<void**>(&g_original))) {
+        fkstat::set("Hit rules (before hits land)", false, "could not be hooked");
         EMF_LOG(kMod, "hits before they land: OFF: applyHitToEntity could not be hooked");
         return false;
     }
     sig::note_used(sig::kApplyHit, true);
     g_ok = true;
+    fkstat::set("Hit rules (before hits land)", true);
     EMF_LOG(kMod, "hits before they land: ON (FlameKit's own hook on applyHitToEntity at +0x%llx; HitCandidate healthChange +%d, "
                   "flags +%d): hit rules work", static_cast<unsigned long long>(fn - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))),
             O.health, O.flags);
@@ -392,16 +399,19 @@ bool install_env() {
     if (tried) return g_env_ok;
     tried = true;
     if (fksw::off("core.hits.env")) {
+        fkstat::set("Fall, shroud, cold, drowning hits", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): off (\"off core.hits.env\")");
         return false;
     }
     if (!fkattrs::available()) {
+        fkstat::set("Fall, shroud, cold, drowning hits", false, "needs Attributes");
         EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: they need FlameKit's attribute add (see \"attributes:\")");
         return false;
     }
     g_hash_health = gt::hash(gt::find("keen::ecs::Health"));
     g_hash_player = gt::hash(gt::find("keen::ecs::PlayerState"));
     if (!g_hash_health || !g_hash_player || !emf::api() || !emf::api()->hook_program) {
+        fkstat::set("Fall, shroud, cold, drowning hits", false, fkstat::kNotFound);
         EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: Health / PlayerState or the program hooks are not there");
         return false;
     }
@@ -413,10 +423,12 @@ bool install_env() {
         to += kEnv[i].kind;
     }
     if (done.empty()) {
+        fkstat::set("Fall, shroud, cold, drowning hits", false, "could not be hooked");
         EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): OFF: none of the game's programs could be hooked");
         return false;
     }
     g_env_ok = true;
+    fkstat::set("Fall, shroud, cold, drowning hits", true);
     EMF_LOG(kMod, "hits (fall, shroud, cold, drowning): ON for %s%s%s (FlameKit around the game's own programs; the give-back with the "
                   "game's attribute add)", done.c_str(), not_done.empty() ? "" : "; NOT: ", not_done.c_str());
     return true;

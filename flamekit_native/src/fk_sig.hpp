@@ -39,6 +39,8 @@ bool hook(Id id, void* detour, void** original);
 void note_used(Id id, bool used);
 // Which process this is (for the report): a dedicated server or the player's game.
 void set_server(bool server);
+// (2026-12-03, the load screen) the places this process (a server or the player's game) looks for, and how many were found.
+void counts(int* found, int* here);
 // The report's lines for every signature: name, found or not, RVA, captures (value / was 1287369), hooked.
 std::string report();
 

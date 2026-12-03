@@ -46,6 +46,9 @@ bool install(const char* name, void* target, void* detour, void** original);
 struct Timing { uint32_t page_ms = 0, freeze_ms = 0; int threads = 0; };
 Timing last_timing();
 
+// How many hooks FlameKit's own engine has put into the game (the load screen).
+int count();
+
 // One line per hook installed through install().
 std::string report();
 

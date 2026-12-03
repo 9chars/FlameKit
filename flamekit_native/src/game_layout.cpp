@@ -166,6 +166,7 @@ const Entry kEntries[] = {
 bool g_group_ok[kGroupCount] = {};
 std::once_flag g_once;
 bool g_all = false;
+int g_fields_found = 0, g_fields_total = 0;  // (the load screen) fields found by name
 bool g_server = false;
 
 void fill() {
@@ -218,6 +219,10 @@ void fill() {
         g_group_ok[kWorld] = false;
         missing += "\n  Game38ClientResources / Game38ServerResources: their material sound lists are at different places";
     }
+    g_fields_found = found;
+    g_fields_total = 0;
+    for (const Entry& e : kEntries)
+        if (!(g_server && e.group == kMenu)) ++g_fields_total;
     g_all = true;
     for (int g = 0; g < kGroupCount; ++g) g_all = g_all && (g_group_ok[g] || (g_server && g == kMenu));
     if (!types) {
@@ -250,6 +255,11 @@ bool init(bool server) {
         fill();
     });
     return g_all;
+}
+void counts(int* found, int* total) {
+    init();
+    if (found) *found = (std::min)(g_fields_found, g_fields_total);
+    if (total) *total = g_fields_total;
 }
 bool ok(Group g) {
     init();

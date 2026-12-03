@@ -78,6 +78,8 @@ extern Layout L;
 // server (server true) has no menus: the crafting menu's fields are not looked for there (that group stays off, quietly).
 bool init(bool server = false);
 bool ok(Group g);
+// (2026-12-03, the load screen) the game's fields FlameKit looks for by name in this process, and how many it found.
+void counts(int* found, int* total);
 const char* group_name(Group g);
 // The report's lines: every group (on / OFF) and every field (its value, its 1287369 value, moved / NOT FOUND).
 std::string report();

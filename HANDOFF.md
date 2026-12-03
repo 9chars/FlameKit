@@ -5316,3 +5316,15 @@ the game, each now read at start instead of fixed:
   +-2 GB range in one call (VirtualAlloc2 + MemExtendedParameterAddressRequirements; closest above, then closest below);
   the region walk stays only as a fallback for Windows without VirtualAlloc2. Logged: "near memory: N KB M MB above/below
   the game's data at P (the system's search, N ms)"; every hook line now ends "memory N ms, N threads paused N ms".
+- 08:44 restart test of the stall fix (DLL 5b91de6d): server "near memory: 1024 KB 407 MB above ... (the system's
+  search, 0 ms)", Load->LoadEcsScene 46.04 s, Programs at 0.512 s; client both near-memory requests 0 ms, PreGame 1.9 s,
+  isReadyForRendering 5.3 s; every hook "memory 0 ms", threads paused 0-32 ms.
+- 09:05 LOAD SCREEN (owner 08:42 "its not telling me anything new like how many hooks it has into the memory, what
+  features it found in memory and what it enabled"): a second column "FLAMEKIT IN THE GAME": game code places found
+  (sig::counts, this process's scope), game data fields found by name (gl::counts), hooks by FlameKit's engine
+  (fkhook::count), the Lua features on (ui_features.dat from core/kit.lua kit.write_features: id, title, on/off/stopped/
+  not loaded; written at load, on a setting change, when a feature stops), then each native part with on/off and a short
+  note: fk_status.hpp (fkstat::set at each part's ON/OFF decision: Item put / take, Attributes, Hit rules, Fall/shroud/
+  cold/drowning hits, Teleport, E prompts, Map chunk memory x2, Free build, Raid protection, Bigger altar areas, Loot news,
+  Companions, Lua host, Blocks and materials, Build menu rows). Canvas 80% of the window width. DLL 88421f7cc4dc5bdd6f3
+  efc65eff5099f + kit.lua 4fc95804 installed locally (old .5b91_before_ls_0905 / kit.lua.before_ls_0905), not restarted.

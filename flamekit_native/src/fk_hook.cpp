@@ -216,6 +216,11 @@ bool install(const char* name, void* target, void* detour, void** original) {
     return true;
 }
 
+int count() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_count;
+}
+
 Timing last_timing() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return g_last;

@@ -198,6 +198,18 @@ void note_used(Id id, bool used) {
 
 void set_server(bool server) { g_server = server; }
 
+void counts(int* found, int* here) {
+    std::call_once(g_once, scan);
+    int f = 0, h = 0;
+    for (int i = 0; i < kCount; ++i) {
+        if (!(kDefs[i].scope & (g_server ? kServer : kClient))) continue;
+        ++h;
+        if (g_state[i].matches == 1) ++f;
+    }
+    if (found) *found = f;
+    if (here) *here = h;
+}
+
 std::string report() {
     std::call_once(g_once, scan);
     std::string out;

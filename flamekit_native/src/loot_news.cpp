@@ -28,6 +28,7 @@
 
 #include "emf/generated/components.hpp"
 #include "emf/emf.hpp"
+#include "fk_status.hpp"
 
 namespace {
 constexpr const char* kMod = "flamekit loot";
@@ -137,6 +138,7 @@ bool fk_loot_news_load() {
         g_unwritten = !write_news();
     });
     const bool prog = true;
+    fkstat::set("Loot news", a && b, a && b ? std::string() : std::string("could not be hooked"));
     EMF_LOG(kMod, "loot news: hook after pickup_item_setup %s, after inventory_setup_init %s, loot_news.txt writer %s",
             a ? "installed" : "NOT installed", b ? "installed" : "NOT installed", prog ? "on" : "NOT on");
     emf::add_command("fkloot.stats", ": loot news counts (new loose items, containers, file writes)", [](emf::World, const std::vector<std::string>&) {

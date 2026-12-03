@@ -39,6 +39,7 @@
 #include "emf/emf.hpp"
 #include "fk_sig.hpp"
 #include "fk_switch.hpp"
+#include "fk_status.hpp"
 
 namespace fkitems {
 namespace {
@@ -412,6 +413,7 @@ bool install() {
     if (tried) return g_ok;
     tried = true;
     if (fksw::off("core.items")) {
+        fkstat::set("Item put / take", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "items: FlameKit's own put / take off (\"off core.items\")");
         return false;
     }
@@ -427,6 +429,7 @@ bool install() {
     F.begin = reinterpret_cast<IterFn>(sig::addr(sig::kIterBegin));
     F.next = reinterpret_cast<IterFn>(sig::addr(sig::kIterNext));
     if (!F.ctor || !F.init || !F.add || !F.remove || !F.commit || !F.rollback || !F.dtor || !F.lookup || !F.slot_remove || !F.begin || !F.next) {
+        fkstat::set("Item put / take", false, fkstat::kNotFound);
         EMF_LOG(kMod, "items: FlameKit's own put / take OFF: a part of the game's inventory transaction was not found");
         return false;
     }
@@ -458,6 +461,7 @@ bool install() {
         ++g_nhosts;
     }
     if (!g_nhosts) {
+        fkstat::set("Item put / take", false, "no host program");
         EMF_LOG(kMod, "items: FlameKit's own put / take OFF: no host program (%s)", why.c_str());
         return false;
     }
@@ -465,6 +469,7 @@ bool install() {
                        sig::kInvLookup, sig::kInvSlotRemove, sig::kIterBegin, sig::kIterNext})
         sig::note_used(id, true);
     g_ok = true;
+    fkstat::set("Item put / take", true, std::to_string(g_nhosts) + " host programs");
     EMF_LOG(kMod, "items: FlameKit's own put / take ON: the game's inventory transaction, run after %d host program(s)%s%s", g_nhosts,
             why.empty() ? "" : "; not: ", why.c_str());
     return true;

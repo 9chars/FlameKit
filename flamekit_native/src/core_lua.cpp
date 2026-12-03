@@ -41,6 +41,7 @@
 #include "emf_more.hpp"
 #include "fk_lua_host.hpp"
 #include "fk_switch.hpp"
+#include "fk_status.hpp"
 
 // whether the core's table has the function (an older core's table is shorter)
 #define FK_HAS(f) (emf::api() && emf::api()->size >= offsetof(EmfApi, f) + sizeof(emf::api()->f) && emf::api()->f)
@@ -904,6 +905,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         });
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
+    fkstat::set("Lua host", true, "FlameKit's own");
     EMF_LOG(kLuaMod, "FlameKit's Lua host: ON, it runs FlameKit's Lua (EMF's lua.dll leaves it out); from EMF: player events %s, "
                      "hits %s, players' chat %s; mod messages go as \"%s<name>\"", g_players ? "yes" : "NO", g_hits ? "yes" : "NO",
             g_chat ? "yes" : "NO", kNetPrefix);

@@ -35,6 +35,7 @@
 #include "fk_sig.hpp"
 #include "fk_switch.hpp"
 #include "game_types.hpp"
+#include "fk_status.hpp"
 
 namespace fktp {
 namespace {
@@ -225,12 +226,14 @@ bool install() {
     if (tried) return g_ok;
     tried = true;
     if (fksw::off("core.teleport")) {
+        fkstat::set("Teleport", false, fkstat::kSwitchedOff);
         EMF_LOG(kMod, "teleport: FlameKit's own teleport off (\"off core.teleport\")");
         return false;
     }
     g_add = reinterpret_cast<AddFn>(sig::addr(sig::kTeleportAdd));
     g_remove = reinterpret_cast<RemoveFn>(sig::addr(sig::kTeleportRemove));
     if (!g_add || !g_remove) {
+        fkstat::set("Teleport", false, fkstat::kNotFound);
         EMF_LOG(kMod, "teleport: FlameKit's own teleport OFF: the game's Teleport helpers were not found");
         return false;
     }
@@ -244,6 +247,7 @@ bool install() {
     if (!ct || !tpt || !cnt || gt::size(tpt) != kTeleportSize || g_ct_transform < 0 || g_tp_transform != 0 || g_tp_entity < 0 ||
         g_tp_search < 0 || g_count_counter < 0 || orient != 24 || g_tp_entity < static_cast<int>(kWorldTransformSize) ||
         gt::size(gt::find("keen::WorldTransform")) != kWorldTransformSize) {
+        fkstat::set("Teleport", false, fkstat::kNotAsExpected);
         EMF_LOG(kMod, "teleport: FlameKit's own teleport OFF: the game's Teleport / CurrentTransform are not as on 1313305");
         return false;
     }
@@ -251,12 +255,14 @@ bool install() {
     g_h_tp = gt::hash(tpt);
     g_h_count = gt::hash(cnt);
     if (!emf::api() || !emf::api()->hook_program || !emf::api()->hook_program("actor_teleport", nullptr, post, nullptr)) {
+        fkstat::set("Teleport", false, "could not be hooked");
         EMF_LOG(kMod, "teleport: FlameKit's own teleport OFF: the game's program actor_teleport could not be hooked");
         return false;
     }
     sig::note_used(sig::kTeleportAdd, true);
     sig::note_used(sig::kTeleportRemove, true);
     g_ok = true;
+    fkstat::set("Teleport", true);
     EMF_LOG(kMod, "teleport: FlameKit's own teleport ON (the game's add Teleport at +0x%llx, run after the game's actor_teleport)",
             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(g_add) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))));
     return true;
