@@ -2,7 +2,7 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 20:05 JUNK LIST ICONS OF FLAMEKIT'S ITEMS (newest; read first. DLL 1384e435 INSTALLED on both, NOT restarted yet)
+## 2026-12-02 20:05 JUNK LIST ICONS OF FLAMEKIT'S ITEMS (newest; read first. DLL 1384e435 INSTALLED; LIVE OK 20:06, owner "looks fixed". The day's list is DONE; all local only, nothing released)
 - 19:56 owner: a high fall with Invincible Mode survived (log: no "hits (fall)" line - the landing guard, which
   Invincible Mode turns on too, caught it; the env rules were not needed). 19:50: under water the air stays at 30
   (Invincible Mode's air refill, 0.15.280). 19:54: Invincible Mode never filled stamina (Unlimited Stamina does);
