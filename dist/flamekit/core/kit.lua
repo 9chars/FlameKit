@@ -56,7 +56,7 @@ end
 -- Raise one of them only when a change breaks the older side (HANDOFF "Compatibility"): MIN_SERVER is checked in a
 -- player's game against the server's version, MIN_GAME is sent by the server and checked in each player's game.
 kit.MIN_SERVER = "0.15.124"  -- the first Stable release
-kit.MIN_GAME = "0.15.124"
+kit.MIN_GAME = "0.15.569"  -- (2026-12-03) 0.15.569 moved FlameKit to its own Lua host: an older game does not work with this server (changes.txt 0.15.569)
 
 -- True when version text `a` ("0.15.2") is newer than `b`.
 function kit.newer(a, b)
