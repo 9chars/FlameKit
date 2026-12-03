@@ -144,9 +144,9 @@ local function on_pickup(world, id, x, y, z, now)
   if HIT_LOG and #broken == 0 then
     local h = hit_near(x, y, z, now)
     if h then
-      local p = get(world, "PickupItem", id)
+      local pit, pam = ground.pickup_of(world, id)  -- (12-02) the game's layout of 1313305 or older
       note("a loose item %s (item %s x%s) near player %s's tool hit, no break: %.1f m from him", tostring(id),
-        p and tostring(p.itemId) or "?", p and tostring(p.pickupAmount) or "?", tostring(h.player), math.sqrt((x - h.x) ^ 2 + (z - h.z) ^ 2))
+        tostring(pit or "?"), tostring(pam or "?"), tostring(h.player), math.sqrt((x - h.x) ^ 2 + (z - h.z) ^ 2))
     end
   end
   if #broken == 0 then return end
@@ -164,10 +164,9 @@ local function on_pickup(world, id, x, y, z, now)
   if not best then return end
   local choice, acc = choice_of(world, best.player)
   if choice ~= "bag" and choice ~= "companion" then return end
-  local p = get(world, "PickupItem", id)
-  local item, count = p and tonumber(p.itemId) or 0, p and tonumber(p.pickupAmount) or 0
+  local item, count, level, rarity = ground.pickup_of(world, id)  -- (12-02) DynamicRuntimePickupItem on 1313305
+  item, count = item or 0, count or 0
   if item == 0 or count <= 0 then return end
-  local level, rarity = tonumber(p.level) or 0, tonumber(p.rarity) or 0
   if not pcall(emf.destroy, world, id) then return end
   tally.stacks = tally.stacks + 1
   note("%s %s: pickup %s (item %d x%d) to player %s's %s", best.monster and "monster" or "object", tostring(best.id),

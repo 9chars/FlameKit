@@ -121,6 +121,11 @@ struct Backend : fklua::Backend {
         return true;
     }
     std::string last_bytes, last_mask;
+    std::vector<fklua::SpawnPart> spawned;  // (12-02) the components of the last spawn
+    uint32_t spawn(uintptr_t, const uint8_t*, double, double, double, const std::vector<fklua::SpawnPart>& parts) override {
+        spawned = parts;
+        return 4242;
+    }
     bool logged(const std::string& p) const {
         for (auto& l : lines) if (l.find(p) != std::string::npos) return true;
         return false;
@@ -274,6 +279,24 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
     eval(h, "tick_fn = function(world) r_c = tostring(emf.attribute(world, 5, 'stamina')) .. ' ' .. tostring((emf.health(world, 5))) end");
     h.tick(0x2000);
     CHECK(eval(h, "r = r_c") == "nil 734", "on a client world: attribute nil (host only), health given");
+
+    std::printf("-- loose items (game build 1313305: DynamicRuntimePickupItem.data)\n");
+    {
+        const std::string r = tick_r("local id = emf.spawn(world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, "
+                                     "{ DynamicRuntimePickupItem = { data = { itemId = 0x11223344, level = 7, rarity = 4, pickupAmount = 300 } } }) return id");
+        const gt::Type t = gt::find("DynamicRuntimePickupItem");
+        const bool one = be.spawned.size() == 1 && t && be.spawned[0].hash == gt::hash(t) && be.spawned[0].bytes.size() == 8;
+        CHECK(r == "4242" && one && std::memcmp(be.spawned[0].bytes.data(), "\x44\x33\x22\x11\x07\x04\x2c\x01", 8) == 0,
+              "a pickup spawns with DynamicRuntimePickupItem.data {itemId, level, rarity, pickupAmount}");
+        Comp pick = make("DynamicRuntimePickupItem");
+        pick.set<uint32_t>("data.itemId", 0x55667788u);
+        pick.set<uint16_t>("data.pickupAmount", 12);
+        pick.set<uint8_t>("data.level", 3);
+        be.comps[{gt::hash(pick.t), 77}] = &pick;
+        CHECK(tick_r("local d = world:get('DynamicRuntimePickupItem', 77).data return d.itemId .. ' ' .. d.pickupAmount .. ' ' .. d.level") ==
+                  "1432778632 12 3", "a loose item's item, amount and level read from DynamicRuntimePickupItem.data");
+        CHECK(has(tick_r("return world:get('PickupItem', 77) and world:get('PickupItem', 77).itemId"), "") , "(PickupItem has no itemId on 1313305: no crash)");
+    }
 
     std::printf("-- world:account\n");
     fklua::PlayerEvent pe;

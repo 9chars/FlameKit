@@ -2,7 +2,22 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 18:15 SERVER CRASH FOUND AND FIXED: emf.take {exact = true} overran the stack (newest; read first. DLL 09cb5020 INSTALLED on both, server down, waiting for the owner's yes to start it)
+## 2026-12-02 18:30 LOOT TO THE GROUND (newest; read first. Lua only; INSTALLED on server + game, takes effect at the next start)
+- Owner 18:23 "I dont think I saw any loot go to the ground". Log 18:19:34: "PickupItem has no field itemId"
+  (core/ground_loot.lua): on 1313305 keen::ecs::PickupItem (20 bytes) is {item: ItemReference (16), level, rarity,
+  pickupAmount} - the template's reference - and the entity's own item is DynamicRuntimePickupItem.data =
+  keen::ecs::PickupItemData {itemId u32 +0, level u8 +4, rarity +5, pickupAmount u16 +6} (programs loot_pickup_item,
+  loot_pickup_in_range, area_loot, pickup_item_setup read Runtime/DynamicRuntimePickupItem). So every ground drop
+  failed and the item went back into the body (loot_route "back").
+- Fix: core/ground_loot.lua ground.parts (spawn with DynamicRuntimePickupItem = {data = {...}}; an older game: the
+  spawn's "DynamicRuntimePickupItem" error switches to PickupItem.itemId) and ground.pickup_of(world, id) (reading a
+  loose item); features/loose_loot.lua reads loose items with it. The first 4 drops log "ground loot: pickup N spawned
+  for item X xN: it holds item X xN (as asked / NOT as asked)". md5 ground_loot 347f8f2a, loose_loot 9d9f4ebd.
+- Tests: lua_data_test 64/64 both exes (new: the spawn's bytes and the read, by the real types); a mock run of ground.drop.
+- To check live: the "ground loot: pickup ... (as asked)" lines, the item visible on the ground with the right model,
+  and that picking it up gives the item.
+
+## 2026-12-02 18:15 SERVER CRASH FOUND AND FIXED: emf.take {exact = true} overran the stack (DLL 09cb5020 INSTALLED; LIVE 18:19: takes work, the server stays up)
 - 17:48 and 18:09 the server ended with no dump (owner: using the wand; then on purpose: one kill with the Auto Loot
   companion). Diagnostic DLL 1499f338 logged each call BEFORE it runs: the last line both times was the first take of
   the run, "items: running take 1 x item c944e0e9 from entity 56798 (slot ddde, exact)" (reward_loot / loot_drop take
