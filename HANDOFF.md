@@ -5593,3 +5593,5 @@ the game, each now read at start instead of fixed:
 - Other backends in the exe: IOCP (Windows 10, read_detour/gqcs_detour), "IO Ring API" (Windows 11), and a "Fallback API"
   (worker threads; what it reads with is not known). If the Windows 11 log still shows no "IoRing:" lines and 0 MB read,
   his enshrouded.log names the backend ("[os] Using ... API for async io queue").
+- 13:46 owner "push it to stable": dist = 0.15.578, check_sig good, commit e012a3e. Waiting: the Windows 11 player
+  (two restarts; then his FlameKit log, and enshrouded.log if it still fails).
