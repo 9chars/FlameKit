@@ -580,23 +580,56 @@ ui_action("dump", "-")
 step(5)
 check(hud.status == "No junk in your bag.", "a dump with nothing to do says so: " .. tostring(hud.status))
 
--- drop mode: handed to emf.give at once; a drop the game's auto loot takes straight back gets one warning
+-- drop mode: put on the ground at once (core/ground_loot.lua: the game's pickup, in this game's layout); a drop the game's
+-- auto loot takes straight back gets one warning
 reset_world()
 settings.lf_auto = true
 ui_action("action", "drop")
 check(junk_view().action == "drop" and settings.lf_action == "drop", "the Drop/Delete choice switches to drop")
 step(SYNC)
+local spawned_before = #spawned
+local function drops()
+  local list = {}
+  for i = spawned_before + 1, #spawned do
+    local d = spawned[i].c and spawned[i].c.DynamicRuntimePickupItem and spawned[i].c.DynamicRuntimePickupItem.data
+    if d then list[#list + 1] = { id = 950 + i, item = d.itemId, count = d.pickupAmount } end
+  end
+  return list
+end
 pickup({ itemId = 0x11, itemCount = 3, pickedUpByEntityId = PLAYER, pickedUpFromEntityId = 0 })
 step(10)
 local dropped = 0
-for _, g in ipairs(gives) do if g.item == 0x11 then dropped = dropped + g.count end end
+for _, g in ipairs(drops()) do if g.item == 0x11 then dropped = dropped + g.count end end
 -- (0.15.189) the 5 on the action bar go too: 42 in 3 stacks
-check(dropped == 42 and count(201, 0x11) == 0 and count(202, 0x11) == 0 and #gives == 3, "drop mode hands the taken stacks to emf.give")
-local n_gives = #gives
+check(dropped == 42 and count(201, 0x11) == 0 and count(202, 0x11) == 0 and #drops() == 3 and #gives == 0,
+  "drop mode puts the taken stacks on the ground as the game's pickups (never emf.give: 2026-12-03)")
+local n_drops = #drops()
 comps.Inventory[201].slots[1] = stack(0x11, 30)
-pickup({ itemId = 0x11, itemCount = 30, pickedUpByEntityId = PLAYER, pickedUpFromEntityId = gives[1].id })
+pickup({ itemId = 0x11, itemCount = 30, pickedUpByEntityId = PLAYER, pickedUpFromEntityId = drops()[1].id })
 step(10)
-check(count(201, 0x11) == 30 and #gives == n_gives, "a drop that came back stays in the bag (no loop)")
+check(count(201, 0x11) == 30 and #drops() == n_drops, "a drop that came back stays in the bag (no loop)")
+-- (2026-12-03, owner: "one of the items in my bag is flickering. It's Sulfer") a drop the game refuses: the stack goes
+-- back into the bag once and stays there; its put-back (a pickup) never starts the same drop again
+do
+  comps.Inventory[201].slots[1] = stack()
+  local real_spawn, real_put = emf.spawn, emf.put
+  local puts, tries = {}, 0
+  emf.spawn = function() tries = tries + 1 return nil end
+  emf.put = function(w, who, item, n, fn, opts)
+    puts[#puts + 1] = { who = who, item = item, n = n }
+    comps.Inventory[201].slots[1] = stack(item, n)
+    pickup({ itemId = item, itemCount = n, pickedUpByEntityId = PLAYER, pickedUpFromEntityId = 0 })
+    return true
+  end
+  comps.Inventory[201].slots[1] = stack(0x11, 12)
+  pickup({ itemId = 0x11, itemCount = 12, pickedUpByEntityId = PLAYER, pickedUpFromEntityId = 0 })
+  step(60)
+  emf.spawn, emf.put = real_spawn, real_put
+  check(#puts == 1 and puts[1].item == 0x11 and puts[1].n == 12 and count(201, 0x11) == 12,
+    "a refused drop goes back into the bag once and stays (puts " .. #puts .. ", tries " .. tries .. ")")
+  comps.Inventory[201].slots[1] = stack(0x11, 30)
+end
+for i = #spawned, spawned_before + 1, -1 do table.remove(spawned, i) end  -- the monster tests below count their own
 -- the game's auto loot is on (the mock's flags have bit 12): a notice stays on screen while junk is set to drop
 step(70)
 local function notice()

@@ -3826,17 +3826,24 @@ struct MessagesLayer : PinnedLayer {
             FK_LOG(fklog::kInfo, "messages window: %s (its key)", le.hidden ? "hidden" : "shown");
         }
         bool counts = px_now() != lines_px;  // (0.15.403) the size changed in the Settings tab: laid out again
+        bool shown_changed = false;  // the shown tab's file brought new lines
         if (f.now >= next_read) {
             next_read = f.now + 250;
             for (int i = 0; i < 3; ++i)
-                if (read_file(feeds[i], f.now, i == 0) && i != tab) counts = true;  // another tab's count changed
+                if (read_file(feeds[i], f.now, i == 0)) {
+                    if (i != tab) counts = true;  // another tab's count changed
+                    else shown_changed = true;
+                }
         }
         Feed& fd = feeds[tab];
         fd.seen = fd.newest;  // the shown tab has nothing new
         std::vector<size_t> want;  // the last 5, or 10 while the pointer is out; all when it has a height (the player's or its default)
         const size_t n = given_h() > 0 ? fd.all.size() : g_pointer_mode ? kAll : kNew;
         for (size_t i = fd.all.size() > n ? fd.all.size() - n : 0; i < fd.all.size(); ++i) want.push_back(i);
-        if (want == shown && shown_tab == tab) {
+        // (2026-12-03, owner 12:05 "its not update the window render": the Loot tab stood still while new lines came)
+        // a full tab (the Lua part keeps the last 300 lines) has the same indices before and after a new line, so the
+        // indices alone said "nothing changed" and the window kept the old lines: a new line in the shown tab is a change
+        if (want == shown && shown_tab == tab && !shown_changed) {
             if (stick && lay().h > 0 && scroll < max_scroll) {  // sized just now: to the newest
                 scroll = max_scroll;
                 return true;

@@ -8,7 +8,16 @@
 --
 -- How a removal runs: the player's bag is read, every junk stack is queued, and a few stacks per step are taken out
 -- with emf.take from exactly their slot (the game's own inventory transaction; a stack that moved meanwhile is
--- skipped). A taken stack that is not handed on is gone; "drop" hands it to emf.give, which makes a loose pickup.
+-- skipped). A taken stack that is not handed on is gone; "drop" puts it on the ground at the player's feet as a loose
+-- pickup (core/ground_loot.lua, the same drop Auto Loot uses: it keeps the stack's level and quality).
+-- (2026-12-03, game build 1313305; owner: "one of the items in my bag is flickering. It's Sulfer") "drop" used EMF's
+-- emf.give, which still builds a pickup the old way (PickupItem.itemId); this game moved a pickup's item to
+-- DynamicRuntimePickupItem (core/ground_loot.lua), so every emf.give was refused. Each refused stack went back into the
+-- bag, its PickupEvent started the next sweep 3 steps later, and the same stacks went out and back in about 12 times a
+-- second (the tile flickered). Now: the drop is ground_loot's, and a stack that still cannot be dropped stays in the bag
+-- and is left out of the sweeps for STUCK_STEPS (the player is told once), so a refusal can never loop. The loop also
+-- flooded the Loot tab (owner 12:00: "the loot window no longer outputs the message that loot was collected": some 3400
+-- "Sulfur x2" lines pushed the real ones out); a put-back is FlameKit's own put now (core/own_puts.lua): no line.
 --
 -- Dropping: a loose pickup is what mining and harvesting leave, and with the game's auto loot on the game collects it
 -- again within a tenth of a second (seen in game). A mod cannot switch that off, but the server knows each player's
@@ -23,6 +32,10 @@ local PER_STEP = 4       -- stacks taken per player and server step
 local SETTLE_STEPS = 3   -- steps between a pickup and the removal (the stack has to be in the bag first)
 S.MAX_ITEMS = 400        -- names on one player's list (a player's saved text may be 16 KiB)
 local AUTO_LOOT_BIT = 12  -- ClientPlayerSettings.flags: auto collect loose loot
+local STUCK_STEPS = 60 * 60 * 10  -- a junk kind that could not be dropped is left in the bag this long (10 minutes)
+local DROP_SPREAD = 1.5   -- m around the player's feet
+local ground = require("core.ground_loot")
+local own_puts = require("core.own_puts")
 
 local players = {}       -- account -> the player's state (below)
 local by_entity = {}     -- player entity -> account, in this session
@@ -41,7 +54,8 @@ end
 -- A new player state: his list, options, entity, the queue of stacks to remove and the counts.
 local function new_state(account)
   return { account = account, junk = {}, ids = nil, opts = default_opts(), entity = 0,
-           queue = {}, inflight = 0, inflight_since = 0, sweep_at = nil, again = false, tally = {}, auto_loot = nil }
+           queue = {}, inflight = 0, inflight_since = 0, sweep_at = nil, again = false, tally = {}, auto_loot = nil,
+           stuck = {} }  -- stuck: item id -> step until which it is not swept (it could not be dropped)
 end
 
 -- ---- a player's state ----
@@ -209,7 +223,9 @@ local function sweep(world, st)
   end
   resolve(st)
   for _, stack in ipairs(bag.stacks(world, st.entity)) do
-    if removable(st, stack) then st.queue[#st.queue + 1] = stack end
+    local until_step = st.stuck[stack.item]
+    if until_step and now >= until_step then st.stuck[stack.item] = nil until_step = nil end
+    if not until_step and removable(st, stack) then st.queue[#st.queue + 1] = stack end
   end
   return #st.queue
 end
@@ -238,11 +254,24 @@ local function on_taken(world, st, stack, taken, action, run)
   st.inflight = math.max(0, st.inflight - 1)
   if taken and taken > 0 then
     if action == "drop" then
-      local pickup = emf.give(world, st.entity, stack.item, taken)
-      if pickup and pickup ~= 0 then
+      local okp, x, y, z = pcall(world.position, world, st.entity)
+      local made, pickup = 0, nil
+      if okp and x then
+        made, pickup = ground.drop(world, stack.item, taken, x, y, z, stack.level or 0, stack.rarity or 0, DROP_SPREAD)
+      end
+      if made > 0 and pickup then
         own_drops[pickup] = { item = stack.item, left = taken }
       else
-        emf.put(world, st.entity, stack.item, taken)  -- it could not be dropped: back into the bag, nothing is lost
+        -- it could not be dropped: back into the bag (nothing is lost), with its level and quality, and this kind is
+        -- left out of the sweeps for a while: the put-back is a pickup too, and must not start the next sweep's same drop
+        own_puts.note(st.entity, stack.item, taken)  -- never left the bag for the player: no Loot tab line for it
+        emf.put(world, st.entity, stack.item, taken, nil, { level = stack.level or 0, rarity = stack.rarity or 0 })
+        st.stuck[stack.item] = now + STUCK_STEPS
+        emf.log(string.format("junk list (server): player %s: %s x%d could not be dropped (%s): back in the bag, left alone for %d s",
+          tostring(st.entity), items.name(stack.item), taken, okp and x and "the ground refused it" or "no position",
+          STUCK_STEPS // 60))
+        local text = "Auto Junk List: " .. items.name(stack.item) .. " could not be dropped. It stays in your bag."
+        send(world, st, { op = "info", text = text }, text)
         taken = 0
       end
     end

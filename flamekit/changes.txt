@@ -1,3 +1,7 @@
+0.15.574 Dec 3, 2026
+- Auto Junk List: junk set to Drop is dropped at your feet again (since the game update of Dec 1 every drop was refused). A refused drop went back into your bag and was tried again many times a second: the item's tile flickered in the bag and the Loot tab filled up with the same line. Now a dropped item keeps its level and quality, and an item that still cannot be dropped stays in your bag (you are told once) and is not tried again for 10 minutes.
+- Messages window: a tab that is full (the Loot tab keeps its last 300 lines, Chat its last 20) shows new lines again; it stood still on the old lines until you switched tabs. Needs FlameKit Native 0.15.574 in your game.
+
 0.15.573 Dec 3, 2026
 - Building: other players' blue build previews show the piece they really have (an 8m wall no longer shows as the piece you have selected).
 - Building: the 8m window, door, stair and both roofs place with their full 8m size (they used the 4m piece's placing box), and every 8m, round and cube piece's placing box sits where the piece is (they were off by up to 4 m).
