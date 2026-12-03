@@ -2271,7 +2271,33 @@ int hook_grow_functions() {
 using MatAdd = void (*)(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5);
 MatAdd g_mat_add = nullptr;
 std::atomic<uint32_t> g_mat_grown{0};
+// (owner 2026-12-02 18:59 "the doubling up of block quantity when you select them in the build tool"; 19:07 "only the
+// new blocks ... the quantity on hand") The game builds each category's materials on hand from the block lists of that
+// slot: for every list, for every item in it, the amount the player has (enshrouded.exe 1313305 0x140413ec0-0x140414005:
+// the lists from the registry's map, items via their rel field, the add 0x1404111c0 sums an item already in the list).
+// A FlameKit block is in FlameKit's own list, and the picked one is also put into the game's list (the pick, above:
+// the server checks the pick against that list) - so while it is picked it was counted twice. A FlameKit block is
+// counted once: when it is already in this category's list, the second add is left out.
+bool fk_block_listed(const uint8_t* list, uint32_t id) {
+    bool fk = false;
+    for (const Block& b : kBlocks)
+        if (b.id == id) { fk = true; break; }
+    if (!fk) return false;
+    const auto* data = *reinterpret_cast<const uint8_t* const*>(list);
+    const uint64_t n = *reinterpret_cast<const uint64_t*>(list + 0x8);
+    if (!data || n > 4096) return false;
+    for (uint64_t i = 0; i < n; ++i)
+        if (*reinterpret_cast<const uint32_t*>(data + i * 24) == id) return true;  // 24 B entries: the item id first
+    return false;
+}
+std::atomic<uint32_t> g_mat_dup_said{0};
 void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5) {
+    if (list && item && fk_block_listed(list, *item)) {
+        if (g_mat_dup_said.fetch_add(1) < 3)
+            say(fklog::kInfo, "build menu: FlameKit block %08x is in two block lists of its category (FlameKit's and, picked, the game's): "
+                              "its amount on hand is counted once", *item);
+        return;
+    }
     if (list && item) {
         const uint64_t n = *reinterpret_cast<const uint64_t*>(list + 0x8), cap = *reinterpret_cast<const uint64_t*>(list + 0x10);
         uint64_t& allocator = *reinterpret_cast<uint64_t*>(list + 0x20);

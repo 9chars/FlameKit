@@ -2,9 +2,16 @@
 
 Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
 
-## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL a4736f3d INSTALLED on both, NOT restarted yet)
+## 2026-12-02 19:20 PART 5 BUILT: FLAMEKIT'S OWN emf.offer (E prompts) (newest; read first. DLL baf56922 (+ the block amount fix below) INSTALLED on both, NOT restarted yet)
 - Owner 18:59 "continue, but the doubling up of block quantity when you select them in the build tool should be on
   the list also" -> on the list (details asked: which blocks, where the number shows, shown or really taken twice).
+- 19:07/19:08 owner: only FlameKit's new blocks; the amount ON HAND shows doubled in the build tool's material tile and
+  the blue preview's text; the bag's number is right. Cause (game 1313305: 0x140413ec0-0x140414005): the materials on
+  hand are built per block list of the slot (each list's items, the add 0x1404111c0 sums an item already there); a
+  FlameKit block is in FlameKit's own list and, while picked, also in the game's list (the pick, custom_blocks
+  "building material picked") -> counted twice. Fix (custom_blocks.cpp mat_add_detour, the kMatAdd hook): a FlameKit
+  block already in that category's list is not added again (fk_block_listed; logged 3x "counted once"). DLL baf56922
+  (with part 5) INSTALLED on both, backups .a473_before_matdup_1912.
 - RE (1313305 server): an offer = InteractionOfferRuntime (56: lastAcceptTime +0, defaultSequence +8,
   overrideSequence +12, defaultVerbId +16, overrideVerbLocaId +20, lastAcceptData +24, offerId +40, isColliderDirty +44,
   isOffered +45, isDisabled +46, reduceInteractionWeight +47, allowedAsBuildingSpark +48) + ClientInteractionOffer (12)
