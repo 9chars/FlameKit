@@ -5304,3 +5304,15 @@ the game, each now read at start instead of fixed:
     one 22:32: main thread t20036 silent 22:32:38.188 (FlameKit's build menu lines) -> 22:35:23.836 (FlameKit's
     "removing / build menu ... has an entry now"); game log: "Bad Performance peak 165,685,444 us", "Programs: 826" at
     2:46 (fast runs: 824 at 0:03). G-Portal: no such stall since 12-01 (Load 16-53 s). Cause NOT found yet.
+- 08:32 STARTUP DELAY FOUND (it IS FlameKit): alloc_near (custom_blocks.cpp) walked the address space with VirtualQuery
+  region by region on the game's main thread while the game's loading threads allocate; intermittently it took
+  30-235 s. Server: between "build menu: ... shown" and "removing / build menu" (ensure_digging): local 20:17, 21:35,
+  22:10, 22:26, 22:32 runs (~165 s), G-Portal 12-03 08:05:03 -> 08:08:58 (235 s, "peak 235,588,096 us"). Client (the
+  owner's Keen-screen freeze): between the last shape item and "shapes: the game's list of shapes now has FlameKit's"
+  (ensure_blueprint_list): 08:17:53 -> 08:18:32 (38 s), 21:43 run 31.8 s; game log: nothing between the first
+  "Entered PreGame" (1.9 s) and 35-46 s in 16 of 114 client starts since 12-01.
+  FIX (DLL 5b91de6d5c4f520dc6b5c337676086ee, installed locally on server + game, old .75ef_before_near_0832; not
+  restarted, not on G-Portal/channels): alloc_near and fk_hook's page_near ask Windows for free space inside the
+  +-2 GB range in one call (VirtualAlloc2 + MemExtendedParameterAddressRequirements; closest above, then closest below);
+  the region walk stays only as a fallback for Windows without VirtualAlloc2. Logged: "near memory: N KB M MB above/below
+  the game's data at P (the system's search, N ms)"; every hook line now ends "memory N ms, N threads paused N ms".

@@ -24,6 +24,7 @@ struct Rec {
 };
 Rec g_recs[kMaxHooks];
 int g_count = 0;
+Timing g_last{};
 std::mutex g_mutex;
 
 // jmp qword ptr [rip+0] followed by the 8-byte address: 14 bytes, reaches anywhere.
@@ -36,13 +37,46 @@ void write_abs_jmp(uint8_t* at, uintptr_t to) {
 
 bool fits32(int64_t v) { return v >= INT32_MIN && v <= INT32_MAX; }
 
-// A 4 KB read-write page within +-2 GB of near (64 KB steps away from it, both directions).
+// (2026-12-03, owner 08:19 "make sure the delay on server and client startups are not related to the game mod") Asked
+// Windows about the memory 64 KB at a time (VirtualQuery per step) outward from the function: through the game's own
+// image that is thousands of questions per hook, each one waiting while the game's loading threads allocate. Windows 10
+// 1803+ (Server 2019+) finds free space inside an address range in one call: VirtualAlloc2 with
+// MemExtendedParameterAddressRequirements (closest above first, then closest below). The step walk stays only for a
+// Windows without VirtualAlloc2.
+struct AddrReq { void* lowest; void* highest; SIZE_T alignment; };          // MEM_ADDRESS_REQUIREMENTS
+struct ExtParam { DWORD64 type_and_reserved; union { DWORD64 u64; void* ptr; }; };  // MEM_EXTENDED_PARAMETER
+using VirtualAlloc2Fn = void*(WINAPI*)(HANDLE, void*, SIZE_T, ULONG, ULONG, ExtParam*, ULONG);
+VirtualAlloc2Fn virtual_alloc2() {
+    static const VirtualAlloc2Fn f = [] {
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        return kb ? reinterpret_cast<VirtualAlloc2Fn>(GetProcAddress(kb, "VirtualAlloc2")) : nullptr;
+    }();
+    return f;
+}
+uint8_t* system_page_in(uintptr_t lo, uintptr_t hi, uintptr_t gran, bool top_down) {
+    VirtualAlloc2Fn va2 = virtual_alloc2();
+    if (!va2) return nullptr;
+    lo = (lo + gran - 1) & ~(gran - 1);
+    hi &= ~(gran - 1);
+    if (lo < gran) lo = gran;
+    if (hi <= lo) return nullptr;
+    AddrReq req{reinterpret_cast<void*>(lo), reinterpret_cast<void*>(hi - 1), 0};
+    ExtParam p{};
+    p.type_and_reserved = 1;  // MemExtendedParameterAddressRequirements
+    p.ptr = &req;
+    return static_cast<uint8_t*>(
+        va2(GetCurrentProcess(), nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT | (top_down ? MEM_TOP_DOWN : 0), PAGE_READWRITE, &p, 1));
+}
+
+// A 4 KB read-write page within +-2 GB of near.
 uint8_t* page_near(uintptr_t near_addr) {
     SYSTEM_INFO si{};
     GetSystemInfo(&si);
     const uintptr_t gran = si.dwAllocationGranularity ? si.dwAllocationGranularity : 0x10000;
     const uintptr_t lo_lim = near_addr > 0x7FF00000ull ? near_addr - 0x7FF00000ull : reinterpret_cast<uintptr_t>(si.lpMinimumApplicationAddress);
     const uintptr_t hi_lim = near_addr + 0x7FF00000ull;
+    if (uint8_t* p = system_page_in(near_addr, hi_lim, gran, false)) return p;
+    if (uint8_t* p = system_page_in(lo_lim, near_addr, gran, true)) return p;
     const uintptr_t start = near_addr & ~(gran - 1);
     for (uintptr_t step = gran; step < 0x7FF00000ull; step += gran) {
         for (int dir = 0; dir < 2; ++dir) {
@@ -109,7 +143,10 @@ bool install(const char* name, void* target, void* detour, void** original) {
     Plan pl;
     if (!plan(target, pl)) return false;
     const uintptr_t t = reinterpret_cast<uintptr_t>(target);
+    g_last = Timing{};
+    const ULONGLONG t0 = GetTickCount64();
     uint8_t* page = page_near(t);
+    g_last.page_ms = static_cast<uint32_t>(GetTickCount64() - t0);
     if (!page) return false;
     // the relay to the detour
     write_abs_jmp(page + kRelay, reinterpret_cast<uintptr_t>(detour));
@@ -152,7 +189,10 @@ bool install(const char* name, void* target, void* detour, void** original) {
     std::memset(patch + kPatchLen, 0xCC, sizeof patch - kPatchLen);
     bool done = false;
     {
+        const ULONGLONG f0 = GetTickCount64();
         Freeze fz;
+        g_last.threads = fz.n;
+        g_last.freeze_ms = static_cast<uint32_t>(GetTickCount64() - f0);
         if (VirtualProtect(target, pl.steal, PAGE_EXECUTE_READWRITE, &old)) {
             std::memcpy(target, patch, pl.steal);
             DWORD tmp = 0;
@@ -174,6 +214,11 @@ bool install(const char* name, void* target, void* detour, void** original) {
     r.page = reinterpret_cast<uintptr_t>(page);
     r.plan = pl;
     return true;
+}
+
+Timing last_timing() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_last;
 }
 
 std::string report() {

@@ -13,7 +13,8 @@
 // Adding a hook somewhere in FlameKit: sig::hook(sig::kX, detour, &original) (a signature from game_sigs.inc), or
 // fkhook::install("name", address, detour, &original) for an address found another way.
 //
-// Memory: each hook gets its own 4 KB page within 2 GB of the function (so relative addresses still fit), written while
+// Memory: each hook gets its own 4 KB page within 2 GB of the function (so relative addresses still fit; Windows finds it:
+// VirtualAlloc2 with an address range), written while
 // read-write and then switched to read+execute. No page is ever writable and executable at once.
 #pragma once
 #include <cstdint>
@@ -39,6 +40,11 @@ bool plan(const void* target, Plan& out);
 // Hooks target. original receives the trampoline (call it to run the original). False (logged, nothing changed) when
 // plan() refuses or memory cannot be had.
 bool install(const char* name, void* target, void* detour, void** original);
+
+// How long the last install() took in its two waits (2026-12-03): finding its page near the function and pausing the
+// game's other threads.
+struct Timing { uint32_t page_ms = 0, freeze_ms = 0; int threads = 0; };
+Timing last_timing();
 
 // One line per hook installed through install().
 std::string report();

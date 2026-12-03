@@ -446,8 +446,11 @@ bool own_hook_address(const char* name, void* address, void* detour, void** orig
     fkhook::Plan pl;
     fkhook::plan(address, pl);
     if (fkhook::install(name, address, detour, original)) {
-        EMF_LOG(kMod, "hook #%d '%s' at %p: installed by FlameKit (%u bytes, %u instructions%s%s)", no, name ? name : "?", address, pl.steal,
-                pl.count, pl.relocates ? ", relocated" : "", pl.chained ? ", in front of another hook" : "");
+        // (2026-12-03) how long it waited: its memory near the function, the game's threads paused
+        const fkhook::Timing tm = fkhook::last_timing();
+        EMF_LOG(kMod, "hook #%d '%s' at %p: installed by FlameKit (%u bytes, %u instructions%s%s; memory %u ms, %d threads paused %u ms)", no,
+                name ? name : "?", address, pl.steal, pl.count, pl.relocates ? ", relocated" : "", pl.chained ? ", in front of another hook" : "",
+                tm.page_ms, tm.threads, tm.freeze_ms);
         return true;
     }
     const bool emf = g_emf.hook_address(name, address, detour, original);

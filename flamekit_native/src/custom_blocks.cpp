@@ -467,6 +467,45 @@ static void* find_near_hole(uintptr_t at, uintptr_t size, int64_t& below_mb, int
     return nullptr;
 }
 
+// (2026-12-03, owner 08:19 "make sure the delay on server and client startups are not related to the game mod") The
+// walk above asks Windows about every memory region one by one (VirtualQuery). While the game unpacks its map on its
+// other threads (hundreds of thousands of allocations in the first minute) every one of those questions waits for the
+// game's own allocations: on 2026-12-01..03 one walk on the main thread took 160-170 s (local server 20:17, 21:35,
+// 22:10, 22:26, 22:32; G-Portal 08:05) between "build menu: ... shown" and "removing / build menu", inside the
+// game's program registration ("[ecss] Programs" 2:46 late, "Bad Performance peak 165,685,444 us"). Windows 10 1803+
+// (and Server 2019+) finds free space inside an address range itself in one call: VirtualAlloc2 with
+// MemExtendedParameterAddressRequirements. Tried first, the closest space above, then the closest below; the walk
+// stays only for a Windows without VirtualAlloc2.
+namespace {
+struct NearAddrReq { void* lowest; void* highest; SIZE_T alignment; };          // MEM_ADDRESS_REQUIREMENTS
+struct NearExtParam { DWORD64 type_and_reserved; union { DWORD64 u64; void* ptr; }; };  // MEM_EXTENDED_PARAMETER
+using VirtualAlloc2Fn = void*(WINAPI*)(HANDLE, void*, SIZE_T, ULONG, ULONG, NearExtParam*, ULONG);
+VirtualAlloc2Fn virtual_alloc2() {
+    static const VirtualAlloc2Fn f = [] {
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        return kb ? reinterpret_cast<VirtualAlloc2Fn>(GetProcAddress(kb, "VirtualAlloc2")) : nullptr;
+    }();
+    return f;
+}
+// Free space of `size` bytes with its start and end inside [lo, hi): the system's own search (nullptr if none).
+void* system_alloc_in(uintptr_t lo, uintptr_t hi, uintptr_t size, bool top_down) {
+    VirtualAlloc2Fn va2 = virtual_alloc2();
+    if (!va2) return nullptr;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    const uintptr_t gran = si.dwAllocationGranularity;
+    lo = (lo + gran - 1) & ~(gran - 1);
+    hi &= ~(gran - 1);
+    if (lo < gran) lo = gran;
+    if (hi <= lo || hi - lo < size) return nullptr;
+    NearAddrReq req{reinterpret_cast<void*>(lo), reinterpret_cast<void*>(hi - 1), 0};
+    NearExtParam p{};
+    p.type_and_reserved = 1;  // MemExtendedParameterAddressRequirements
+    p.ptr = &req;
+    return va2(GetCurrentProcess(), nullptr, size, MEM_COMMIT | MEM_RESERVE | (top_down ? MEM_TOP_DOWN : 0), PAGE_READWRITE, &p, 1);
+}
+}  // namespace
+
 void* alloc_near(const void* near_addr, size_t n) {
     const uintptr_t at = reinterpret_cast<uintptr_t>(near_addr);
     const uintptr_t need = (static_cast<uintptr_t>(n) + 15) & ~uintptr_t(15);
@@ -478,11 +517,32 @@ void* alloc_near(const void* near_addr, size_t n) {
             return reinterpret_cast<void*>(p);
         }
     }
+    const ULONGLONG t0 = GetTickCount64();
+    const uintptr_t lo = at > kNearReach ? at - kNearReach : 0, hi = at + kNearReach;
+    for (const uintptr_t size : {std::max(kNearBlock, (need + 0xffff) & ~uintptr_t(0xffff)), (need + 0xfff) & ~uintptr_t(0xfff)}) {
+        void* r = system_alloc_in(at, hi, size, false);  // above: the lowest free space, the closest
+        if (!r) r = system_alloc_in(lo, at, size, true);  // below: the highest, the closest
+        if (r) {
+            g_near_blocks.push_back({reinterpret_cast<uintptr_t>(r), size, need});
+            const uintptr_t ru = reinterpret_cast<uintptr_t>(r);
+            say(fklog::kInfo, "near memory: %llu KB %llu MB %s the game's data at %p (the system's search, %llu ms)",
+                static_cast<unsigned long long>(size >> 10),
+                static_cast<unsigned long long>((ru > at ? ru - at : at - ru) >> 20), ru > at ? "above" : "below", near_addr,
+                static_cast<unsigned long long>(GetTickCount64() - t0));
+            return r;
+        }
+    }
+    if (virtual_alloc2())
+        say(fklog::kWarn, "near memory: the system found no free space within 2 GB of %p (%llu ms): walking the memory regions",
+            near_addr, static_cast<unsigned long long>(GetTickCount64() - t0));
     int64_t below = -1, above = -1;
     unsigned looked = 0;
     for (const uintptr_t size : {std::max(kNearBlock, (need + 0xffff) & ~uintptr_t(0xffff)), (need + 0xfff) & ~uintptr_t(0xfff)}) {
         if (void* r = find_near_hole(at, size, below, above, looked)) {
             g_near_blocks.push_back({reinterpret_cast<uintptr_t>(r), size, need});
+            say(fklog::kInfo, "near memory: %llu KB at %p for the game's data at %p (walked %u memory regions, %llu ms)",
+                static_cast<unsigned long long>(size >> 10), r, near_addr, looked,
+                static_cast<unsigned long long>(GetTickCount64() - t0));
             return r;
         }
     }
