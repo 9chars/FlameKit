@@ -5816,3 +5816,25 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   start; every "hunt:" line "N alive: N with an order, N going for their player"; 14:11 "enemy orders: 7 held; ended so
   far: 204 enemy dead, 0 gone/time/cancel/tame; put in Combat 165 time(s)". FlameKit's own enemy orders WORK. Owner
   14:02 "making the threat table work again made a huge difference". Everything on 585 tested except the install check.
+
+## 2026-12-04 14:55 0.15.586: FlameKit's own markers over the 3D view (owner 14:16 "overlays so I can see spawn node locations ... mark monsters as well")
+- Why: EMF 0.6.19 draws no markers on 1313305 (its UI scope hooks are off); marker_send arrived but nothing was drawn.
+- NEW flamekit_native/src/core_markers.{hpp,cpp} (fkmarks): own store (emf.marker, 256), sent store (from the server,
+  1024), server's out table. Server -> games on FlameKit Native's own mod channel "flamekit_native/marks" (EMF mod
+  messages, version 1): lines "S id entity x y z height maxd bar rgba flags shape text", "U id", "P id x y z" (a followed
+  entity's new place, every 0.25 s when it moved 0.3 m). send() answers how many games got it (spawn_nodes' retry logic
+  unchanged). Camera: the local player's ClientPlayerInput.data.camera (gt::field; ClientPlayerInputData is NOT a
+  component on 1313305 and is 960 B, so flamekit_native.cpp's gen::ClientPlayerInputData read (952) never worked),
+  forward = q*(+z), up = q*(+y), right = q*(+x), fovY (radians; degrees if > 3.2). A sent entity marker uses the
+  client world's CurrentTransform of the same id only when it is within 6 m of the server's place (ids may differ).
+  A new client world forgets the sent markers. Switch "off core.markers" -> EMF's again. Log: "markers: FlameKit's own
+  ON (...)", "markers: the camera: at ... forward ... up ... fovY ..." (once), "markers: N marker line(s) came from the
+  server" (first 3).
+- core_lua.cpp: marker_set/remove/clear -> fkmarks when drawing(); marker_send/unsend -> fkmarks when available();
+  fkmarks::step(world) in on_tick (server: places; client: camera + followed places).
+- flamekit_native.cpp: WorldMarkLayer (just above the load screen, under every window): ~30 fps, its rect = the box of
+  what it draws; diamond/circle/square with a dark rim, text above (cached text sprites, 160), bar (flag 32), distance
+  (flag 8), fade over the last 15 % of max_distance, edge arrow (flag 4) when off screen / behind. Hidden: menus, build
+  mode, no world, no camera for 1.5 s. Log "world markers: N of M drawn (...)" first time, then debug every 60 s.
+- Build OK + 3 TESTS OK (DLL a51d81e7), Lua host + joined pass, dist-test 0.15.586 signed. NOT TESTED IN GAME YET: the
+  projection's signs (left/right, up/down) are by the math only; the first live picture tells.

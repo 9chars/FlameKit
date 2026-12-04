@@ -1,3 +1,6 @@
+0.15.586 Dec 4, 2026
+- Markers are back over the 3D view, drawn by FlameKit itself: Spawn Nodes' nodes and trip wires (admins, with "Show nodes" on) and every raid monster (a diamond with "Raid monster", its health as a bar and how far it is; an arrow at the edge of the screen when it is off screen). Since the game update the framework FlameKit runs on (EMF) drew no markers at all. Needs this FlameKit version in your game and on the server.
+
 0.15.585 Dec 4, 2026
 - Unlimited blocks: only your bag is filled again, back to one full stack (5000). 0.15.583 and 0.15.584 also filled every magic chest in your base that held the block, which left you with several full stacks you did not know about. Building with a shape (walls, foundations, roofs) now really refills the block picked in your building tool: 0.15.584 could not read it from the game.
 

@@ -30,6 +30,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "core_markers.hpp"
 #include "emf/emf.hpp"
 #include "emf/generated/components.hpp"
 #include "emf/keys.hpp"
@@ -6969,6 +6970,237 @@ struct HudLayer : Layer {
 };
 
 // ---- the compositor: the layers into one surface ----
+// ---- (2026-12-04) FlameKit's own markers over the 3D view (core_markers.cpp) ----
+// Owner 14:16 "adding the overlays so I can see spawn node locations. also would be nice to mark monsters as well": EMF
+// 0.6.19 draws no markers on game build 1313305, so Spawn Nodes' node, trip wire and raid monster markers showed
+// nothing. Drawn here, about 30 times a second, with the camera the player's world gave last (fkmarks::camera): the
+// shape (diamond, circle, square) in the marker's colour with a dark rim, its text above, a bar (raid monsters' health)
+// and the distance under it; beyond max_distance hidden (faded over its last 15 %); off screen or behind, an arrow at
+// the screen's edge for markers that ask for one. The layer is only as big as what it draws (its rect), so a few
+// markers cost little. Hidden in the game's menus, in build mode (as the rest of FlameKit's UI) and outside a world.
+struct WorldMarkLayer : Layer {
+    const char* name() const override { return "world markers"; }
+    TextPainter text;
+    struct Sprite {
+        int w = 0, h = 0;
+        std::vector<uint8_t> a;  // coverage
+        uint64_t used = 0;
+    };
+    std::unordered_map<std::wstring, Sprite> sprites;
+    int sprite_px = 0;
+    uint64_t drawn_at = 0, said_at = 0;
+    bool said_first = false;
+    std::vector<fkmarks::View> vs;
+
+    const Sprite* sprite(const std::wstring& t, int px, uint64_t now) {
+        if (px != sprite_px) {
+            sprites.clear();
+            sprite_px = px;
+        }
+        auto it = sprites.find(t);
+        if (it != sprites.end()) {
+            it->second.used = now;
+            return &it->second;
+        }
+        if (!text.ready(g_screen, px)) return nullptr;
+        if (sprites.size() >= 160) {  // the oldest goes (never one this picture uses)
+            auto old = sprites.end();
+            for (auto i = sprites.begin(); i != sprites.end(); ++i)
+                if (i->second.used != now && (old == sprites.end() || i->second.used < old->second.used)) old = i;
+            if (old != sprites.end()) sprites.erase(old);
+        }
+        Sprite sp;
+        sp.w = std::min(text.width(t), TextPainter::kW - 2);
+        sp.h = std::min(TextPainter::kH, px + px / 2 + 2);
+        for (int row = 0; row < sp.h; ++row) std::fill(text.bits + row * TextPainter::kW, text.bits + row * TextPainter::kW + sp.w + 2, 0u);
+        TextOutW(text.dc, 0, 0, t.c_str(), static_cast<int>(t.size()));
+        GdiFlush();
+        sp.a.resize(static_cast<size_t>(sp.w) * sp.h);
+        for (int row = 0; row < sp.h; ++row)
+            for (int col = 0; col < sp.w; ++col) sp.a[static_cast<size_t>(row) * sp.w + col] = static_cast<uint8_t>((text.bits[row * TextPainter::kW + col] >> 8) & 0xFF);
+        sp.used = now;
+        return &(sprites[t] = std::move(sp));
+    }
+    // the sprite with its top left at x, y (an outline under it), in r g b
+    static void blit(Canvas& c, const Sprite& sp, int x, int y, float r, float g, float b, float alpha) {
+        for (int pass = 0; pass < 2; ++pass)
+            for (int row = 0; row < sp.h; ++row)
+                for (int col = 0; col < sp.w; ++col) {
+                    const float cover = sp.a[static_cast<size_t>(row) * sp.w + col] / 255.0f;
+                    if (cover <= 0.0f) continue;
+                    if (pass == 0) {
+                        c.blend(x + col + 1, y + row + 1, 8, 10, 14, alpha * cover * 0.9f);
+                        c.blend(x + col - 1, y + row, 8, 10, 14, alpha * cover * 0.5f);
+                    } else {
+                        c.blend(x + col, y + row, r, g, b, alpha * cover);
+                    }
+                }
+    }
+
+    struct Item {
+        const fkmarks::View* v;
+        float x, y, depth, dist, alpha;
+        bool arrow;
+        float ax, ay;  // the arrow's direction
+        const Sprite* label = nullptr;
+        const Sprite* metres = nullptr;
+        RECT box{};
+    };
+
+    void hide() {
+        if (visible) {
+            visible = false;
+            changed = true;
+        }
+    }
+
+    void update(const Frame& f) override {
+        if (!fkmarks::drawing() || !f.in_world || f.in_menu || !f.game || f.gw <= 0 || f.gh <= 0) return hide();
+        if (f.now - drawn_at < 33) return;  // about 30 pictures a second
+        drawn_at = f.now;
+        fkmarks::Camera cam;
+        if (!fkmarks::camera(&cam)) return hide();
+        fkmarks::views(&vs);
+        if (vs.empty()) return hide();
+        const float s = std::max(0.75f, static_cast<float>(f.gh) / 1080.0f);
+        const int px = std::max(11, static_cast<int>(14.0f * s + 0.5f));
+        const float margin = 40.0f * s;
+        std::vector<Item> items;
+        items.reserve(vs.size());
+        for (const auto& v : vs) {
+            if (!(v.flags & fkmarks::kWorld)) continue;
+            Item it{};
+            it.v = &v;
+            const bool front = fkmarks::project(cam, v.x, v.y, v.z, f.gw, f.gh, &it.x, &it.y, &it.depth);
+            const double dx = v.x - cam.x, dy = v.y - cam.y, dz = v.z - cam.z;
+            it.dist = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+            it.alpha = 1.0f;
+            if (v.max_distance > 0) {
+                if (it.dist > v.max_distance) continue;
+                const float fade0 = v.max_distance * 0.85f;
+                if (it.dist > fade0) it.alpha = 1.0f - (it.dist - fade0) / (v.max_distance - fade0);
+            }
+            const bool on_screen = front && it.x >= 0 && it.y >= 0 && it.x < f.gw && it.y < f.gh;
+            if (!on_screen) {
+                if (!(v.flags & fkmarks::kEdgeArrow)) continue;
+                const float cx = f.gw * 0.5f, cy = f.gh * 0.5f;
+                float ddx = it.x - cx, ddy = it.y - cy;
+                const float len = std::sqrt(ddx * ddx + ddy * ddy);
+                if (len < 1e-3f) { ddx = 0; ddy = 1; } else { ddx /= len; ddy /= len; }
+                const float hx = cx - margin, hy = cy - margin;
+                const float k = std::min(std::fabs(ddx) > 1e-4f ? hx / std::fabs(ddx) : 1e9f, std::fabs(ddy) > 1e-4f ? hy / std::fabs(ddy) : 1e9f);
+                it.x = cx + ddx * k;
+                it.y = cy + ddy * k;
+                it.arrow = true;
+                it.ax = ddx;
+                it.ay = ddy;
+            }
+            items.push_back(it);
+        }
+        if (items.empty()) return hide();
+        std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });  // the near ones on top
+        // what each needs, and the box of it all
+        RECT all{f.gw, f.gh, 0, 0};
+        const float rad = 6.5f * s;
+        for (auto& it : items) {
+            float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
+            if (!it.arrow) {
+                if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
+                if (it.v->flags & fkmarks::kDistance) {
+                    wchar_t m[32];
+                    swprintf(m, 32, L"%.0f m", it.dist);
+                    it.metres = sprite(m, px, f.now);
+                }
+                if (it.label) {
+                    l = std::min(l, it.x - it.label->w * 0.5f - 2);
+                    r = std::max(r, it.x + it.label->w * 0.5f + 2);
+                    t = std::min(t, it.y - rad - 4 * s - it.label->h);
+                }
+                float under = it.y + rad + 3 * s;
+                if (it.v->bar >= 0) under += 6 * s;
+                if (it.metres) {
+                    l = std::min(l, it.x - it.metres->w * 0.5f - 2);
+                    r = std::max(r, it.x + it.metres->w * 0.5f + 2);
+                    under += it.metres->h;
+                }
+                l = std::min(l, it.x - 20 * s - 2);
+                r = std::max(r, it.x + 20 * s + 2);
+                b = std::max(b, under + 2);
+            } else {
+                const float a = 12 * s;
+                l = it.x - a, r = it.x + a, t = it.y - a, b = it.y + a;
+            }
+            it.box = {static_cast<LONG>(std::floor(l)), static_cast<LONG>(std::floor(t)), static_cast<LONG>(std::ceil(r)), static_cast<LONG>(std::ceil(b))};
+            all.left = std::min(all.left, it.box.left);
+            all.top = std::min(all.top, it.box.top);
+            all.right = std::max(all.right, it.box.right);
+            all.bottom = std::max(all.bottom, it.box.bottom);
+        }
+        all.left = std::max<LONG>(all.left, 0);
+        all.top = std::max<LONG>(all.top, 0);
+        all.right = std::min<LONG>(all.right, f.gw);
+        all.bottom = std::min<LONG>(all.bottom, f.gh);
+        if (all.right <= all.left || all.bottom <= all.top) return hide();
+        const int w = all.right - all.left, h = all.bottom - all.top;
+        resize(w, h);
+        std::fill(pixels.begin(), pixels.end(), 0u);
+        canvas.ox = 0;
+        const float ox = static_cast<float>(all.left), oy = static_cast<float>(all.top);
+        for (const auto& it : items) {
+            const uint32_t rgba = it.v->rgba ? it.v->rgba : 0xff9632ffu;
+            const float cr = static_cast<float>((rgba >> 24) & 0xff), cg = static_cast<float>((rgba >> 16) & 0xff), cb = static_cast<float>((rgba >> 8) & 0xff);
+            const float ca = ((rgba & 0xff) / 255.0f) * it.alpha;
+            if (ca <= 0.01f) continue;
+            const float x = it.x - ox, y = it.y - oy;
+            if (it.arrow) {  // a triangle pointing out, with a dark rim
+                const float a = 10 * s, bw = 7 * s;
+                const float tx = x + it.ax * a, ty = y + it.ay * a;
+                const float bx = x - it.ax * a * 0.4f, by = y - it.ay * a * 0.4f;
+                const float px_ = -it.ay, py_ = it.ax;
+                canvas.triangle(tx + it.ax * 2, ty + it.ay * 2, bx + px_ * (bw + 2), by + py_ * (bw + 2), bx - px_ * (bw + 2), by - py_ * (bw + 2), 10, 12, 16, ca * 0.8f);
+                canvas.triangle(tx, ty, bx + px_ * bw, by + py_ * bw, bx - px_ * bw, by - py_ * bw, cr, cg, cb, ca);
+                continue;
+            }
+            switch (it.v->shape) {
+                case fkmarks::kCircle:
+                    canvas.disc(x, y, rad + 1.5f, 10, 12, 16, ca * 0.8f);
+                    canvas.disc(x, y, rad, cr, cg, cb, ca);
+                    break;
+                case fkmarks::kSquare:
+                    canvas.triangle(x - rad - 1.5f, y - rad - 1.5f, x + rad + 1.5f, y - rad - 1.5f, x + rad + 1.5f, y + rad + 1.5f, 10, 12, 16, ca * 0.8f);
+                    canvas.triangle(x - rad - 1.5f, y - rad - 1.5f, x + rad + 1.5f, y + rad + 1.5f, x - rad - 1.5f, y + rad + 1.5f, 10, 12, 16, ca * 0.8f);
+                    canvas.triangle(x - rad, y - rad, x + rad, y - rad, x + rad, y + rad, cr, cg, cb, ca);
+                    canvas.triangle(x - rad, y - rad, x + rad, y + rad, x - rad, y + rad, cr, cg, cb, ca);
+                    break;
+                case fkmarks::kNone:
+                    break;
+                default:
+                    canvas.diamond(x, y, rad + 2.0f, 10, 12, 16, ca * 0.8f);
+                    canvas.diamond(x, y, rad, cr, cg, cb, ca);
+                    break;
+            }
+            if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(y - rad - 4 * s - it.label->h), 255, 255, 255, it.alpha);
+            float under = y + rad + 3 * s;
+            if (it.v->bar >= 0) {
+                const float bw = 20 * s, bh = 4 * s;
+                canvas.pill(x - bw - 1, under - 1, x + bw + 1, under + bh + 1, 10, 12, 16, 0.8f * it.alpha);
+                if (it.v->bar > 0.01f) canvas.pill(x - bw, under, x - bw + 2 * bw * it.v->bar, under + bh, cr, cg, cb, ca);
+                under += bh + 2 * s;
+            }
+            if (it.metres) blit(canvas, *it.metres, static_cast<int>(x - it.metres->w * 0.5f), static_cast<int>(under), 220, 224, 232, it.alpha * 0.9f);
+        }
+        place(all.left, all.top);
+        visible = true;
+        changed = true;
+        if (!said_first || f.now - said_at >= 60000) {
+            FK_LOG(said_first ? fklog::kDebug : fklog::kInfo, "world markers: %zu of %zu drawn (%dx%d at %ld,%ld); camera at %.1f %.1f %.1f",
+                   items.size(), vs.size(), w, h, all.left, all.top, cam.x, cam.y, cam.z);
+            said_first = true;
+            said_at = f.now;
+        }
+    }
+};
+
 struct Compositor {
     std::vector<Layer*> layers;  // bottom first
     std::vector<RECT> was_rect;
@@ -7894,7 +8126,8 @@ void ui_thread_body() {
     UpdateDialog update_dialog;
     ChangeLogDialog change_log;
     g_act = [&window](const std::string& what, const std::string& arg) { window.act(what, arg); };
-    g_compositor.layers = {&load_screen, &hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
+    WorldMarkLayer world_marks;  // (2026-12-04) FlameKit's own markers over the 3D view, under all of FlameKit's windows
+    g_compositor.layers = {&load_screen, &world_marks, &hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
     Watchdog watchdog;
     HWND game = nullptr;
     uint64_t looked = 0, ordered = 0, stats_at = 0;

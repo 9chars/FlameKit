@@ -37,6 +37,7 @@
 #include "core_attrs.hpp"
 #include "core_teleport.hpp"
 #include "core_orders.hpp"
+#include "core_markers.hpp"
 #include "core_offers.hpp"
 #include "core_items.hpp"
 #include "emf_more.hpp"
@@ -642,27 +643,47 @@ public:
         e.bar = m.bar;
         return e;
     }
+    // (2026-12-04) FlameKit's own markers (core_markers.cpp) where they work: EMF 0.6.19 draws none on 1313305
+    static fkmarks::Mark own_mark(const fklua::Marker& m) {
+        fkmarks::Mark k;
+        k.id = m.id;
+        k.text = m.text;
+        k.entity = m.entity;
+        k.x = m.x; k.y = m.y; k.z = m.z;
+        k.height = m.height;
+        k.max_distance = m.max_distance;
+        k.bar = m.bar;
+        k.rgba = m.rgba;
+        k.flags = m.flags;
+        k.shape = m.shape;
+        return k;
+    }
     bool marker_set(const fklua::Marker& m) override {
+        if (fkmarks::drawing()) return fkmarks::set(own_mark(m));
         auto f = emf_more::get(more(), &emf_more::Table::marker_set);
         if (!f) return false;
         const emf_more::Marker e = emf_marker(m);
         return f(&e);
     }
     bool marker_remove(const std::string& id) override {
+        if (fkmarks::drawing()) return fkmarks::remove(id);
         auto f = emf_more::get(more(), &emf_more::Table::marker_remove);
         return f && f(id.c_str());
     }
     uint32_t marker_clear() override {
+        if (fkmarks::drawing()) return fkmarks::clear();
         auto f = emf_more::get(more(), &emf_more::Table::marker_clear);
         return f ? f() : 0;
     }
     uint32_t marker_send(uint32_t player, const fklua::Marker& m) override {
+        if (fkmarks::available()) return FK_HAS(server_world) ? fkmarks::send(emf::api()->server_world(), player, own_mark(m)) : 0;
         auto f = emf_more::get(more(), &emf_more::Table::marker_send);
         if (!f) return 0;
         const emf_more::Marker e = emf_marker(m);
         return f(player, &e, 1);
     }
     uint32_t marker_unsend(uint32_t player, const std::string& id) override {
+        if (fkmarks::available()) return FK_HAS(server_world) ? fkmarks::unsend(emf::api()->server_world(), player, id) : 0;
         auto f = emf_more::get(more(), &emf_more::Table::marker_unsend);
         return f ? f(player, id.c_str()) : 0;
     }
@@ -848,6 +869,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fkhits::install_env();  // hit rules for fall / shroud / cold / drowning: around the game's own programs
     fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
     fkorders::install(); // (2026-12-04) emf.enemy_order: FlameKit's own (EMF's refuses every enemy on 1313305)
+    fkmarks::install();  // (2026-12-04) emf.marker / send_marker: FlameKit's own (EMF draws none on 1313305)
     fkoffers::install([](void* w, uint32_t player, uint32_t entity) {  // emf.offer: FlameKit's own E prompts (the same buffer)
         EmfWorld* ww = static_cast<EmfWorld*>(w);
         defer(ww, [ww, player, entity] {
@@ -917,6 +939,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
                                               r.reason, r.entity);
         });
         fkorders::step(world);  // FlameKit's own enemy orders, written again every server step (before Lua's tick)
+        fkmarks::step(world);   // FlameKit's own markers: followed places sent (server), the camera read (the player's world)
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     fkstat::set("Lua host", true, "FlameKit's own");
