@@ -112,6 +112,12 @@ void marker_spec(lua_State* L, int idx, bool local, Marker* m, const char* what)
             double b = opt_number(L, what, k);
             m->bar = static_cast<float>(b < 0 ? 0 : b > 1 ? 1 : b);
             m->flags |= 0x20u;
+        } else if (!std::strcmp(k, "health")) {  // (0.15.595) a nameplate: a bar with "health / health_max" in it
+            m->health = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
+            m->flags |= 0x40u;
+        } else if (!std::strcmp(k, "health_max")) {
+            m->health_max = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
+            m->flags |= 0x40u;
         } else luaL_error(L, "%s: unknown spec key '%s'", what, k);
         lua_pop(L, 1);
     }

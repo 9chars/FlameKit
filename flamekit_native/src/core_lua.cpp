@@ -639,6 +639,8 @@ public:
         k.rgba = m.rgba;
         k.flags = m.flags;
         k.shape = m.shape;
+        k.health = m.health;
+        k.health_max = m.health_max;
         return k;
     }
     // (0.15.588, Rule 0n) EMF's markers are never used: nothing is drawn where FlameKit's can't draw

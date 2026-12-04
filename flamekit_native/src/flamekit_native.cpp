@@ -6993,23 +6993,20 @@ struct WorldMarkLayer : Layer {
         uint64_t used = 0;
     };
     std::unordered_map<std::wstring, Sprite> sprites;
-    int sprite_px = 0;
     uint64_t drawn_at = 0, said_at = 0;
     bool said_first = false;
     std::vector<fkmarks::View> vs;
 
+    // (0.15.595) the cache holds every size (the key is the size and the text): nameplates use two
     const Sprite* sprite(const std::wstring& t, int px, uint64_t now) {
-        if (px != sprite_px) {
-            sprites.clear();
-            sprite_px = px;
-        }
-        auto it = sprites.find(t);
+        const std::wstring key = std::to_wstring(px) + L"\x1f" + t;
+        auto it = sprites.find(key);
         if (it != sprites.end()) {
             it->second.used = now;
             return &it->second;
         }
         if (!text.ready(g_screen, px)) return nullptr;
-        if (sprites.size() >= 160) {  // the oldest goes (never one this picture uses)
+        if (sprites.size() >= 240) {  // the oldest goes (never one this picture uses)
             auto old = sprites.end();
             for (auto i = sprites.begin(); i != sprites.end(); ++i)
                 if (i->second.used != now && (old == sprites.end() || i->second.used < old->second.used)) old = i;
@@ -7025,7 +7022,7 @@ struct WorldMarkLayer : Layer {
         for (int row = 0; row < sp.h; ++row)
             for (int col = 0; col < sp.w; ++col) sp.a[static_cast<size_t>(row) * sp.w + col] = static_cast<uint8_t>((text.bits[row * TextPainter::kW + col] >> 8) & 0xFF);
         sp.used = now;
-        return &(sprites[t] = std::move(sp));
+        return &(sprites[key] = std::move(sp));
     }
     // the sprite with its top left at x, y (an outline under it), in r g b
     static void blit(Canvas& c, const Sprite& sp, int x, int y, float r, float g, float b, float alpha) {
@@ -7050,6 +7047,9 @@ struct WorldMarkLayer : Layer {
         float ax, ay;  // the arrow's direction
         const Sprite* label = nullptr;
         int metres_w = 0;
+        bool plate = false;  // (0.15.595) a nameplate: the text above a bar with the health written in it
+        wchar_t hp_text[32] = {};
+        int hp_w = 0;
         RECT box{};
     };
 
@@ -7060,20 +7060,27 @@ struct WorldMarkLayer : Layer {
             changed = true;
         }
     }
-    // "123 m" from cached pieces: its width, and drawn at x, y when c is given
+    // Text that changes often (numbers) put together from cached letters: its width, and drawn at x, y when c is given
+    int glyphs(Canvas* c, int x, int y, const wchar_t* t, int px, uint64_t now, float r, float g, float b, float alpha) {
+        int w = 0;
+        for (const wchar_t* q = t; *q; ++q) {
+            const Sprite* sp = sprite(std::wstring(1, *q), px, now);
+            if (!sp) continue;
+            if (c) blit(*c, *sp, x + w, y, r, g, b, alpha);
+            w += sp->w;
+        }
+        return w;
+    }
+    // "123 m": its width, and drawn at x, y when c is given
     int metres(Canvas* c, int x, int y, float dist, int px, uint64_t now, float alpha) {
         wchar_t m[24];
-        swprintf(m, 24, L"%.0f", dist);
-        int w = 0;
-        auto piece = [&](const std::wstring& t) {
-            const Sprite* sp = sprite(t, px, now);
-            if (!sp) return;
-            if (c) blit(*c, *sp, x + w, y, 220, 224, 232, alpha * 0.9f);
-            w += sp->w;
-        };
-        for (const wchar_t* q = m; *q; ++q) piece(std::wstring(1, *q));
-        piece(L" m");
-        return w;
+        swprintf(m, 24, L"%.0f m", dist);
+        return glyphs(c, x, y, m, px, now, 220, 224, 232, alpha * 0.9f);
+    }
+    // a filled box from two triangles
+    static void box(Canvas& c, float x0, float y0, float x1, float y1, float r, float g, float b, float a) {
+        c.triangle(x0, y0, x1, y0, x1, y1, r, g, b, a);
+        c.triangle(x0, y0, x1, y1, x0, y1, r, g, b, a);
     }
     int metres_h = 0;
 
@@ -7127,9 +7134,26 @@ struct WorldMarkLayer : Layer {
         // what each needs, and the box of it all
         RECT all{f.gw, f.gh, 0, 0};
         const float rad = 6.5f * s;
+        // (0.15.595, owner 17:42 "it doesn't look very good, its a small red bar"; his pick "Bar with HP numbers") the
+        // nameplate: the bar 120 x 14 px (at 1080 lines), its health "87 / 120" in it, the name and level above it
+        const float plate_w = 120.0f * s, plate_h = 14.0f * s;
+        const int hp_px = std::max(9, static_cast<int>(11.0f * s + 0.5f));
         for (auto& it : items) {
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
-            if (!it.arrow) {
+            it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
+            if (it.plate) {
+                if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
+                swprintf(it.hp_text, 32, L"%u / %u", it.v->health, it.v->health_max);
+                it.hp_w = glyphs(nullptr, 0, 0, it.hp_text, hp_px, f.now, 0, 0, 0, 0);
+                l = it.x - plate_w * 0.5f - 3;
+                r = it.x + plate_w * 0.5f + 3;
+                t = it.y - 3 * s - (it.label ? it.label->h : 0) - 2;
+                b = it.y + plate_h + 3;
+                if (it.label) {
+                    l = std::min(l, it.x - it.label->w * 0.5f - 2);
+                    r = std::max(r, it.x + it.label->w * 0.5f + 2);
+                }
+            } else if (!it.arrow) {
                 if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
                 if (it.v->flags & fkmarks::kDistance) {
                     it.metres_w = metres(nullptr, 0, 0, it.dist, px, f.now, 1.0f);
@@ -7183,6 +7207,22 @@ struct WorldMarkLayer : Layer {
                 const float px_ = -it.ay, py_ = it.ax;
                 canvas.triangle(tx + it.ax * 2, ty + it.ay * 2, bx + px_ * (bw + 2), by + py_ * (bw + 2), bx - px_ * (bw + 2), by - py_ * (bw + 2), 10, 12, 16, ca * 0.8f);
                 canvas.triangle(tx, ty, bx + px_ * bw, by + py_ * bw, bx - px_ * bw, by - py_ * bw, cr, cg, cb, ca);
+                continue;
+            }
+            if (it.plate) {  // frame, the empty part, the health in red with a lighter top, its numbers, the name above
+                const float x0 = x - plate_w * 0.5f, x1 = x + plate_w * 0.5f, y0 = y, y1 = y + plate_h;
+                const float share = it.v->health_max ? std::clamp(static_cast<float>(it.v->health) / it.v->health_max, 0.0f, 1.0f) : 0.0f;
+                box(canvas, x0 - 1.5f, y0 - 1.5f, x1 + 1.5f, y1 + 1.5f, 8, 8, 10, 0.9f * it.alpha);
+                box(canvas, x0, y0, x1, y1, 46, 18, 18, 0.85f * it.alpha);
+                if (share > 0.0f) {
+                    const float xf = x0 + (x1 - x0) * share;
+                    box(canvas, x0, y0, xf, y1, cr, cg, cb, ca);
+                    box(canvas, x0, y0, xf, y0 + (y1 - y0) * 0.35f, std::min(255.0f, cr + 45), std::min(255.0f, cg + 35), std::min(255.0f, cb + 35), ca * 0.6f);
+                }
+                // the letters' ink is about hp_px tall from the top of their picture (Segoe UI: a little lower): centred on that
+                glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f), it.hp_text, hp_px,
+                       f.now, 255, 255, 255, it.alpha);
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(y0 - 3 * s - it.label->h), 255, 255, 255, it.alpha);
                 continue;
             }
             switch (it.v->shape) {

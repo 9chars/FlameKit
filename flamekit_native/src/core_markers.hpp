@@ -25,7 +25,7 @@
 
 namespace fkmarks {
 
-enum : uint32_t { kWorld = 1, kGameMap = 2, kEdgeArrow = 4, kDistance = 8, kMinimap = 16, kBar = 32 };
+enum : uint32_t { kWorld = 1, kGameMap = 2, kEdgeArrow = 4, kDistance = 8, kMinimap = 16, kBar = 32, kPlate = 64 };
 enum : uint8_t { kDiamond = 0, kCircle = 1, kSquare = 2, kNone = 3 };
 
 struct Mark {
@@ -35,6 +35,7 @@ struct Mark {
     float height = 0, max_distance = 0, bar = -1;  // bar: 0..1 (a bar is drawn with kBar or bar >= 0), -1 none
     uint32_t rgba = 0, flags = kWorld;
     uint8_t shape = kDiamond;
+    uint32_t health = 0, health_max = 0;  // (0.15.595) kPlate: a nameplate, the health written in its bar
 };
 
 bool install();      // the channel and the game's fields; once (both the game and the dedicated server)
@@ -73,6 +74,7 @@ struct View {              // a marker as it is to be drawn now
     float max_distance = 0, bar = -1;
     uint32_t rgba = 0, flags = 0;
     uint8_t shape = kDiamond;
+    uint32_t health = 0, health_max = 0;
 };
 void views(std::vector<View>* out);  // every marker of this game (its own and the sent ones), followed places now
 uint64_t version();                   // changes whenever a marker or a place changed

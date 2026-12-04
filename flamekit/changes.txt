@@ -1,3 +1,6 @@
+0.15.595 Dec 4, 2026
+- Monster bars are proper nameplates now: the monster's name and level over a bigger red health bar with its health written in it (87 / 120).
+
 0.15.594 Dec 4, 2026
 - Monster bars now find the monsters: name, level and red health bar over every living monster within 50 m (the first version looked for the wrong things and found none).
 - Monster names work again everywhere FlameKit names a monster (the Battle tab too): since 0.15.569 FlameKit read the game's IDs in a different byte order than its own name lists, so no monster was ever recognised.

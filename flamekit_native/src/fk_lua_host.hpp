@@ -125,7 +125,8 @@ struct Marker {  // EMF's EmfMarker
     std::string id, text;
     double x = 0, y = 0, z = 0;
     float height = 0, max_distance = 0, bar = 0;
-    uint32_t rgba = 0, icon = 0, flags = 0, game_icon = 0;  // flags: 1 world, 2 game map, 4 edge arrow, 8 distance, 16 minimap, 32 bar
+    uint32_t rgba = 0, icon = 0, flags = 0, game_icon = 0;  // flags: 1 world, 2 game map, 4 edge arrow, 8 distance, 16 minimap, 32 bar, 64 plate
+    uint32_t health = 0, health_max = 0;  // (0.15.595) a nameplate (flag 64): the health written in its bar
     uint8_t shape = 0;  // 0 diamond, 1 circle, 2 square, 3 none
 };
 struct BlockInfo {  // EMF's EmfBlockInfo

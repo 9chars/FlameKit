@@ -5945,3 +5945,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - Pre-existing (same in every run since at least 16:44, not from these changes): companion Lua errors caught by pcall
   (03_follow 160/856/893/1121-1128, 04_roster 291, 07_fight 185-235, 08_heal_attack 52, 10_tick 56/75/137/143:
   "attempt to index a nil value"). To look at.
+- 17:42 owner: the bars show ("it does but it doesn't look very good, its a small red bar"); asked the look: "Bar with
+  HP numbers". 0.15.595 (local): marker spec keys health / health_max (flag 64 kPlate; fklua::Marker, fkmarks::Mark /
+  View); WorldMarkLayer draws a nameplate: bar 120 x 14 px at 1080 lines (dark frame, dark-red empty part, the marker's
+  colour as fill with a lighter top), "87 / 120" in it (11 px letters from cached glyphs), the text (name + Lv) above;
+  the sprite cache now keys size + text (240). monster_bars sends health/health_max (no bar). Tests pass, Build OK +
+  3 TESTS OK. Needs the game restarted (all of it is the game's; the server can stay on 594).
