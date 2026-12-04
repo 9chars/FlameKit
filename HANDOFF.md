@@ -5844,3 +5844,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   FlameKit's own OFF: the mod channel flamekit_native/marks was refused": EMF: "max_size is at most 16384"
   (EMF_NET_MAX_MESSAGE). FIX 0.15.587: max_size 16384, per_10s 1000, to_games splits the lines into messages of at
   most 16000 bytes (whole lines). Build OK + 3 TESTS OK (DLL 101eedc3), dist-test 0.15.587 signed.
+- !!! OWNER RULE (15:05 "you don't need to do a new dev build each time.. I would prefer you only do dev builds when we
+  need to"): build and test LOCALLY (work folder build, copy the DLL/Lua into the local server and the owner's game) while
+  iterating; publish to Development (dist-test, sign, push) only when a version is ready for players / asked for.
+- 15:05 restart: server + game DLL 587 (101eedc3; the game had already taken 587 from Development), Lua 587 on both;
+  install check both clean. 15:06/15:07 "markers: FlameKit's own ON (channel flamekit_native/marks; camera
+  ClientPlayerInput +0x20 found; place CurrentTransform +0x0)" on the server and in the game. Waiting for the owner's look.
