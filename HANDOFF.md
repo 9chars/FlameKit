@@ -5858,3 +5858,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - Markers 587 in game (owner 15:13): "the render is a bit laggy, but works" (overlay: camera from the world step, 30
   fps cap, overlay rounds up to ~95 ms). Options given: (1) smoother overlay, (2) draw in the game's own frame (as EMF
   did, its UI scope hooks: find them again on 1313305). (2) recommended (lag-free, Proton-proof).
+
+## 2026-12-04 15:40 0.15.588 (LOCAL ONLY, not on Development): smoother markers + Rule 0n for orders/markers
+- Owner 15:26 "keep the overlay and just make it smoother for now"; 15:26 "the positions look pretty close and correct".
+- core_markers: the camera's bytes (ClientPlayerInput + data.camera) found at each world step are read again by the
+  overlay at every picture (camera_now: SEH, checked quaternion/fov), and moved on by the speed between the last two
+  changes (at most one step, 50 ms), forward/up made square again, right = up x forward.
+- WorldMarkLayer: no 30 fps cap (every overlay round; the round waits 4 ms instead of 15 while markers show:
+  g_world_marks_shown); distances from cached digit pieces; debug line every 10 s "world markers: N pictures ..., the
+  camera changed N time(s) a second".
+- Rule 0n: EMF's enemy orders and markers REMOVED from core_lua's backend (no fallback): when FlameKit's own can't run
+  they are refused / nothing drawn or sent, logged ("enemy orders: OFF ...", "markers: OFF ..."). Load line shows
+  "markers FlameKit's own / OFF, enemy orders FlameKit's own / OFF".
+- Build OK + 3 TESTS OK (DLL d44a77e6). Not installed yet (needs a restart, ask). Not on Development (owner rule 15:05).

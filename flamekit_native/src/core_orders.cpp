@@ -16,7 +16,8 @@
 // and the entry are cleared when they are still the target's, and an enemy left in Combat with nothing picked goes to
 // Idle. Refused: not the server world, 0 or the same entity, a player (entity 1..0x3FF), no enemy AI (DynamicAggro,
 // SelectedTargets, DynamicEnemy01BehaviorState), a boss (Boss, BossHealthBar), tame without `allies`, dead, a target
-// without a place, 256 orders held. Nothing is saved.
+// without a place, 256 orders held. Nothing is saved. (0.15.588, Rule 0n) EMF's orders are never used: when these
+// can't run, enemy orders are refused (logged).
 #include <windows.h>
 
 #include <atomic>
@@ -189,7 +190,7 @@ bool install() {
     tried = true;
     if (fksw::off("core.orders")) {
         fkstat::set("Enemy orders", false, fkstat::kSwitchedOff);
-        EMF_LOG(kMod, "enemy orders: FlameKit's own off (\"off core.orders\"): EMF's are used");
+        EMF_LOG(kMod, "enemy orders: OFF (\"off core.orders\"): no enemy orders are given");
         return false;
     }
     auto hash_of = [](const char* q) { const gt::Type t = gt::find(q); return t ? gt::hash(t) : 0u; };
@@ -224,7 +225,7 @@ bool install() {
     if (!fields || !emf::api() || !emf::api()->get_component || !emf::api()->server_world) {
         fkstat::set("Enemy orders", false, fkstat::kNotAsExpected);
         EMF_LOG(kMod, "enemy orders: FlameKit's own OFF: the game's DynamicAggro / SelectedTargets / DynamicEnemy01BehaviorState "
-                      "are not as expected (fields not found by name): EMF's are used");
+                      "are not as expected (fields not found by name): no enemy orders are given");
         return false;
     }
     g_ok = true;

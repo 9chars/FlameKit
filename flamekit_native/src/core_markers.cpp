@@ -41,6 +41,10 @@ std::atomic<uint64_t> g_version{1};
 bool g_ok = false, g_draw = false;
 
 Camera g_cam;  // under g_mx
+// (0.15.588, owner 15:13 "the render is a bit laggy") the camera's bytes in the player's world, found at its last step:
+// the overlay reads them itself at every picture (the newest the game wrote), and moves the camera on by its speed
+// between two changes it saw (camera_now). Cleared when the world goes or the read fails.
+std::atomic<const uint8_t*> g_cam_ptr{nullptr};
 uint32_t g_h_input = 0, g_h_ct = 0;
 int g_cam_off = -1, g_ct_pos = -1;
 
@@ -79,12 +83,26 @@ void rotate(float qx, float qy, float qz, float qw, float vx, float vy, float vz
     *oz = vz + qw * tz + (qx * ty - qy * tx);
 }
 
+bool parse_camera(const uint8_t* p, Camera* c, float* fov_raw);
 bool read_camera(void* world, uint32_t me, Camera* c, float* fov_raw) {
     if (!world || !me || g_h_input == 0 || g_cam_off < 0 || !emf::api() || !emf::api()->get_component) return false;
+    const uint8_t* p = nullptr;
     __try {
-        const auto* p = static_cast<const uint8_t*>(emf::api()->get_component(static_cast<EmfWorld*>(world), g_h_input, me, nullptr));
-        if (!p) return false;
-        p += g_cam_off;
+        p = static_cast<const uint8_t*>(emf::api()->get_component(static_cast<EmfWorld*>(world), g_h_input, me, nullptr));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        p = nullptr;
+    }
+    if (!p) {
+        g_cam_ptr.store(nullptr);
+        return false;
+    }
+    p += g_cam_off;
+    const bool ok = parse_camera(p, c, fov_raw);
+    g_cam_ptr.store(ok ? p : nullptr);
+    return ok;
+}
+bool parse_camera(const uint8_t* p, Camera* c, float* fov_raw) {
+    __try {
         const auto* w = reinterpret_cast<const int64_t*>(p);
         const auto* f = reinterpret_cast<const float*>(p + 24);  // orientation x y z w, distance, fovY, aspectRatio
         float qx = f[0], qy = f[1], qz = f[2], qw = f[3];
@@ -245,6 +263,7 @@ void client_step(void* world) {
     static void* last_world = nullptr;
     if (world != last_world) {  // another world (a new game, another server): the markers sent to the last one go
         last_world = world;
+        g_cam_ptr.store(nullptr);
         std::lock_guard<std::mutex> l(g_mx);
         if (!g_sent.empty()) EMF_LOG(kMod, "markers: a new world: %zu sent marker(s) of the last one forgotten", g_sent.size());
         g_sent.clear();
@@ -305,7 +324,7 @@ bool install() {
     tried = true;
     if (fksw::off("core.markers")) {
         fkstat::set("Markers", false, fkstat::kSwitchedOff);
-        EMF_LOG(kMod, "markers: FlameKit's own off (\"off core.markers\"): EMF's are used");
+        EMF_LOG(kMod, "markers: OFF (\"off core.markers\"): no markers are shown or sent");
         return false;
     }
     const gt::Type in = gt::find("keen::ecs::ClientPlayerInput"), ct = gt::find("keen::ecs::CurrentTransform");
@@ -318,7 +337,7 @@ bool install() {
                         gt::field("keen::ecs::ClientCamera", "fovY") == 44;
     if (!g_h_ct || g_ct_pos < 0 || !emf::api() || !emf::api()->net_channel || !emf::api()->get_component) {
         fkstat::set("Markers", false, fkstat::kNotAsExpected);
-        EMF_LOG(kMod, "markers: FlameKit's own OFF: CurrentTransform or EMF's mod messages are not there: EMF's are used");
+        EMF_LOG(kMod, "markers: OFF: CurrentTransform or EMF's mod messages are not there: no markers are shown or sent");
         return false;
     }
     EmfNetChannel d{};
@@ -333,7 +352,7 @@ bool install() {
     d.user = nullptr;
     if (!emf::api()->net_channel(&d)) {
         fkstat::set("Markers", false, fkstat::kNotAsExpected);
-        EMF_LOG(kMod, "markers: FlameKit's own OFF: the mod channel %s was refused: EMF's are used", kChannel);
+        EMF_LOG(kMod, "markers: OFF: the mod channel %s was refused (EMF's line above says why): no markers are shown or sent", kChannel);
         return false;
     }
     g_ok = true;
@@ -417,6 +436,53 @@ bool camera(Camera* out) {
     std::lock_guard<std::mutex> l(g_mx);
     if (!g_cam.at || GetTickCount64() - g_cam.at > 1500) return false;
     *out = g_cam;
+    return true;
+}
+
+bool camera_now(Camera* out, CameraStats* st) {
+    static Camera s0, s1;  // the last two different cameras seen (the overlay's thread only)
+    static double t0 = 0, t1 = 0;
+    static uint64_t changes = 0;
+    LARGE_INTEGER q, f;
+    QueryPerformanceCounter(&q);
+    QueryPerformanceFrequency(&f);
+    const double now = static_cast<double>(q.QuadPart) / static_cast<double>(f.QuadPart);
+    Camera c;
+    float fov_raw = 0;
+    const uint8_t* p = g_cam_ptr.load();
+    if (!p || !parse_camera(p, &c, &fov_raw)) return camera(out);  // no fresh bytes: the last step's camera
+    c.at = GetTickCount64();
+    const bool changed = c.x != s1.x || c.y != s1.y || c.z != s1.z || c.fx != s1.fx || c.fy != s1.fy || c.fz != s1.fz || c.ux != s1.ux;
+    if (changed) {
+        s0 = s1, t0 = t1;
+        s1 = c, t1 = now;
+        ++changes;
+    }
+    if (st) st->changes = changes;
+    *out = s1;
+    out->at = c.at;
+    // moved on by the speed between the last two changes, for at most one such step (and 50 ms): the game writes the
+    // camera less often than the overlay draws
+    const double step = t1 - t0, ahead = now - t1;
+    if (t0 > 0 && step > 0.004 && step < 0.1 && ahead > 0) {
+        const double k = (std::min)(ahead, (std::min)(step, 0.05)) / step;
+        auto lerp = [k](float a, float b) { return static_cast<float>(b + (b - a) * k); };
+        out->x = s1.x + (s1.x - s0.x) * k;
+        out->y = s1.y + (s1.y - s0.y) * k;
+        out->z = s1.z + (s1.z - s0.z) * k;
+        out->fx = lerp(s0.fx, s1.fx), out->fy = lerp(s0.fy, s1.fy), out->fz = lerp(s0.fz, s1.fz);
+        out->ux = lerp(s0.ux, s1.ux), out->uy = lerp(s0.uy, s1.uy), out->uz = lerp(s0.uz, s1.uz);
+        // made square again: forward, up across it, right = up x forward
+        float n = std::sqrt(out->fx * out->fx + out->fy * out->fy + out->fz * out->fz);
+        if (n > 1e-4f) out->fx /= n, out->fy /= n, out->fz /= n;
+        const float d = out->ux * out->fx + out->uy * out->fy + out->uz * out->fz;
+        out->ux -= d * out->fx, out->uy -= d * out->fy, out->uz -= d * out->fz;
+        n = std::sqrt(out->ux * out->ux + out->uy * out->uy + out->uz * out->uz);
+        if (n > 1e-4f) out->ux /= n, out->uy /= n, out->uz /= n;
+        out->rx = out->uy * out->fz - out->uz * out->fy;
+        out->ry = out->uz * out->fx - out->ux * out->fz;
+        out->rz = out->ux * out->fy - out->uy * out->fx;
+    }
     return true;
 }
 

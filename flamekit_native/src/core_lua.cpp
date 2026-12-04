@@ -626,23 +626,6 @@ public:
 
     // ---- markers, blocks, enemy orders, paths: EMF 0.6.19's own (emf_more.hpp; its table, not FlameKit's 0.6.6 copy) ----
     static const EmfApi* more() { return fk_core_emf_api(); }
-    static emf_more::Marker emf_marker(const fklua::Marker& m) {
-        emf_more::Marker e{};
-        e.size = sizeof e;
-        e.entity = m.entity;
-        e.id = m.id.c_str();
-        e.x = m.x; e.y = m.y; e.z = m.z;
-        e.text = m.text.empty() ? nullptr : m.text.c_str();
-        e.height = m.height;
-        e.max_distance = m.max_distance;
-        e.rgba = m.rgba;
-        e.icon = m.icon;
-        e.flags = m.flags;
-        e.shape = m.shape;
-        e.game_icon = m.game_icon;
-        e.bar = m.bar;
-        return e;
-    }
     // (2026-12-04) FlameKit's own markers (core_markers.cpp) where they work: EMF 0.6.19 draws none on 1313305
     static fkmarks::Mark own_mark(const fklua::Marker& m) {
         fkmarks::Mark k;
@@ -658,34 +641,15 @@ public:
         k.shape = m.shape;
         return k;
     }
-    bool marker_set(const fklua::Marker& m) override {
-        if (fkmarks::drawing()) return fkmarks::set(own_mark(m));
-        auto f = emf_more::get(more(), &emf_more::Table::marker_set);
-        if (!f) return false;
-        const emf_more::Marker e = emf_marker(m);
-        return f(&e);
-    }
-    bool marker_remove(const std::string& id) override {
-        if (fkmarks::drawing()) return fkmarks::remove(id);
-        auto f = emf_more::get(more(), &emf_more::Table::marker_remove);
-        return f && f(id.c_str());
-    }
-    uint32_t marker_clear() override {
-        if (fkmarks::drawing()) return fkmarks::clear();
-        auto f = emf_more::get(more(), &emf_more::Table::marker_clear);
-        return f ? f() : 0;
-    }
+    // (0.15.588, Rule 0n) EMF's markers are never used: nothing is drawn where FlameKit's can't draw
+    bool marker_set(const fklua::Marker& m) override { return fkmarks::drawing() && fkmarks::set(own_mark(m)); }
+    bool marker_remove(const std::string& id) override { return fkmarks::drawing() && fkmarks::remove(id); }
+    uint32_t marker_clear() override { return fkmarks::drawing() ? fkmarks::clear() : 0; }
     uint32_t marker_send(uint32_t player, const fklua::Marker& m) override {
-        if (fkmarks::available()) return FK_HAS(server_world) ? fkmarks::send(emf::api()->server_world(), player, own_mark(m)) : 0;
-        auto f = emf_more::get(more(), &emf_more::Table::marker_send);
-        if (!f) return 0;
-        const emf_more::Marker e = emf_marker(m);
-        return f(player, &e, 1);
+        return fkmarks::available() && FK_HAS(server_world) ? fkmarks::send(emf::api()->server_world(), player, own_mark(m)) : 0;
     }
     uint32_t marker_unsend(uint32_t player, const std::string& id) override {
-        if (fkmarks::available()) return FK_HAS(server_world) ? fkmarks::unsend(emf::api()->server_world(), player, id) : 0;
-        auto f = emf_more::get(more(), &emf_more::Table::marker_unsend);
-        return f ? f(player, id.c_str()) : 0;
+        return fkmarks::available() && FK_HAS(server_world) ? fkmarks::unsend(emf::api()->server_world(), player, id) : 0;
     }
     static void block_info(const emf_more::BlockInfo& b, fklua::BlockInfo* out) {
         out->kind = b.kind;
@@ -754,36 +718,12 @@ public:
     uint32_t enemy_order(uintptr_t w, const fklua::EnemyOrder& o, std::string* why) override {
         // (2026-12-04) FlameKit's own (core_orders): EMF's refuses every enemy on game build 1313305 ("it has no enemy AI
         // to send (DynamicAggro, SelectedTargets)"). `damage` needs EMF's hit rules (off on 1313305): refused here.
-        if (fkorders::available()) {
-            if (o.damage) { *why = "damage is not given by FlameKit's own enemy orders"; return 0; }
-            return fkorders::order(raw(w), o.enemy, o.target, o.seconds, (o.flags & 0x1u) != 0, why);
-        }
-        auto f = emf_more::get(more(), &emf_more::Table::enemy_order);
-        if (!f) {
-            *why = "this EMF has no enemy orders (EMF 0.6.19 or newer)";
-            return 0;
-        }
-        emf_more::EnemyOrder e{};
-        e.size = sizeof e;
-        e.enemy = o.enemy;
-        e.target = o.target;
-        e.flags = o.flags;
-        e.seconds = o.seconds;
-        e.damage = o.damage;
-        const uint32_t id = f(raw(w), &e);
-        if (!id) why->assign(e.why, strnlen(e.why, sizeof e.why));
-        return id;
+        // (0.15.588, Rule 0n: no fallback to EMF's)
+        if (o.damage) { *why = "damage is not given by FlameKit's own enemy orders"; return 0; }
+        return fkorders::order(raw(w), o.enemy, o.target, o.seconds, (o.flags & 0x1u) != 0, why);
     }
-    bool enemy_order_cancel(uint32_t id) override {
-        if (fkorders::available()) return fkorders::cancel(id);
-        auto f = emf_more::get(more(), &emf_more::Table::enemy_order_cancel);
-        return f && f(id);
-    }
-    uint32_t enemy_target(uintptr_t w, uint32_t enemy) override {
-        if (fkorders::available()) return w ? fkorders::target_of(raw(w), enemy) : 0;
-        auto f = emf_more::get(more(), &emf_more::Table::enemy_target);
-        return f && w ? f(raw(w), enemy) : 0;
-    }
+    bool enemy_order_cancel(uint32_t id) override { return fkorders::cancel(id); }
+    uint32_t enemy_target(uintptr_t w, uint32_t enemy) override { return w ? fkorders::target_of(raw(w), enemy) : 0; }
     uint32_t path_find(uintptr_t w, const fklua::PathQuery& q, uint64_t token, std::string* why) override {
         auto f = emf_more::get(more(), &emf_more::Table::path_find);
         if (!f) {
@@ -951,9 +891,9 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         const EmfApi* t = fk_core_emf_api();
         EMF_LOG(kLuaMod, "FlameKit's Lua host: from EMF's table (size %u): markers %s, sent markers %s, block_at / find_wall %s / %s, "
                          "break_blocks %s, enemy orders %s, path_find %s", t ? t->size : 0u,
-                emf_more::get(t, &Table::marker_set) ? "yes" : "NO", emf_more::get(t, &Table::marker_send) ? "yes" : "NO",
+                fkmarks::available() ? "FlameKit's own" : "OFF", fkmarks::available() ? "FlameKit's own" : "OFF",
                 emf_more::get(t, &Table::block_at) ? "yes" : "NO", emf_more::get(t, &Table::find_wall_ex) ? "yes" : "NO",
-                emf_more::get(t, &Table::break_blocks) ? "yes" : "NO", emf_more::get(t, &Table::enemy_order) ? "yes" : "NO",
+                emf_more::get(t, &Table::break_blocks) ? "yes" : "NO", fkorders::available() ? "FlameKit's own" : "OFF",
                 emf_more::get(t, &Table::path_find) ? "yes" : "NO");
     }
     return true;

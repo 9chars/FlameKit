@@ -15,6 +15,7 @@
 // Sent markers go from the server to the players' games on FlameKit Native's own mod channel "flamekit_native/marks"
 // (EMF's mod messages): lines "S" set, "U" off ("*": all), "P" a new place. A game without this channel (older
 // FlameKit) gets nothing: send() answers how many games it went to, as EMF's marker_send did.
+// (0.15.588, Rule 0n) EMF's markers are never used: when FlameKit's can't run, no markers are shown or sent (logged).
 #pragma once
 #include <cstdint>
 #include <string>
@@ -61,6 +62,9 @@ struct Camera {
     uint64_t at = 0;                     // GetTickCount64 of the read (0: never)
 };
 bool camera(Camera* out);  // false: no camera read in the last 1.5 s
+// (0.15.588) the camera now, for a picture: the game's newest bytes, moved on by its speed (the overlay's thread only)
+struct CameraStats { uint64_t changes = 0; };  // how many times the camera changed so far
+bool camera_now(Camera* out, CameraStats* st);
 struct View {              // a marker as it is to be drawn now
     std::string key, text;
     double x = 0, y = 0, z = 0;  // the point to draw at (height included)

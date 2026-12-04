@@ -6978,8 +6978,14 @@ struct HudLayer : Layer {
 // and the distance under it; beyond max_distance hidden (faded over its last 15 %); off screen or behind, an arrow at
 // the screen's edge for markers that ask for one. The layer is only as big as what it draws (its rect), so a few
 // markers cost little. Hidden in the game's menus, in build mode (as the rest of FlameKit's UI) and outside a world.
+// (0.15.588, owner 15:13 "the render is a bit laggy, but works", 15:26 "keep the overlay and just make it smoother") drawn
+// at every round of the overlay (which then waits 4 ms instead of 15 while markers show), with the camera the game wrote
+// last, moved on by its speed (fkmarks::camera_now); the distances put together from cached digits instead of a new
+// text picture for every number.
+std::atomic<bool> g_world_marks_shown{false};
 struct WorldMarkLayer : Layer {
     const char* name() const override { return "world markers"; }
+    uint64_t t_draws = 0, t_us = 0, t_max_us = 0, t_at = 0, t_changes = 0;
     TextPainter text;
     struct Sprite {
         int w = 0, h = 0;
@@ -7043,23 +7049,42 @@ struct WorldMarkLayer : Layer {
         bool arrow;
         float ax, ay;  // the arrow's direction
         const Sprite* label = nullptr;
-        const Sprite* metres = nullptr;
+        int metres_w = 0;
         RECT box{};
     };
 
     void hide() {
+        g_world_marks_shown = false;
         if (visible) {
             visible = false;
             changed = true;
         }
     }
+    // "123 m" from cached pieces: its width, and drawn at x, y when c is given
+    int metres(Canvas* c, int x, int y, float dist, int px, uint64_t now, float alpha) {
+        wchar_t m[24];
+        swprintf(m, 24, L"%.0f", dist);
+        int w = 0;
+        auto piece = [&](const std::wstring& t) {
+            const Sprite* sp = sprite(t, px, now);
+            if (!sp) return;
+            if (c) blit(*c, *sp, x + w, y, 220, 224, 232, alpha * 0.9f);
+            w += sp->w;
+        };
+        for (const wchar_t* q = m; *q; ++q) piece(std::wstring(1, *q));
+        piece(L" m");
+        return w;
+    }
+    int metres_h = 0;
 
     void update(const Frame& f) override {
         if (!fkmarks::drawing() || !f.in_world || f.in_menu || !f.game || f.gw <= 0 || f.gh <= 0) return hide();
-        if (f.now - drawn_at < 33) return;  // about 30 pictures a second
+        LARGE_INTEGER q0, q1, qf;
+        QueryPerformanceCounter(&q0);
         drawn_at = f.now;
         fkmarks::Camera cam;
-        if (!fkmarks::camera(&cam)) return hide();
+        fkmarks::CameraStats cs;
+        if (!fkmarks::camera_now(&cam, &cs)) return hide();
         fkmarks::views(&vs);
         if (vs.empty()) return hide();
         const float s = std::max(0.75f, static_cast<float>(f.gh) / 1080.0f);
@@ -7107,9 +7132,8 @@ struct WorldMarkLayer : Layer {
             if (!it.arrow) {
                 if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
                 if (it.v->flags & fkmarks::kDistance) {
-                    wchar_t m[32];
-                    swprintf(m, 32, L"%.0f m", it.dist);
-                    it.metres = sprite(m, px, f.now);
+                    it.metres_w = metres(nullptr, 0, 0, it.dist, px, f.now, 1.0f);
+                    if (const Sprite* d = sprite(L"0", px, f.now)) metres_h = d->h;
                 }
                 if (it.label) {
                     l = std::min(l, it.x - it.label->w * 0.5f - 2);
@@ -7118,10 +7142,10 @@ struct WorldMarkLayer : Layer {
                 }
                 float under = it.y + rad + 3 * s;
                 if (it.v->bar >= 0) under += 6 * s;
-                if (it.metres) {
-                    l = std::min(l, it.x - it.metres->w * 0.5f - 2);
-                    r = std::max(r, it.x + it.metres->w * 0.5f + 2);
-                    under += it.metres->h;
+                if (it.metres_w) {
+                    l = std::min(l, it.x - it.metres_w * 0.5f - 2);
+                    r = std::max(r, it.x + it.metres_w * 0.5f + 2);
+                    under += metres_h;
                 }
                 l = std::min(l, it.x - 20 * s - 2);
                 r = std::max(r, it.x + 20 * s + 2);
@@ -7187,11 +7211,26 @@ struct WorldMarkLayer : Layer {
                 if (it.v->bar > 0.01f) canvas.pill(x - bw, under, x - bw + 2 * bw * it.v->bar, under + bh, cr, cg, cb, ca);
                 under += bh + 2 * s;
             }
-            if (it.metres) blit(canvas, *it.metres, static_cast<int>(x - it.metres->w * 0.5f), static_cast<int>(under), 220, 224, 232, it.alpha * 0.9f);
+            if (it.metres_w) metres(&canvas, static_cast<int>(x - it.metres_w * 0.5f), static_cast<int>(under), it.dist, px, f.now, it.alpha);
         }
         place(all.left, all.top);
         visible = true;
         changed = true;
+        g_world_marks_shown = true;
+        QueryPerformanceCounter(&q1);
+        QueryPerformanceFrequency(&qf);
+        const uint64_t us = static_cast<uint64_t>((q1.QuadPart - q0.QuadPart) * 1000000 / qf.QuadPart);
+        ++t_draws;
+        t_us += us;
+        t_max_us = std::max(t_max_us, us);
+        if (f.now - t_at >= 10000) {
+            if (t_at) FK_LOG(fklog::kDebug, "world markers: %llu pictures in %.1f s, %.2f ms each, %.2f ms the longest; the camera changed %llu "
+                                            "time(s) a second", t_draws, (f.now - t_at) / 1000.0, t_draws ? t_us / 1000.0 / t_draws : 0.0,
+                             t_max_us / 1000.0, (cs.changes - t_changes) * 1000ull / std::max<uint64_t>(1, f.now - t_at));
+            t_draws = t_us = t_max_us = 0;
+            t_at = f.now;
+            t_changes = cs.changes;
+        }
         if (!said_first || f.now - said_at >= 60000) {
             FK_LOG(said_first ? fklog::kDebug : fklog::kInfo, "world markers: %zu of %zu drawn (%dx%d at %ld,%ld); camera at %.1f %.1f %.1f",
                    items.size(), vs.size(), w, h, all.left, all.top, cam.x, cam.y, cam.z);
@@ -8377,7 +8416,7 @@ void ui_thread_body() {
             stats_at = f.now;
             frames = frame_us = frame_max_us = 0;
         }
-        Sleep(15);
+        Sleep(g_world_marks_shown.load() ? 4 : 15);  // (0.15.588) markers over the 3D view: more pictures a second
     }
 }
 void ui_thread() { fklog::guarded("ui", ui_thread_body); }
