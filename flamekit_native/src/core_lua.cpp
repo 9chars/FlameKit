@@ -36,6 +36,7 @@
 #include "core_hits.hpp"
 #include "core_attrs.hpp"
 #include "core_teleport.hpp"
+#include "core_orders.hpp"
 #include "core_offers.hpp"
 #include "core_items.hpp"
 #include "emf_more.hpp"
@@ -730,6 +731,12 @@ public:
         return id;
     }
     uint32_t enemy_order(uintptr_t w, const fklua::EnemyOrder& o, std::string* why) override {
+        // (2026-12-04) FlameKit's own (core_orders): EMF's refuses every enemy on game build 1313305 ("it has no enemy AI
+        // to send (DynamicAggro, SelectedTargets)"). `damage` needs EMF's hit rules (off on 1313305): refused here.
+        if (fkorders::available()) {
+            if (o.damage) { *why = "damage is not given by FlameKit's own enemy orders"; return 0; }
+            return fkorders::order(raw(w), o.enemy, o.target, o.seconds, (o.flags & 0x1u) != 0, why);
+        }
         auto f = emf_more::get(more(), &emf_more::Table::enemy_order);
         if (!f) {
             *why = "this EMF has no enemy orders (EMF 0.6.19 or newer)";
@@ -747,10 +754,12 @@ public:
         return id;
     }
     bool enemy_order_cancel(uint32_t id) override {
+        if (fkorders::available()) return fkorders::cancel(id);
         auto f = emf_more::get(more(), &emf_more::Table::enemy_order_cancel);
         return f && f(id);
     }
     uint32_t enemy_target(uintptr_t w, uint32_t enemy) override {
+        if (fkorders::available()) return w ? fkorders::target_of(raw(w), enemy) : 0;
         auto f = emf_more::get(more(), &emf_more::Table::enemy_target);
         return f && w ? f(raw(w), enemy) : 0;
     }
@@ -838,6 +847,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fkattrs::install();  // emf.attribute_add: FlameKit's own, through the game's attribute add
     fkhits::install_env();  // hit rules for fall / shroud / cold / drowning: around the game's own programs
     fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
+    fkorders::install(); // (2026-12-04) emf.enemy_order: FlameKit's own (EMF's refuses every enemy on 1313305)
     fkoffers::install([](void* w, uint32_t player, uint32_t entity) {  // emf.offer: FlameKit's own E prompts (the same buffer)
         EmfWorld* ww = static_cast<EmfWorld*>(w);
         defer(ww, [ww, player, entity] {
@@ -906,6 +916,7 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
             if (g_host) g_host->teleport_done(reinterpret_cast<uintptr_t>(r.world), r.token, r.moved, r.x, r.y, r.z, r.distance, r.off_target,
                                               r.reason, r.entity);
         });
+        fkorders::step(world);  // FlameKit's own enemy orders, written again every server step (before Lua's tick)
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     fkstat::set("Lua host", true, "FlameKit's own");
