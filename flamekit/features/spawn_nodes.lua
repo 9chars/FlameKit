@@ -1972,23 +1972,25 @@ local function hunt_tick(world)
 end
 
 -- (0.15.493, owner 14:33 "all monsters need to get "marked" always") Every living raid monster has an orange marker on
--- every player's game (EMF's send_marker: over the 3D view within NOTICE_DIST m, with an arrow at the screen's edge and
--- its health as a bar, and on the map at any distance). Every 2 s: new ones marked, dead or gone ones unmarked, a bar
--- sent again when the health moved 5 %; all sent again every MARK_RESEND s (players who joined since).
+-- every player's game (emf.send_marker, FlameKit's own since 0.15.586: over the 3D view within NOTICE_DIST m, with an
+-- arrow at the screen's edge, and on the map at any distance). Every 2 s: new ones marked, dead or gone ones unmarked;
+-- all sent again every MARK_RESEND s (players who joined since). (0.15.591) No health bar (the game's own shows it).
 local MARK_COLOUR = 0xff9632ff
 local MARK_RESEND = 15
-local function mark_spec(id, share)
+-- (0.15.591, owner 2026-12-04 16:42 "keep the red HP bar up with the level": the question's answer "Drop FlameKit's bar")
+-- no health bar of FlameKit's: the game's own red bar with the level over the monster is the one to read
+local function mark_spec(id)
   return { entity = id, height = 2.6, text = "Raid monster", colour = MARK_COLOUR, shape = "diamond", edge_arrow = true,
-           game_map = true, max_distance = NOTICE_DIST, bar = share }
+           game_map = true, max_distance = NOTICE_DIST }
 end
 -- (0.15.541, owner 2026-11-24 07:48 "the monsters are tagged with "Raid monster" when I stop the raid and remove the
 -- monsters, I see a lot of these still on the screen"; 07:55 "yeah" to the fix) MARKERS STAY UNDER EMF's LIMIT AND
 -- TAKE-OFFS ARE REPEATED. PROVEN 07:52 with the 0.15.540 marker log: EMF takes only ~39 marker messages in one go;
 -- the rest answer 0 ("went to 0 players") and are dropped. 83 take-offs at once: 39 came off, 44 stayed on the
 -- owner's screen, and the old code forgot them. Now each check (every 2 s) sends at most K.MARK_BUDGET messages, in this
--- order: take-offs, new markers, health bar updates, the 15 s resends (oldest first). A take-off is kept in S.unmark
+-- order: take-offs, new markers, the 15 s resends (oldest first). A take-off is kept in S.unmark
 -- and tried again every check until EMF answers 1 or more (K.MARK_OFF_TRIES at most: with nobody online it answers 0);
--- a new marker or bar update that answered 0 is tried again too. Logged per check: "spawn nodes: markers: ...".
+-- a new marker that answered 0 is tried again too. Logged per check: "spawn nodes: markers: ...".
 local function delivered(ok, n) return ok and (type(n) ~= "number" or n >= 1) end
 local function mark_tick(world)
   if not emf.send_marker then return end
@@ -2006,7 +2008,7 @@ local function mark_tick(world)
     if not living[id] then S.unmark[id] = S.unmark[id] or 0 S.marked[id] = nil end
   end
   local budget = K.MARK_BUDGET
-  local c = { new = 0, bar = 0, again = 0, off = 0, zero = 0, errs = 0, retry = 0, gave = 0, off_ids = {}, new_ids = {} }
+  local c = { new = 0, again = 0, off = 0, zero = 0, errs = 0, retry = 0, gave = 0, off_ids = {}, new_ids = {} }
   -- 1. take-offs (also the ones EMF refused before)
   for id, tries in pairs(S.unmark) do
     if living[id] then S.unmark[id] = nil  -- back in the roster (got up): marked again below
@@ -2029,34 +2031,20 @@ local function mark_tick(world)
       end
     end
   end
-  -- 2. new markers, 3. bar updates, 4. resends (oldest first)
-  local function send(id, share)
+  -- 2. new markers, 3. resends (oldest first)
+  local function send(id)
     budget = budget - 1
-    local ok, n = pcall(emf.send_marker, nil, "m" .. id, mark_spec(id, share))
-    if not ok then ok, n = pcall(emf.send_marker, nil, "m" .. id, mark_spec(id, nil)) end  -- an older EMF: no bar
+    local ok, n = pcall(emf.send_marker, nil, "m" .. id, mark_spec(id))
     if not ok then c.errs = c.errs + 1 if c.errs <= 5 then emf.log("spawn nodes: markers: sending the marker of monster " .. tostring(id) .. " failed: " .. tostring(n)) end end
     if ok and not delivered(ok, n) then c.zero = c.zero + 1 end
     return delivered(ok, n)
   end
-  local shares = {}
-  for _, id in ipairs(order) do
-    local okh, cur, max = pcall(emf.health, world, id)
-    if okh and cur and max and max > 0 then shares[id] = math.max(0, math.min(1, cur / max)) end
-  end
   for _, id in ipairs(order) do
     if budget <= 0 then break end
-    if not S.marked[id] and send(id, shares[id]) then
-      S.marked[id] = { share = shares[id] or 1, at = now }
+    if not S.marked[id] and send(id) then
+      S.marked[id] = { at = now }
       c.new = c.new + 1
       if #c.new_ids < 6 then c.new_ids[#c.new_ids + 1] = id end
-    end
-  end
-  for _, id in ipairs(order) do
-    if budget <= 0 then break end
-    local m = S.marked[id]
-    if m and shares[id] and math.abs(shares[id] - (m.share or 1)) >= 0.05 and send(id, shares[id]) then
-      m.share, m.at = shares[id], now
-      c.bar = c.bar + 1
     end
   end
   if budget > 0 then
@@ -2068,19 +2056,19 @@ local function mark_tick(world)
     table.sort(old, function(x, y) return (S.marked[x].at or 0) < (S.marked[y].at or 0) end)
     for _, id in ipairs(old) do
       if budget <= 0 then break end
-      if send(id, shares[id]) then S.marked[id].at = now c.again = c.again + 1 end
+      if send(id) then S.marked[id].at = now c.again = c.again + 1 end
     end
   end
   local waiting_new = 0
   for _, id in ipairs(order) do if not S.marked[id] then waiting_new = waiting_new + 1 end end
   local waiting_off = 0 for _ in pairs(S.unmark) do waiting_off = waiting_off + 1 end
-  if c.new + c.bar + c.again + c.off + c.zero + c.errs + c.retry + c.gave > 0 then
+  if c.new + c.again + c.off + c.zero + c.errs + c.retry + c.gave > 0 then
     local function ids(t) local o = {} for _, v in ipairs(t) do o[#o + 1] = tostring(v) end return table.concat(o, " ") end
     local marked = 0 for _ in pairs(S.marked) do marked = marked + 1 end
-    emf.log(string.format("spawn nodes: markers: %d sent of %d at most: %d new%s, %d bar update(s), %d sent again, %d answered 0 (again next check); "
+    emf.log(string.format("spawn nodes: markers: %d sent of %d at most: %d new%s, %d sent again, %d answered 0 (again next check); "
       .. "%d taken off%s, %d refused (again next check), %d given up after %d tries; %d error(s); marked now %d, waiting: %d to mark, %d to take off",
       K.MARK_BUDGET - budget, K.MARK_BUDGET, c.new, c.new > 0 and (" [" .. ids(c.new_ids) .. (c.new > #c.new_ids and " ..." or "") .. "]") or "",
-      c.bar, c.again, c.zero, c.off, c.off > 0 and (" [" .. ids(c.off_ids) .. (c.off > #c.off_ids and " ..." or "") .. "]") or "",
+      c.again, c.zero, c.off, c.off > 0 and (" [" .. ids(c.off_ids) .. (c.off > #c.off_ids and " ..." or "") .. "]") or "",
       c.retry, c.gave, K.MARK_OFF_TRIES, c.errs, marked, waiting_new, waiting_off))
   end
 end
@@ -2861,7 +2849,7 @@ function F.panel(world)
     "Orange FlameKit notices: when it starts (to every player, with the name of the nearest flame altar), each new wave and how "
       .. "many monsters are left (to the players within " .. NOTICE_DIST .. " m of its nodes), and when it is over.")
   switch_row(rows, "mark", g.mark ~= false, "Mark its monsters",  -- (0.15.541, owner 07:58)
-    "An orange Raid monster marker over each of its living monsters, with a health bar and an arrow at the screen's edge, and on the map, "
+    "An orange Raid monster marker over each of its living monsters, with an arrow at the screen's edge, and on the map, "
       .. "on every player's game. Off: no markers (switched off during a raid, the ones up come off).")
   switch_row(rows, "spare", g.spare == true, "Monsters spare animals, pets and villagers",  -- (0.15.552, owner 12:26: "Its" taken off the label)
     "Its monsters' hits on anything that is not a player do nothing: farm animals, pets, mounts, villagers and companions are "

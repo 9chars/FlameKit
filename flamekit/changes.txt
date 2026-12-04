@@ -1,3 +1,6 @@
+0.15.591 Dec 4, 2026
+- Raid monster markers no longer have FlameKit's orange health bar under the diamond: the game's own red health bar with the monster's level is the one to read.
+
 0.15.590 Dec 4, 2026
 - FlameKit's overlay (markers, minimap, windows) no longer stalls for about a tenth of a second twice a second: it kept asking Windows to put it in front of the game again, and each time waited for the game to answer. Now it only does that when another window really took its place.
 

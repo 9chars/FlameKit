@@ -5898,3 +5898,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   restart. Game log 16:23-16:24: overlay rounds' LONGEST now 9.5-10.9 ms (was 87-125 ms), the slowest part the
   minimap (~9-10 ms, about 30 pictures a second); "window order" gone from the slow parts. Server still 588 (590's
   server side is the same as 588's). Not on Development.
+- 16:42 owner "keep the red HP bar up with the level" -> asked (AskUserQuestion): answer "Drop FlameKit's bar".
+  0.15.591 (local, Lua only): spawn_nodes mark_spec without bar; the bar updates (emf.health shares, 5 % resends)
+  REMOVED from mark_tick (Rule 0n); log line without "bar update(s)"; tab text without "with a health bar". Lua host +
+  joined pass; sntest tr rl ai hd ui mk wv sd ct op lv jn cd sw ALL OK; rw.lua FAILS ON HEAD TOO (reward_loot.lua:141
+  WINTER_DECOR nil: the test's mock is out of date, not this change; to fix). Copied to the work folder, the local
+  server and the owner's game (flamekit/mod.json 0.15.591; native mod.json stays 0.15.590, DLL unchanged). Takes
+  effect at the next server start (Lua loads only at a start).
