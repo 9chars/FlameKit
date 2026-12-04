@@ -5776,3 +5776,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - OPEN (owner 12:24): "blocks that are only in my bag don't show up in the build menu anymore, only items from magical
   chests". Client log: no "a materials on hand list is full" (no list over 64), mat_add_detour touches only FlameKit
   blocks. Cause not found yet: needs a test (which block; away from any base; and whether it was there before 579).
+- 12:26 owner "go ahead and restart": serverstop (world saved 12:26:29), server DLL -> 583 a59efd92 (old kept as
+  flamekit_native.dll.195f_before_583_1227; the 580 backup to _to_delete), serverstart 12:27, client 12:28. Server log:
+  "FlameKit Native 0.15.583 (FlameKit Lua part 0.15.583)", enemy orders ON.
