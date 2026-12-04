@@ -1,3 +1,6 @@
+0.15.587 Dec 4, 2026
+- The markers of 0.15.586 now really show: their messages from the server were refused (too big a limit asked for), so FlameKit's own markers stayed off.
+
 0.15.586 Dec 4, 2026
 - Markers are back over the 3D view, drawn by FlameKit itself: Spawn Nodes' nodes and trip wires (admins, with "Show nodes" on) and every raid monster (a diamond with "Raid monster", its health as a bar and how far it is; an arrow at the edge of the screen when it is off screen). Since the game update the framework FlameKit runs on (EMF) drew no markers at all. Needs this FlameKit version in your game and on the server.
 

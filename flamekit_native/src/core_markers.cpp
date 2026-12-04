@@ -26,6 +26,7 @@ constexpr const char* kMod = "flamekit core";
 constexpr const char* kChannel = "flamekit_native/marks";
 constexpr double kFix = 4294967296.0;  // WorldPosition: 1 m = 2^32
 constexpr size_t kMaxOwn = 256, kMaxSent = 1024;
+constexpr size_t kMsg = 16000;  // EMF_NET_MAX_MESSAGE is 16384
 
 struct Held {
     Mark m;
@@ -193,12 +194,30 @@ void on_player(EmfWorld*, const EmfNetFrom*, const void* data, uint32_t size, vo
 }
 void on_server(EmfWorld*, const EmfNetFrom*, const void*, uint32_t, void*) {}  // players send nothing here
 
+// One message: at most kMsg bytes (EMF: a channel's messages are at most 16384 bytes)
+uint32_t to_games_one(void* world, uint32_t player, const char* data, size_t size) {
+    if (player) return emf::api()->net_to_player && emf::api()->net_to_player(static_cast<EmfWorld*>(world), player, kChannel, data,
+                                                                               static_cast<uint32_t>(size)) ? 1u : 0u;
+    return emf::api()->net_to_players ? emf::api()->net_to_players(static_cast<EmfWorld*>(world), kChannel, data, static_cast<uint32_t>(size)) : 0u;
+}
+// The lines in as few messages as fit (whole lines each); how many games got the first.
 uint32_t to_games(void* world, uint32_t player, const std::string& text) {
     if (!world || text.empty() || !emf::api()) return 0;
-    if (player) return emf::api()->net_to_player && emf::api()->net_to_player(static_cast<EmfWorld*>(world), player, kChannel, text.data(),
-                                                                               static_cast<uint32_t>(text.size())) ? 1u : 0u;
-    return emf::api()->net_to_players ? emf::api()->net_to_players(static_cast<EmfWorld*>(world), kChannel, text.data(),
-                                                                  static_cast<uint32_t>(text.size())) : 0u;
+    uint32_t first = 0;
+    bool any = false;
+    size_t a = 0;
+    while (a < text.size()) {
+        size_t b = (std::min)(text.size(), a + kMsg);
+        if (b < text.size()) {
+            const size_t nl = text.rfind('\n', b - 1);
+            if (nl == std::string::npos || nl < a) break;  // a line longer than a message: never (a line is under 400 bytes)
+            b = nl + 1;
+        }
+        const uint32_t n = to_games_one(world, player, text.data() + a, b - a);
+        if (!any) first = n, any = true;
+        a = b;
+    }
+    return first;
 }
 
 void server_step(void* world) {
@@ -307,8 +326,8 @@ bool install() {
     d.version = 1;
     d.name = kChannel;
     d.flags = EMF_NET_TO_PLAYERS;
-    d.max_size = 60000;
-    d.per_10s = 4000;
+    d.max_size = 16384;  // EMF_NET_MAX_MESSAGE (more is refused)
+    d.per_10s = 1000;
     d.on_server = on_server;
     d.on_player = on_player;
     d.user = nullptr;

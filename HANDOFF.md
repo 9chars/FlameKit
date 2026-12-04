@@ -5838,3 +5838,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   mode, no world, no camera for 1.5 s. Log "world markers: N of M drawn (...)" first time, then debug every 60 s.
 - Build OK + 3 TESTS OK (DLL a51d81e7), Lua host + joined pass, dist-test 0.15.586 signed. NOT TESTED IN GAME YET: the
   projection's signs (left/right, up/down) are by the math only; the first live picture tells.
+- 14:43 owner "go ahead": serverstop; server DLL 586 (old .4e8b_before_586_1444; the 584 backup to _to_delete); the
+  owner's game had already taken 586 from Development (DLL a51d81e7), its flamekit/mod.json was still 585 -> the
+  release's copied in; install check game + server: 0 missing / different / not in the game. Start 14:45: "markers:
+  FlameKit's own OFF: the mod channel flamekit_native/marks was refused": EMF: "max_size is at most 16384"
+  (EMF_NET_MAX_MESSAGE). FIX 0.15.587: max_size 16384, per_10s 1000, to_games splits the lines into messages of at
+  most 16000 bytes (whole lines). Build OK + 3 TESTS OK (DLL 101eedc3), dist-test 0.15.587 signed.
