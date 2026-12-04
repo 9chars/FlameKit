@@ -8174,6 +8174,7 @@ void ui_thread_body() {
     POINT pointer_at{-1, -1};  // where the pointer was when it was last put away (game window coordinates; -1: never)
     int restore_rounds = 0;    // rounds left to put the pointer back there
     uint64_t frames = 0, frame_us = 0, frame_max_us = 0;
+    std::string slow_parts;  // (0.15.589) the slowest round's parts over 2 ms
 
     for (;;) {
         MSG msg;
@@ -8352,8 +8353,30 @@ void ui_thread_body() {
             menu_was = false;  // FlameKit's own pointer: not a game menu
         }
 
+        // (0.15.589, owner 15:48 "track it down": one round of ~95 ms every 10 s) each part of the round timed; the slowest
+        // round's parts go into the 10 s line
+        static const double per_us = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return static_cast<double>(q.QuadPart) / 1e6; }();
+        auto qpc_us = [] {
+            LARGE_INTEGER q;
+            QueryPerformanceCounter(&q);
+            return static_cast<uint64_t>(static_cast<double>(q.QuadPart) / per_us);
+        };
+        struct Part { const char* name; uint64_t us; };
+        Part parts[24];
+        int part_n = 0;
+        uint64_t mark_us = static_cast<uint64_t>(static_cast<double>(t0.QuadPart) / per_us);  // from the round's start
+        auto part = [&](const char* name) {
+            const uint64_t n = qpc_us();
+            if (part_n < 24) parts[part_n++] = {name, n - mark_us};
+            mark_us = n;
+        };
+        part("window, keys and pointer");
         if (f.game_front) look_for_game_cursor();  // the game's pointer, while the game shows it in its menus
-        for (Layer* l : g_compositor.layers) l->update(f);
+        part("the game's pointer");
+        for (Layer* l : g_compositor.layers) {
+            l->update(f);
+            part(l->name());
+        }
 
         // the keyboard and the mouse: to the overlay while a layer takes them
         Layer* keys = g_compositor.keys_layer();
@@ -8375,9 +8398,12 @@ void ui_thread_body() {
             const bool fresh = g_presenter.resize(f.gw, f.gh);
             if (g_presenter.bits) {
                 const bool all = fresh || !g_presenter.shown;  // after being hidden the surface is out of date: all of it again
+                part("mouse and keyboard");
                 const RECT dirty = g_compositor.compose(g_presenter.bits, g_presenter.w, g_presenter.h, all);
+                part("compose");
                 const bool moved = f.origin.x != g_presenter.at.x || f.origin.y != g_presenter.at.y;
                 if (!IsRectEmpty(&dirty) || moved || all) g_presenter.present(f.origin, dirty, all);
+                part("present");
             }
             if (!g_presenter.shown) {
                 g_presenter.show(true);
@@ -8395,24 +8421,36 @@ void ui_thread_body() {
             }
             g_presenter.show(false);
         }
+        part("show or hide");
         if (g_presenter.shown && (g_reorder.exchange(false) || f.now - ordered > 500)) {
             ordered = f.now;
             g_presenter.order(game, f.ours_front, "front window or regular check");
         }
+        part("window order");
         watchdog.tick(f, should_show);
+        part("watchdog");
 
         QueryPerformanceCounter(&t1);
         QueryPerformanceFrequency(&freq);
         const uint64_t us = static_cast<uint64_t>((t1.QuadPart - t0.QuadPart) * 1000000 / freq.QuadPart);
         ++frames;
         frame_us += us;
+        if (us > frame_max_us) {  // the slowest round: its slow parts
+            slow_parts.clear();
+            for (int i = 0; i < part_n; ++i)
+                if (parts[i].us >= 2000) {
+                    char b[96];
+                    std::snprintf(b, sizeof b, "%s%s %.1f ms", slow_parts.empty() ? "" : ", ", parts[i].name, parts[i].us / 1000.0);
+                    slow_parts += b;
+                }
+        }
         frame_max_us = std::max(frame_max_us, us);
         if (f.now - stats_at >= 10000) {
             if (stats_at)
                 FK_LOG(fklog::kDebug, "overlay: %llu rounds in %.1f s, %.2f ms each on average, %.2f ms the longest; front %s; shown %d, topmost %d, "
-                       "takes mouse %d", frames, (f.now - stats_at) / 1000.0, frames ? frame_us / 1000.0 / frames : 0.0, frame_max_us / 1000.0,
-                       f.game_front ? "the game" : f.ours_front ? "FlameKit" : "another program", g_presenter.shown, g_presenter.topmost,
-                       g_presenter.interactive);
+                       "takes mouse %d; the longest's slow parts: %s", frames, (f.now - stats_at) / 1000.0, frames ? frame_us / 1000.0 / frames : 0.0,
+                       frame_max_us / 1000.0, f.game_front ? "the game" : f.ours_front ? "FlameKit" : "another program", g_presenter.shown,
+                       g_presenter.topmost, g_presenter.interactive, slow_parts.empty() ? "none over 2 ms" : slow_parts.c_str());
             stats_at = f.now;
             frames = frame_us = frame_max_us = 0;
         }

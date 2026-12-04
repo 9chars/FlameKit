@@ -5878,3 +5878,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (written by player_camera_control every client step; World::singleton). Overlay rounds still have a ~92-100 ms
   longest round every 10 s that is NOT the markers (0.29 ms): another layer or the present; not looked at yet. The game
   is on update channel test: "v0.15.587 there, here 0.15.588: up to date" (no downgrade).
+- 15:48 owner "yes track it down" (the ~95 ms overlay round + a camera written every frame). 0.15.589 TEST BUILD (local
+  only, DLL built 15:5x, not installed yet): (1) ui_thread: every part of a round timed (layers by name, compose,
+  present, window order, watchdog); the 10 s "overlay:" line ends with "the longest's slow parts: <part> N ms, ...".
+  (2) core_markers probe(): LocalPlayerCameraTransform (96 B) and LocalPlayerCamera (160 B) singletons (no type data)
+  copied every client step under SEH; once a second (12 lines a run) logs steps/s, how many steps changed each, and
+  their bytes as float|fixed-point pairs next to ClientPlayerInput's camera: "markers probe: ...".

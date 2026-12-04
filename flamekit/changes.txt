@@ -1,3 +1,6 @@
+0.15.589 Dec 4, 2026
+- (Test build) FlameKit's log notes what makes FlameKit's overlay slow now and then, and looks for a camera the game updates more often, for even smoother markers.
+
 0.15.588 Dec 4, 2026
 - Markers over the 3D view are smoother: drawn at every picture of FlameKit's overlay instead of 30 times a second, with the game's newest camera moved on by its own speed, so they keep up better when you turn.
 - Enemy orders and markers no longer fall back to EMF's (which does not work on this game version): when FlameKit's own can't run, the log says why.
