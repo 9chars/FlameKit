@@ -131,7 +131,11 @@ do
   local BLOCK, OTHER = 0x77, 0x88
   local held = { [1] = { [BLOCK] = 5000 }, [500] = { [BLOCK] = 3000 }, [501] = { [OTHER] = 10 }, [502] = { [BLOCK] = 40 } }
   local puts = {}
-  itemsm.debug_name = function(id) return id == BLOCK and "Block_T5_Stone_Granite" or "Prop_Chair" end
+  local SHAPE, ROOFSHAPE, ROOFMAT = 0x99, 0x9a, 0x9b
+  itemsm.debug_name = function(id)
+    return ({ [BLOCK] = "Block_T5_Stone_Granite", [SHAPE] = "Blueprint_Voxel_Block_Foundation_2m", [ROOFSHAPE] = "Blueprint_Voxel_Block_Wall_Roof_2m",
+      [ROOFMAT] = "Block_T4_Wood_Roof" })[id] or "Prop_Chair"
+  end
   itemsm.max_stack = function() return 5000 end
   bagm.stacks = function(w, p) local out = {} for it, c in pairs(held[p] or {}) do out[#out + 1] = { item = it, count = c } end return out, true end
   bagm.entity_stacks = function(w, e) return (bagm.stacks(w, e)) end
@@ -141,7 +145,10 @@ do
   local W2 = { is_server = W.is_server, account = W.account,
     position = function(self, id) local p = cpos[id] or pos[id] if p then return p[1], p[2], p[3] end end,
     entities = function() return { 1, 500, 501, 502 } end,
-    get = function(self, name, id) if (name == "DynamicInventoryCraftingStock" or name == "InventorySetup") and comps[id] then return {} end end }
+    get = function(self, name, id)
+      if name == "SlotSelection" and id == 1 then return { materialSelection = { blueprintMaterialDefaultItemId = BLOCK, blueprintMaterialRoofItemId = ROOFMAT, terrainMaterialItemId = 0 } } end
+      if (name == "DynamicInventoryCraftingStock" or name == "InventorySetup") and comps[id] then return {} end
+    end }
   files["altar_areas_server.txt"] = "0 0 0 50 100 50\n"
   pos[1] = { 10, 10, 10 }
   B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = true })
@@ -155,6 +162,15 @@ do
   puts = {}
   B._on_place(W2, { ownerId = 1, position = { x = 300, y = 10, z = 300 }, trackingItemId = BLOCK })
   check(#puts == 0, "outside every altar area: no chest filled")
+  -- (0.15.584) built with a shape: the event names the shape, the material is the picked one
+  pos[1] = { 10, 10, 10 } held[1][BLOCK] = 4000 held[500][BLOCK] = 5000
+  puts = {}
+  B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = SHAPE })
+  check(table.concat(puts, " ") == "1:1000", "a shape: the picked material refilled: " .. table.concat(puts, " "))
+  held[1][ROOFMAT] = 10
+  puts = {}
+  B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = ROOFSHAPE })
+  check(table.concat(puts, " ") == "1:4990", "a roof shape: the picked roof material refilled: " .. table.concat(puts, " "))
   B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = false })
 end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

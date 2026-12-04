@@ -27,6 +27,7 @@
 -- BuildingPlaceEvent of that player whose trackingItemId is a block item (debug name with "Block"), his bag is filled
 -- back up to one full stack of that block (items.max_stack: 5000) with emf.put; one fill at a time per player and block.
 -- (0.15.583) The game pays a piece from the base's magic chests too: their stacks of that block are kept full as well.
+-- (0.15.584) Built with a shape, the event names the shape: the material is the one picked (SlotSelection).
 --
 -- The tab: a player's game asks the server for its state every ASK_STEPS on the channel "build" ({op = "get"}; the
 -- answer {op = "state", freebuild, pvp, bigaltars, admin, spot, note}); a click sends {op = "set" | "forget_spot" |
@@ -210,11 +211,40 @@ local function refill(world, owner, account, e)
     or (pcall(function() return e.trackingItemId end) and e.trackingItemId) or 0) or 0
   if item == 0 then return end
   local name = items.debug_name(item)
-  if not (name and name:find("Block")) then
+  -- (0.15.584, owner 13:17 "it never refills either stack") Built with a shape, the event names the SHAPE
+  -- ("Blueprint_Voxel_Block_Wall_Roof_2m", 1 in the bag) and not the material it used: the material is the one picked in
+  -- the building tool, the player's SlotSelection.materialSelection (blueprintMaterialRoofItemId for roof shapes,
+  -- terrainMaterialItemId for terrain shapes, else blueprintMaterialDefaultItemId).
+  if name and name:find("^Blueprint") then
+    local shape = name
+    local oks, sel = pcall(world.get, world, "SlotSelection", owner)
+    local ms = oks and type(sel) == "table" and sel.materialSelection or nil
+    local function id(v) if type(v) == "table" then v = v.value end return tonumber(v) or 0 end
+    local mat = 0
+    if ms then
+      if shape:find("Roof") then mat = id(ms.blueprintMaterialRoofItemId)
+      elseif shape:find("Terrain") then mat = id(ms.terrainMaterialItemId) end
+      if mat == 0 then mat = id(ms.blueprintMaterialDefaultItemId) end
+    end
+    if mat == 0 then
+      S.no_mat = S.no_mat or {}
+      if not S.no_mat[shape] then
+        S.no_mat[shape] = true
+        emf.log(string.format("building: unlimited blocks: player %d placed the shape %s: its material is not known (%s), not filled", owner, shape,
+          ms and "none picked" or "no SlotSelection"))
+      end
+      return
+    end
+    item, name = mat, items.debug_name(mat)
+  end
+  -- a building block ("Block_...") or a ground material ("Build_TerrainMaterial_...", the place event of a terrain shape)
+  if not (name and (name:find("Block") or name:find("TerrainMaterial")) and not name:find("^Blueprint")) then
     S.not_block = S.not_block or {}  -- (0.15.563 review) logged once per item, not at every placement
     if not S.not_block[item] then
       S.not_block[item] = true
-      emf.log(string.format("building: unlimited blocks: player %d placed %s (%s): not a block, not filled", owner, tostring(name), tostring(item)))
+      local mat = (pcall(function() return e.material end) and e.material) or nil
+      emf.log(string.format("building: unlimited blocks: player %d placed %s (%s, material %s): not a block, not filled", owner, tostring(name),
+        tostring(item), tostring(type(mat) == "table" and mat.value or mat)))
     end
     return
   end
@@ -239,10 +269,20 @@ local function refill(world, owner, account, e)
   if not (x and y and z) then return end
   local key, a = altar_box(x, y, z)
   if not key then return end
+  local parts, total = {}, have
   for _, chest in ipairs(magic_chests(world, key, a)) do
     local n = 0
     for _, st in ipairs(bag.entity_stacks(world, chest)) do if st.item == item then n = n + (st.count or 0) end end
+    if n > 0 then parts[#parts + 1] = string.format("chest %d: %d", chest, n) total = total + n end
     if n > 0 and n < max then fill(world, chest, item, max - n, string.format("player %d: magic chest %d had %d %s", owner, chest, n, name)) end
+  end
+  -- (0.15.584, owner 13:16 "2501 in my bag and 2500 in my magical chest ... my build tool says 15001") what he really has
+  -- of it, bag and the base's magic chests, whenever that changes (before this placement's fills)
+  local line = string.format("bag %d%s%s = %d", have, #parts > 0 and ", " or "", table.concat(parts, ", "), total)
+  S.on_hand_said = S.on_hand_said or {}
+  if S.on_hand_said[owner .. " " .. item] ~= line then
+    S.on_hand_said[owner .. " " .. item] = line
+    emf.log(string.format("building: unlimited blocks: player %d has of %s: %s", owner, name, line))
   end
 end
 

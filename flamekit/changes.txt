@@ -1,3 +1,6 @@
+0.15.584 Dec 4, 2026
+- Unlimited blocks: now refills when you build with a shape (walls, foundations, roofs, half blocks and the rest). The game reports the shape and not the block you built it from, so nothing was refilled; FlameKit now refills the material picked in your building tool (your roof material for roof shapes, your ground material for terrain shapes), in your bag and in your base's magic chests. Ground materials such as Lava Rock are refilled too.
+
 0.15.583 Dec 4, 2026
 - Unlimited blocks: the stack now also stays full when the game takes the blocks from your base's magic chests. The game pays for a placed block from the chests too, and when your bag already held a full stack nothing was refilled while the chest ran down. Now the stacks of that block in the magic chests of the base you stand in are kept full the same way as your bag. Needs this FlameKit version on the server.
 

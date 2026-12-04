@@ -5779,3 +5779,18 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 12:26 owner "go ahead and restart": serverstop (world saved 12:26:29), server DLL -> 583 a59efd92 (old kept as
   flamekit_native.dll.195f_before_583_1227; the 580 backup to _to_delete), serverstart 12:27, client 12:28. Server log:
   "FlameKit Native 0.15.583 (FlameKit Lua part 0.15.583)", enemy orders ON.
+
+## 2026-12-04 13:35 0.15.584: Unlimited blocks with shapes (+ a correction: NO live Lua reload)
+- Owner 13:16 "2501 in my bag and 2500 in my magical chest ... build tool says 15001", 13:17 "it never refills either
+  stack". Log: built with a shape, BuildingPlaceEvent.trackingItemId is the SHAPE ("Blueprint_Voxel_Block_Wall_Roof_2m",
+  1 in the bag) -> "has a full stack of Blueprint_..." and nothing filled. Fix: for "Blueprint*" the material is the
+  player's SlotSelection.materialSelection (exe 1313305: SlotSelection +200, MaterialSelection {terrainMaterialItemId,
+  blueprintMaterialDefaultItemId, blueprintMaterialRoofItemId, overgrowthMaterialItemId}): Roof shapes -> roof id,
+  Terrain shapes -> terrain id, else default; "TerrainMaterial" items are filled too (the old open "Lava Rock" item).
+  Logs per placement change: "player P has of <block>: bag N, chest C: n, ... = total" (to compare with the 15001).
+  2 tests added. Build OK + 3 TESTS OK (DLL 105e23ea, version only), dist-test 0.15.584 signed.
+- !!! CORRECTION: FlameKit's own Lua host does NOT reload (fk_lua_host.hpp: owner 2026-12-02 "Leave out hot reload").
+  The "reloaded (its files changed)" / "Lua mod flamekit reloaded" lines are EMF's lua.dll, which leaves FlameKit out.
+  A Lua change takes effect only at a server (or game) RESTART. The earlier "Lua reloaded" notes since 12-02 were wrong;
+  583's Lua ran from the 12:27 restart. The owner was told "no restart needed" at 13:29 (wrong; corrected 13:3x).
+- 15001 on hand (owner): cause not found yet; the new on-hand log line shows what he really has.
