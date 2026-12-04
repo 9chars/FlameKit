@@ -5871,3 +5871,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   they are refused / nothing drawn or sent, logged ("enemy orders: OFF ...", "markers: OFF ..."). Load line shows
   "markers FlameKit's own / OFF, enemy orders FlameKit's own / OFF".
 - Build OK + 3 TESTS OK (DLL d44a77e6). Not installed yet (needs a restart, ask). Not on Development (owner rule 15:05).
+- 15:32 owner "yes": server + game DLL 588 (d44a77e6), Lua 588; up 15:33/15:34. "markers: FlameKit's own ON" both; load
+  line "markers FlameKit's own". Owner 15:35 "they look smoother now". Game log: world markers ~150-165 pictures/s,
+  0.13 ms each (0.29 max); the CAMERA CHANGES ONLY 10-22 TIMES A SECOND (ClientPlayerInput's camera = the input sent to
+  the server, not every frame): the speed guess fills the gaps. Better source to try: the LocalPlayerCamera singleton
+  (written by player_camera_control every client step; World::singleton). Overlay rounds still have a ~92-100 ms
+  longest round every 10 s that is NOT the markers (0.29 ms): another layer or the present; not looked at yet. The game
+  is on update channel test: "v0.15.587 there, here 0.15.588: up to date" (no downgrade).
