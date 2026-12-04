@@ -125,4 +125,36 @@ check(table.concat(keys, " ") == "b:free b:altars b:unlimited b:big b:forget(off
 local text = {}
 for _, r in ipairs(rows) do if r.text then text[#text + 1] = r.text end end
 check(table.concat(text, "|"):find("Map memory", 1, true) ~= nil, "the map memory heading or line is shown")
+-- (0.15.583) Unlimited blocks: the bag, and the base's magic chests (the game pays from them too)
+do
+  local bagm, itemsm = require("core.bag"), require("core.items")
+  local BLOCK, OTHER = 0x77, 0x88
+  local held = { [1] = { [BLOCK] = 5000 }, [500] = { [BLOCK] = 3000 }, [501] = { [OTHER] = 10 }, [502] = { [BLOCK] = 40 } }
+  local puts = {}
+  itemsm.debug_name = function(id) return id == BLOCK and "Block_T5_Stone_Granite" or "Prop_Chair" end
+  itemsm.max_stack = function() return 5000 end
+  bagm.stacks = function(w, p) local out = {} for it, c in pairs(held[p] or {}) do out[#out + 1] = { item = it, count = c } end return out, true end
+  bagm.entity_stacks = function(w, e) return (bagm.stacks(w, e)) end
+  emf.put = function(w, ent, item, n, fn) puts[#puts + 1] = ent .. ":" .. n held[ent][item] = (held[ent][item] or 0) + n fn(true, n) return true end
+  local comps = { [500] = true, [501] = true, [502] = true }
+  local cpos = { [500] = { 20, 10, 20 }, [501] = { 30, 10, 30 }, [502] = { 400, 10, 400 } }
+  local W2 = { is_server = W.is_server, account = W.account,
+    position = function(self, id) local p = cpos[id] or pos[id] if p then return p[1], p[2], p[3] end end,
+    entities = function() return { 1, 500, 501, 502 } end,
+    get = function(self, name, id) if (name == "DynamicInventoryCraftingStock" or name == "InventorySetup") and comps[id] then return {} end end }
+  files["altar_areas_server.txt"] = "0 0 0 50 100 50\n"
+  pos[1] = { 10, 10, 10 }
+  B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = true })
+  B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = BLOCK })
+  check(table.concat(puts, " ") == "500:2000", "full bag: the magic chest in his base filled back to a full stack (not the one outside, not the one without it): " .. table.concat(puts, " "))
+  held[1][BLOCK] = 4990
+  puts = {}
+  B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = BLOCK })
+  check(table.concat(puts, " ") == "1:10", "the bag below a full stack: filled, the full chest left: " .. table.concat(puts, " "))
+  pos[1] = { 300, 10, 300 } held[1][BLOCK] = 5000 held[502][BLOCK] = 40
+  puts = {}
+  B._on_place(W2, { ownerId = 1, position = { x = 300, y = 10, z = 300 }, trackingItemId = BLOCK })
+  check(#puts == 0, "outside every altar area: no chest filled")
+  B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = false })
+end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

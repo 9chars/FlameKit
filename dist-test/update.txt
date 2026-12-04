@@ -1,8 +1,8 @@
-0.15.582
+0.15.583
 3731 f9394e44 flamekit/README.md
-175954 813d189e flamekit/changes.txt
+176390 2de0e5ad flamekit/changes.txt
 4710 1d24356f flamekit/main.lua
-15940 26440c05 flamekit/mod.json
+15940 393db302 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 4327 ef29fe94 flamekit/core/bases.lua
@@ -41,7 +41,7 @@
 982 348f8404 flamekit/core/wake.lua
 139 942d5e55 flamekit/core/wake_mark.lua
 1682 c64d052f flamekit/features/_template.lua
-37518 140f09e9 flamekit/features/building.lua
+41434 297c9a80 flamekit/features/building.lua
 2925 f31bcd0b flamekit/features/changes.lua
 7671 497c5ce2 flamekit/features/chat.lua
 8526 d675a1d5 flamekit/features/chest_overflow.lua
@@ -83,5 +83,5 @@
 15728640 71d24902 flamekit_native/fk_textures_1.bin
 15728640 a4413c9d flamekit_native/fk_textures_2.bin
 8537688 ea100117 flamekit_native/fk_textures_3.bin
-9976320 bc8697da flamekit_native/flamekit_native.dll
-464 dbb83f4c flamekit_native/mod.json
+9976320 89095955 flamekit_native/flamekit_native.dll
+464 e3862ab3 flamekit_native/mod.json

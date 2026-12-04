@@ -26,6 +26,7 @@
 -- 12:59 "fill them up to a max stack size and keep it there"): per player, saved (building.json "unlimited"). After each
 -- BuildingPlaceEvent of that player whose trackingItemId is a block item (debug name with "Block"), his bag is filled
 -- back up to one full stack of that block (items.max_stack: 5000) with emf.put; one fill at a time per player and block.
+-- (0.15.583) The game pays a piece from the base's magic chests too: their stacks of that block are kept full as well.
 --
 -- The tab: a player's game asks the server for its state every ASK_STEPS on the channel "build" ({op = "get"}; the
 -- answer {op = "state", freebuild, pvp, bigaltars, admin, spot, note}); a click sends {op = "set" | "forget_spot" |
@@ -142,7 +143,67 @@ local function unlimited_on(account)
 end
 
 -- Unlimited blocks: after a piece is placed, fills the player's bag back up to one full stack of the block he used.
-S.filling = {}  -- "player item" -> os.clock() of a fill on its way (one at a time; forgotten after 2 s)
+-- (0.15.583, owner 2026-12-04 12:16-12:18: a player on G-Portal "the mod did not replenish the stack", "its taking out
+-- from his magical chest") The game pays a piece from the base's magic chests too (chests built in the base feed its
+-- building and crafting: DynamicInventoryCraftingStock), so with a full stack in the bag nothing was ever filled while
+-- the chest ran down. Now the stacks of that block in the magic chests of the base the player stands in are kept full
+-- the same way (up to one full stack each), as his bag is.
+S.filling = {}  -- "entity item" -> os.clock() of a fill on its way (one at a time; forgotten after 2 s)
+S.base_chests = {}  -- altar box key -> { at = os.clock(), ids = { chest entity, ... } }
+S.told_full = {}    -- "player item" -> true: "his bag is full, the chests are kept full" logged once
+
+-- The altar area (box from altar_areas_server.txt) that holds x, y, z: its key and its box, or nil.
+local function altar_box(x, y, z)
+  local fa = io.open(emf.dir .. "\\altar_areas_server.txt", "r")
+  if not fa then return nil end
+  for line in fa:lines() do
+    local a = {}
+    for v in line:gmatch("%-?[%d%.]+") do a[#a + 1] = tonumber(v) end
+    if #a == 6 and x >= a[1] and x <= a[4] and y >= a[2] and y <= a[5] and z >= a[3] and z <= a[6] then
+      fa:close()
+      return table.concat(a, " ", 1, 6), a
+    end
+  end
+  fa:close()
+  return nil
+end
+
+-- The magic chests (built chests: InventorySetup and DynamicInventoryCraftingStock) inside that altar area; the list is
+-- found again at most every 60 s (a walk over the world's entities, about 25 ms on a big world).
+local function magic_chests(world, key, a)
+  local c = S.base_chests[key]
+  if c and os.clock() - c.at < 60 then return c.ids end
+  local ids = {}
+  local function has(name, id) local ok, v = pcall(world.get, world, name, id) return ok and v ~= nil end
+  local okl, list = pcall(world.entities, world)
+  for _, id in ipairs(okl and list or {}) do
+    if has("DynamicInventoryCraftingStock", id) and has("InventorySetup", id) then
+      local okp, x, y, z = pcall(world.position, world, id)
+      if okp and x and x >= a[1] and x <= a[4] and y >= a[2] and y <= a[5] and z >= a[3] and z <= a[6] then ids[#ids + 1] = id end
+    end
+  end
+  S.base_chests[key] = { at = os.clock(), ids = ids }
+  if not c or #c.ids ~= #ids then emf.log(string.format("building: unlimited blocks: %d magic chest(s) in the base at %s", #ids, key)) end
+  return ids
+end
+
+-- Puts `n` of `item` into `entity` (the player: `player` true, or a chest), one fill at a time per entity and block.
+local function fill(world, entity, item, n, what, player)
+  local key = entity .. " " .. item
+  local busy = S.filling[key]
+  if busy and os.clock() - busy < 2 then return end
+  S.filling[key] = os.clock()
+  if player then pcall(own_puts.note, entity, item, n) end  -- a put into a player: not shown as loot
+  local okp, err = pcall(emf.put, world, entity, item, n, function(_, added)
+    S.filling[key] = nil
+    emf.log(string.format("building: unlimited blocks: %s, %s added", what, tostring(added)))
+  end)
+  if not okp then
+    S.filling[key] = nil
+    emf.log(string.format("building: unlimited blocks: %s: the put failed (%s)", what, tostring(err)))
+  end
+end
+
 local function refill(world, owner, account, e)
   if not unlimited_on(account) then return end
   local item = tonumber((pcall(function() return e.trackingItemId.value end) and e.trackingItemId.value)
@@ -157,24 +218,32 @@ local function refill(world, owner, account, e)
     end
     return
   end
-  local key = owner .. " " .. item
-  local busy = S.filling[key]
-  if busy and os.clock() - busy < 2 then return end
   local max = items.max_stack(item)
   if not max then return end
+  -- the bag
   local stacks, ok = bag.stacks(world, owner)
   if ok == false then return end
   local have = 0
   for _, st in ipairs(stacks or {}) do if st.item == item then have = have + (st.count or 0) end end
-  if have >= max then return end
-  local n = max - have
-  S.filling[key] = os.clock()
-  pcall(own_puts.note, owner, item, n)
-  local okp = pcall(emf.put, world, owner, item, n, function(_, added)
-    S.filling[key] = nil
-    emf.log(string.format("building: unlimited blocks: player %d had %d %s, %s added", owner, have, name, tostring(added)))
-  end)
-  if not okp then S.filling[key] = nil end
+  if have < max then
+    fill(world, owner, item, max - have, string.format("player %d had %d %s", owner, have, name), true)
+  elseif not S.told_full[owner .. " " .. item] then
+    S.told_full[owner .. " " .. item] = true
+    emf.log(string.format("building: unlimited blocks: player %d has a full stack of %s (%d): the game pays from the base's magic chests, those are kept full", owner, name, have))
+  end
+  -- the magic chests of the base he stands in (the game pays from them too)
+  local okp, x, y, z = pcall(world.position, world, owner)
+  if not (okp and x) then
+    pcall(function() local q = e.position x, y, z = tonumber(q.x), tonumber(q.y), tonumber(q.z) end)
+  end
+  if not (x and y and z) then return end
+  local key, a = altar_box(x, y, z)
+  if not key then return end
+  for _, chest in ipairs(magic_chests(world, key, a)) do
+    local n = 0
+    for _, st in ipairs(bag.entity_stacks(world, chest)) do if st.item == item then n = n + (st.count or 0) end end
+    if n > 0 and n < max then fill(world, chest, item, max - n, string.format("player %d: magic chest %d had %d %s", owner, chest, n, name)) end
+  end
 end
 
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).
@@ -671,6 +740,6 @@ end
 F._state = function(world, account, entity, from) return state(world, account, entity, from) end
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
-F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
+F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block, S.base_chests, S.told_full = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil, {}, {} end
 
 return F

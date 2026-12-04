@@ -1,3 +1,6 @@
+0.15.583 Dec 4, 2026
+- Unlimited blocks: the stack now also stays full when the game takes the blocks from your base's magic chests. The game pays for a placed block from the chests too, and when your bag already held a full stack nothing was refilled while the chest ran down. Now the stacks of that block in the magic chests of the base you stand in are kept full the same way as your bag. Needs this FlameKit version on the server.
+
 0.15.582 Dec 4, 2026
 - Spawn Nodes: raid monsters go for the nearest player again. Since the game update to build 1313305 the framework FlameKit runs on (EMF) refused to send any monster at a player, so raid monsters spawned and then just stood or wandered at their node. FlameKit now gives these orders itself, the same way: the player becomes the monster's target, it does not switch to another target, and a monster at rest goes into combat. The orders end when the player or the monster is gone or dead, as before. Bosses keep the game's own fight. Needs FlameKit Native 0.15.582 on the server; restart the server after the update.
 
