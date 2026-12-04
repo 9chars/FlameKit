@@ -1,3 +1,7 @@
+0.15.594 Dec 4, 2026
+- Monster bars now find the monsters: name, level and red health bar over every living monster within 50 m (the first version looked for the wrong things and found none).
+- Monster names work again everywhere FlameKit names a monster (the Battle tab too): since 0.15.569 FlameKit read the game's IDs in a different byte order than its own name lists, so no monster was ever recognised.
+
 0.15.593 Dec 4, 2026
 - Every monster near you (within 50 m) shows its name, its level and a red health bar over it, drawn by FlameKit and following it, so you no longer lose the game's own bar a few seconds after a monster spawns or is hit. Works in your own game: the server needs nothing new.
 

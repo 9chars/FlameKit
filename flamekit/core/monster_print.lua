@@ -49,7 +49,8 @@ function print_.name(world, id)
   local a = print_.part(world, id, "EnemyArsenalReference", "arsenal")
   if a and names.arsenal[a] then return names.arsenal[a] end
   local g = print_.part(world, id, "AnimationGraphResourceComponent2", "animationGraph")
-  return g and names.graph[g] or nil
+  -- (0.15.594) the player's own game knows no arsenal: the species by its graph, else the words its kinds share
+  return g and (names.graph[g] or (names.species and names.species[g])) or nil
 end
 
 return print_

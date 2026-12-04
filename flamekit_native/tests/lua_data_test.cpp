@@ -241,7 +241,7 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
     CHECK(has(eval(h, "local ok, m = pcall(function() return kept.faction end) r = m"), "game data can only be used during the callback that got it"), "a view kept past its callback: an error");
 
     std::printf("-- world:template\n");
-    CHECK(tick_r("return world:template('ModelResource', 5).model") == "a0a1a2a3-a4a5-a6a7-a8a9-aaabacadaeaf", "an object reference reads as its GUID text");
+    CHECK(tick_r("return world:template('ModelResource', 5).model") == "a3a2a1a0-a5a4-a7a6-a8a9-aaabacadaeaf", "an object reference reads as its GUID text (EMF's order: the first three groups turned round, 0.15.594)");
     CHECK(has(tick_r("world:template('ModelResource', 5).model = 'x'"), "template data is read-only (ModelResource.model)"), "template data is read-only");
     CHECK(tick_r("return tostring(world:get('ModelResource', 5))") == "nil", "the instance half is not the template half");
 

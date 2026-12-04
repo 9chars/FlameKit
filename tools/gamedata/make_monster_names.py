@@ -49,7 +49,7 @@ def main(src, dst):
         for key, v in (("arsenal", arsenal), ("graph", graph)):
             if v and v != "-" and not v.startswith("00000000-"):
                 by[key].setdefault(v, []).append(words)
-    names = {}
+    names = {"species": {}}
     for key, groups in by.items():
         names[key] = {}
         for v, lists in groups.items():
@@ -59,20 +59,26 @@ def main(src, dst):
                 w = lists[0]
             # a species name is only kept when it says more than the group word
             if key == "graph" and len(w) < 2 and len(lists) > 1:
+                # (0.15.594) the words every kind of it has, in the first's order ("Scavenger Ranger" for Cold Heights
+                # Ranger Cannon / Ranger Crossbow / Ranger Cannon): the player's own game has no arsenal, only the graph
+                common = [x for x in lists[0] if all(x.lower() in [y.lower() for y in ws] for ws in lists[1:])]
+                if len(common) >= 2:
+                    names["species"][v] = " ".join(common)
                 continue
             names[key][v] = " ".join(w)
     with open(dst, "w", encoding="utf-8", newline="\n") as o:
         o.write("-- core/monster_names.lua (0.15.384): made by tools/gamedata/make_monster_names.py from monster_prints.txt\n")
         o.write("-- (the console's flamekit.monprints): a monster's name from its template's arsenal (the kind) or its\n")
-        o.write("-- animation graph (the species, for kinds core/monsters.lua does not have). Do not edit by hand.\n")
+        o.write("-- animation graph (the species, for kinds core/monsters.lua does not have); species: (0.15.594) the words all\n")
+        o.write("-- kinds of one animation graph share, where graph has none (the player's own game knows no arsenal). Do not edit by hand.\n")
         o.write("return {\n")
-        for key in ("arsenal", "graph"):
+        for key in ("arsenal", "graph", "species"):
             o.write("  %s = {\n" % key)
             for v in sorted(names[key]):
                 o.write('    ["%s"] = "%s",\n' % (v, names[key][v].replace('"', "")))
             o.write("  },\n")
         o.write("}\n")
-    print("arsenal names %d, species names %d" % (len(names["arsenal"]), len(names["graph"])))
+    print("arsenal names %d, species names %d, shared-word species %d" % (len(names["arsenal"]), len(names["graph"]), len(names["species"])))
 
 
 if __name__ == "__main__":

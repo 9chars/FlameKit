@@ -85,10 +85,14 @@ void push_u64(lua_State* L, uint64_t v) {
     if (v < (uint64_t(1) << 63)) lua_pushinteger(L, static_cast<lua_Integer>(v));
     else lua_pushnumber(L, static_cast<lua_Number>(v));
 }
+// (0.15.594) as EMF's lua.dll wrote it and as FlameKit's GUID lists are (core/monster_names.lua, made with EMF): the
+// game keeps a GUID in Windows' layout, its first three groups little-endian, so they are turned round for the text
+// (fk_lua_world.cpp guid_text does the same). Since 0.15.569 (FlameKit's own Lua host) they came out byte by byte, and
+// no template GUID matched FlameKit's lists: no monster had a name (found 2026-12-04 17:31 with the monster bars probe).
 void push_guid(lua_State* L, const uint8_t* b) {
     char s[40];
-    std::snprintf(s, sizeof s, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1], b[2], b[3], b[4],
-                  b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+    std::snprintf(s, sizeof s, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[3], b[2], b[1], b[0], b[5],
+                  b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
     lua_pushstring(L, s);
 }
 

@@ -10,12 +10,12 @@ emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() ret
   marker = function(id, spec) marks[id] = spec return true end, remove_marker = function(id) marks[id] = nil return true end }
 package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
 local comps = {
-  [1] = { NetworkLevel = { level = 20 }, NetworkHealth = { health = 100, healthMax = 100 }, CharacterSetup = {} },
-  [10] = { NetworkLevel = { level = 12 }, NetworkHealth = { health = 50, healthMax = 100 } },
-  [11] = { NetworkLevel = { level = 30 }, NetworkHealth = { health = 300, healthMax = 300 } },
-  [12] = { NetworkLevel = { level = 5 }, NetworkHealth = { health = 10, healthMax = 10 }, IsTame = {} },
-  [13] = { NetworkLevel = { level = 7 }, NetworkHealth = { health = 70, healthMax = 70 } },
-  [14] = { NetworkHealth = { health = 1, healthMax = 1 } },
+  [1] = { NetworkLevel = { level = 20 }, NetworkHealth = { health = 100, healthMax = 100 } },
+  [10] = { NetworkEnemy = {}, NetworkLevel = { level = 12 }, NetworkHealth = { health = 50, healthMax = 100 } },
+  [11] = { NetworkEnemy = {}, NetworkLevel = { level = 30 }, NetworkHealth = { health = 300, healthMax = 300 } },
+  [12] = { NetworkAnimal = {}, NetworkLevel = { level = 5 }, NetworkHealth = { health = 10, healthMax = 10 }, CustomPlayerString = {} },
+  [13] = { NetworkEnemy = {}, NetworkLevel = { level = 7 }, NetworkHealth = { health = 70, healthMax = 70 } },
+  [14] = { NetworkEnemy = {}, NetworkHealth = { health = 0, healthMax = 99 } },
 }
 local pos = { [1] = { 0, 0, 0 }, [10] = { 10, 0, 0 }, [11] = { 0, 0, 30 }, [12] = { 5, 0, 0 }, [13] = { 200, 0, 0 }, [14] = { 1, 0, 0 } }
 local W = { entities = function() return { 1, 10, 11, 12, 13, 14 } end,
@@ -26,10 +26,12 @@ F.client_tick(W)
 check(marks.mb10 and marks.mb10.text == "Wolf  Lv 12" and marks.mb10.bar == 0.5 and marks.mb10.entity == 10 and marks.mb10.shape == "none",
   "a wolf 10 m away: name, level, half a bar")
 check(marks.mb11 and marks.mb11.text == "Shroud Soldier  Lv 30" and marks.mb11.bar == 1, "a soldier 30 m away")
-check(not marks.mb12, "a tame one: none")
+check(not marks.mb12, "a pet (a player's): none")
 check(not marks.mb13, "200 m away: none")
-check(not marks.mb1 and not marks.mb14, "the player and an entity without a level: none")
-check(logs[1] and logs[1]:find("6 entities, 4 with a level, 3 monsters named, 2 within 50 m"), "the first walk logged: " .. tostring(logs[1]))
+check(not marks.mb1 and not marks.mb14, "the player and a body (0 health): none")
+local walk_line
+for _, l in ipairs(logs) do if l:find("the first walk") then walk_line = l end end
+check(walk_line and walk_line:find("6 entities, 4 monsters %(NetworkEnemy%), 2 living within 50 m, 2 of them named"), "the first walk logged: " .. tostring(walk_line))
 comps[10].NetworkHealth.health = 0
 t = 0.3
 F.client_tick(W)

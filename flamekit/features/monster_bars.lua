@@ -6,11 +6,11 @@
 --
 -- In the player's own game (client_tick), from the player's world (what the game shows him):
 --  - every SCAN_S seconds a walk over the world's entities, SCAN_BATCH a step (no hitch): a monster is an entity with
---    NetworkLevel and NetworkHealth whose kind FlameKit can name (core/monster_print + monster_names: its arsenal or
---    animation graph), not a player (CharacterSetup) and not tame (IsTame), within RANGE m;
+--    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m; its name from its animation
+--    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: "<name>  Lv <level>", a red bar of its health (NetworkHealth),
 --    no shape, no distance; a dead (0 health) or far one is taken off.
--- Logged: the first walk ("monster bars: N entities, N with a level, N monsters named, N near").
+-- Logged: the first walk ("monster bars: the first walk: ..."), the first monster without a name (its graph).
 
 local print_ = require("core.monster_print")
 
@@ -54,17 +54,19 @@ local function walk_step(world, px, py, pz)
   local stop = math.min(#w.ids, w.i + SCAN_BATCH - 1)
   for i = w.i, stop do
     local id = w.ids[i]
-    if id ~= w.me and get(world, "NetworkLevel", id) then
-      w.leveled = w.leveled + 1
-      if get(world, "NetworkHealth", id) and not get(world, "CharacterSetup", id) and not get(world, "IsTame", id) then
-        local name = name_of(world, id, w.names)
-        if name then
-          w.named = w.named + 1
-          local okp, x, y, z = pcall(world.position, world, id)
-          if okp and x and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= RANGE * RANGE then
-            w.found[id] = name
-            w.near = w.near + 1
-          end
+    -- (0.15.594, the probe of 17:31 in the owner's game) a living monster there: NetworkEnemy (a body keeps it, with
+    -- 0 health), health above 0, not a player's (CustomPlayerString: pets and companions)
+    if id ~= w.me and get(world, "NetworkEnemy", id) then
+      w.enemies = w.enemies + 1
+      local hp = get(world, "NetworkHealth", id)
+      local cur = tonumber(field(hp, "health"))
+      if cur and cur > 0 and not get(world, "CustomPlayerString", id) then
+        local okp, x, y, z = pcall(world.position, world, id)
+        if okp and x and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= RANGE * RANGE then
+          local name = name_of(world, id, w.names)
+          if name then w.named = w.named + 1 end
+          w.found[id] = name or ""
+          w.near = w.near + 1
         end
       end
     end
@@ -75,8 +77,8 @@ local function walk_step(world, px, py, pz)
     C.names = w.names
     if not C.said then
       C.said = true
-      emf.log(string.format("monster bars: the first walk: %d entities, %d with a level, %d monsters named, %d within %d m",
-        #w.ids, w.leveled, w.named, w.near, RANGE))
+      emf.log(string.format("monster bars: the first walk: %d entities, %d monsters (NetworkEnemy), %d living within %d m, %d of them named",
+        #w.ids, w.enemies, w.near, RANGE, w.named))
     end
     C.walk = nil
   end
@@ -100,7 +102,7 @@ function F.client_tick(world)
     C.scan_at = now
     local oke, ids = pcall(world.entities, world)
     if oke and type(ids) == "table" then
-      C.walk = { ids = ids, i = 1, me = me, found = {}, names = {}, leveled = 0, named = 0, near = 0 }
+      C.walk = { ids = ids, i = 1, me = me, found = {}, names = {}, enemies = 0, named = 0, near = 0 }
       walk_step(world, px, py, pz)
     end
   end
@@ -120,7 +122,13 @@ function F.client_tick(world)
       C.near[id] = nil
     else
       local share = math.floor(cur / max * 100 + 0.5) / 100
-      local text = lv and lv > 0 and string.format("%s  Lv %d", name, lv) or name
+      local lvt = lv and lv > 0 and string.format("Lv %d", lv) or nil
+      local text = name ~= "" and (lvt and name .. "  " .. lvt or name) or (lvt or "")
+      if name == "" and not C.unnamed_said then  -- a kind FlameKit has no name for: once, for core/monster_names.lua
+        C.unnamed_said = true
+        local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
+        emf.log("monster bars: no name for monster " .. tostring(id) .. " (animation graph " .. tostring(okg and g) .. ")")
+      end
       local m = C.marks[id]
       if not m or m.share ~= share or m.text ~= text then
         local ok = pcall(emf.marker, "mb" .. id, { entity = id, height = HEIGHT, text = text, colour = COLOUR, shape = "none",

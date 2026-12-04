@@ -5929,3 +5929,19 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   past 50 m: off. First walk logged ("monster bars: the first walk: ..."). Test monster_bars_test.lua (8 checks) +
   Lua host/joined pass. Native: core_lua without fkbars (= 588's). Build OK + 3 TESTS OK. Needs server + game restart
   (the server still runs core_bars; the game's Lua loads only at a start).
+- 17:21-17:31 probe (game restarts with the owner's "ok"/"restart"): in the PLAYER'S world a living monster has
+  NetworkEnemy, NetworkHealth (> 0), NetworkLevel, Faction 4, DynamicEnemy01BehaviorState; a body keeps NetworkEnemy
+  with 0 health, no Faction, Inventory; his pet: NetworkAnimal, Faction 11, CustomPlayerString, health 0/0. No
+  EnemyArsenalReference template there (only the animation graph). AND: FlameKit's own Lua host (since 0.15.569) gave
+  GUIDs byte by byte (push_guid), EMF's lua.dll gave them with the first three groups turned round (as guid_text):
+  "f5357e11-a333-e44a-..." = EMF's "117e35f5-33a3-4ae4-...". So NO template GUID matched core/monster_names.lua
+  (monster names in the Battle tab etc. were missing since 569 too).
+- 0.15.594 (local; owner 17:34 "yes" to build and install): fk_lua_data push_guid in EMF's order (lua_data_test.cpp
+  expects "a3a2a1a0-a5a4-a7a6-..."; built and run on Linux: 64 checks ALL PASSED); make_monster_names.py writes a
+  "species" table (the words all kinds of one graph share where graph has none: 5, e.g. Scavenger Ranger);
+  monster_print.name falls back to it; monster_bars: NetworkEnemy + health > 0 + not CustomPlayerString within 50 m,
+  name or level only (the first unnamed one logged with its graph); probe removed. Tests pass. Build OK + 3 TESTS OK
+  (DLL 37d4979b). Installed server + game, restart 17:36-17:37. First walk in the game: 0 monsters near (raid over).
+- Pre-existing (same in every run since at least 16:44, not from these changes): companion Lua errors caught by pcall
+  (03_follow 160/856/893/1121-1128, 04_roster 291, 07_fight 185-235, 08_heal_attack 52, 10_tick 56/75/137/143:
+  "attempt to index a nil value"). To look at.
