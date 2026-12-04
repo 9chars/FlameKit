@@ -5894,3 +5894,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 0.15.590 (local): order(..., force): the regular check skips SetWindowPos while the overlay is still topmost (front)
   / still right above the game's window (not front); a front window change (g_reorder) always reorders. The round
   timing (slow parts in the 10 s line) stays. Build OK + 3 TESTS OK. Needs a game restart.
+- 16:22 owner "restart it": game DLL 590 (3c62ff5c; old .3b04_before_590_1622, the 588 backup to _to_delete), client
+  restart. Game log 16:23-16:24: overlay rounds' LONGEST now 9.5-10.9 ms (was 87-125 ms), the slowest part the
+  minimap (~9-10 ms, about 30 pictures a second); "window order" gone from the slow parts. Server still 588 (590's
+  server side is the same as 588's). Not on Development.
