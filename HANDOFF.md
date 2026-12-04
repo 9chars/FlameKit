@@ -5850,3 +5850,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 15:05 restart: server + game DLL 587 (101eedc3; the game had already taken 587 from Development), Lua 587 on both;
   install check both clean. 15:06/15:07 "markers: FlameKit's own ON (channel flamekit_native/marks; camera
   ClientPlayerInput +0x20 found; place CurrentTransform +0x0)" on the server and in the game. Waiting for the owner's look.
+- !!! OWNER GUIDANCE (15:15): a player runs FlameKit on a Linux desktop with Proton 11; "I wouldn't worry about that for
+  now. It might make sense to make some of your decisions based on Proton compatibility though". So: prefer ways that
+  work the same under Proton/Wine (drawing inside the game's own frame over separate Win32 overlay windows; no Windows-
+  only APIs Wine lacks, e.g. IoRing; plain files over shell tricks). Proton 11 = Wine 11 (layered windows in its Wayland
+  driver since 11.11); gamescope / Steam Deck game mode shows only the game's window.
+- Markers 587 in game (owner 15:13): "the render is a bit laggy, but works" (overlay: camera from the world step, 30
+  fps cap, overlay rounds up to ~95 ms). Options given: (1) smoother overlay, (2) draw in the game's own frame (as EMF
+  did, its UI scope hooks: find them again on 1313305). (2) recommended (lag-free, Proton-proof).
