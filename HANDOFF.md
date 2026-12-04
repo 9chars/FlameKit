@@ -5759,3 +5759,20 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   _to_delete): "enemy orders: FlameKit's own ON". Owner 11:54 asked to fix Unlimited blocks: nothing was broken, it was
   just off for everyone (building.json "unlimited" empty). 12:07 switched on, 12:08 "had 853
   Block_Cozy_Wallpaper_WinterSeason01_DLC, 4147 added": WORKS on 1313305 (owner 12:09 "it does work"). Raid test pending.
+
+## 2026-12-04 12:25 0.15.583: Unlimited blocks also keeps the base's magic chests full
+- 12:16 owner: a player (SuperB, G-Portal, Stable 0.15.575 Lua+DLL there) "did not replenish", 12:17 "blinks to 9999 and
+  reverts", 12:18 "its taking out from his magical chest". G-Portal log (helper "logs"): 12:11:01 switched on, 12:11:28
+  a placement heard (the "building.lua:148 attempt to index a number value" line is the INNER pcall's, harmless), then
+  nothing: refill returned at "have >= max" (full stack in the bag) while the game paid from the base's magic chest.
+- Fix (building.lua refill): bag below a full stack -> filled (as before); then the magic chests of the altar area the
+  player stands in (altar_areas_server.txt box; entities with DynamicInventoryCraftingStock + InventorySetup, list found
+  again at most every 60 s, ~25 ms walk) holding that block below a full stack are filled to a full stack. Logs: "N magic
+  chest(s) in the base at <box>" (when the count changes), "player P: magic chest C had N <block>, M added", once per
+  player+block "has a full stack ... the game pays from the base's magic chests". A failed put is logged now.
+- Test added (building_test.lua, 3 checks). Lua host + joined + building pass. Build OK + 3 TESTS OK (DLL a59efd92,
+  only the version changed), dist-test 0.15.583 signed, commit 135248e. Local server: Lua 583 (reloaded 12:24:15), DLL
+  still 582 until the next restart. NOT on Stable / G-Portal (SuperB's server needs it there: owner's word).
+- OPEN (owner 12:24): "blocks that are only in my bag don't show up in the build menu anymore, only items from magical
+  chests". Client log: no "a materials on hand list is full" (no list over 64), mat_add_detour touches only FlameKit
+  blocks. Cause not found yet: needs a test (which block; away from any base; and whether it was there before 579).
