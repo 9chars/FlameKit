@@ -5734,3 +5734,24 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   IOCP picture path (Wine has no IoRing: same as Windows 10), WinHTTP updater should work; FlameKit's own top windows
   likely invisible in Steam Deck game mode (gamescope shows only the game's window). Asked for: newest FlameKit log,
   emf\emf_core.log, enshrouded.log, Deck or desktop + distro.
+
+## 2026-12-04 11:15 0.15.582: FlameKit's own enemy orders (owner 11:06 "nodes first")
+- Why: EMF 0.6.19's emf.enemy_order refuses every enemy on build 1313305 ("it has no enemy AI to send (DynamicAggro,
+  SelectedTargets)": both types grew), so Spawn Nodes raid monsters were never sent at a player ("0 with an order").
+- New flamekit_native/src/core_orders.{hpp,cpp} (namespace fkorders): EMF's v39 order semantics on fields found BY NAME
+  (gt::field): pick = SelectedTargets.targets[0] targetEntityId/targetRootEntityId; DynamicAggro.allowTargetSwitches = 0;
+  aggro entry (own / free state-0 / least aggro) = target, state 3 Alarmed, aggro 100; enemy01 rest states
+  {2,5,7,8,9,10,11,12,13,15,20,24,25} -> Combat 6. Written at once and every server step (core_lua on_tick, before
+  g_host->tick). Ends: cancel, time up, enemy/target components gone, Dead (3), tame (unless allies), new order on the
+  same enemy; end = switches on, pick/entry cleared when still the target's, Combat with nothing picked -> Idle.
+  Refuses: not server world, 0/same, entity < 0x400, Boss/BossHealthBar, damage (needs EMF hit rules), 256 held.
+  Switch "off core.orders" -> EMF's again. Status line "Enemy orders". Log: "enemy orders: FlameKit's own ON (...)",
+  first 5 orders, a summary every 60 s ("N held; ended so far ...").
+- core_lua.cpp: enemy_order / enemy_order_cancel / enemy_target use fkorders when available, else EMF's.
+- Offsets checked offline on 1313305 (tools/gamedata/gt_test/orders_main.cpp): sel.targets 0 (16 x 136), target +100,
+  root +96; aggro targets 0 (6 x 424), entity +52, state +48, aggro +100, switches +2792; behavior state +0.
+- Build OK + 3 TESTS OK, Lua host + joined pass, dist-test 0.15.582 signed (check_sig good), commit d2e994d pushed
+  (GitHub says the repo moved to 9chars/FlameKit.git; the old URL still pushes). Lua (changes, mod.json) on the local
+  server + work folder. Server DLL still 581: needs serverstop + DLL + serverstart (ask the owner first).
+- TEST: after the server restart, a raid; server log "enemy orders: FlameKit's own ON" and spawn_nodes'
+  "hunt: N raid monster(s) alive: N with an order, N going for their player". NOT on Stable.
