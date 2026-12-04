@@ -36,6 +36,7 @@ struct Mark {
     uint32_t rgba = 0, flags = kWorld;
     uint8_t shape = kDiamond;
     uint32_t health = 0, health_max = 0;  // (0.15.595) kPlate: a nameplate, the health written in its bar
+    uint32_t level = 0;                   // (0.15.596) and the level in front of it
 };
 
 bool install();      // the channel and the game's fields; once (both the game and the dedicated server)
@@ -74,7 +75,7 @@ struct View {              // a marker as it is to be drawn now
     float max_distance = 0, bar = -1;
     uint32_t rgba = 0, flags = 0;
     uint8_t shape = kDiamond;
-    uint32_t health = 0, health_max = 0;
+    uint32_t health = 0, health_max = 0, level = 0;
 };
 void views(std::vector<View>* out);  // every marker of this game (its own and the sent ones), followed places now
 uint64_t version();                   // changes whenever a marker or a place changed

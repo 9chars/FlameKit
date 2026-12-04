@@ -8,8 +8,8 @@
 --  - every SCAN_S seconds a walk over the world's entities, SCAN_BATCH a step (no hitch): a monster is an entity with
 --    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m; its name from its animation
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
---  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): "<name>  Lv <level>" over a red bar of
---    its health with "health / max" written in it (NetworkHealth); a dead (0 health) or far one is taken off.
+--  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
+--    with "Lvl <level>  health/max" written in it (0.15.596); a dead (0 health) or far one is taken off.
 -- Logged: the first walk ("monster bars: the first walk: ..."), the first monster without a name (its graph).
 
 local print_ = require("core.monster_print")
@@ -121,8 +121,10 @@ function F.client_tick(world)
       if C.marks[id] then take_off(id) end
       C.near[id] = nil
     else
-      local lvt = lv and lv > 0 and string.format("Lv %d", lv) or nil
-      local text = name ~= "" and (lvt and name .. "  " .. lvt or name) or (lvt or "")
+      -- (0.15.596, owner 17:53 "put the Level inside the HP bar to save space? like Lvl 45 [2000/2000]") the name alone
+      -- above, the level in the bar
+      local level = lv and lv > 0 and math.floor(lv) or 0
+      local text = name
       if name == "" and not C.unnamed_said then  -- a kind FlameKit has no name for: once, for core/monster_names.lua
         C.unnamed_said = true
         local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
@@ -131,10 +133,12 @@ function F.client_tick(world)
       -- (0.15.595, owner 17:42 "a small red bar"; his pick "Bar with HP numbers") a nameplate: the bar with "87 / 120" in it
       local m = C.marks[id]
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
-      if not m or m.cur ~= cur or m.max ~= max or m.text ~= text then
-        local ok = pcall(emf.marker, "mb" .. id, { entity = id, height = HEIGHT, text = text, colour = COLOUR, shape = "none",
-          health = cur, health_max = max, distance = false, max_distance = RANGE })
-        if ok then C.marks[id] = { cur = cur, max = max, text = text } end
+      if not m or m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level then
+        local spec = { entity = id, height = HEIGHT, colour = COLOUR, shape = "none", health = cur, health_max = max, level = level,
+          distance = false, max_distance = RANGE }
+        if text ~= "" then spec.text = text end
+        local ok = pcall(emf.marker, "mb" .. id, spec)
+        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level } end
       end
     end
   end

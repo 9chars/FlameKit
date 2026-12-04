@@ -115,6 +115,9 @@ void marker_spec(lua_State* L, int idx, bool local, Marker* m, const char* what)
         } else if (!std::strcmp(k, "health")) {  // (0.15.595) a nameplate: a bar with "health / health_max" in it
             m->health = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
             m->flags |= 0x40u;
+        } else if (!std::strcmp(k, "level")) {  // (0.15.596) a nameplate's level, written in its bar
+            m->level = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
+            m->flags |= 0x40u;
         } else if (!std::strcmp(k, "health_max")) {
             m->health_max = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
             m->flags |= 0x40u;

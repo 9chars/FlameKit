@@ -7048,7 +7048,7 @@ struct WorldMarkLayer : Layer {
         const Sprite* label = nullptr;
         int metres_w = 0;
         bool plate = false;  // (0.15.595) a nameplate: the text above a bar with the health written in it
-        wchar_t hp_text[32] = {};
+        wchar_t hp_text[48] = {};
         int hp_w = 0;
         RECT box{};
     };
@@ -7136,14 +7136,16 @@ struct WorldMarkLayer : Layer {
         const float rad = 6.5f * s;
         // (0.15.595, owner 17:42 "it doesn't look very good, its a small red bar"; his pick "Bar with HP numbers") the
         // nameplate: the bar 120 x 14 px (at 1080 lines), its health "87 / 120" in it, the name and level above it
-        const float plate_w = 120.0f * s, plate_h = 14.0f * s;
+        const float plate_w = 140.0f * s, plate_h = 14.0f * s;  // (0.15.596) 140: the level fits in it too
         const int hp_px = std::max(9, static_cast<int>(11.0f * s + 0.5f));
         for (auto& it : items) {
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
             if (it.plate) {
                 if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
-                swprintf(it.hp_text, 32, L"%u / %u", it.v->health, it.v->health_max);
+                // (0.15.596, owner 17:53 "put the Level inside the HP bar to save space? like Lvl 45 [2000/2000]")
+                if (it.v->level) swprintf(it.hp_text, 48, L"Lvl %u  %u/%u", it.v->level, it.v->health, it.v->health_max);
+                else swprintf(it.hp_text, 48, L"%u/%u", it.v->health, it.v->health_max);
                 it.hp_w = glyphs(nullptr, 0, 0, it.hp_text, hp_px, f.now, 0, 0, 0, 0);
                 l = it.x - plate_w * 0.5f - 3;
                 r = it.x + plate_w * 0.5f + 3;

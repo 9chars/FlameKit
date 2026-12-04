@@ -5951,3 +5951,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   colour as fill with a lighter top), "87 / 120" in it (11 px letters from cached glyphs), the text (name + Lv) above;
   the sprite cache now keys size + text (240). monster_bars sends health/health_max (no bar). Tests pass, Build OK +
   3 TESTS OK. Needs the game restarted (all of it is the game's; the server can stay on 594).
+- 17:53 owner: "definitely better"; asks (1) "suppress the in game HP bar with the FlameKit version is active?" and (2)
+  "put the Level inside the HP bar ... like Lvl 45 [2000/2000]". (2) 0.15.596 (local): spec key "level" (plate);
+  the bar text "Lvl 45  2000/2000" (no level: "2000/2000"), bar 140 px; the name alone above; monster_bars sends
+  text = name, level. Build OK + 3 TESTS OK (DLL 737fe8e1), copied into the owner's game (needs a game restart).
+  (1) open: the game has its own option GameplaySettings.hideHostileHealthBars (the menu has a "hostile health bars"
+  entry: FbUiLocaMenuSettings.hostileHealthBarsVisibility); FlameKit setting it itself is not done (where the live
+  options are kept is not known yet).

@@ -504,6 +504,7 @@ void views(std::vector<View>* out) {
         v.shape = h.m.shape;
         v.health = h.m.health;
         v.health_max = h.m.health_max;
+        v.level = h.m.level;
         out->push_back(std::move(v));
     };
     for (const auto& [id, h] : g_own) add("o:", id, h);

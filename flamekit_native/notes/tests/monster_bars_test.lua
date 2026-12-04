@@ -23,9 +23,9 @@ local W = { entities = function() return { 1, 10, 11, 12, 13, 14 } end,
   position = function(self, id) local p = pos[id] if p then return p[1], p[2], p[3] end end }
 local F = require("features.monster_bars")
 F.client_tick(W)
-check(marks.mb10 and marks.mb10.text == "Wolf  Lv 12" and marks.mb10.health == 50 and marks.mb10.health_max == 100 and marks.mb10.entity == 10
+check(marks.mb10 and marks.mb10.text == "Wolf" and marks.mb10.level == 12 and marks.mb10.health == 50 and marks.mb10.health_max == 100 and marks.mb10.entity == 10
   and marks.mb10.shape == "none", "a wolf 10 m away: name, level, its health 50 / 100")
-check(marks.mb11 and marks.mb11.text == "Shroud Soldier  Lv 30" and marks.mb11.health == 300, "a soldier 30 m away")
+check(marks.mb11 and marks.mb11.text == "Shroud Soldier" and marks.mb11.level == 30 and marks.mb11.health == 300, "a soldier 30 m away")
 check(not marks.mb12, "a pet (a player's): none")
 check(not marks.mb13, "200 m away: none")
 check(not marks.mb1 and not marks.mb14, "the player and a body (0 health): none")
