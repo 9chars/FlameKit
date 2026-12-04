@@ -5809,3 +5809,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 13:52 owner "restart": server DLL -> 585 4e8b5d0c (old kept .105e_before_585_1353; the 582 backup to _to_delete),
   server + client up 13:54. 13:57:48 "player 1 had 2688 Block_Cozy_Wallpaper_WinterSeason01_DLC, 2312 added" (a shape
   placement): WORKS. Owner 13:57 "looks like that worked". NOT on Stable / G-Portal yet (SuperB's server: owner's word).
+- Build menu "bag-only blocks missing" (owner 12:24): owner 13:59 "might be an inconsistent problem ... removing some out
+  and back in and them showing up". Parked: watch for it; if it comes back, note the block and whether a magic chest
+  was near (the materials on hand list is rebuilt when the bag changes; no FlameKit log line points at it).
