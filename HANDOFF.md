@@ -5755,3 +5755,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   server + work folder. Server DLL still 581: needs serverstop + DLL + serverstart (ask the owner first).
 - TEST: after the server restart, a raid; server log "enemy orders: FlameKit's own ON" and spawn_nodes'
   "hunt: N raid monster(s) alive: N with an order, N going for their player". NOT on Stable.
+- 11:56 server restarted with DLL 582 (old kept as flamekit_native.dll.6d86_before_582_1156; the 573 backup to
+  _to_delete): "enemy orders: FlameKit's own ON". Owner 11:54 asked to fix Unlimited blocks: nothing was broken, it was
+  just off for everyone (building.json "unlimited" empty). 12:07 switched on, 12:08 "had 853
+  Block_Cozy_Wallpaper_WinterSeason01_DLC, 4147 added": WORKS on 1313305 (owner 12:09 "it does work"). Raid test pending.
