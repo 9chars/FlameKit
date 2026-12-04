@@ -5726,3 +5726,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   FlameKit; "outside buffer" lists (runtime room) and slices were watched in those rounds too (nothing).
 - Not audited statically: the dedicated server exe (it ran the whole test with every kind given and put into chests,
   crafting and picks checked by it: no error). If a later game update changes these lists: tools/re/list_audit.
+
+## 2026-12-04 08:14 LINUX (owner: a player will play on Linux, "he'll try it later")
+- Never tested. Given to the owner for the player: manual install (zip's game\ = dinput8.dll + emf\ next to
+  enshrouded.exe; install.ps1 is Windows-only), Steam launch option WINEDLLOVERRIDES="dinput8=n,b" %command% (Proton
+  otherwise uses its built-in dinput8 and EMF never loads), borderless/windowed, F4 to check. Expected: game logic,
+  IOCP picture path (Wine has no IoRing: same as Windows 10), WinHTTP updater should work; FlameKit's own top windows
+  likely invisible in Steam Deck game mode (gamescope shows only the game's window). Asked for: newest FlameKit log,
+  emf\emf_core.log, enshrouded.log, Deck or desktop + distro.
