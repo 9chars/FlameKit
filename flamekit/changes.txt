@@ -1,3 +1,6 @@
+0.15.592 Dec 4, 2026
+- Every monster keeps the game's own red health bar with its level over it while it lives, instead of it fading away a few seconds after it spawns or is hit. Needs this FlameKit version on the server.
+
 0.15.591 Dec 4, 2026
 - Raid monster markers no longer have FlameKit's orange health bar under the diamond: the game's own red health bar with the monster's level is the one to read.
 

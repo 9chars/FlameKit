@@ -5905,3 +5905,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   WINTER_DECOR nil: the test's mock is out of date, not this change; to fix). Copied to the work folder, the local
   server and the owner's game (flamekit/mod.json 0.15.591; native mod.json stays 0.15.590, DLL unchanged). Takes
   effect at the next server start (Lua loads only at a start).
+- 16:46-16:52 owner: "I would like to see the HP Bar with the level on them" -> asked: "The game's own bar"; 16:50 "when
+  the monster first spawns in the red HP bar with level appears, after a couple seconds, the bar fades completely
+  away"; 16:52 "it would be nice is ALL monsters had this hovering above them with their name, not just raid monsters".
+  Found: keen::ecs::HealthBar {lastChange: Time} is server_only, written by the "healthbar" program on HitEvent (EMF
+  ecs_programs.md) and at the spawn; the game's GameplaySettings has hideHostileHealthBars (bool) only.
+- 0.15.592 (local): NEW core_bars.{hpp,cpp} (fkbars): once a second on the server, every entity with HealthBar and
+  DynamicEnemy01BehaviorState (not Dead) gets lastChange = ecs_time_ns (EMF). Logs "health bars: ON", once "monster N:
+  lastChange was A, the world's time B (S s apart)" (to check it is the same clock), every 60 s "N living monster(s)
+  of M entities keep their bar up". Switch "off core.bars". (A first Lua-only version for raid monsters with a new
+  world:time() was replaced before it ran; world:time() removed again.) NOT TESTED: whether this keeps the bar up
+  (the client's own rule is not known), and whether the game's bar shows a NAME (owner asked for it).
+  Build OK + 3 TESTS OK. Needs a server restart.
