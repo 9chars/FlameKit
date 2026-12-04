@@ -5812,3 +5812,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - Build menu "bag-only blocks missing" (owner 12:24): owner 13:59 "might be an inconsistent problem ... removing some out
   and back in and them showing up". Parked: watch for it; if it comes back, note the block and whether a magic chest
   was near (the materials on hand list is rebuilt when the bag changes; no FlameKit log line points at it).
+- 14:07 RAID TEST on 585 (local server, Group 1 "Scavengers", 9 nodes, The Colosseum, 10 waves x 27): animal hold ON at the
+  start; every "hunt:" line "N alive: N with an order, N going for their player"; 14:11 "enemy orders: 7 held; ended so
+  far: 204 enemy dead, 0 gone/time/cancel/tame; put in Combat 165 time(s)". FlameKit's own enemy orders WORK. Owner
+  14:02 "making the threat table work again made a huge difference". Everything on 585 tested except the install check.
