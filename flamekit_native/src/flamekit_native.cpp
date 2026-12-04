@@ -7414,7 +7414,7 @@ struct WindowPresenter {
 
     // In front of the game: topmost while the game's process has the front window, else right above the game's window.
     HWND owner = nullptr;  // the game's window, as the overlay's owner (0.15.94)
-    void order(HWND game, bool ours_front, const char* why) {
+    void order(HWND game, bool ours_front, const char* why, bool force = true) {
         if (!shown || !game) return;
         if (owner != game) {
             // (0.15.94) The game's window owns the overlay: Windows always keeps an owned window in front of its owner. On
@@ -7426,6 +7426,16 @@ struct WindowPresenter {
             owner = game;
             FK_LOG(err ? fklog::kWarn : fklog::kInfo, "overlay: owned by the game's window %p%s", static_cast<void*>(game),
                    err ? " FAILED" : "");
+        }
+        // (0.15.590, owner 15:48 "track it down") SetWindowPos on the overlay waits for the game's window (its owner) to
+        // answer, and the game's thread answers between its frames: 80-120 ms, every 0.5 s (the 0.15.589 timing: "window
+        // order 87.8 ms"), so every picture of FlameKit's stalled that long. The regular check now only puts the overlay
+        // back when Windows took it out of its place (no longer topmost / no longer right above the game's window); a
+        // change of the front window (force) always does it.
+        const bool is_top = (GetWindowLongPtrW(win, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (!force && topmost == ours_front) {
+            if (ours_front && is_top) return;
+            if (!ours_front && !is_top && GetWindow(game, GW_HWNDPREV) == win) return;
         }
         if (ours_front) {
             if (!SetWindowPos(win, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
@@ -8422,9 +8432,12 @@ void ui_thread_body() {
             g_presenter.show(false);
         }
         part("show or hide");
-        if (g_presenter.shown && (g_reorder.exchange(false) || f.now - ordered > 500)) {
-            ordered = f.now;
-            g_presenter.order(game, f.ours_front, "front window or regular check");
+        if (g_presenter.shown) {
+            const bool reorder = g_reorder.exchange(false);
+            if (reorder || f.now - ordered > 500) {
+                ordered = f.now;
+                g_presenter.order(game, f.ours_front, reorder ? "front window" : "regular check", reorder);
+            }
         }
         part("window order");
         watchdog.tick(f, should_show);

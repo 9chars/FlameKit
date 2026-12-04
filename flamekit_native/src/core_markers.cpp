@@ -259,62 +259,6 @@ void server_step(void* world) {
     for (auto& [p, t] : one) to_games(world, p, t);
 }
 
-// (0.15.589 PROBE, owner 15:48 "track it down") ClientPlayerInput's camera changes only 10-22 times a second. The
-// singletons LocalPlayerCameraTransform and LocalPlayerCamera (written by player_camera_control, EMF ecs_programs.md)
-// have no type data: their bytes are logged next to the camera, to find the camera the game draws with. At most 12
-// lines a run, one a second, with how many of this world's steps changed each (and steps a second).
-bool copy_singleton(void* world, const char* name, uint8_t* out, size_t n) {
-    if (!emf::api() || !emf::api()->singleton) return false;
-    __try {
-        const auto* p = static_cast<const uint8_t*>(emf::api()->singleton(static_cast<EmfWorld*>(world), name));
-        if (!p) return false;
-        std::memcpy(out, p, n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-void probe_dump(const char* what, const uint8_t* b, size_t n) {
-    std::string line;
-    char t[64];
-    for (size_t i = 0; i + 4 <= n; i += 4) {
-        float fv;
-        std::memcpy(&fv, b + i, 4);
-        if (i % 8 == 0 && i + 8 <= n) {
-            int64_t iv = 0;
-            std::memcpy(&iv, b + i, 8);
-            std::snprintf(t, sizeof t, " +%zx:%.4g|%.2f", i, fv, static_cast<double>(iv) / kFix);
-        } else {
-            std::snprintf(t, sizeof t, " +%zx:%.4g", i, fv);
-        }
-        line += t;
-    }
-    EMF_LOG(kMod, "markers probe: %s:%s", what, line.c_str());
-}
-void probe(void* world, bool got, const Camera& c) {
-    static uint64_t probe_at = 0, probe_n = 0, steps = 0, ch_t = 0, ch_c = 0;
-    static uint8_t last_t[96], last_c[160], now_t[96], now_c[160];
-    if (probe_n >= 12) return;
-    ++steps;
-    const bool ht = copy_singleton(world, "LocalPlayerCameraTransform", now_t, sizeof now_t);
-    const bool hc = copy_singleton(world, "LocalPlayerCamera", now_c, sizeof now_c);
-    if (ht) { if (std::memcmp(last_t, now_t, sizeof now_t)) ++ch_t; std::memcpy(last_t, now_t, sizeof now_t); }
-    if (hc) { if (std::memcmp(last_c, now_c, sizeof now_c)) ++ch_c; std::memcpy(last_c, now_c, sizeof now_c); }
-    const uint64_t now = GetTickCount64();
-    if (now - probe_at < 1000 || !got) return;
-    if (probe_at) {
-        ++probe_n;
-        EMF_LOG(kMod, "markers probe: %llu step(s) in the last second; changed: transform %llu, camera %llu; ClientPlayerInput camera at "
-                      "%.2f %.2f %.2f forward %.3f %.3f %.3f", static_cast<unsigned long long>(steps), static_cast<unsigned long long>(ch_t),
-                static_cast<unsigned long long>(ch_c), c.x, c.y, c.z, c.fx, c.fy, c.fz);
-        if (ht) probe_dump("LocalPlayerCameraTransform", last_t, sizeof last_t);
-        if (hc) probe_dump("LocalPlayerCamera", last_c, sizeof last_c);
-        if (!ht && !hc) EMF_LOG(kMod, "markers probe: neither singleton is there");
-    }
-    probe_at = now;
-    steps = ch_t = ch_c = 0;
-}
-
 void client_step(void* world) {
     static void* last_world = nullptr;
     if (world != last_world) {  // another world (a new game, another server): the markers sent to the last one go
@@ -334,7 +278,6 @@ void client_step(void* world) {
         EMF_LOG(kMod, "markers: the camera: at %.1f %.1f %.1f, forward %.2f %.2f %.2f, up %.2f %.2f %.2f, fovY %.3f (player %u)", c.x, c.y, c.z,
                 c.fx, c.fy, c.fz, c.ux, c.uy, c.uz, fov_raw, me);
     }
-    probe(world, got, c);
     // the followed entities' places in this world (when that id is here and near the server's place)
     std::vector<std::pair<std::string, uint32_t>> own_follow, sent_follow;
     {

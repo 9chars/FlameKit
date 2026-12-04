@@ -8,7 +8,9 @@
 // Where things come from (1313305, all by name from the game's type data):
 //  - the camera: the local player's ClientPlayerInput.data.camera (keen::ecs::ClientCamera: position WorldPosition in
 //    1/2^32 m, orientation quaternion (forward = +z turned by it, EMF re_villager_jobs.md), fovY, aspectRatio), read
-//    every step of the player's world;
+//    every step of the player's world; (0.15.589 probe) the player's world steps only ~33 times a second, and the
+//    singletons LocalPlayerCameraTransform / LocalPlayerCamera change at the same steps (no newer camera there): the
+//    overlay reads these bytes at every picture and moves the camera on by its speed between steps (camera_now);
 //  - a followed entity's place: its CurrentTransform in the player's world when that entity is there and near the place
 //    the server last sent (the ids of the two worlds need not be the same), else the server's place (sent again when it
 //    moved 0.3 m, at most every 0.25 s).

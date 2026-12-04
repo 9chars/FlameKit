@@ -5884,3 +5884,13 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (2) core_markers probe(): LocalPlayerCameraTransform (96 B) and LocalPlayerCamera (160 B) singletons (no type data)
   copied every client step under SEH; once a second (12 lines a run) logs steps/s, how many steps changed each, and
   their bytes as float|fixed-point pairs next to ClientPlayerInput's camera: "markers probe: ...".
+- 16:00 owner "go ahead": game only (server kept 588): the loaded game DLL RENAMED (Windows allows renaming a loaded
+  DLL) to .d44a_before_589_1600, 589 copied in, helper "client" restart. FOUND (game log 16:00-16:02):
+  (1) THE STALL = "window order": WindowPresenter::order every 0.5 s -> SetWindowPos(HWND_TOPMOST) on the overlay,
+  which is OWNED by the game's window, waits 77-119 ms for the game's thread. (2) The player's world steps only ~33
+  times a second; the singletons LocalPlayerCameraTransform (WorldPosition +0, quaternion +0x18) and LocalPlayerCamera
+  change at the same steps as ClientPlayerInput's camera: no newer camera in the ECS. Kept ClientPlayerInput (typed
+  by name) + the speed guess; probe REMOVED.
+- 0.15.590 (local): order(..., force): the regular check skips SetWindowPos while the overlay is still topmost (front)
+  / still right above the game's window (not front); a front window change (g_reorder) always reorders. The round
+  timing (slow parts in the 10 s line) stays. Build OK + 3 TESTS OK. Needs a game restart.

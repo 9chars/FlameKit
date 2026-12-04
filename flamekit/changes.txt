@@ -1,5 +1,5 @@
-0.15.589 Dec 4, 2026
-- (Test build) FlameKit's log notes what makes FlameKit's overlay slow now and then, and looks for a camera the game updates more often, for even smoother markers.
+0.15.590 Dec 4, 2026
+- FlameKit's overlay (markers, minimap, windows) no longer stalls for about a tenth of a second twice a second: it kept asking Windows to put it in front of the game again, and each time waited for the game to answer. Now it only does that when another window really took its place.
 
 0.15.588 Dec 4, 2026
 - Markers over the 3D view are smoother: drawn at every picture of FlameKit's overlay instead of 30 times a second, with the game's newest camera moved on by its own speed, so they keep up better when you turn.
