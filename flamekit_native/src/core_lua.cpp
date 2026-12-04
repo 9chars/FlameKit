@@ -38,7 +38,6 @@
 #include "core_teleport.hpp"
 #include "core_orders.hpp"
 #include "core_markers.hpp"
-#include "core_bars.hpp"
 #include "core_offers.hpp"
 #include "core_items.hpp"
 #include "emf_more.hpp"
@@ -811,7 +810,6 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     fktp::install();     // emf.teleport: FlameKit's own, the game's Teleport through its teleport program's command buffer
     fkorders::install(); // (2026-12-04) emf.enemy_order: FlameKit's own (EMF's refuses every enemy on 1313305)
     fkmarks::install();  // (2026-12-04) emf.marker / send_marker: FlameKit's own (EMF draws none on 1313305)
-    fkbars::install();   // (2026-12-04) every monster's own health bar with its level stays up (server)
     fkoffers::install([](void* w, uint32_t player, uint32_t entity) {  // emf.offer: FlameKit's own E prompts (the same buffer)
         EmfWorld* ww = static_cast<EmfWorld*>(w);
         defer(ww, [ww, player, entity] {
@@ -882,7 +880,6 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
         });
         fkorders::step(world);  // FlameKit's own enemy orders, written again every server step (before Lua's tick)
         fkmarks::step(world);   // FlameKit's own markers: followed places sent (server), the camera read (the player's world)
-        fkbars::step(world);    // every monster's HealthBar.lastChange kept at now (server, once a second)
         g_host->tick(reinterpret_cast<uintptr_t>(world));
     }, nullptr);
     fkstat::set("Lua host", true, "FlameKit's own");

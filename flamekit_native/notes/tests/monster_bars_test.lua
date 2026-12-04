@@ -1,0 +1,41 @@
+-- features/monster_bars.lua (0.15.593): names, levels and red bars over the monsters near the player.
+-- texlua flamekit_native/notes/tests/monster_bars_test.lua   (from the repo's top folder)
+package.path = "flamekit/?.lua;" .. package.path
+local fails = 0
+local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not ok then fails = fails + 1 end end
+local marks, logs = {}, {}
+local t = 0
+os.clock = function() return t end
+emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end,
+  marker = function(id, spec) marks[id] = spec return true end, remove_marker = function(id) marks[id] = nil return true end }
+package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
+local comps = {
+  [1] = { NetworkLevel = { level = 20 }, NetworkHealth = { health = 100, healthMax = 100 }, CharacterSetup = {} },
+  [10] = { NetworkLevel = { level = 12 }, NetworkHealth = { health = 50, healthMax = 100 } },
+  [11] = { NetworkLevel = { level = 30 }, NetworkHealth = { health = 300, healthMax = 300 } },
+  [12] = { NetworkLevel = { level = 5 }, NetworkHealth = { health = 10, healthMax = 10 }, IsTame = {} },
+  [13] = { NetworkLevel = { level = 7 }, NetworkHealth = { health = 70, healthMax = 70 } },
+  [14] = { NetworkHealth = { health = 1, healthMax = 1 } },
+}
+local pos = { [1] = { 0, 0, 0 }, [10] = { 10, 0, 0 }, [11] = { 0, 0, 30 }, [12] = { 5, 0, 0 }, [13] = { 200, 0, 0 }, [14] = { 1, 0, 0 } }
+local W = { entities = function() return { 1, 10, 11, 12, 13, 14 } end,
+  get = function(self, c, id) return comps[id] and comps[id][c] end,
+  position = function(self, id) local p = pos[id] if p then return p[1], p[2], p[3] end end }
+local F = require("features.monster_bars")
+F.client_tick(W)
+check(marks.mb10 and marks.mb10.text == "Wolf  Lv 12" and marks.mb10.bar == 0.5 and marks.mb10.entity == 10 and marks.mb10.shape == "none",
+  "a wolf 10 m away: name, level, half a bar")
+check(marks.mb11 and marks.mb11.text == "Shroud Soldier  Lv 30" and marks.mb11.bar == 1, "a soldier 30 m away")
+check(not marks.mb12, "a tame one: none")
+check(not marks.mb13, "200 m away: none")
+check(not marks.mb1 and not marks.mb14, "the player and an entity without a level: none")
+check(logs[1] and logs[1]:find("6 entities, 4 with a level, 3 monsters named, 2 within 50 m"), "the first walk logged: " .. tostring(logs[1]))
+comps[10].NetworkHealth.health = 0
+t = 0.3
+F.client_tick(W)
+check(not marks.mb10, "dead: taken off")
+pos[11] = { 0, 0, 80 }
+t = 0.6
+F.client_tick(W)
+check(not marks.mb11, "walked away (80 m): taken off")
+print(fails == 0 and "ALL PASSED (monster_bars)" or (fails .. " FAILED"))

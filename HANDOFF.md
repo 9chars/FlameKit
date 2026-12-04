@@ -5917,3 +5917,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   world:time() was replaced before it ran; world:time() removed again.) NOT TESTED: whether this keeps the bar up
   (the client's own rule is not known), and whether the game's bar shows a NAME (owner asked for it).
   Build OK + 3 TESTS OK. Needs a server restart.
+- 17:06 owner "restart to try it": server + game 592 (87267a3f); "health bars: ON", clock check "monster 1118:
+  lastChange was 0, the world's time 12283333579 (12.3 s apart)" (ns, same clock), "2 living monster(s) of 36856
+  entities". 17:10 owner: "they disappeared already, can't you just do an overlay instead" -> keeping the server's
+  HealthBar.lastChange fresh does NOT keep the game's bar up (the client decides by a rule not known). core_bars
+  REMOVED (Rule 0n; files to the work folder's _to_delete/old_592_2026-12-04).
+- 0.15.593 (local): NEW features/monster_bars.lua (client_tick, no tab): a walk over the player's world's entities every
+  1 s, 1500 a step; a monster = NetworkLevel + NetworkHealth + a FlameKit name (core/monster_print.name: arsenal or
+  animation graph), not CharacterSetup, not IsTame, within 50 m; every 0.25 s its marker "mb<id>": entity-followed,
+  height 2.4, text "<name>  Lv <level>", colour 0xd23232ff, shape none, bar = health share, no distance; dead (0 hp) or
+  past 50 m: off. First walk logged ("monster bars: the first walk: ..."). Test monster_bars_test.lua (8 checks) +
+  Lua host/joined pass. Native: core_lua without fkbars (= 588's). Build OK + 3 TESTS OK. Needs server + game restart
+  (the server still runs core_bars; the game's Lua loads only at a start).
