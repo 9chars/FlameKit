@@ -5794,3 +5794,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   A Lua change takes effect only at a server (or game) RESTART. The earlier "Lua reloaded" notes since 12-02 were wrong;
   583's Lua ran from the 12:27 restart. The owner was told "no restart needed" at 13:29 (wrong; corrected 13:3x).
 - 15001 on hand (owner): cause not found yet; the new on-hand log line shows what he really has.
+
+## 2026-12-04 13:52 0.15.585: Unlimited blocks = the bag only; SlotSelection read fixed
+- 13:44 owner's screenshot: build tool 15001 Ornamental Wallpaper (Block_Cozy_Wallpaper_WinterSeason01_DLC 494da0b3).
+  The log explains it: FlameKit made 853+4147 (12:08, bag), 5000 (13:14, bag) and 1+4999 (13:14, magic chest 11674):
+  ~15000 real items in bag + magic chests. Owner 13:46: "too confusing for players, just make sure the players in bag
+  stack is 5000" -> the magic chest filling of 583/584 REMOVED (no chest is ever filled).
+- 584 shapes did not work: "its material is not known (no SlotSelection)" at 13:44:58. Console "inspect 1" (emf
+  commands.txt) showed SlotSelection (216 B) on the player: the Lua host gives struct values as VIEWS (userdata, Ref),
+  584 checked type(...) == "table". Fixed with field() through pcall (views and tables). Tests: a full bag fills
+  nothing, below fills to 5000, shape -> picked material, roof shape -> roof material, a chest is never filled.
+- Build OK + 3 TESTS OK (DLL 4e8b5d0c), dist-test 0.15.585 signed. Local server: files copied; needs a restart (Lua
+  only loads at a start).

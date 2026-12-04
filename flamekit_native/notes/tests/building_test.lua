@@ -125,45 +125,34 @@ check(table.concat(keys, " ") == "b:free b:altars b:unlimited b:big b:forget(off
 local text = {}
 for _, r in ipairs(rows) do if r.text then text[#text + 1] = r.text end end
 check(table.concat(text, "|"):find("Map memory", 1, true) ~= nil, "the map memory heading or line is shown")
--- (0.15.583) Unlimited blocks: the bag, and the base's magic chests (the game pays from them too)
+-- Unlimited blocks (0.15.585: only the bag, owner 2026-12-04 13:46; shapes: the picked material, 0.15.584)
 do
   local bagm, itemsm = require("core.bag"), require("core.items")
-  local BLOCK, OTHER = 0x77, 0x88
-  local held = { [1] = { [BLOCK] = 5000 }, [500] = { [BLOCK] = 3000 }, [501] = { [OTHER] = 10 }, [502] = { [BLOCK] = 40 } }
+  local BLOCK, SHAPE, ROOFSHAPE, ROOFMAT = 0x77, 0x99, 0x9a, 0x9b
+  local held = { [1] = { [BLOCK] = 5000 }, [500] = { [BLOCK] = 3000 } }
   local puts = {}
-  local SHAPE, ROOFSHAPE, ROOFMAT = 0x99, 0x9a, 0x9b
   itemsm.debug_name = function(id)
     return ({ [BLOCK] = "Block_T5_Stone_Granite", [SHAPE] = "Blueprint_Voxel_Block_Foundation_2m", [ROOFSHAPE] = "Blueprint_Voxel_Block_Wall_Roof_2m",
       [ROOFMAT] = "Block_T4_Wood_Roof" })[id] or "Prop_Chair"
   end
   itemsm.max_stack = function() return 5000 end
   bagm.stacks = function(w, p) local out = {} for it, c in pairs(held[p] or {}) do out[#out + 1] = { item = it, count = c } end return out, true end
-  bagm.entity_stacks = function(w, e) return (bagm.stacks(w, e)) end
   emf.put = function(w, ent, item, n, fn) puts[#puts + 1] = ent .. ":" .. n held[ent][item] = (held[ent][item] or 0) + n fn(true, n) return true end
-  local comps = { [500] = true, [501] = true, [502] = true }
-  local cpos = { [500] = { 20, 10, 20 }, [501] = { 30, 10, 30 }, [502] = { 400, 10, 400 } }
-  local W2 = { is_server = W.is_server, account = W.account,
-    position = function(self, id) local p = cpos[id] or pos[id] if p then return p[1], p[2], p[3] end end,
-    entities = function() return { 1, 500, 501, 502 } end,
+  -- the game's values are views (userdata in the game): here a table behind a metatable
+  local function view(t) return setmetatable({}, { __index = t }) end
+  local W2 = { is_server = W.is_server, account = W.account, position = W.position,
     get = function(self, name, id)
-      if name == "SlotSelection" and id == 1 then return { materialSelection = { blueprintMaterialDefaultItemId = BLOCK, blueprintMaterialRoofItemId = ROOFMAT, terrainMaterialItemId = 0 } } end
-      if (name == "DynamicInventoryCraftingStock" or name == "InventorySetup") and comps[id] then return {} end
+      if name == "SlotSelection" and id == 1 then
+        return view({ materialSelection = view({ blueprintMaterialDefaultItemId = BLOCK, blueprintMaterialRoofItemId = ROOFMAT, terrainMaterialItemId = 0 }) })
+      end
     end }
-  files["altar_areas_server.txt"] = "0 0 0 50 100 50\n"
-  pos[1] = { 10, 10, 10 }
   B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = true })
   B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = BLOCK })
-  check(table.concat(puts, " ") == "500:2000", "full bag: the magic chest in his base filled back to a full stack (not the one outside, not the one without it): " .. table.concat(puts, " "))
+  check(#puts == 0, "a full stack in the bag: nothing filled (no magic chest either)")
   held[1][BLOCK] = 4990
-  puts = {}
   B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = BLOCK })
-  check(table.concat(puts, " ") == "1:10", "the bag below a full stack: filled, the full chest left: " .. table.concat(puts, " "))
-  pos[1] = { 300, 10, 300 } held[1][BLOCK] = 5000 held[502][BLOCK] = 40
-  puts = {}
-  B._on_place(W2, { ownerId = 1, position = { x = 300, y = 10, z = 300 }, trackingItemId = BLOCK })
-  check(#puts == 0, "outside every altar area: no chest filled")
-  -- (0.15.584) built with a shape: the event names the shape, the material is the picked one
-  pos[1] = { 10, 10, 10 } held[1][BLOCK] = 4000 held[500][BLOCK] = 5000
+  check(table.concat(puts, " ") == "1:10", "the bag below a full stack: filled to 5000: " .. table.concat(puts, " "))
+  held[1][BLOCK] = 4000
   puts = {}
   B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = SHAPE })
   check(table.concat(puts, " ") == "1:1000", "a shape: the picked material refilled: " .. table.concat(puts, " "))
@@ -171,6 +160,7 @@ do
   puts = {}
   B._on_place(W2, { ownerId = 1, position = { x = 10, y = 10, z = 10 }, trackingItemId = ROOFSHAPE })
   check(table.concat(puts, " ") == "1:4990", "a roof shape: the picked roof material refilled: " .. table.concat(puts, " "))
+  check(held[500][BLOCK] == 3000, "a chest is never filled")
   B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = false })
 end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))
