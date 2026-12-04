@@ -5958,3 +5958,5 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (1) open: the game has its own option GameplaySettings.hideHostileHealthBars (the menu has a "hostile health bars"
   entry: FbUiLocaMenuSettings.hostileHealthBarsVisibility); FlameKit setting it itself is not done (where the live
   options are kept is not known yet).
+- 17:57 owner: "no I'll just turn it off in the game settings, I didn't know that was an option" -> (1) closed, no
+  FlameKit switch for the game's own hostile health bars.
