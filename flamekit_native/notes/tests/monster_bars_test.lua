@@ -19,7 +19,7 @@ local comps = {
   [13] = { NetworkEnemy = {}, NetworkLevel = { level = 7 }, NetworkHealth = { health = 70, healthMax = 70 } },
   [14] = { NetworkEnemy = {}, NetworkHealth = { health = 0, healthMax = 99 } },
 }
-local pos = { [1] = { 0, 0, 0 }, [10] = { 10, 0, 0 }, [11] = { 0, 0, 20 }, [12] = { 5, 0, 0 }, [13] = { 200, 0, 0 }, [14] = { 1, 0, 0 } }
+local pos = { [1] = { 0, 0, 0 }, [10] = { 10, 0, 0 }, [11] = { 0, 0, 12 }, [12] = { 5, 0, 0 }, [13] = { 200, 0, 0 }, [14] = { 1, 0, 0 } }
 local W = { entities = function() return { 1, 10, 11, 12, 13, 14 } end,
   get = function(self, c, id) return comps[id] and comps[id][c] end,
   position = function(self, id) local p = pos[id] if p then return p[1], p[2], p[3] end end }
@@ -29,13 +29,13 @@ check(marks.mb10 and marks.mb10.text == "Wolf" and marks.mb10.level == 12 and ma
   and marks.mb10.shape == "none", "a wolf 10 m away: name, level, its health 50 / 100")
 check(math.abs(marks.mb10.height - 3.2) < 1e-6, "the game's own bar place: 1.5 x scale 2 + 0.2 = 3.2 m: " .. tostring(marks.mb10.height))
 check(marks.mb11 and marks.mb11.height == 2.4, "no UiOffsets: 2.4 m")
-check(marks.mb11 and marks.mb11.text == "Shroud Soldier" and marks.mb11.level == 30 and marks.mb11.health == 300, "a soldier 20 m away")
+check(marks.mb11 and marks.mb11.text == "Shroud Soldier" and marks.mb11.level == 30 and marks.mb11.health == 300, "a soldier 12 m away")
 check(not marks.mb12, "a pet (a player's): none")
 check(not marks.mb13, "200 m away: none")
 check(not marks.mb1 and not marks.mb14, "the player and a body (0 health): none")
 local walk_line
 for _, l in ipairs(logs) do if l:find("the first walk") then walk_line = l end end
-check(walk_line and walk_line:find("6 entities, 4 monsters %(NetworkEnemy%), 2 living within 25 m, 2 of them named"), "the first walk logged: " .. tostring(walk_line))
+check(walk_line and walk_line:find("6 entities, 4 monsters %(NetworkEnemy%), 2 living within 50 m, 2 of them named"), "the first walk logged: " .. tostring(walk_line))
 comps[10].NetworkHealth.health = 0
 t = 0.3
 F.client_tick(W)
@@ -47,11 +47,28 @@ check(not marks.mb11, "walked away (80 m): taken off")
 pos[13] = { 30, 0, 0 }
 t = 0.9
 F.client_tick(W)
-check(not marks.mb13, "(0.15.603) 30 m away: none (25 m now)")
-t = 2.0
-pos[11] = { 0, 0, 20 }
+check(not marks.mb13, "(0.15.603) 30 m away, not yet walked: none")
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
-check(marks.mb11 ~= nil, "back near: on again")
+check(marks.mb13 and marks.mb13.dot_only == true and marks.mb13.text == nil and marks.mb13.health == nil and marks.mb13.max_distance == 50,
+  "(0.15.603) 30 m away: only the red diamond, out to 50 m")
+pos[13] = { 10, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(marks.mb13 and not marks.mb13.dot_only and marks.mb13.text == "Boar" and marks.mb13.health == 70, "(0.15.603) 10 m: the whole nameplate")
+pos[13] = { 15.5, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(marks.mb13 and not marks.mb13.dot_only, "(0.15.603) 15.5 m after near: still the nameplate (no flicker at 15 m)")
+pos[13] = { 17, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(marks.mb13 and marks.mb13.dot_only == true, "(0.15.603) 17 m: back to the diamond")
+pos[13] = { 15.5, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(marks.mb13 and marks.mb13.dot_only == true, "(0.15.603) 15.5 m coming in: still the diamond")
+pos[13] = { 60, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(not marks.mb13, "(0.15.603) 60 m: nothing")
+pos[11] = { 0, 0, 12 }
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks.mb11 ~= nil and not marks.mb11.dot_only, "back near: on again")
 style = "dot"
 t = t + 0.3
 F.client_tick(W)

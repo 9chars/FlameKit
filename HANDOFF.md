@@ -6018,3 +6018,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 19:08 owner "maybe make the HP bars only appear after like 25m ?" -> read as: within 25 m (was 50). monster_bars
   RANGE 25 (the fade over its last 15 %: from ~21 m); mod.json help texts say 25 m; test: +1 check (30 m: none).
   Copied with 603's Lua into the work folder, game and server files. Needs a game restart.
+- 19:10 owner "the red dot can stay up to 50m, but the hp bar and name can appear closer like maybe 15 m?" -> supersedes the
+  25 m above: RANGE 50 again (the diamond, fading over 42.5-50 m); PLATE_RANGE 15: nearer, the whole nameplate; farther,
+  only the diamond (dot_only). A nameplate already shown stays until 16 m (PLATE_OUT, no flicker at the edge). Style
+  "dot" (mb_style): the diamond at every distance out to 50 m. mod.json help texts and changes.txt say so. Test: +6
+  checks (30 m diamond, 10 m plate, 15.5 m both ways, 17 m diamond, 60 m none), all pass. Copied into the work folder,
+  game and server files (monster_bars 217de22d, mod.json 60d49ae5). Needs a game restart.

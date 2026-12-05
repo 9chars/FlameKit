@@ -6,10 +6,11 @@
 --
 -- In the player's own game (client_tick), from the player's world (what the game shows him):
 --  - every SCAN_S seconds a walk over the world's entities, SCAN_BATCH a step (no hitch): a monster is an entity with
---    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m (25; 50 before 0.15.603); its name from its animation
+--    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m (50); its name from its animation
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
---    with "Lvl <level>  health/max" written in it (0.15.596), or only the red diamond (setting mb_style "dot", 0.15.602);
+--    with "Lvl <level>  health/max" written in it (0.15.596) within PLATE_RANGE m, farther only the red diamond (0.15.603);
+--    or only the red diamond at every distance (setting mb_style "dot", 0.15.602);
 --    a dead (0 health) or far one is taken off.
 -- Logged: the first walk ("monster bars: the first walk: ..."), the first monster without a name (its graph).
 
@@ -20,7 +21,10 @@ local print_ = require("core.monster_print")
 -- nameplate of FlameKit's is taken off (switched_off) and none is made
 local F = { id = "monster_bars", title = "Monster HP Bars", enabled_setting = "mb_enabled" }
 
-local RANGE = 25        -- metres: a monster farther away has no bar (0.15.603, owner 19:08 "only appear after like 25m": was 50)
+-- (0.15.603, owner 19:10 "the red dot can stay up to 50m, but the hp bar and name can appear closer like maybe 15 m?")
+local RANGE = 50        -- metres: a monster farther away has nothing (its red diamond fades out over the last 15 %)
+local PLATE_RANGE = 15  -- metres: nearer, the whole nameplate; farther, only the red diamond
+local PLATE_OUT = 16    -- metres: a nameplate goes back to the diamond only beyond this (no flicker at 15 m)
 local SCAN_S = 1.0      -- a new walk over the entities every second
 local SCAN_BATCH = 1500 -- entities looked at a step
 local UPDATE_S = 0.25   -- the bars' health and level
@@ -146,16 +150,18 @@ function F.client_tick(world)
   -- (0.15.602, owner 18:59 "an option to show the red dot on monster targets, but hide the HP bar and the name") the
   -- setting mb_style: "plate" (name, level and health bar) or "dot" (only the red diamond)
   local okst, st = pcall(emf.setting, "mb_style")
-  local dot = okst and st == "dot"
+  local dot_style = okst and st == "dot"
   for id in pairs(C.marks) do  -- gone from the near list: off
     if not C.near[id] then take_off(id) end
   end
   for id, name in pairs(C.near) do
+    local m = C.marks[id]
     local hp = get(world, "NetworkHealth", id)
     local cur, max = tonumber(field(hp, "health")), tonumber(field(hp, "healthMax"))
     local lv = tonumber(field(get(world, "NetworkLevel", id), "level"))
     local okq, x, y, z = pcall(world.position, world, id)
-    local far = not (okq and x) or (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 > RANGE * RANGE
+    local d2 = okq and x and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2
+    local far = not d2 or d2 > RANGE * RANGE
     if not (cur and max and max > 0) or cur <= 0 or far then
       if C.marks[id] then take_off(id) end
       C.near[id] = nil
@@ -177,7 +183,9 @@ function F.client_tick(world)
         end
       end
       -- (0.15.595, owner 17:42 "a small red bar"; his pick "Bar with HP numbers") a nameplate: the bar with "87 / 120" in it
-      local m = C.marks[id]
+      -- (0.15.603) the whole nameplate only within PLATE_RANGE m; one shown keeps it out to PLATE_OUT m
+      local lim = (m and not m.dot) and PLATE_OUT or PLATE_RANGE
+      local dot = dot_style or d2 > lim * lim
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
       if not m or m.dot ~= dot or (not dot and (m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level)) then
         local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", distance = false, max_distance = RANGE }
