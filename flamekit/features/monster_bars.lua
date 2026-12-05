@@ -20,10 +20,10 @@ local RANGE = 50        -- metres: a monster farther away has no bar
 local SCAN_S = 1.0      -- a new walk over the entities every second
 local SCAN_BATCH = 1500 -- entities looked at a step
 local UPDATE_S = 0.25   -- the bars' health and level
-local HEIGHT = 2.4      -- metres above the monster's feet
+local HEIGHT = 2.4      -- metres above the monster's feet when it has no UiOffsets (0.15.600)
 local COLOUR = 0xd23232ff
 
-local C = { walk = nil, found = {}, near = {}, marks = {}, scan_at = -10, upd_at = -10, names = {}, said = false }
+local C = { walk = nil, found = {}, near = {}, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
 
 local function get(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
@@ -48,6 +48,35 @@ local function name_of(world, id, keep)
   return n
 end
 
+-- (0.15.600, owner 18:36 "how are you picking the height where the bar should be rendered?", 18:37 "yes" to the
+-- game's own place) where the game puts its own health bar over this monster: UiOffsets.healthBarOffset (an Offset:
+-- localOffset turned with the monster, worldOffset as it is), its height above the monster's place; the local part is
+-- scaled with the monster (ScaleComponent.uniformScale). The sideways parts are left out. Each kind's numbers are logged
+-- once (to check them against the picture).
+local function bar_height(world, id, name)
+  local uo = get(world, "UiOffsets", id)
+  local hb = field(uo, "healthBarOffset")
+  if hb == nil then
+    local okt, t = pcall(world.template, world, "UiOffsets", id)
+    hb = okt and field(t, "healthBarOffset") or nil
+  end
+  local ly = tonumber(field(field(hb, "localOffset"), "y"))
+  local wy = tonumber(field(field(hb, "worldOffset"), "y"))
+  if not (ly or wy) then return HEIGHT end
+  local sc = tonumber(field(get(world, "ScaleComponent", id), "uniformScale")) or 1
+  if sc <= 0 then sc = 1 end
+  local h = (ly or 0) * sc + (wy or 0)
+  C.height_said = C.height_said or {}
+  local kind = name ~= "" and name or ("monster " .. id)
+  if not C.height_said[kind] and (C.height_said.n or 0) < 12 then
+    C.height_said[kind] = true
+    C.height_said.n = (C.height_said.n or 0) + 1
+    emf.log(string.format("monster bars: %s: the game's health bar place: local y %.2f, world y %.2f, scale %.2f -> %.2f m",
+      kind, ly or 0, wy or 0, sc, h))
+  end
+  return h
+end
+
 -- One step of the walk over the entities: the monsters near the player go into C.found
 local function walk_step(world, px, py, pz)
   local w = C.walk
@@ -66,6 +95,7 @@ local function walk_step(world, px, py, pz)
           local name = name_of(world, id, w.names)
           if name then w.named = w.named + 1 end
           w.found[id] = name or ""
+          w.heights[id] = C.heights[id] or bar_height(world, id, name or "")
           w.near = w.near + 1
         end
       end
@@ -75,6 +105,7 @@ local function walk_step(world, px, py, pz)
   if w.i > #w.ids then
     C.near = w.found
     C.names = w.names
+    C.heights = w.heights
     if not C.said then
       C.said = true
       emf.log(string.format("monster bars: the first walk: %d entities, %d monsters (NetworkEnemy), %d living within %d m, %d of them named",
@@ -102,7 +133,7 @@ function F.client_tick(world)
     C.scan_at = now
     local oke, ids = pcall(world.entities, world)
     if oke and type(ids) == "table" then
-      C.walk = { ids = ids, i = 1, me = me, found = {}, names = {}, enemies = 0, named = 0, near = 0 }
+      C.walk = { ids = ids, i = 1, me = me, found = {}, names = {}, heights = {}, enemies = 0, named = 0, near = 0 }
       walk_step(world, px, py, pz)
     end
   end
@@ -134,7 +165,7 @@ function F.client_tick(world)
       local m = C.marks[id]
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
       if not m or m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level then
-        local spec = { entity = id, height = HEIGHT, colour = COLOUR, shape = "none", health = cur, health_max = max, level = level,
+        local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", health = cur, health_max = max, level = level,
           distance = false, max_distance = RANGE }
         if text ~= "" then spec.text = text end
         local ok = pcall(emf.marker, "mb" .. id, spec)

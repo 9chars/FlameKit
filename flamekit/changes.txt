@@ -1,3 +1,6 @@
+0.15.600 Dec 4, 2026
+- Monster nameplates sit where the game puts its own health bar for each kind of monster (big ones higher, small ones lower) instead of the same height over every monster.
+
 0.15.599 Dec 4, 2026
 - Monster nameplates: the red of the health bar is really see-through now (the bar's parts were drawn over each other, which made it nearly solid).
 

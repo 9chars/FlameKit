@@ -11,7 +11,8 @@ emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() ret
 package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
 local comps = {
   [1] = { NetworkLevel = { level = 20 }, NetworkHealth = { health = 100, healthMax = 100 } },
-  [10] = { NetworkEnemy = {}, NetworkLevel = { level = 12 }, NetworkHealth = { health = 50, healthMax = 100 } },
+  [10] = { NetworkEnemy = {}, NetworkLevel = { level = 12 }, NetworkHealth = { health = 50, healthMax = 100 },
+    UiOffsets = { healthBarOffset = { localOffset = { x = 0, y = 1.5, z = 0 }, worldOffset = { x = 0, y = 0.2, z = 0 } } }, ScaleComponent = { uniformScale = 2 } },
   [11] = { NetworkEnemy = {}, NetworkLevel = { level = 30 }, NetworkHealth = { health = 300, healthMax = 300 } },
   [12] = { NetworkAnimal = {}, NetworkLevel = { level = 5 }, NetworkHealth = { health = 10, healthMax = 10 }, CustomPlayerString = {} },
   [13] = { NetworkEnemy = {}, NetworkLevel = { level = 7 }, NetworkHealth = { health = 70, healthMax = 70 } },
@@ -25,6 +26,8 @@ local F = require("features.monster_bars")
 F.client_tick(W)
 check(marks.mb10 and marks.mb10.text == "Wolf" and marks.mb10.level == 12 and marks.mb10.health == 50 and marks.mb10.health_max == 100 and marks.mb10.entity == 10
   and marks.mb10.shape == "none", "a wolf 10 m away: name, level, its health 50 / 100")
+check(math.abs(marks.mb10.height - 3.2) < 1e-6, "the game's own bar place: 1.5 x scale 2 + 0.2 = 3.2 m: " .. tostring(marks.mb10.height))
+check(marks.mb11 and marks.mb11.height == 2.4, "no UiOffsets: 2.4 m")
 check(marks.mb11 and marks.mb11.text == "Shroud Soldier" and marks.mb11.level == 30 and marks.mb11.health == 300, "a soldier 30 m away")
 check(not marks.mb12, "a pet (a player's): none")
 check(not marks.mb13, "200 m away: none")

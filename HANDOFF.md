@@ -5975,3 +5975,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   0.15.599 (local, game only): the frame only round the edge (four strips), the empty part only right of the health;
   box() fills each pixel once (edge coverage) instead of two triangles (their soft diagonal laid a fainter line). Build
   OK (DLL 6f93dbd7), copied into the owner's game (loaded 598 renamed). Needs a game restart.
+- 18:30 game 599. 18:34-18:37 owner: range (50 m, fade over the last 15 %); "how are you picking the height" (a fixed
+  2.4 m) -> "yes" to the game's own place. keen::ecs::UiOffsets {healthBarOffset: Offset {localOffset float3,
+  worldOffset float3, orientationOffset}, interactionPromptOffset} is on every monster in the player's world.
+  0.15.600 (local, Lua only, game): monster_bars bar_height = healthBarOffset.localOffset.y x ScaleComponent.uniformScale
+  + worldOffset.y (sideways parts left out; world:get, else world:template; no UiOffsets: 2.4 m); per kind logged once
+  (12 at most): "monster bars: <kind>: the game's health bar place: local y, world y, scale -> m". Test +2 checks.
+  flamekit/mod.json 0.15.600 (native mod.json stays 0.15.599, DLL unchanged). Copied into the owner's game; needs a game
+  restart.
