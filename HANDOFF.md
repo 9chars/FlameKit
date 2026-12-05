@@ -6182,3 +6182,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   update from map_opacity (changed when it moves). run.lua settings; host + joined pass. Build OK + 3 TESTS OK
   (helper 20:43, DLL 2ff5d484) in the owner's game (608 renamed .e12e_before_611_2043; the 604 one to _to_delete);
   both mod.json 0.15.611; Lua in work folder, game, server. Needs server + game restart (610 fixes + 611).
+- 20:50 owner "yes": helper "server" 20:50:15 (world saved) -> both 0.15.611 at 20:51. Server: hound taunt live (20:53:40
+  "taunt Skull Smasher: in 1 monster(s)' threat tables (Aggressive)"); threat.lua's targetId pcall logged once
+  (harmless). 20:54 owner "seems good" (companion names over green bars, minimap 50 %).
+  STILL OPEN: stuck-monster pathfinding (no own path_find), bag-only blocks in the build menu (parked), the missing
+  "bite at/lunge at" log line (08_heal_attack), releases (582-611 local only; G-Portal on 575).
