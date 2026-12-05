@@ -6142,3 +6142,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   monster_bars_test +2 (name via the host path; not sent over the net to the host) pass; run.lua host + joined pass.
   Work folder, game, server (monster_bars 4d1e8ad7, core/companions bb77a253, mod.json a897bbcf). Needs server + game
   restart.
+- 20:28 owner "1. I've seen it fighting. #2 I think thats working already". CORRECTION: the hound DOES attack: server log
+  20:20:43 "jumps into his lunge" then "42734 is dead" (loot drop: body 42734 died). My "never attacks" came from 0
+  "bite at"/"lunge at" log lines: that log line in 08_heal_attack (string.format with face_info) is not reaching the
+  log (look at why later; the attack itself is asked). The 20:01-20:03 "can't deliver" loop was the rooted plants
+  (now skipped, 0.15.608). Loot in bodies: owner says working; off the open list.
