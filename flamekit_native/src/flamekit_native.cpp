@@ -7096,10 +7096,20 @@ struct WorldMarkLayer : Layer {
         swprintf(m, 24, L"%.0f m", dist);
         return glyphs(c, x, y, m, px, now, 220, 224, 232, alpha * 0.9f);
     }
-    // a filled box from two triangles
+    // a filled box, each pixel once (its part of the pixel as coverage at the edges): (0.15.599) two triangles met along
+    // the diagonal, where their soft edges laid a fainter line through a see-through bar
     static void box(Canvas& c, float x0, float y0, float x1, float y1, float r, float g, float b, float a) {
-        c.triangle(x0, y0, x1, y0, x1, y1, r, g, b, a);
-        c.triangle(x0, y0, x1, y1, x0, y1, r, g, b, a);
+        if (x1 <= x0 || y1 <= y0) return;
+        const int ix0 = static_cast<int>(std::floor(x0)), ix1 = static_cast<int>(std::ceil(x1));
+        const int iy0 = static_cast<int>(std::floor(y0)), iy1 = static_cast<int>(std::ceil(y1));
+        for (int y = iy0; y < iy1; ++y) {
+            const float cy = std::min(static_cast<float>(y + 1), y1) - std::max(static_cast<float>(y), y0);
+            if (cy <= 0) continue;
+            for (int x = ix0; x < ix1; ++x) {
+                const float cx = std::min(static_cast<float>(x + 1), x1) - std::max(static_cast<float>(x), x0);
+                if (cx > 0) c.blend(x, y, r, g, b, a * cx * cy);
+            }
+        }
     }
     int metres_h = 0;
 
@@ -7238,10 +7248,18 @@ struct WorldMarkLayer : Layer {
                 const float share = it.v->health_max ? std::clamp(static_cast<float>(it.v->health) / it.v->health_max, 0.0f, 1.0f) : 0.0f;
                 // (0.15.597, owner 18:12 "make the HP bar translucent a bit so it blends in with the game more") the bar's
                 // parts see-through (the frame 55 %, the empty part 40 %, the health 45 %); its letters stay solid
-                box(canvas, x0 - 1.5f, y0 - 1.5f, x1 + 1.5f, y1 + 1.5f, 8, 8, 10, 0.55f * it.alpha);
-                box(canvas, x0, y0, x1, y1, 46, 18, 18, 0.40f * it.alpha);
+                // (0.15.599, owner 18:26 "the red fill of the HP bar doesn't look translucent") the parts were drawn over each
+                // other (the frame's box under the whole bar, the empty part under the health too: 85 % in all where the
+                // health is). Now each pixel gets one of them: the frame only round the edge, the empty part only right of the
+                // health, so the health is really 45 %.
+                const float fw = 1.5f;
+                box(canvas, x0 - fw, y0 - fw, x1 + fw, y0, 8, 8, 10, 0.55f * it.alpha);  // top
+                box(canvas, x0 - fw, y1, x1 + fw, y1 + fw, 8, 8, 10, 0.55f * it.alpha);  // bottom
+                box(canvas, x0 - fw, y0, x0, y1, 8, 8, 10, 0.55f * it.alpha);            // left
+                box(canvas, x1, y0, x1 + fw, y1, 8, 8, 10, 0.55f * it.alpha);            // right
+                const float xf = x0 + (x1 - x0) * share;
+                if (share < 1.0f) box(canvas, xf, y0, x1, y1, 46, 18, 18, 0.40f * it.alpha);
                 if (share > 0.0f) {
-                    const float xf = x0 + (x1 - x0) * share;
                     // (0.15.598, owner 18:21 "red in the red bar needs to be more transparent") the health 45 % (was 70)
                     box(canvas, x0, y0, xf, y1, cr, cg, cb, ca * 0.45f);
                     box(canvas, x0, y0, xf, y0 + (y1 - y0) * 0.35f, std::min(255.0f, cr + 45), std::min(255.0f, cg + 35), std::min(255.0f, cb + 35), ca * 0.20f);

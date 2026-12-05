@@ -5970,3 +5970,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 18:18 game 597 (owner "restart"). 18:21 owner "red in the red bar needs to be more transparent I think" -> 0.15.598
   (local, game only): the health fill 45 % (was 70), its lighter top 20 %. Build OK (DLL 9a4e30a9), copied into the
   owner's game (loaded 597 renamed). Needs a game restart.
+- 18:24 game 598. 18:26 owner "the red fill of the HP bar doesn't look translucent": the parts were stacked (the frame's
+  box under the whole bar 55 %, the empty part under the health 40 %, the health 45 % -> ~85 % where the health is).
+  0.15.599 (local, game only): the frame only round the edge (four strips), the empty part only right of the health;
+  box() fills each pixel once (edge coverage) instead of two triangles (their soft diagonal laid a fainter line). Build
+  OK (DLL 6f93dbd7), copied into the owner's game (loaded 598 renamed). Needs a game restart.

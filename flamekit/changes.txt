@@ -1,3 +1,6 @@
+0.15.599 Dec 4, 2026
+- Monster nameplates: the red of the health bar is really see-through now (the bar's parts were drawn over each other, which made it nearly solid).
+
 0.15.598 Dec 4, 2026
 - Monster nameplates: the red of the health bar is more see-through.
 
