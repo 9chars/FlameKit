@@ -5031,7 +5031,7 @@ owner 23:51 "it looks correct":
 
 ## ADDING A NEW FLAMEKIT MATERIAL (a block with its own textures) - checklist (owner 23:29: document it)
 1. Textures: tools/content/fk_textures/<name>.py writes <name>_{albedo,normal,roughness,height,ao[,emissive]}.png
-   (2048 px, tileable). encode.py NEW: add (wished number, template, '<name>'): wished number = the next free one
+   (2048 px, tileable; 4096 works too: the Diamond Block, 2026-12-05). encode.py NEW: add (wished number, template, '<name>'): wished number = the next free one
    counting DOWN from 254 (now 254 Amethyst, 253 Amethyst Obsidian, 252 Ice, 251 Jade Marble, 250 Diamond Block: next
    249), never 255;
    template 134 (plain) or 175 (glowing, has emissive). check.py: add the name to its list. Run encode.py and
@@ -6686,3 +6686,19 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   47.2, normal 44.2 dB. fk_textures.bin 49009352 B (78f34170) = 4 parts. GI 0.580/0.645/0.722, icon redone,
   changes.txt "A natural outcrop of clear diamond crystals." Build OK 16:34 (77 warnings, 5 test sets pass), DLL
   e6a24382 in both (c3b7 to _to_delete as .c3b7_634_pile). Needs a restart.
+- 16:36 restart on the outcrop. 16:39 owner "anyway to make it higher resolution?": diamond.py at N = 4096 (SC = N/2048
+  scales every size); encode.py BC7 now in batches of 65536 blocks (all 1M blocks of a 4096 map wanted 8 GB; same
+  bytes); the stray "L=11" removed (levels come from the size). The texture records take any square power-of-two
+  size up to 8192 (custom_blocks.cpp build table: side, levels and mip ranges from the content's size), so no code
+  change. 16:45 owner (mid-change): "player did not like it... they want it to look more like gems... with depth and
+  dimension, not flat". diamond.py (eighth look, 4096 px): a natural pile of identical round brilliants (girdle radius
+  46*SC, 80% tilted <= 35 degrees, 20% <= 75; 700 random + bare-spot fill = 1660), the depth buffer also keeps the
+  PAVILION facet under each pixel (B1: the bottom of the same stone) and mixes its shade (5 levels 0.52-1.0, per stone
+  turned) with the top facet's: through the table 72%, the crown 45% (the kaleidoscope that makes a cut stone read as a
+  gem); pavilion lines faint icy blue, crown edges crisp white, stone outlines soft icy blue, fire only on 5% of small
+  crown facets (whole tables in colour looked like plastic); depth as the outcrop (full normals, height 0..1, ao from
+  depth and hollows, deeper stones cooler), albedo clipped >= 0.5. check.py 51.7 / 53.2 dB. fk_textures.bin 62168140 B
+  (02f00586) = 4 parts, blob ~140 MB (limits 128 / 256 MB). GI 0.645/0.710/0.791, icon redone, changes.txt "A pile of
+  brilliant-cut diamonds, in high resolution." Build OK 16:57 (77 warnings, 5 test sets pass), DLL 35050aef in both
+  (e6a2 to _to_delete as .e6a2_634_outcrop). Needs a restart; FIRST 4096 texture in game: check its "registered with
+  the renderer" line says 4096x4096.

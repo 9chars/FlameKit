@@ -1,5 +1,5 @@
 0.15.634 Dec 5, 2026
-- New block: Diamond Block (1 Diamond + 3 Stone). A natural outcrop of clear diamond crystals.
+- New block: Diamond Block (1 Diamond + 3 Stone). A pile of brilliant-cut diamonds, in high resolution.
 
 0.15.633 Dec 5, 2026
 - Minimap: the position box sits a little farther right of the pointer, so the pointer no longer covers it.

@@ -44,7 +44,9 @@ def chain(img, levels, kind):
         B=blk(pad4(l))
         if kind=='bc7':
             B4=np.concatenate([B,np.full(B.shape[:2]+(1,),255,np.uint8)],2) if B.shape[2]==3 else B
-            e,_=b7.encode_blocks(B4.astype(np.float64)); data+=np.frombuffer(e,np.uint8).tobytes()
+            # (2026-12-05, 4096 px: all 1M blocks at once wanted 8 GB) in batches; the same bytes
+            for i in range(0,len(B4),65536):
+                e,_=b7.encode_blocks(B4[i:i+65536].astype(np.float64)); data+=np.frombuffer(e,np.uint8).tobytes()
         elif kind=='bc5':
             data+=np.concatenate([bc4(B[:,:,0]),bc4(B[:,:,1])],1).tobytes()
         else:
@@ -72,7 +74,6 @@ def chain(img, levels, kind):
     data=b''
     for l in mips(img, levels): data+=bc1(blk(pad4(l))[:,:,:3]).tobytes()
     return data
-L=11
 import hashlib, os
 def load(prefix, name):
     im=Image.open(f'{prefix}_{name}.png')
