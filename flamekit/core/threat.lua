@@ -60,6 +60,38 @@ function M.alarm(world, monster, player, dist)
   return fresh and "added" or "kept"
 end
 
+-- (0.15.610, owner 2026-12-04 20:12 "put the monster companion into the enemies threat table so they monster attacks
+-- the companion first before the player") puts `guard` (a companion's body) into monster `monster`'s threat table as
+-- Alarmed, its aggro M.TAUNT_OVER above the highest other slot's (the player's among them), so the game's picker takes
+-- him first; called every second while it lasts (the game raises a player's aggro with his hits; this follows it).
+-- Uses his own slot or a free one (the game's own candidates are never pushed out). Returns "added", "kept", "full"
+-- or "none" (no threat table), and the aggro written.
+M.TAUNT_OVER = 50
+function M.taunt(world, monster, guard)
+  local ag = world:get("DynamicAggro", monster)
+  if not ag then return "none" end
+  local slot, top = nil, 0
+  for i = 1, 6 do
+    local t = ag.targets[i]
+    if (tonumber(tostring(t.state)) or 0) ~= 0 then
+      if eid(t.entityId) == guard then slot = t else top = math.max(top, tonumber(t.aggro) or 0) end
+    end
+  end
+  local fresh
+  if not slot then
+    for i = 1, 6 do
+      if (tonumber(tostring(ag.targets[i].state)) or 0) == 0 then slot, fresh = ag.targets[i], true break end
+    end
+  end
+  if not slot then return "full" end
+  set_id(slot, "entityId", guard)
+  pcall(set_id, slot, "targetId", guard)  -- (1313305: no targetId)
+  if tonumber(tostring(slot.state)) ~= M.ALARMED then slot.state = M.ALARMED end
+  local want = top + M.TAUNT_OVER
+  if (tonumber(slot.aggro) or 0) < want then slot.aggro = want end
+  return fresh and "added" or "kept", tonumber(slot.aggro)
+end
+
 -- The game's own event: monster `monster` is threatened by `player`. True when sent.
 function M.event(monster, player)
   return emf.emit("server", "AddThreatTargetEvent", { attackerId = monster, targetId = player, threatValue = M.THREAT }) ~= false

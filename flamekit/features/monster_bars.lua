@@ -47,6 +47,9 @@ local COMP_COLOUR = 0x32c850ff
 -- his green bar, as a monster's: the server sends each player's game the companions' bodies and names (channel
 -- flamekit/mbnames, "<entity>\t<name>" lines, from core/companions: when they change and every 10 s for late joiners)
 local NAMES_CHANNEL = "flamekit/mbnames"
+-- (0.15.610, owner 20:31 "the green HP label is a bit high on the dog and could be lowered closer to the monster
+-- companion") a companion's bar this much lower than the game's own bar place (the hound's: 1.8 m -> 1.3 m)
+local COMP_LOWER = 0.5
 local kit
 
 local C = { walk = nil, found = {}, near = {}, comp = {}, comp_names = {}, names_sent = nil, names_at = -100, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
@@ -128,7 +131,7 @@ local function walk_step(world, px, py, pz)
         if cur and max and cur > 0 and max > 0 then
           w.found[id] = ""
           w.comp[id] = true
-          w.heights[id] = C.heights[id] or bar_height(world, id, "")
+          w.heights[id] = C.heights[id] or math.max(0.5, bar_height(world, id, "") - COMP_LOWER)
         end
       end
     elseif enemy then

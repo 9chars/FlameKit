@@ -120,7 +120,8 @@ function monster_scan_step(world)
   local players = {}
   for cid, h in pairs(drives) do
     local fm = fight_mode(cid)
-    if fm == "Aggressive" or (fm == "Defensive" and h.atk and h.atk.wide) then
+    -- (0.15.610) a Defensive hound's taunt looks at the monsters near too (those going for his player)
+    if fm == "Aggressive" or (fm == "Defensive" and ((h.atk and h.atk.wide) or not h.shim)) then
       local x, y, z = world:position(h.player)
       if x then players[h.player] = { x, y, z } end
     end
@@ -171,7 +172,54 @@ end
 -- once a second: old threats go (dead, gone, or more than FIGHT_RANGE from the player), and his health slots are logged
 -- once per body and again the first time he is hurt ([1] his health, [3] his maximum). (The step 2 "would attack"
 -- lines are gone: drive_fight's "attacks / bite / lunge / stops fighting" lines replace them.)
+-- (0.15.610, owner 2026-12-04 20:12 "is there a way to put the monster companion into the enemies threat table so they
+-- monster attacks the companion first before the player?"; 20:30 "it should probably do it in both cases") the taunt:
+-- once a second a monster companion (not a pet: it takes no damage) that is not Passive and not down goes on top of
+-- the threat table (core/threat.lua M.taunt) of every monster within FIGHT_RANGE of his player that is fighting: in
+-- Aggressive mode every monster near (he goes for them anyway), in Defensive mode those that hit him or the player
+-- and those whose target is the player. Never a rooted one (they stay where they are). Logged when his count changes.
+threat_core = threat_core or require("core.threat")
+function taunt_step(world)
+  for cid, h in pairs(drives) do
+    local mode = fight_mode(cid)
+    local px, py, pz = world:position(h.player)
+    local on = {}
+    if not h.shim and (mode == "Aggressive" or mode == "Defensive") and px and not is_down(world, cid) then
+      local function consider(m)
+        if on[m] ~= nil then return end
+        on[m] = false
+        local mx, my, mz = world:position(m)
+        if not (mx and monster_alive(world, m)) or rooted(world, m) then return end
+        if (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then return end
+        on[m] = true
+      end
+      for m in pairs(threats[cid] or {}) do consider(m) end
+      for _, m in ipairs(near_monsters[h.player] or {}) do
+        if mode == "Aggressive" then consider(m)
+        else
+          local okt, _, tg = pcall(threat_core.ai, world, m)
+          if okt and tg == h.player then consider(m) end
+        end
+      end
+    end
+    local n, full = 0, 0
+    for m, yes in pairs(on) do
+      if yes then
+        local ok, what = pcall(threat_core.taunt, world, m, cid)
+        if ok and (what == "added" or what == "kept") then n = n + 1 elseif ok and what == "full" then full = full + 1 end
+      end
+    end
+    if n ~= (h.taunt_n or 0) then
+      log(string.format("taunt %s: on top of %d monster(s)' threat tables (%s)%s", tostring(name_of[cid] or cid), n, mode,
+        full > 0 and string.format("; %d with no free slot", full) or ""))
+      h.taunt_n = n
+    end
+  end
+end
+
 function fight_watch(world)
+  local okt, et = pcall(taunt_step, world)  -- (0.15.610)
+  if not okt and not taunt_err then taunt_err = true log("taunt failed (said once): " .. tostring(et)) end
   for cid, h in pairs(drives) do
     local px, py, pz = world:position(h.player)
     local th = threats[cid]

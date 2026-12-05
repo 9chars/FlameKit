@@ -6147,3 +6147,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   "bite at"/"lunge at" log lines: that log line in 08_heal_attack (string.format with face_info) is not reaching the
   log (look at why later; the attack itself is asked). The 20:01-20:03 "can't deliver" loop was the rooted plants
   (now skipped, 0.15.608). Loot in bodies: owner says working; off the open list.
+- 20:30 owner "it should probably do it in both cases" (read: Defensive AND Aggressive, as proposed) -> 0.15.610 (Lua):
+  core/threat.lua M.taunt(world, monster, guard): his own slot or a free one (never pushes the game's out), Alarmed,
+  aggro = highest other slot + TAUNT_OVER 50 (only raised); 07_fight taunt_step (from fight_watch, once a second): a
+  hound (not h.shim = not a pet), mode Aggressive or Defensive, not is_down: Aggressive -> every monster within
+  FIGHT_RANGE of the player (near_monsters) + his threats; Defensive -> his threats (hit him / the player) + near
+  monsters whose SelectedTargets target is the player (threat.ai); never rooted; logged "taunt <name>: on top of N
+  monster(s)' threat tables" when N changes. monster_scan_step now also runs for any Defensive hound. NEW
+  notes/tests/threat_taunt_test.lua (7) pass; run.lua host + joined pass. UNTESTED in game: whether the game's picker
+  follows the companion's slot (the PvP test of 0.15.69 says a slot alone switched the target).
+- 20:31 owner "the green HP label is a bit high on the dog and could be lowered" -> 0.15.610: monster_bars COMP_LOWER
+  0.5 m under the game's bar place for companions (hound 1.8 -> 1.3 m). Test +1. Work folder, game, server
+  (threat 7efd1d44, 07_fight 586bd0dc, monster_bars 79b2d189, mod.json c37c89b7). Needs server + game restart
+  (loads 609 + 610).

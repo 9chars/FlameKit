@@ -107,6 +107,7 @@ W.entities = function() return { 1, 10, 11, 12, 13, 14, 15, 16 } end
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb15 and marks.mb15.colour == 0x32c850ff and marks.mb15.health == 2000 and marks.mb15.health_max == 3680 and marks.mb15.text == nil,
   "(0.15.608) a hound companion: green, 2000 / 3680, no name")
+check(math.abs(marks.mb15.height - 1.9) < 1e-6, "(0.15.610) his bar 0.5 m under the game's place (2.4 -> 1.9): " .. tostring(marks.mb15.height))
 -- (0.15.609) the server's names: the server half (F.tick, as the host) hands them to the game half directly
 package.loaded["core.companions"] = { places = function() return { { id = 15, name = "Skull Smasher" }, { name = "no body" } } end }
 package.loaded["core.players"] = { ids = function() return { 1 } end }

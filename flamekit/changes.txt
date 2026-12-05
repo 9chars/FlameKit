@@ -1,3 +1,7 @@
+0.15.610 Dec 4, 2026
+- Companions: a skeleton hound in Defensive or Aggressive mode taunts: the monsters fighting near you go for him before you (in Aggressive mode every monster near you; in Defensive mode those that hit you or him or are after you). Pets do not (they take no damage); rooted plants are left alone.
+- Monster HP Bars: a companion's green bar sits lower, closer to it.
+
 0.15.609 Dec 4, 2026
 - Monster HP Bars: a companion's name shows over its green bar.
 
