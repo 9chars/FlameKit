@@ -302,6 +302,9 @@ emf = {
   window_close = function(id) local w = window; window = nil; if w then w.fn(nil, { kind = "closed", reason = "mod" }) end; return w ~= nil end,
 }
 
+-- (0.15.621) saved Fast Dive crater settings from before: Off (0) keeps the boom off, the rest goes (experimental.lua load_saved)
+do local e = io.open(TMP .. "\\experimental.json", "w")
+  e:write('{"0x00000000000000bb":{"sbj_diveland":0,"sbj_divebase":1},"0x00000000000000cc":{"sbj_diveland":6,"fall":true}}'); e:close() end
 do local m = io.open(TMP .. "\\mod.json", "w"); m:write('{"version":"9.9.9","authors":["Tester"],"settings":['
   .. '{"key":"pointer_key","type":"select","default":"right_alt","label":"Pointer key","group":"FlameKit","options":[{"value":"right_alt","label":"Right Alt"},{"value":"right_ctrl","label":"Right Ctrl"}]},'
   .. '{"key":"auto_loot","type":"select","default":"game","label":"Where a monster\'s loot goes","group":"Auto Loot","options":[{"value":"bag","label":"Auto loot to main bag"},{"value":"companion","label":"Auto loot to companion bag"},{"value":"ground","label":"Let loot drop to ground"},{"value":"game","label":"Follow original loot drop behavior"}]},'
@@ -743,6 +746,11 @@ check(sw.selected == true and rule_count() == 1 and r.kinds == "shroud" and r.to
   "switched on: one rule cancels shroud damage for this player only")
 local ef = io.open(TMP .. "\\experimental.json"); local etext = ef:read("a"); ef:close()
 check(etext:find('"shroud":true', 1, true) ~= nil, "experimental.json keeps it")
+if not JOINED then
+  check(not etext:find("sbj_diveland", 1, true) and not etext:find("sbj_divebase", 1, true), "(0.15.621) the old crater settings are gone from experimental.json")
+  check(etext:find('"0x00000000000000bb":{[^}]*"sbj_diveboom":0') ~= nil, "a saved landing of Off keeps the boom off")
+  check(etext:find('"0x00000000000000cc":{[^}]*"fall":true') ~= nil and not etext:find('"0x00000000000000cc":{[^}]*sbj_diveboom'), "a saved crater: the boom on (the default), the rest kept")
+end
 check(#casts == 1 and casts[1] == "a player turned ON no shroud damage.", "everyone is told in the chat when a player switches an option on: " .. tostring(casts[1]))
 step(JOINED and SYNC + 5 or 5)
 do  -- (0.15.139, owner) also in everyone's Notices window, orange, about 10 seconds

@@ -36,7 +36,16 @@ local GROUPS = {
     { "hh", "Hollow Halls" }, { "va", "Vaults" }, { "to", "Tombs" } } },
   { "PLACES", "#e6dcc0", {
     { "vi", "Villages" }, { "fa", "Farms" }, { "ca", "Caves" }, { "mi", "Mines" },
-    { "cp", "Camps" }, { "ec", "Enemy Camps" }, { "ba", "Balefires" } } },
+    { "cp", "Camps" }, { "ec", "Enemy Camps" }, { "ba", "Balefires" },
+    -- (0.15.617, owner 2026-12-05 08:49) marker types new with game build 1313305: notes (the game's investigation
+    -- icon: "Vorgoth Notes") and landmarks (the game shows only their name: "Oasis", "Twin Peaks")
+    { "nt", "Notes" }, { "lm", "Landmark names" } } },
+  -- (0.15.612, owner 2026-12-04 20:56 "Is there a way to add enemies to the mini map?") the monsters near you: red dots
+  { "CREATURES", "#ff6a5a", {
+    { "en", "Enemies" } } },
+  -- (0.15.618, owner 2026-12-05 09:01) Chest Finder: the gold and blue chests you have been near (features/chests.lua)
+  { "CHESTS", "#e0b040", {
+    { "cg", "Gold chests" }, { "cb", "Blue chests" } } },
   { "YOURS", "#9fd2ff", {
     { "qu", "Quests" }, { "gr", "Graves" }, { "wa", "Water sources" } } },
   { "YOUR CUSTOM MARKERS", "#9fe6a0", {
@@ -180,6 +189,9 @@ function F.panel(world)
   rows[#rows + 1] = { text = string.format("Zoom level %d of %d", ZOOM_STEPS - zoom, ZOOM_STEPS), same_line = true }
   rows[#rows + 1] = { separator = true }
   rows[#rows + 1] = { heading = "Display" }  -- (0.15.195, owner) was "What it shows"
+  -- (0.15.611, owner 2026-12-04 20:41 "make the mini map 50% transparent and add an option for this in the mini map
+  -- settings tab") how solid the minimap is (map_opacity, 10-100 %, 50 by default)
+  for _, r in ipairs(require("features.settings").rows({ "map_opacity" })) do rows[#rows + 1] = r end
   for _, s in ipairs(SWITCHES) do
     local is_on = on(s[1])
     rows[#rows + 1] = { button = "sw:" .. s[1], text = (is_on and "On    " or "Off   ") .. s[2], selected = is_on, tooltip = s[4] }

@@ -1,4 +1,4 @@
--- features/chests.lua (0.15.618, owner 2026-12-05 08:59 "what are the odds that you could extract all the chest locations
+-- features/chests.lua (0.15.618-0.15.626, owner 2026-12-05 08:59 "what are the odds that you could extract all the chest locations
 -- in the game and put them on the mini as another mini map marker type with filter?"; 09:01 "start with the chests you've
 -- been near first feature.. is it possible to add these to the 3d over lay as well so you can actually see where on the
 -- game to run to with a little treasure chest icon maybe?"; 09:07 "I really only care about the gold and blue chests")
@@ -31,6 +31,16 @@ local SEEN = 60          -- metres: a chest this near a player goes into his lis
 local RESEND_S = 20      -- a player's list again this often (a game that joined later gets it)
 local PART_BYTES = 14000 -- the channel's messages stay under EMF's 16384
 local MAX_MARKS = 40     -- the 3D overlay: the nearest this many unopened chests
+-- (0.15.626, owner 2026-12-05 12:26 "I destroyed a treasure chest before I could open it with the pick axe, so the
+-- chest is gone, but the chest marker still shows") an unopened chest that is gone comes off the list: a player within
+-- GONE_R m of its place and no gold or blue chest there (within SAME_R m) in GONE_WALKS walks in a row. Two walks (6 s
+-- at least) and only that close, so that a chest the game puts into the world only as players come near (its
+-- spawner, 0.15.619) is not taken first; one the game puts back there later goes into the list again as any chest
+-- does. An opened chest is never taken: its faint mark costs nothing, and the list keeps it opened across a server
+-- restart (0.15.620), which a new entry would not.
+local GONE_R = 15
+local SAME_R = 2
+local GONE_WALKS = 2
 local CHANNEL = "chests"
 
 -- the chests' kinds by their template's animation graph (game build 1313305, the game's data)
@@ -68,6 +78,7 @@ local S = {
   dirty = false, saved_at = 0,
   sent = {}, sent_at = {}, seq = 0,         -- account -> the text last sent, when
   unknown_said = {}, unknown_n = 0, spawner_n = 0,
+  missing = {},                             -- account -> { key -> walks in a row its chest was not there } (not kept)
 }
 
 local function load_known()
@@ -152,7 +163,35 @@ local function walk_step(world, now)
   return true
 end
 
--- Each player's list: the live chests near him go in; every live chest's opened state is brought up to date.
+-- Whether a gold or blue chest of the last walk stands at the place of `c`.
+local function still_there(c)
+  for _, l in pairs(S.live) do
+    if (l.x - c.x) ^ 2 + (l.z - c.z) ^ 2 <= SAME_R * SAME_R and math.abs(l.y - c.y) <= 3 then return true end
+  end
+  return false
+end
+
+-- (0.15.626) The unopened chests of `list` near the player (within GONE_R) that the last GONE_WALKS walks did not find:
+-- taken off.
+local function drop_gone(acc, list, px, pz)
+  local miss = S.missing[acc] or {}
+  S.missing[acc] = miss
+  for key, c in pairs(list) do
+    if not c.o and (c.x - px) ^ 2 + (c.z - pz) ^ 2 <= GONE_R * GONE_R and not still_there(c) then
+      miss[key] = (miss[key] or 0) + 1
+      if miss[key] >= GONE_WALKS then
+        list[key], miss[key], S.dirty = nil, nil, true
+        emf.log(string.format("chests: the %s chest at %.0f %.0f %.0f is gone (destroyed?): off player %s's list",
+          c.k == "b" and "blue" or "gold", c.x, c.y, c.z, acc))
+      end
+    else
+      miss[key] = nil
+    end
+  end
+end
+
+-- Each player's list: the live chests near him go in; every live chest's opened state is brought up to date; a chest
+-- near him that is gone comes off.
 local function update_lists(world)
   load_known()
   local okp, ids = pcall(require("core.players").ids, world)
@@ -175,6 +214,7 @@ local function update_lists(world)
           S.dirty = true
         end
       end
+      drop_gone(acc, list, px, pz)
     end
   end
 end

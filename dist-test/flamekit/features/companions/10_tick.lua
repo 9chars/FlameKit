@@ -64,7 +64,7 @@ function F.tick(world)
       if x and r then
         local p = player_of(world, r.owner)
         local okn, cname = pcall(function() return p and require("core.players").name(world, p) end)  -- the dot's colour comes from the same name the far list uses
-        places[#places + 1] = { x = x, z = z, owner = (okn and cname) or "", name = name }  -- the dot shows the companion's name
+        places[#places + 1] = { x = x, z = z, owner = (okn and cname) or "", name = name, id = id }  -- the dot shows the companion's name (id: 0.15.609, the green bars' names)
       end
     end
     companions_core.set_places(places)
@@ -72,8 +72,7 @@ function F.tick(world)
   if t % 15 == 0 then
     for name, id in pairs(ent_of) do
       if not dead_told[id] then
-        local okh, hp = pcall(function() return world:get("Health", id).dataStorage[1] end)
-        if okh and hp and hp <= 0 then
+        if is_down(world, id) then  -- (0.15.607: health 0 after it was above 0; not a pet, not a fresh body)
           dead_told[id] = true
           local r = find(name)
           local p = r and player_of(world, r.owner)

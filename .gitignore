@@ -28,3 +28,7 @@ g-portal backup data/
 ftp.txt
 ftp_password.dat
 server_logs/
+
+# Python caches of the tools
+__pycache__/
+*.pyc

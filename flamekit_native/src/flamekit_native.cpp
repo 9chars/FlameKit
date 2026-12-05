@@ -39,6 +39,7 @@
 #include "game_layout.hpp"
 #include "fk_switch.hpp"
 #include "item_icons.hpp"
+#include "quest_list.hpp"
 // custom_blocks.cpp: a FlameKit item's own picture (BC7 256 x 256) and its source item (the junk list's tiles)
 bool fk_blocks_item_picture(unsigned int item_id, const unsigned char** bc7_256, unsigned int* source_item);
 #include "web_update.hpp"
@@ -515,19 +516,18 @@ void read_clock(emf::World w, float& hours, bool& is_day, float& minutes_left) {
 // game (build 1287369, 2026-11-11). Every read goes through ReadProcessMemory, which fails instead of crashing when
 // the memory is not there, and every value is checked; when a check fails the minimap simply shows none of them.
 //
-// These places were found on game build 1287369 only (kLayoutsBuild). On any other build (a game update) every raw read
-// is off (g_layouts_ok, set at the start from EMF's game_build), so nothing is read from places that may have moved:
-// the minimap then shows no own markers, names or quest marks, and the item details are not written, until a
-// FlameKit version that knows the new build. EMF's own component reads (World::get) check sizes themselves.
-constexpr uint32_t kLayoutsBuild = 1287369;
-std::atomic<bool> g_layouts_ok{false};
-bool peek(uint64_t at, void* into, size_t bytes) {
-    if (!g_layouts_ok.load()) return false;
+// (0.15.622) Until 0.15.621 these reads waited for game build 1287369 (kLayoutsBuild, g_layouts_ok, peek), so a game
+// update turned them all off. Now each read proves what it reads (the names, the custom markers, the quest list), so a
+// layout a game update moved gives nothing rather than something wrong, and is looked for where it can be.
+
+// (0.15.613-0.15.614 the memory probe that found the custom markers' new layout, marker_probe_scan, is in git.)
+
+// Reads `bytes` at `at` of the game's memory: false (nothing read) where that memory is not there, never a crash. What
+// is read with it must prove itself (0.15.627: the one copy for the names, the custom markers and the quest tables).
+bool raw_read(uint64_t at, void* into, size_t bytes) {
     SIZE_T got = 0;
     return at > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at), into, bytes, &got) && got == bytes;
 }
-
-// (0.15.613-0.15.614 the memory probe that found the custom markers' new layout, marker_probe_scan, is in git.)
 
 // The names players gave to flame altars, chests and so on: "CustomPlayerStringsSystem" has a pool of entries of
 // 0x140 bytes (key at +0x10, a pointer to the text at +0x18 that points at the entry's own +0x38, length at +0x20);
@@ -536,23 +536,19 @@ bool peek(uint64_t at, void* into, size_t bytes) {
 void read_custom_names(emf::World w, std::unordered_map<uint64_t, std::string>& names) {
     const uint64_t sys = reinterpret_cast<uint64_t>(w.singleton("CustomPlayerStringsSystem"));
     if (!sys) return;
-    // these reads do not wait for g_layouts_ok (off on every build but 1287369): every entry proves itself (its text
-    // pointer points at its own +0x38), so a moved layout gives no names rather than wrong ones
-    auto peek_checked = [](uint64_t at_, void* into, size_t bytes) {
-        SIZE_T got = 0;
-        return at_ > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at_), into, bytes, &got) && got == bytes;
-    };
+    // every entry proves itself (its text pointer points at its own +0x38), so a moved layout gives no names rather
+    // than wrong ones
     // (2026-12-02, owner: the flame altar names are gone from the minimap) a game update can move the pool's place in
     // the system: {u32 size; ...; pointer} is looked for in its first 0x800 bytes (an entry that points its text at
     // its own +0x38 proves it), +0x1e0 first. Said in the log when it is found somewhere else, or not at all.
     static int64_t at = -1;   // the size's offset found (the pointer 8 bytes after it); -2: looked, not found
     static int looks = 0;
     auto pool_at = [&](uint64_t off, uint32_t* cap, uint64_t* pool) {
-        if (!peek_checked(sys + off, cap, 4) || !peek_checked(sys + off + 8, pool, 8)) return false;
+        if (!raw_read(sys + off, cap, 4) || !raw_read(sys + off + 8, pool, 8)) return false;
         if (*cap == 0 || *cap > 8192 || *pool < sys || *pool > sys + 0x4000) return false;
         for (uint32_t i = 0; i < *cap && i < 64; ++i) {  // one real entry proves it
             uint64_t key = 0, text = 0;
-            if (!peek_checked(*pool + uint64_t(i) * 0x140 + 0x10, &key, 8) || !peek_checked(*pool + uint64_t(i) * 0x140 + 0x18, &text, 8)) return false;
+            if (!raw_read(*pool + uint64_t(i) * 0x140 + 0x10, &key, 8) || !raw_read(*pool + uint64_t(i) * 0x140 + 0x18, &text, 8)) return false;
             if (key && text == *pool + uint64_t(i) * 0x140 + 0x38) return true;
         }
         return false;
@@ -577,10 +573,10 @@ void read_custom_names(emf::World w, std::unordered_map<uint64_t, std::string>& 
         }
     }
     if (at < 0) return;
-    if (!peek_checked(sys + at, &capacity, 4) || !peek_checked(sys + at + 8, &pool, 8)) return;
+    if (!raw_read(sys + at, &capacity, 4) || !raw_read(sys + at + 8, &pool, 8)) return;
     if (capacity == 0 || capacity > 8192 || pool < sys || pool > sys + 0x4000) return;
     std::vector<uint8_t> all(static_cast<size_t>(capacity) * 0x140);
-    if (!peek_checked(pool, all.data(), all.size())) return;
+    if (!raw_read(pool, all.data(), all.size())) return;
     for (uint32_t i = 0; i < capacity; ++i) {
         const uint8_t* e = &all[static_cast<size_t>(i) * 0x140];
         uint64_t key, text, length;
@@ -592,33 +588,117 @@ void read_custom_names(emf::World w, std::unordered_map<uint64_t, std::string>& 
     }
 }
 
-// The markers a quest points at. On its map the game draws those with its quest mark ("!") in place of their own icon.
-// It keeps the list in its UI data (the client world's "G38UiPlayData"): 8 places of 0x50 bytes from +0x34ef8, each
-// with three numbers that name the quest's step and, at +0x10, the number of the marker it points at (FNV-1a of the
-// marker's id; 0: none). Found by looking at the game's memory (build 1287369); a game update can move it. Before it
-// is believed, the 8 that stands in front of the list is checked: when that is not there, no marker gets the mark.
+// The markers the game's map marks as quests ("!", in place of their own icon): the step each quest in progress is at
+// now, from the game's quest table (quest_list.hpp).
+// (0.15.622-0.15.625, owner 2026-12-05 11:04 "do Quest marks on the minimap next") on game build 1313305 the old
+// fixed read (+0x34ee0, build 1287369 only) found nothing; the 12-05 11:36 dump of the owner's game showed why: the
+// game keeps one record per quest (188), and the one at +0x34ee0 was only one of them. Now the tables are looked for
+// in G38UiPlayData (its first kQuestScan bytes), proven by a step that points at a marker the client really has, so
+// they are found once the markers have loaded (some 30 s after joining): looked for every kQuestLookMs until then.
+// Once found they are read again at every look at the markers (2 s), and looked for again when one is not right.
+constexpr uint64_t kQuestScan = 0x200000, kQuestChunk = 0x10000, kQuestLookMs = 15000;
+std::string offsets_text(const std::vector<uint64_t>& at) {
+    std::string out;
+    for (uint64_t o : at) {
+        char one[24];
+        std::snprintf(one, sizeof one, " +0x%llx", static_cast<unsigned long long>(o));
+        out += one;
+    }
+    return out;
+}
+// `bytes` from `at` in the object, chunk by chunk, as far as they can be read
+void read_object(uint64_t at, uint64_t bytes, std::vector<uint8_t>& out) {
+    out.clear();
+    for (uint64_t done = 0; done < bytes; done += kQuestChunk) {
+        const size_t had = out.size();
+        const size_t n = static_cast<size_t>(std::min<uint64_t>(kQuestChunk, bytes - done));
+        out.resize(had + n);
+        if (!raw_read(at + done, out.data() + had, n)) {
+            out.resize(had);
+            return;
+        }
+    }
+}
 std::vector<uint32_t> quest_marks(emf::World w) {
     std::vector<uint32_t> out;
     const uint64_t ui = reinterpret_cast<uint64_t>(w.singleton("G38UiPlayData"));
     if (!ui) return out;
-    constexpr uint64_t kHead = 0x34ee0, kFirst = 0x34ef8, kEach = 0x50;
-    uint64_t places = 0;
-    static bool said = false;
-    if (!peek(ui + kHead, &places, 8) || places != 8) {
-        if (!said) {
-            said = true;
-            FK_LOG(fklog::kWarn, "quest marks: the game's list is not where it was (found %llu, wanted 8): markers keep their own icons",
-                    static_cast<unsigned long long>(places));
+    static uint64_t found_ui = 0;
+    static std::vector<quest_list::Found> tables;  // the game's tables of journal records (empty: not found)
+    static uint64_t next_look = 0;
+    static int looks = 0, number_logs = 0;
+    static size_t said_numbers = 0;
+    static bool said_looking = false;
+    if (ui != found_ui) tables.clear();  // another client world (another server): found again
+    std::vector<uint8_t> all;
+    if (!tables.empty()) {
+        bool ok = true;
+        for (quest_list::Found& t : tables) {
+            // each table again from kPre before its first head (marks reads the records' first u32), with room for
+            // records added since (the run decides how many)
+            read_object(ui + t.first - quest_list::kPre, quest_list::kPre + (t.count + 64) * quest_list::kStride, all);
+            const size_t n = all.size() > quest_list::kPre ? quest_list::run_length(all.data(), all.size(), quest_list::kPre) : 0;
+            if (n < quest_list::kMinRun) {
+                EMF_LOG(kMod, "quest marks: the game's table at G38UiPlayData +0x%llx is gone: looked for again",
+                        static_cast<unsigned long long>(t.first));
+                ok = false;
+                break;
+            }
+            if (n != t.count) {
+                EMF_LOG(kMod, "quest marks: the game's table at +0x%llx has %zu records now (was %zu)",
+                        static_cast<unsigned long long>(t.first), n, t.count);
+                t.count = n;
+            }
+            quest_list::marks(all.data() + quest_list::kPre, t.count, out);
         }
+        if (ok) return out;
+        out.clear();
+        tables.clear();
+        next_look = 0;
+    }
+    const uint64_t now = GetTickCount64();
+    if (now < next_look) return out;
+    next_look = now + kQuestLookMs;
+    ++looks;
+    std::unordered_set<uint32_t> known;  // the numbers of the game's markers (the client world's MapMarker entities)
+    const uint32_t empty = quest_list::empty_number();
+    w.for_each_entity([&](uint32_t id) {
+        if (const auto* m = w.get<gen::MapMarker>(id)) {
+            const uint32_t h = quest_list::marker_number(reinterpret_cast<const uint8_t*>(&m->markerId.bytes), sizeof m->markerId.bytes);
+            if (h != empty) known.insert(h);
+        }
+    });
+    if (known.empty()) return out;  // the markers have not loaded yet
+    read_object(ui, kQuestScan, all);
+    tables = quest_list::find(all.data(), all.size(), known);
+    if (!tables.empty()) {
+        found_ui = ui;
+        std::string where;
+        for (const quest_list::Found& t : tables) {
+            quest_list::marks(all.data() + t.first, t.count, out);
+            char one[48];
+            std::snprintf(one, sizeof one, " +0x%llx (%zu)", static_cast<unsigned long long>(t.first), t.count);
+            where += one;
+        }
+        EMF_LOG(kMod, "quest marks: the game's tables found in G38UiPlayData at%s: %zu marked now (look %d, %zu markers known)",
+                where.c_str(), out.size(), looks, known.size());
         return out;
     }
-    uint8_t all[8 * kEach];
-    if (!peek(ui + kFirst, all, sizeof all)) return out;
-    for (int i = 0; i < 8; ++i) {
-        uint32_t step = 0, marker = 0;
-        std::memcpy(&step, all + i * kEach, 4);
-        std::memcpy(&marker, all + i * kEach + 0x10, 4);
-        if (step && marker) out.push_back(marker);
+    if (!said_looking) {
+        said_looking = true;
+        EMF_LOG(kMod, "quest marks: the game's quest table was not found yet (%llu KB of G38UiPlayData looked through, %zu "
+                      "markers known); looked for every %llu s", static_cast<unsigned long long>(all.size() / 1024), known.size(),
+                static_cast<unsigned long long>(kQuestLookMs / 1000));
+    }
+    // where the game's marker numbers stand in the object, to see how it looks on this build (logged when their count
+    // changes, 5 times at most)
+    std::vector<uint64_t> at;
+    const size_t numbers = quest_list::numbers_at(all.data(), all.size(), known, at);
+    if (numbers && numbers != said_numbers && number_logs < 5) {
+        said_numbers = numbers;
+        ++number_logs;
+        EMF_LOG(kMod, "quest marks: not found yet; %zu marker numbers in G38UiPlayData, at%s%s", numbers,
+                offsets_text(at).c_str(), numbers > at.size() ? " ..." : "");
     }
     return out;
 }
@@ -963,9 +1043,10 @@ void on_world_tick(emf::World w) {
                     break;
                 }
             if (kind < 0) {  // name labels, quest hints and other types this mod does not draw
-                // (0.15.612 probe, owner 20:56 "fix the missing labels on the mini map such as "Placeholder Watchtower
-                // 01"? Also bring back player custom markers?") each marker type this mod has no row for, once (60 at
-                // most): its number, type id, how many found states, its game name and any player-given name
+                // (0.15.612, owner 20:56 "fix the missing labels on the mini map such as "Placeholder Watchtower 01"?
+                // Also bring back player custom markers?") each marker type this mod has no row for, once (60 at most):
+                // its number, type id, found state, game name and any player-given name. Kept on purpose: after a game
+                // update it shows the new marker types (0.15.617 added six from it).
                 static std::unordered_set<uint32_t> said_types;
                 if (said_types.size() < 60 && said_types.insert(type).second) {
                     char gid[40];
@@ -988,7 +1069,7 @@ void on_world_tick(emf::World w) {
                     const auto* rt = w.get<gen::RenderTransform>(id);
                     const auto* ct = rt ? nullptr : w.get<gen::CurrentTransform>(id);
                     const auto* pp = rt ? &rt->transform.position : ct ? &ct->transform.position : nullptr;
-                    FK_LOG(fklog::kInfo, "minimap probe: marker type %u (%s) not drawn: entity %u, state %d, game name '%s', given name '%s', at %.0f %.0f",
+                    FK_LOG(fklog::kInfo, "minimap: marker type %u (%s) not drawn: entity %u, state %d, game name '%s', given name '%s', at %.0f %.0f",
                            type, gid, id, vis ? static_cast<int>(vis->visibility) : -1, game_name.c_str(), given.c_str(),
                            pp ? meters(pp->x) : -1.0, pp ? meters(pp->z) : -1.0);
                 }
@@ -996,15 +1077,19 @@ void on_world_tick(emf::World w) {
             }
             bool quest = false;  // a quest points at this marker: drawn as the game's quest mark, like on its map
             if (!quests.empty() && kQuestStyle >= 0 && !s.hidden[kQuestStyle]) {
-                uint32_t marker = 0x811c9dc5u;
-                for (uint8_t b : m->markerId.bytes) marker = (marker ^ b) * 0x01000193u;
+                const uint32_t marker = quest_list::marker_number(reinterpret_cast<const uint8_t*>(&m->markerId.bytes), sizeof m->markerId.bytes);
                 quest = std::find(quests.begin(), quests.end(), marker) != quests.end();
             }
             if (!quest && (s.hidden[kind] || (kind == kWaterStyle && !s.water))) return;
             const auto* vis = w.get<gen::MapMarkerVisibilityState>(id);
             const int state = vis ? static_cast<int>(vis->visibility) : -1;
             const uint8_t show = kStyles[kind].show;
-            if (!quest && !(show == 2 || (vis ? state >= 2 || s.undiscovered : show == 1))) return;  // not found yet (unless asked for)
+            // not found yet (unless asked for): no icon. A quest mark shows on a hinted marker too (state 1, the game's
+            // green circle), never on one the player knows nothing of (state 0): as on the game's map (0.15.625, owner's
+            // screenshots 11:50: green "!" at Carpentry Camp and two Ancient Obelisks, all state 1)
+            const bool seen = show == 2 || (vis ? state >= 2 || s.undiscovered : show == 1);
+            const bool hinted = show == 2 || (vis ? state >= 1 || s.undiscovered : show == 1);
+            if (quest ? !hinted : !seen) return;
             const auto* rt = w.get<gen::RenderTransform>(id);
             const auto* ct = rt ? nullptr : w.get<gen::CurrentTransform>(id);
             if (!rt && !ct) return;
@@ -1048,18 +1133,14 @@ void on_world_tick(emf::World w) {
         // node proves itself (a place in the world, a name that fits); the walk stops at the first that does not.
         if (s.markers && s.custom) {
             const uint64_t reg = reinterpret_cast<uint64_t>(w.singleton("MapMarkerRegistry"));
-            auto rpm = [](uint64_t at_, void* into, size_t n) {
-                SIZE_T got = 0;
-                return at_ > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at_), into, n, &got) && got == n;
-            };
             uint64_t node = 0;
             std::unordered_map<uint32_t, int> tally;
             int walked = 0;
             bool broke = false;
-            if (reg && rpm(reg + 0x40, &node, 8)) {
+            if (reg && raw_read(reg + 0x40, &node, 8)) {
                 for (; node && walked < 4096; ++walked) {
                     uint8_t e[0xc0];
-                    if (!rpm(node, e, sizeof e)) { broke = true; break; }
+                    if (!raw_read(node, e, sizeof e)) { broke = true; break; }
                     int64_t x, y, z;
                     uint32_t type;
                     uint64_t length, next;
@@ -9071,11 +9152,9 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
         FK_LOG(fklog::kError, "start: needs EMF API v13 or newer: FlameKit Native does not run");
         return false;
     }
-    {  // FlameKit's own memory reads only on the game build they were found on (peek)
+    {
         const auto build = emf::game_build();
-        g_layouts_ok = build && build->number == kLayoutsBuild;
-        FK_LOG(g_layouts_ok ? fklog::kInfo : fklog::kWarn, "start: game build %u%s: FlameKit's own memory reads are %s", build ? build->number : 0u,
-               build && build->known ? "" : " (not known to EMF)", g_layouts_ok ? "on" : "OFF (they were found on build 1287369)");
+        FK_LOG(fklog::kInfo, "start: game build %u%s", build ? build->number : 0u, build && build->known ? "" : " (not known to EMF)");
     }
     read_settings();
     emf::on_setting_changed(kKit, [](emf::World, const std::string&) { read_settings(); });

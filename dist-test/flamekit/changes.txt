@@ -1,3 +1,117 @@
+0.15.627 Dec 5, 2026
+- Development release of 0.15.588 to 0.15.626 (below), with a tidy-up inside FlameKit that changes nothing you see.
+
+0.15.626 Dec 5, 2026
+- Chest Finder: a chest that is gone before you opened it (destroyed with a pickaxe) comes off your minimap and the world's chest icons once you are near its place. Server only: no game update.
+
+0.15.625 Dec 5, 2026
+- Minimap: quest marks show again, where the game's map has them: the place each quest is at now and the hints of the item set your journal has active get the game's quest mark in place of their own icon (also on places only hinted so far; Minimap tab filter Quests). Needs a game update.
+
+0.15.621 Dec 5, 2026
+- Fast Dive: the landing is the game's boom only, no crater and no damage. The "Fast Dive landing" (crater sizes) and "Fast Dive inside bases" settings are replaced by one "Fast Dive landing boom" (On or Off); if you had the landing Off, the boom stays off.
+
+0.15.620 Dec 5, 2026
+- Chest Finder: an opened chest stays opened on your map after a server restart (the game forgets that it was emptied).
+- Chest Finder: smaller chest markers on the minimap.
+
+0.15.619 Dec 5, 2026
+- Chest Finder: no marker where a chest has not appeared yet (the game's hidden chest spawners are not chests).
+- Chest Finder: smaller chest circles on the minimap; a bigger chest icon in the world's circles.
+
+0.15.618 Dec 5, 2026
+- Chest Finder (Settings tab): every gold and blue chest you have been near is remembered and shown on your minimap (Minimap tab filters Gold chests, Blue chests; opened ones faint) and, until it is opened, as a chest icon with its distance in the world.
+
+0.15.617 Dec 5, 2026
+- Minimap: the places new with the game update show: notes (the game's notes icon, such as Vorgoth Notes) and landmark names (Oasis, Twin Peaks and others, written as the game's map writes them); two new filters in the Minimap tab.
+
+0.15.616 Dec 5, 2026
+- Minimap: your own custom map markers show again.
+
+0.15.613 Dec 4, 2026
+- Minimap: place names come from the game's own text lookup, the same names the game's map shows.
+
+0.15.612 Dec 4, 2026
+- Minimap: the monsters near you show as small red dots (Minimap tab, marker filter "Enemies").
+- Minimap: places carry the names the game's map shows (a Balefire Stronghold showed "Placeholder Watchtower 01").
+
+0.15.611 Dec 4, 2026
+- Minimap: half see-through by default; its Opacity is set in the Minimap tab (10 to 100 %).
+
+0.15.610 Dec 4, 2026
+- Companions: a skeleton hound in Defensive or Aggressive mode taunts: the monsters fighting near you go for him first (your own hits can still pull a monster back to you) (in Aggressive mode every monster near you; in Defensive mode those that hit you or him or are after you). Pets do not (they take no damage); rooted plants are left alone.
+- Monster HP Bars: a companion's green bar sits lower, closer to it.
+
+0.15.609 Dec 4, 2026
+- Monster HP Bars: a companion's name shows over its green bar.
+
+0.15.608 Dec 4, 2026
+- Monster HP Bars: pets and companions get a green bar with their level and health (Settings tab, "Pets and companions").
+- Monster HP Bars: the red diamonds show out to 75 m (was 50); Settings tab, "Red diamond distance" (20 to 150 m).
+- Companions: a skeleton hound leaves rooted monsters alone (the blue ground plants, the Spitter plants): they only hurt who comes near.
+
+0.15.607 Dec 4, 2026
+- Fast Dive: no more "Fast Dive in progress! Prepare for impact!" notice.
+- Fast Dive: the "Quickly double tap forward to initiate Fast Dive!" tip shows only until a player's first Fast Dive (remembered per player on the server).
+- Companions: no false "Companion has died!" when a pet (or a hound) is brought back beside you; it shows only for a companion whose health ran out.
+
+0.15.606 Dec 4, 2026
+- Companions (skeleton hounds and pets): their health is read the way this game version keeps it (a hound's fighting, self-heal and the "Companion has died!" notice go by it); no more companion errors in the server log.
+
+0.15.605 Dec 4, 2026
+- Monster nameplates: the name, level and health text is light gray and a little see-through (was bright white).
+
+0.15.604 Dec 4, 2026
+- Settings tab, Monster HP Bars: the name and the level-and-health bar each have their own switch (they replace "What monsters show"); with both off, only the red diamond.
+
+0.15.603 Dec 4, 2026
+- Monster nameplates: wolves have their name.
+- Monster nameplates: the name and health bar show within 15 m; from 15 to 50 m only the red diamond.
+
+0.15.602 Dec 4, 2026
+- Monster nameplates: the level and health text sits centred in the bar (it was a little low).
+- Settings tab: a Monster HP Bars section with its switch and "What monsters show": the full nameplate, or only a red diamond over each monster (no name, no bar).
+
+0.15.601 Dec 4, 2026
+- A raid monster with a nameplate over it no longer also shows the "Raid monster" marker; farther away (no nameplate) and off screen (the arrow at the screen's edge) the raid marker stays.
+- The nameplate's health bar is a little thinner (same width).
+- Settings tab, Features: "Monster HP Bars" switches FlameKit's monster nameplates on and off (on by default). To see only FlameKit's, switch the game's own Hostile Health Bars off in the game's Settings (Game tab).
+
+0.15.600 Dec 4, 2026
+- Monster nameplates sit where the game puts its own health bar for each kind of monster (big ones higher, small ones lower) instead of the same height over every monster.
+
+0.15.599 Dec 4, 2026
+- Monster nameplates: the red of the health bar is really see-through now (the bar's parts were drawn over each other, which made it nearly solid).
+
+0.15.598 Dec 4, 2026
+- Monster nameplates: the red of the health bar is more see-through.
+
+0.15.597 Dec 4, 2026
+- Monster nameplates: bigger letters in the health bar with a dark edge so they stand out, a taller and wider bar, and a red diamond over the monster's name.
+- The health bar is partly see-through so it blends in with the game; its letters stay solid.
+
+0.15.596 Dec 4, 2026
+- Monster nameplates: the level is written in the health bar with the health ("Lvl 45  2000/2000"), the name alone above it.
+
+0.15.595 Dec 4, 2026
+- Monster bars are proper nameplates now: the monster's name and level over a bigger red health bar with its health written in it (87 / 120).
+
+0.15.594 Dec 4, 2026
+- Monster bars now find the monsters: name, level and red health bar over every living monster within 50 m (the first version looked for the wrong things and found none).
+- Monster names work again everywhere FlameKit names a monster (the Battle tab too): since 0.15.569 FlameKit read the game's IDs in a different byte order than its own name lists, so no monster was ever recognised.
+
+0.15.593 Dec 4, 2026
+- Every monster near you (within 50 m) shows its name, its level and a red health bar over it, drawn by FlameKit and following it, so you no longer lose the game's own bar a few seconds after a monster spawns or is hit. Works in your own game: the server needs nothing new.
+
+0.15.591 Dec 4, 2026
+- Raid monster markers no longer have FlameKit's orange health bar under the diamond: the game's own red health bar with the monster's level is the one to read.
+
+0.15.590 Dec 4, 2026
+- FlameKit's overlay (markers, minimap, windows) no longer stalls for about a tenth of a second twice a second: it kept asking Windows to put it in front of the game again, and each time waited for the game to answer. Now it only does that when another window really took its place.
+
+0.15.588 Dec 4, 2026
+- Markers over the 3D view are smoother: drawn at every picture of FlameKit's overlay instead of 30 times a second, with the game's newest camera moved on by its own speed, so they keep up better when you turn.
+- Enemy orders and markers no longer fall back to EMF's (which does not work on this game version): when FlameKit's own can't run, the log says why.
+
 0.15.587 Dec 4, 2026
 - The markers of 0.15.586 now really show: their messages from the server were refused (too big a limit asked for), so FlameKit's own markers stayed off.
 

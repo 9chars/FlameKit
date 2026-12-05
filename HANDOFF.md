@@ -1,8 +1,36 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-11-23 18:45 (START HERE section first); before that 2026-11-17 07:25 (versions: "Where things stand" below). First written 2026-11-13.
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-05 13:15: read "STATE NOW" right
+below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
+between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
+work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
-## 2026-12-02 20:25 RELEASE PREP: OWN LUA HOST ON BY DEFAULT, SHADOWS OFF (newest; read first. DLL a3d7522b + main.lua df64c767 INSTALLED on both, NOT restarted yet)
+## 2026-12-05 13:15 STATE NOW (read first)
+- Channels: Stable (dist/) 0.15.581. Development (dist-test/) 0.15.627: made, signed (update.sig good), install-checked
+  against the owner's game and the local server (both exactly the release); pushed only after a live run (see the end
+  of this file for whether that happened). G-Portal (production) runs Lua 0.15.575 and an old native DLL: Stable and
+  G-Portal only on the owner's word.
+- Game build 1313305 (the 2026-12-01 update). EMF does not know it: many EMF functions are off, FlameKit uses its own
+  (markers, item names, put/take, attributes, hits incl. fall/shroud/cold/drowning, teleport, E prompts, enemy orders,
+  custom map markers, quest marks, item details). Nothing players see is still broken by EMF being off (2026-12-05
+  12:36: emf.path_find is only Spawn Nodes' spawn-spot check, off since 0.15.523, and one log detail; emf.damage was
+  only the Fast Dive blast, removed in 0.15.621).
+- FlameKit's own raw memory reads (flamekit_native.cpp raw_read) no longer wait for a known game build: each read
+  proves what it reads (custom names, custom markers, quest tables).
+- What 0.15.588-0.15.627 brought (changes.txt has it per version): smoother 3D markers; monster nameplates (Monster HP
+  Bars: names, level/health bar, red diamonds, companions' green bars); skeleton hound fixes (health, rooted plants,
+  taunt); minimap (opacity, enemies, place names from the game's text lookup, custom markers, the new marker types,
+  quest marks from the game's quest/item set tables); Chest Finder (gold/blue chests on the minimap and in the 3D
+  overlay, opened/gone kept); Fast Dive (boom only: no crater, no damage; tip only until the first dive).
+- Open (nothing urgent): Drak'Dal Camp's quest "!" and the item set "!" rule rest on few examples (check against the
+  game's map when convenient); bag-only blocks missing from the build menu (parked); the companion bite/lunge log line;
+  pathfinding of FlameKit's own: owner 12-05 12:47 "leave that alone for now".
+- Housekeeping state: claude_staging emptied after each task; DLL backups 3 at most in the game and the local server;
+  old files in each folder's _to_delete (the owner empties those); HANDOFF.md identical in the repo and the work
+  folder.
+
+
+## 2026-12-02 20:25 RELEASE PREP: OWN LUA HOST ON BY DEFAULT, SHADOWS OFF (history; was newest then. DLL a3d7522b + main.lua df64c767 INSTALLED on both, NOT restarted yet)
 - Owner 20:09-20:13: before production: "I don't need backwards compatibility for a big change like this" (players
   restart after an update; Stable and the production server go out together; rule 8a's "server works with the Stable
   game" is waived for THIS release only). Plan agreed: (1) log clean-up [done here], (2) about an hour of normal play on
@@ -816,7 +844,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
 - RELEASE NOTE: the src folder now contains core_shadow.cpp (committed as test code, switches on). Before any release
   build decide: keep it (shadow only logs) or build 0.15.568's source.
 
-## 2026-12-01 LATE: 0.15.568 (newest; read first)
+## 2026-12-01 LATE: 0.15.568 (history)
 - 22:45 owner on G-Portal (0.15.567): magic chest blocks show with count 0. Reproduced locally 22:50-22:57 with G-Portal's
   48 remembered spots (production_stable_logs\free_build_spots.txt -> local free_build_spots.json/.txt, key
   floor(x/32),floor(y/32),floor(z/32)); "Forget all spots" -> counts show again (22:59). Cause: 0.15.566 stopped hiding
@@ -848,7 +876,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   unsure it matters); #5 PC clutter to _to_delete (approved after 2 and 4; #4 dead code CANCELLED: the hiding code is
   needed for the spots); the features still off since the game update (list above).
 
-## 2026-12-01 NIGHT: 0.15.566 / 0.15.567 ON DEVELOPMENT (newest; read first)
+## 2026-12-01 NIGHT: 0.15.566 / 0.15.567 ON DEVELOPMENT (history)
 - 0.15.566 (2c3f69b, DLL md5 89b90c1c, sig good): map chunk memory 2x (kVoxelCreate: param +0x38 0x2600000 ->
   0x4C00000 when exactly the game's), dropped-chunk watch (kChunkSlot: give-ups counted; fk_pool_status.txt "chunks N
   limit L dropped D pool_mib M" every 10 s in each side's flamekit folder; Building tab "Map memory" lines; Lua tells
@@ -877,7 +905,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   teleport (travel buttons), put_items, path_find, minimap marker drawing (UI scope hooks), attribute_get,
   change_component, on_save hook, 8 m blocks' preview (4 m collider).
 
-## 2026-12-01 EVENING: ROOT CAUSE OF THE SCRAMBLED BASES FOUND (MEASURED 19:33) (newest; read first)
+## 2026-12-01 EVENING: ROOT CAUSE OF THE SCRAMBLED BASES FOUND (MEASURED 19:33) (history)
 - CAUSE (measured, test DLL claude_scratch\re\flamekit_native_diag5_9f6d641f.dll, fully scrambled map
   world0.ksd.run_0035_240): the game's voxel chunk store (client 0x1410e2010 -> find-or-make-slot 0x1410e2a20) gives
   up SILENTLY when its node pool is full. Client: "GAVE UP ... map 36864/262144 nodes 36864 room 36864 per-block 1024
@@ -903,7 +931,7 @@ Read this first when starting a new conversation about FlameKit. Updated 2026-11
   server and client, client fast watcher) + test Lua building_tstest3 (big_on true) + altar_size files 1.5.
   Still to do: a release (owner decides).
 
-## 2026-12-01 AFTERNOON: BIGGER ALTAR AREAS, WRECKED MAPS, THE SAVE CONVERTER (newest; read first)
+## 2026-12-01 AFTERNOON: BIGGER ALTAR AREAS, WRECKED MAPS, THE SAVE CONVERTER (history)
 - RELEASED 0.15.565 (owner 13:50 "push to stable", 13:56 "yes push it" G-Portal): Stable + Development + G-Portal.
   Bigger altar areas turned OFF for everyone (Lua big_on() false, admin click refused; FlameKit Native read_factor
   forces 1; Building tab shows "turned off for now"), plus the morning's update-following work. DLL 14ac8bd3.
@@ -6358,3 +6386,115 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   to emf\config\flamekit\<world slot>.txt / .players.txt when the text changes (EMF docs/modding/lua.md "Saving data"),
   NOT by the game's save hook. Server: 0001.txt written 12-05 10:03, 0001.players.txt 12-04 22:26: WORKS. #4 off the
   list (the world slot is found: "load slot offset: world slot +0x1754").
+- 10:49 owner "I don't actually want Fat Dive to do blast damage anymore ... what was EMF doing exactly that FlameKit
+  doesn't support with this feature": only emf.damage (the blast's hits on monsters, the diver's kill credit / XP /
+  loot); everything else in Fast Dive runs on FlameKit's own parts (push, fall guard, hit rules, attributes, emf.spawn).
+- 10:51 owner "it can keep the boom effect, but I no longer want any of the code left in that does the blast damage or
+  makes the crater... we don't need that in there anymore" -> 0.15.621 (Lua only, server; native stays 0.15.620):
+  core/dive.lua: the landing = M.BOOM (Explosion_Player_WeaponGem_MeteoricDescent 896758dd) at the landing + the
+  1.5 s hit-cancel shield, or nothing (opts.boom 0). GONE: LANDINGS (crater sizes, rings, layers), M.blast,
+  BLAST_FACTION + the faction log, in_base / SAVE_ZONE / BOOM_ONLY / MARGIN, CRATER_GUARD (the glider landing's 5 s
+  fall guard for the drop into the crater), core/bases.lua (only Fast Dive used it). features/experimental.lua: GONE
+  glide.BLAST_* / blast_zone / is_monster / kill_tick / watch_tick (emf.damage), the settings "Fast Dive landing"
+  (sbj_diveland) and "Fast Dive inside bases" (sbj_divebase), the console tests fastdive margin / bases / rings /
+  ring / boom. NEW setting "Fast Dive landing boom" sbj_diveboom (On 1 default / Off 0); load_saved drops the old
+  keys and turns a saved landing Off (0) into sbj_diveboom 0 (server: one player had 4 = Boom only -> On). Help text
+  and log lines say boom on/off. NEW notes/tests/fastdive_boom_test.lua (13) pass; run.lua +3 (migration) host +
+  joined pass; all other tests pass. Installed in work folder, game, server (md5 dive b05d6641, experimental
+  16ce1ec1, mod.json b0122938); bases.lua moved to each folder's _to_delete\fd621 (work: _to_delete\fd621_bases_lua),
+  the server's experimental.json kept there as .before_621. Needs SERVER + GAME restart (no live Lua reload).
+- 11:04 owner "no do Quest marks on the minimap next" (0.15.621 NOT restarted yet: no restart asked; it goes with this
+  one). -> 0.15.622 (native + Lua mod.json/changes.txt; no Lua code change): quest_marks() no longer reads the fixed
+  +0x34ee0 (build 1287369) behind g_layouts_ok. NEW src/quest_list.hpp (pure): the list = u64 8, then at +0x18 8 places
+  of 0x50 (step u32 at +0, marker number at +0x10 = FNV-1a 32 of MapMarker.markerId). It is LOOKED FOR in the first
+  2 MB of G38UiPlayData every 15 s until found: an 8 whose 8 places are all right (no marker without a step) and where
+  at least one step points at a marker number of a client MapMarker entity (the proof; so it is found only while a
+  quest points at a marker). Exactly one hit is used; more: logged once, none used. Once found it is re-checked at
+  every read and looked for again when it fails. Logs: "quest marks: the game's list found at G38UiPlayData +0x..."
+  / "... is found once a quest points at a marker (N KB looked through, M markers known)" / "not found yet; N marker
+  numbers in G38UiPlayData, at +0x.." (when their count changes, 5 at most: shows the layout if it changed). peek(),
+  g_layouts_ok and kLayoutsBuild REMOVED (nothing else used them; every raw read now proves itself); the start log is
+  now "start: game build N". NEW tests/quest_list_test.cpp (12) in build.cmd (exit 9 on failure). Helper build 11:10
+  BUILD OK + 4 TESTS OK (no warnings in the new code), DLL e4bbb13e in the game (620's .3748_before_622_1112; 617's
+  .88de to the game's flamekit_native\_to_delete: 3 kept). Lua mod.json 0.15.622 + changes.txt in work folder, game,
+  server. Needs SERVER (621 Lua) + GAME restart. TO CHECK in game: with a quest that points at a marker, the log line
+  "list found at +0x..." and the "!" on the minimap; write the offset into notes/memory_layouts.md.
+- 11:14 restart (helper "server") on 0.15.621 Lua / 0.15.622 DLL: server's experimental.json migrated (no
+  sbj_diveland/divebase left). Client log 11:15:11: "quest marks: ... (2048 KB looked through, 1 markers known)" and
+  "467 marker numbers ... at +0x1e0e4 +0x1e3f4 ..." (stride 0x310): the client's MapMarker entities give ONE markerId
+  number, so the proof by markers cannot work as written. Type data (exe_types.py on the 1313305 exe): MapMarker
+  {LocaTagReference markerId 0, MapMarkerTypeReference markerType 0x10, LocaTagId dungeonId 0x20, bool 0x24};
+  JournalEntryResource.mapMarkerReference is a LocaTagId (u32), so the quest's marker is a loca tag number.
+- 11:24 0.15.623 PROBE (native only, TEMPORARY): quest_probe() at the top of quest_marks, one shot when
+  emf\mods\flamekit\quest_probe.go exists (renamed .done): "QPROBE A" marker ids (8 samples, raw 40 bytes, counts),
+  "QPROBE B" hex around the first marker number, "QPROBE C" every place shaped like the quest list (+ loca text of
+  each marker field), the old +0x34ee0 bytes. Build OK + 4 TESTS OK, DLL 63a4ab06 in the game (622's
+  .e4bb_before_623_1124; 619's .4067 to _to_delete). NOT restarted. Needs a quest with "!" on the big map.
+- 11:27 client restart (owner "go ahead") on the 623 probe. First QPROBE at 11:27:4x came too early (0 MapMarker
+  entities: the markers load ~30 s after joining; 27 at 11:27:51, 841 at 11:28:07). Second QPROBE: 1061 MapMarker
+  entities, 507 ids; markerId FNV = the place name's loca tag (fk_loca_text gives 'Southern Caravan Camp', 'Drak'Dal
+  Ruin'); 288 have an EMPTY markerId (FNV of 16 zero bytes = 0x69691905: must be left out of "known"); the 11:15
+  "1 markers known" = only empty-id markers loaded then. 508 places shaped like the list at stride 0x310 from
+  +0x1e0f8 (three u32 + 00 00 01 00 at +0x14, marker field 0): another array, not the quest list; no place with a
+  step pointing at a known marker in the first 2 MB (no "!" quest at that time, or the layout changed).
+- 11:40 0.15.624 PROBE (native only, TEMPORARY): on each quest_probe.go, quest_dump_<n>.bin in emf\mods\flamekit:
+  "QDMP" v1, u64 address, u64 size, G38UiPlayData (up to 8 MB readable), then the markers (entity, id number, type
+  number, x, z, visibility, name). Plan: dump with quest A active, set quest B active in the journal, dump again,
+  diff offline. Build OK + 4 TESTS OK, DLL f3860b28 in the game (623 probe DLL to _to_delete). Needs a GAME restart.
+- 11:35 client restart (owner "you can reboot") on the 624 probe; dump 1 at 11:36 (8 MB of G38UiPlayData + 1061
+  markers; owner's quests "Suspicious Drak'Dal Ruin" and "A Nice Day For Fishing" with "!"). FOUND: the record layout
+  is build 1287369's, but there are TABLES of 0x310-byte journal records: quests 188 at +0x24320, item sets 294 at
+  +0x6db48, 26 without markers at +0x1e0f8 (the old +0x34ee0 "list" was one quest record). 622's search saw 193
+  matches and rightly used none. Owner's "!" (named 11:32-11:47 + map screenshots 11:50, 11:51, 11:53, calibrated by
+  place labels at 2.5 m/px): Fishing Island, Suspicious Drak'Dal Ruin, Glennwood's End, Vukah Ceremony Hill, Small
+  Brewery ("Secret Brewery"), Carpentry Camp, Ancient Obelisks at 3180/3419 and 7142/5974 (green: hinted, vis 1), and
+  an unnamed hint near Pike's Port (item set record 70, first u32 2: "Unique Equipment: Springlands" / probably
+  "Oswald Anders' Chest" is its hint title). RULE (0.15.625): every step at 1/1 in any table (the record state does
+  NOT matter: 0x00010102 and 0x01010002 quests have "!"), plus every step of an item set record whose first u32
+  (head - 0x20) is not 0; drawn where the marker is hinted (vis 1) or discovered; never vis 0. Not yet confirmed:
+  Drak'Dal Camp (6470 8538, quest 0x01010102, step 1/1) should have a "!"; the item set rule rests on ONE record.
+- 0.15.625 (native + Lua mod.json/changes.txt): quest_list.hpp = the tables (find: every proven run of 8+; marks:
+  the rule above; kPre 0x20); quest_marks reads every table again each 2 s (from kPre before) and looks again when one
+  breaks; the minimap draws a quest mark on hinted markers too (seen/hinted). Probe REMOVED. tests: quest_list_test
+  with tests/data/quest_table_1313305.bin (552 KB of dump 1, +0x1e000..+0xa8000, + 507 marker numbers; the whole
+  rule against the owner's real "!"). Build OK + 4 TESTS OK 11:56, DLL 158e24a7 in the game (624 probe to
+  _to_delete; backups 0f44/3748/e4bb). quest_dump_1.bin, quest_probe.* moved to the game's _to_delete\fd621. Lua
+  mod.json 0.15.625 + changes.txt in work folder, game, server. Needs a GAME restart.
+- 12:17 owner "yes": client restart on 0.15.625; 12:19:04 "quest marks: the game's tables found in G38UiPlayData at
+  +0x24320 (188) +0x6db48 (294): 14 marked now (look 2, 506 markers known)". 12:26 owner "markers look there" =
+  QUEST MARKS CONFIRMED IN GAME.
+- 12:26 owner "I destroyed a treasure chest before I could open it with the pick axe, so the chest is gone, but the
+  chest marker still shows" -> 0.15.626 (Lua, server only): chests.lua drop_gone: an UNOPENED chest of a player's
+  list whose place is within GONE_R 15 m of him and where no gold/blue chest (SAME_R 2 m, 3 m up/down) was found in
+  GONE_WALKS 2 walks in a row comes off his list (log "chests: the ... chest at x y z is gone (destroyed?)"). Opened
+  ones are never taken (the 0.15.620 opened memory); 15 m and two walks so a chest the game spawns only as players
+  come near (spawners) is not taken first; a chest there again later goes in again. chests_test +11 pass, run.lua
+  host + joined, all tests pass. chests.lua fa7a7259, mod.json 0.15.626 in work folder, game, server. Server
+  chests.json: 6 chests for the owner. Needs a SERVER restart (helper "server" restarts the game too).
+- 12:30 owner "ok": helper "server" 12:30-12:31:50 (both on 0.15.626, game joined 12:33:24). 12:35 owner "I smashed a
+  chest and it disappeared"; server log 12:35:11 "chests: the blue chest at 4086 900 7509 is gone (destroyed?): off
+  player 0x485890b753e75ad1's list" = 0.15.626 CONFIRMED IN GAME. All of today's 0.15.582-0.15.626 still local only
+  (not on Development / Stable / G-Portal).
+- 12:36-12:47 CORRECTION of the 10:33 list item (1): emf.path_find is used only by Spawn Nodes' spawn-spot path check
+  (PATH_CHECK false since 0.15.523, owner 11-23 "definitely drop the spot check") and one detail of the "stuck
+  detail" log line; the stuck move/replace uses FlameKit's own find_surface / wall_between / block_kind + teleport and
+  WORKS. Nothing players see is broken by EMF being off any more. Owner asked how advanced FlameKit's pathfinding is:
+  none of its own (monsters: the game's AI via FlameKit's enemy orders; companions: breadcrumb drive, no game AI;
+  spot checks: point/line). Owner 12:47 "lets leave that alone for now. I don't see this being an issue yet": no
+  pathfinding work. Open: releasing 0.15.582-0.15.626 (Development first) - asked, no answer yet.
+
+## 2026-12-05 12:48-13:15 RELEASE 0.15.627 TO DEVELOPMENT (owner 12:48 "put it on development, but we need to clean it up, make sure the code is properly updated and the handoff is current as well. along with any other house keep needs before pushing a new update")
+- Sync: every Lua file identical in the repo, the work folder, the game and the local server; native sources the same
+  (the work folder lacked 6 older notes/tests files: copied in).
+- Clean-up (diff since 0.15.587, b73592f): one raw_read in flamekit_native.cpp for the custom names, the custom markers
+  and the quest tables (were three copies: peek_checked, rpm, raw_read); the minimap's quest check uses
+  quest_list::marker_number; the "minimap probe: marker type ... not drawn" line is now "minimap: marker type ... not
+  drawn" (kept on purpose: it shows new marker types after a game update; 0.15.617 came from it); quest_list_test
+  reads its data with ifstream (no new compiler warning: 77, all old code); .gitignore: __pycache__/, *.pyc. Every
+  new log line since 0.15.587 is capped or once per event. No probe left.
+- 0.15.627 in both mod.json; changes.txt 0.15.627 line (a tidy-up inside FlameKit). Lua tests: run.lua host + joined,
+  all 13 *_test.lua pass. Helper build BUILD OK + 4 TESTS OK, DLL 543483b4 in the game (backups 158e/3748/e4bb; 0f44 to
+  _to_delete) and in the LOCAL SERVER (it had 0.15.594's DLL 37d4: backups 37d4/6da1/8726; d44a to _to_delete).
+- dist-test: make_dist 87 files (textures in 3 parts), signed by the helper 12:53:58, check_sig "update.sig is good
+  (0.15.627)"; check_install.py: the game and the local server = the release (0 missing / different / not in game).
+- Not yet: a server + game restart to run 0.15.627 (asked), then commit + push dist-test.

@@ -100,6 +100,73 @@ sets.chests_overlay = false
 t = 123
 F.client_tick(W)
 check(next(marks) == nil, "Chest icons in the world off: none")
+-- (0.15.626, owner 12:26 "I destroyed a treasure chest before I could open it ... the chest marker still shows")
+pos[1] = { 100, 50, 100 }
+comps[26] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = false } }  -- gold, unopened, 9 m
+graphs[26] = "05238882-e436-41cc-8706-772c9761b620"
+pos[26] = { 105, 50, 108 }
+local all_ids = { 1, 20, 21, 22, 23, 24, 25, 26 }
+local function ids_without(gone)
+  return function()
+    local out = {}
+    for _, id in ipairs(all_ids) do if not gone[id] then out[#out + 1] = id end end
+    return out
+  end
+end
+W.entities = ids_without({})
+t = 130
+F.tick(W)
+check(sent[#sent]:find("105.0 50.0 108.0 g 0", 1, true) ~= nil, "a new gold chest 9 m away: in the list")
+W.entities = ids_without({ [26] = true, [20] = true })  -- both gone for one walk
+t = 134
+F.tick(W)
+check(sent[#sent]:find("105.0 50.0 108.0 g 0", 1, true) ~= nil, "gone in one walk only: still in the list")
+W.entities = ids_without({})  -- back (the game had not put it in yet)
+t = 138
+F.tick(W)
+W.entities = ids_without({ [26] = true, [20] = true })
+t = 142
+F.tick(W)
+check(sent[#sent]:find("105.0 50.0 108.0 g 0", 1, true) ~= nil, "back in between: the count starts again, still in the list")
+t = 146
+F.tick(W)
+local gone_sent = sent[#sent]
+check(not gone_sent:find("105.0 50.0 108.0", 1, true), "gone in two walks in a row, the player 9 m away: off the list")
+check(gone_sent:find("110.0 50.0 100.0 g 1", 1, true) ~= nil, "the OPENED gold chest gone as long: kept (opened stays known)")
+check(gone_sent:find("100.0 50.0 120.0 b 1", 1, true) ~= nil and gone_sent:find("400.0 50.0 100.0 g", 1, true) ~= nil,
+  "the blue chest and the far gold chest (300 m away): kept")
+local glog
+for _, l in ipairs(logs) do if l:find("is gone") then glog = l end end
+check(glog and glog:find("gold chest at 105 50 108", 1, true) and glog:find("acc1", 1, true), "logged: " .. tostring(glog))
+F._take(gone_sent)
+f = io.open(dir .. "\\chests.dat", "r")
+dat = f and f:read("a") or ""
+if f then f:close() end
+check(not dat:find("105.0 50.0 108.0", 1, true), "chests.dat: the gone chest no longer on the minimap")
+t = 180
+F.tick(W)
+local kept = 0
+for _ in pairs(store.chests.acc1 or {}) do kept = kept + 1 end
+check(kept == 3, "saved without it (3 left): " .. kept)
+pos[1] = { 100, 50, 125 }  -- 18 m from where it stood: a chest missing there now is not looked at
+W.entities = ids_without({ [26] = true })
+comps[27] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = false } }
+graphs[27], pos[27] = "fe4774fd-6135-4396-8580-1cf6bf13f6d6", { 100, 50, 143 }  -- blue, 18 m from the player
+all_ids[#all_ids + 1] = 27
+W.entities = ids_without({ [26] = true })
+t = 184
+F.tick(W)
+W.entities = ids_without({ [26] = true, [27] = true })
+t = 188
+F.tick(W)
+t = 192
+F.tick(W)
+check(sent[#sent]:find("100.0 50.0 143.0 b 0", 1, true) ~= nil, "a chest missing 18 m away (beyond 15 m): kept")
+W.entities = ids_without({})  -- a chest at the gone one's place again later: it goes in again when the player is near
+pos[1] = { 100, 50, 100 }
+t = 196
+F.tick(W)
+check(sent[#sent]:find("105.0 50.0 108.0 g 0", 1, true) ~= nil, "a chest there again later: in the list again")
 F.switched_off()
 f = io.open(dir .. "\\chests.dat", "r")
 dat = f and f:read("a") or "x"

@@ -8,8 +8,8 @@
 -- entities, spread over steps within SCAN_BUDGET: the world has some 37,000 entities and EMF pauses FlameKit when one
 -- call runs over 250 ms). FIGHT_RANGE is also the radius he fights in (owner 2026-11-19 10:40 "the dog should stay
 -- centered on me within my radius and kill anything in it"; it replaced the 30 m leash). fight_watch clears old threats and
--- logs his health and defence data. His maximum health: Health.dataStorage[3] (2026-11-18 20:28/20:34: [1] goes down
--- when he is hurt, [3] and [8] stay at the maximum).
+-- logs his health and defence data. His health and maximum: hp_of (03_follow, 0.15.606: emf.attribute; on game build
+-- 1313305 Health.dataStorage[3] is no longer the maximum and a pet has no Health).
 FIGHT_RANGE = 20                -- (owner 2026-11-19 13:58: 20 m, was 15)
 SCAN_BUDGET, SCAN_MAX = 0.03, 6000
 threats = {}         -- companion entity -> { monster entity -> tick of its last hit }
@@ -45,7 +45,7 @@ function describe(world, id)
   local out = {}
   local okf, f = pcall(world.get, world, "Faction", id)
   out[#out + 1] = "faction " .. (okf and f and tostring(f.faction) or "-")
-  local okm, model = pcall(function() return world:template("ModelResource", id).model end)
+  local okm, model = pcall(function() local t = world:template("ModelResource", id) return t and t.model end)
   if okm and model ~= nil then
     if type(model) == "table" then
       local parts = {}
@@ -120,7 +120,8 @@ function monster_scan_step(world)
   local players = {}
   for cid, h in pairs(drives) do
     local fm = fight_mode(cid)
-    if fm == "Aggressive" or (fm == "Defensive" and h.atk and h.atk.wide) then
+    -- (0.15.610) a Defensive hound's taunt looks at the monsters near too (those going for his player)
+    if fm == "Aggressive" or (fm == "Defensive" and ((h.atk and h.atk.wide) or not h.shim)) then
       local x, y, z = world:position(h.player)
       if x then players[h.player] = { x, y, z } end
     end
@@ -171,7 +172,55 @@ end
 -- once a second: old threats go (dead, gone, or more than FIGHT_RANGE from the player), and his health slots are logged
 -- once per body and again the first time he is hurt ([1] his health, [3] his maximum). (The step 2 "would attack"
 -- lines are gone: drive_fight's "attacks / bite / lunge / stops fighting" lines replace them.)
+-- (0.15.610, owner 2026-12-04 20:12 "is there a way to put the monster companion into the enemies threat table so they
+-- monster attacks the companion first before the player?"; 20:30 "it should probably do it in both cases") the taunt:
+-- once a second a monster companion (not a pet: it takes no damage) that is not Passive and not down is kept at a set
+-- aggro in the threat table (core/threat.lua M.taunt: above a fresh fight's start; the player can still pull a monster
+-- back with his own hits, owner 20:34) of every monster within FIGHT_RANGE of his player that is fighting: in
+-- Aggressive mode every monster near (he goes for them anyway), in Defensive mode those that hit him or the player
+-- and those whose target is the player. Never a rooted one (they stay where they are). Logged when his count changes.
+threat_core = threat_core or require("core.threat")
+function taunt_step(world)
+  for cid, h in pairs(drives) do
+    local mode = fight_mode(cid)
+    local px, py, pz = world:position(h.player)
+    local on = {}
+    if not h.shim and (mode == "Aggressive" or mode == "Defensive") and px and not is_down(world, cid) then
+      local function consider(m)
+        if on[m] ~= nil then return end
+        on[m] = false
+        local mx, my, mz = world:position(m)
+        if not (mx and monster_alive(world, m)) or rooted(world, m) then return end
+        if (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then return end
+        on[m] = true
+      end
+      for m in pairs(threats[cid] or {}) do consider(m) end
+      for _, m in ipairs(near_monsters[h.player] or {}) do
+        if mode == "Aggressive" then consider(m)
+        else
+          local okt, _, tg = pcall(threat_core.ai, world, m)
+          if okt and tg == h.player then consider(m) end
+        end
+      end
+    end
+    local n, full = 0, 0
+    for m, yes in pairs(on) do
+      if yes then
+        local ok, what = pcall(threat_core.taunt, world, m, cid)
+        if ok and (what == "added" or what == "kept") then n = n + 1 elseif ok and what == "full" then full = full + 1 end
+      end
+    end
+    if n ~= (h.taunt_n or 0) then
+      log(string.format("taunt %s: in %d monster(s)' threat tables (%s)%s", tostring(name_of[cid] or cid), n, mode,
+        full > 0 and string.format("; %d with no free slot", full) or ""))
+      h.taunt_n = n
+    end
+  end
+end
+
 function fight_watch(world)
+  local okt, et = pcall(taunt_step, world)  -- (0.15.610)
+  if not okt and not taunt_err then taunt_err = true log("taunt failed (said once): " .. tostring(et)) end
   for cid, h in pairs(drives) do
     local px, py, pz = world:position(h.player)
     local th = threats[cid]
@@ -181,34 +230,32 @@ function fight_watch(world)
         if not mx or not monster_alive(world, m) or (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then th[m] = nil end
       end
     end
-    local hp, hmax
-    pcall(function() local d = world:get("Health", cid).dataStorage hp, hmax = tonumber(d[1]), tonumber(d[3]) end)
+    local hp, hmax = hp_of(world, cid)  -- (0.15.606)
     local hurt_now = hp and hmax and hp < hmax
     if not h.health_dumped or (hurt_now and not h.health_dumped_hurt) then
       h.health_dumped = true
       if hurt_now then h.health_dumped_hurt = true end
-      local parts = {}
-      pcall(function()
-        local d = world:get("Health", cid).dataStorage
-        for i = 1, 8 do parts[#parts + 1] = string.format("[%d]=%s", i, tostring(d[i])) end
-      end)
-      log(string.format("fight %s: his Health.dataStorage %s%s (mode %s)", tostring(name_of[cid] or cid), table.concat(parts, " "),
+      log(string.format("fight %s: his health %s / %s%s (mode %s)", tostring(name_of[cid] or cid), tostring(hp), tostring(hmax),
         hurt_now and " (hurt)" or "", fight_mode(cid)))
     end
     -- (owner 2026-11-19 19:21 "does that dog have any mana? can he do heals?") which mana / healing parts his body has,
     -- once per body, and the player's for comparison
     if not h.heal_dumped then
       h.heal_dumped = true
+      -- (0.15.606, game build 1313305: RecoverHealthSetup is gone, HealthRecharge and ManaRegeneration have no
+      -- dataStorage) which parts he has, mana and stamina through emf.attribute
       local function has(e)
         local out = {}
-        for _, c in ipairs({ "Mana", "ManaRegeneration", "HealthRecharge", "HealingMod", "RecoverHealthSetup", "Stamina" }) do
+        for _, c in ipairs({ "Mana", "ManaRegeneration", "HealthRecharge", "HealingMod", "Stamina" }) do
           local ok, v = pcall(world.get, world, c, e)
           if ok and v then
+            local a = (c == "Mana" and "mana") or (c == "Stamina" and "stamina") or nil
             local extra = ""
-            pcall(function()
-              local d = v.dataStorage
-              if d then extra = string.format(" [%s/%s]", tostring(d[1]), tostring(d[3])) end
-            end)
+            if a then
+              local okn, n = pcall(emf.attribute, world, e, a)
+              local okx, x = pcall(emf.attribute, world, e, "max_" .. a)
+              extra = string.format(" [%s/%s]", tostring(okn and n), tostring(okx and x))
+            end
             out[#out + 1] = c .. extra
           end
         end
@@ -221,8 +268,10 @@ function fight_watch(world)
     if not h.defence_dumped then
       h.defence_dumped = true
       local function arr(cname, n)
+        local okc, comp = pcall(world.get, world, cname, cid)  -- (0.15.606) a pet has no DamageMod: "none", no error
+        if not (okc and comp) then return "none" end
         local ok, v = pcall(function()
-          local d = world:get(cname, cid).dataStorage
+          local d = comp.dataStorage
           local p = {}
           for i = 1, n do p[#p + 1] = string.format("%s", tostring(d[i])) end
           return table.concat(p, " ")
@@ -319,6 +368,27 @@ SKIP_TICKS = 600  -- (owner 17:31 "drop it down to like 10 seconds?": 10 s, was 
 F.SKIP_NEAR = 6
 
 -- The monsters companion `cid` may attack by his mode (those that hit him or his player, then the near ones), within FIGHT_RANGE, nearest first; skipped ones only once they come near.
+-- (0.15.608, owner 2026-12-04 20:06 "the plants might be real damage, but they only do damage to you if you run near
+-- them... the dog should avoid these types of monster targets") rooted monsters, by their animation graph (the kind):
+-- they never move, they hurt only who comes near, and his bites could not reach them (20:01-20:03: blue plants
+-- 59327-59333, "can't deliver attacks" over and over while they took 1700 of his health). Never a target, even when
+-- they hit him or the player.
+ROOTED_GRAPHS = {
+  ["d0bb91dd-e7bf-48b9-86bb-b6e489de690f"] = "blue ground plant (no name yet, level 35, 2026-12-04 20:01)",
+  ["fe353b32-c79a-4b51-812a-b993c1b76701"] = "Plant Spitter Fog (S, M, L)",
+  ["c4717d45-73cf-40c3-95ae-3a0bea224f76"] = "Plant Spitter Fog Elite Blossom",
+}
+rooted_of = rooted_of or {}  -- entity -> { kind words or false, tick }: looked up again after a minute (ids get reused)
+function rooted(world, m)
+  local now = world:tick()
+  local c = rooted_of[m]
+  if not c or now - c[2] > 3600 then
+    local ok, g = pcall(require("core.monster_print").part, world, m, "AnimationGraphResourceComponent2", "animationGraph")
+    c = { ok and g and ROOTED_GRAPHS[g] or false, now }
+    rooted_of[m] = c
+  end
+  return c[1]
+end
 function fight_candidates(world, cid, h, mode, px, py, pz, nx, ny, nz)
   local list, seen = {}, {}
   local skip = h.fight_skip or {}
@@ -339,6 +409,15 @@ function fight_candidates(world, cid, h, mode, px, py, pz, nx, ny, nz)
   -- Adds monster m (alive, in range, not skipped, once).
   local function add(m, why)
     if seen[m] or skip[m] then return end
+    local kind = rooted(world, m)
+    if kind then  -- (0.15.608) a rooted monster: never his target (said once per companion and monster)
+      h.rooted_said = h.rooted_said or {}
+      if not h.rooted_said[m] then
+        h.rooted_said[m] = true
+        log(string.format("fight %s: leaves %s alone (%s; %s): a rooted monster", tostring(name_of[cid] or cid), tostring(m), kind, why))
+      end
+      return
+    end
     local mx, my, mz = world:position(m)
     if not (mx and monster_alive(world, m)) then return end
     if (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then return end

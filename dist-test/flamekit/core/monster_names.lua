@@ -1,6 +1,7 @@
 -- core/monster_names.lua (0.15.384): made by tools/gamedata/make_monster_names.py from monster_prints.txt
 -- (the console's flamekit.monprints): a monster's name from its template's arsenal (the kind) or its
--- animation graph (the species, for kinds core/monsters.lua does not have). Do not edit by hand.
+-- animation graph (the species, for kinds core/monsters.lua does not have); species: (0.15.594) the words all
+-- kinds of one animation graph share, where graph has none (the player's own game knows no arsenal). Do not edit by hand.
 return {
   arsenal = {
     ["010e37ed-dc08-4388-8de9-28862d149255"] = "Scavenger Ranger Flamethrower",
@@ -178,5 +179,14 @@ return {
     ["fc2d26aa-076a-4bbd-bc11-8e6e668fb683"] = "Shroud Spore Head Mage",
     ["fd1d4619-4d69-4681-92b0-cf85fc5282c0"] = "Shroud Heavy",
     ["fe353b32-c79a-4b51-812a-b993c1b76701"] = "Shroud Plant Spitter Fog",
+  },
+  species = {
+    ["117e35f5-33a3-4ae4-b643-f6742b0c03c7"] = "Scavenger Ranger",
+    ["2e6cbbf2-61ad-4ed3-b27d-48933b8bcd49"] = "Vulture Hover Roaming",
+    ["3180813f-a50d-47fc-be92-29a2383bd47d"] = "Wolf",
+    ["57a2f080-1f1e-4d18-8170-2d80b756fe56"] = "Wolf",
+    ["5c5ecb61-1bff-4c18-a830-9125280a86c4"] = "Scavenger Melee Elite",
+    ["ce3de293-b6b1-4b86-9ef7-d54842368ec6"] = "Raven Hover",
+    ["e5aa6265-67fb-4a3c-bc94-5068fd87ff92"] = "Bat Hover",
   },
 }

@@ -46,6 +46,14 @@ if errorlevel 1 goto :futfailed
 "%~dp0obj\flamekit_update_test.exe" "%~dp0obj\flamekit_update_test"
 if not "%errorlevel%"=="0" goto :futfailed
 echo TESTS OK: flamekit_update_test
+rem (0.15.622-0.15.625) the game's quest table found by what it holds (src\quest_list.hpp), with data from the owner's game
+if not exist "%~dp0obj\qlt" mkdir "%~dp0obj\qlt"
+echo Compiling quest_list_test ...
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\qlt/" /Fe"%~dp0obj\quest_list_test.exe" "%~dp0tests\quest_list_test.cpp" /link /NOLOGO
+if errorlevel 1 goto :qltfailed
+"%~dp0obj\quest_list_test.exe" "%~dp0tests\data\quest_table_1313305.bin"
+if not "%errorlevel%"=="0" goto :qltfailed
+echo TESTS OK: quest_list_test
 rem (0.15.454) the test of EMF's own update (src\emf_update.hpp), in obj\emf_update_test only: needs both EMF packages
 if not exist "%~dp0tests\emf_update_test.cpp" goto :notest
 if not exist "%~dp0..\EMF-0.6.6\game\emf\emf_core.dll" goto :nopackages
@@ -73,6 +81,9 @@ exit /b 6
 :futfailed
 echo BUILD OK, TESTS FAILED: flamekit_update_test (the DLL was built; see above)
 exit /b 8
+:qltfailed
+echo BUILD OK, TESTS FAILED: quest_list_test (the DLL was built; see above)
+exit /b 9
 :hosttestfailed
 echo BUILD OK, TESTS FAILED: lua_host_test (the DLL was built; see above)
 exit /b 7
