@@ -6728,3 +6728,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   the PBR reflectance scale), roughness 0.02. fk_textures.bin 64112018 B (d1bc8f34) = 5 parts, 46 contents. GI
   albedo 0.634/0.701/0.784, emissive 0.148/0.168/0.197; icon redone. Build OK 17:27 (77 warnings, 5 test sets
   pass), DLL 6745fc62 in both (907c to _to_delete as .907c_634_glow). Needs a restart; check "its own reflectance".
+- 17:33 restart: "material 250: its own reflectance" (the template's reflectance record is BC4: used), the six
+  diamond maps at 4096 and the reflectance at 512 registered, no warnings. 17:36 owner "it looks good": the DIAMOND
+  BLOCK IS DONE (0.15.634 local: gems pile, glow, glossy, 4096). Local 0.15.628-0.15.634 not on Development yet.
