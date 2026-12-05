@@ -1,3 +1,6 @@
+0.15.630 Dec 5, 2026
+- Windowed minimap: dragging and following you are smooth at any size, full screen too (its ground is kept from one picture to the next instead of drawn anew every time; full screen took about 75 ms a picture, a few now).
+
 0.15.629 Dec 5, 2026
 - Windowed minimap: drag the map with the pointer out to look at another place (your arrow stays on you, at the edge when you are off the map); the round target button in its title bar centres it on you again.
 - Windowed minimap: a button in its title bar switches see-through off and on (off: fully solid; on: your Opacity setting).

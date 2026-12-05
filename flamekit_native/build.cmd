@@ -54,6 +54,13 @@ if errorlevel 1 goto :qltfailed
 "%~dp0obj\quest_list_test.exe" "%~dp0tests\data\quest_table_1313305.bin"
 if not "%errorlevel%"=="0" goto :qltfailed
 echo TESTS OK: quest_list_test
+rem (0.15.630) the windowed minimap's ground cache gives exactly what working all of it out gives (src\ground_cache.hpp)
+echo Compiling ground_cache_test ...
+cl /nologo /std:c++20 /O2 /MT /EHsc /utf-8 /W3 /permissive- /I"%~dp0src" /Fo"%~dp0obj\qlt/" /Fe"%~dp0obj\ground_cache_test.exe" "%~dp0tests\ground_cache_test.cpp" /link /NOLOGO
+if errorlevel 1 goto :gctfailed
+"%~dp0obj\ground_cache_test.exe"
+if not "%errorlevel%"=="0" goto :gctfailed
+echo TESTS OK: ground_cache_test
 rem (0.15.454) the test of EMF's own update (src\emf_update.hpp), in obj\emf_update_test only: needs both EMF packages
 if not exist "%~dp0tests\emf_update_test.cpp" goto :notest
 if not exist "%~dp0..\EMF-0.6.6\game\emf\emf_core.dll" goto :nopackages
@@ -84,6 +91,9 @@ exit /b 8
 :qltfailed
 echo BUILD OK, TESTS FAILED: quest_list_test (the DLL was built; see above)
 exit /b 9
+:gctfailed
+echo BUILD OK, TESTS FAILED: ground_cache_test (the DLL was built; see above)
+exit /b 10
 :hosttestfailed
 echo BUILD OK, TESTS FAILED: lua_host_test (the DLL was built; see above)
 exit /b 7

@@ -6533,3 +6533,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Pointer put away mid-pan: the pan stays. Build OK + 4 TESTS OK, 77 warnings; DLL 5dfcf4b8 in game (backups
   158e/5434/d68f) and server (37d4/5434/d68f); minimap.lua, mod.json 0.15.629 (map_solid), changes.txt in work folder,
   game, server; run.lua mock + map_solid; host + joined pass. Needs a GAME restart. NOT on Development.
+- 13:32 owner "yes": client restart on 0.15.629 (windowed first shown 13:33:15, 420x470).
+- 13:34 owner "anyway to make the map scroll smoother with the click and drag? when its in a smaller sized window its
+  not noticeable, but at full screen it feels low FPS": the log had 74-81 ms a picture at full screen (13/s, also
+  standing still), 16.6 ms windowed. -> 0.15.630 (native): NEW src/ground_cache.hpp (GroundCache: the windowed map's
+  ground colours by world pixel cell, kMargin 96 more on each side; cover() copies the cells it still holds and works
+  out only the new bands/strips; all of it only on a new scale/contour step/detail). draw_dial windowed: middle
+  snapped to whole cells (x_east/z_north snapped, so markers and arrow stay on their ground), the cache blitted with
+  memcpy; the window body fill skips the map's cells; the minimap draws up to ~60/s while panning or moving/sizing
+  (15 ms), 30/s otherwise; the timing log line adds "ground N built, M strip updates". NEW tests/ground_cache_test.cpp
+  in build.cmd (exit 10): 300 random pans + jumps, a drag of 800 cells (about 1 % of a full build a picture), a resize,
+  a new scale: every picture exact against working all of it out. Build OK + 5 TESTS OK, 77 warnings; DLL d1e64cee
+  in game (backups 158e/5434/5dfc) and server (37d4/5434/5dfc); mod.json 0.15.630 + changes.txt everywhere. Needs a
+  GAME restart. NOT on Development.

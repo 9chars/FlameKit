@@ -40,6 +40,7 @@
 #include "fk_switch.hpp"
 #include "item_icons.hpp"
 #include "quest_list.hpp"
+#include "ground_cache.hpp"
 // custom_blocks.cpp: a FlameKit item's own picture (BC7 256 x 256) and its source item (the junk list's tiles)
 bool fk_blocks_item_picture(unsigned int item_id, const unsigned char** bc7_256, unsigned int* source_item);
 #include "web_update.hpp"
@@ -2265,6 +2266,9 @@ struct Overlay {
 // The dial: the map of the ground around (x east, z north; metres) out to `range` metres at the rim, a gold rim, a
 // red mark for north, small marks for east, south and west, and the player's arrow in the middle turned to `heading`
 // (radians, clockwise from north). Without map data: a dark see-through disc instead of the ground.
+// (0.15.630) The windowed minimap's ground, kept from one picture to the next: ground_cache.hpp.
+GroundCache g_ground;  // the one windowed minimap's (UI thread)
+
 // Where the world is on the minimap's map: the round or square dial (w x w, a rim around the ground) or, windowed
 // (0.15.628), a rectangle that is ground to its edges. One place for it: draw_dial, the clicks and the hover names.
 struct DialGeom {
@@ -2298,12 +2302,18 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float me_x,
     std::fill(c.px, c.px + static_cast<size_t>(c.w) * c.h, 0u);
     if (gm.rect) {  // windowed: the window's body around the map (under the clock and location lines); its title bar and
                     // frame come after (MinimapLayer::draw_window_frame)
-        for (int y = 0; y < c.h; ++y)
+        for (int y = 0; y < c.h; ++y) {
+            const int my = y - c.oy;
+            const bool map_row = my >= 0 && my < nh;
             for (int x = 0; x < c.w; ++x) {
-                const int mx = x - c.ox, my = y - c.oy;
-                if (mx >= 0 && my >= 0 && mx < n && my < nh) continue;
+                const int mx = x - c.ox;
+                if (map_row && mx >= 0 && mx < n) {
+                    x = c.ox + n - 1;  // past the map on this row
+                    continue;
+                }
                 c.blend(mx, my, 14, 15, 19, 0.78f);
             }
+        }
     }
     const float mid = gm.midx, midy = gm.midy;  // across, down (the same on the round and square dial)
     const float R = gm.R;               // outer edge of the rim
@@ -2313,8 +2323,39 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float me_x,
     const float step = kLineStep * (mpp < 1.3f ? 1.0f : mpp < 3.0f ? 2.0f : 4.0f);  // farther out: fewer lines
     const float px0 = x_east, py0 = static_cast<float>(MapData::kWorld) - z_north;
     static std::vector<float> heights;
+    // (0.15.630) windowed: the ground from GroundCache, the middle on whole cells (the markers and the arrow with it, so
+    // they stay on the ground under them)
+    GroundCache& ground = g_ground;
+    if (gm.rect && map.ok) {
+        map.forget_far(px0, py0);
+        const int i0 = static_cast<int>(std::floor(px0 / mpp - mid)), j0 = static_cast<int>(std::floor(py0 / mpp - midy));
+        // a cell's height at its middle and its colour as below (the ground's colour, darker on a contour line)
+        auto height = [&](int i, int j) { return map.height((static_cast<float>(i) + 0.5f) * mpp, (static_cast<float>(j) + 0.5f) * mpp, fine); };
+        auto colour = [&](float hh, float hr, float hb) {
+            float r, g, b;
+            ground_colour(hh, r, g, b);
+            const float band = std::floor((hh + kLineShift) / step);
+            if (std::floor((hr + kLineShift) / step) != band || std::floor((hb + kLineShift) / step) != band) {
+                r *= 0.78f;  // a contour line
+                g *= 0.78f;
+                b *= 0.78f;
+            }
+            auto byte = [](float v) { return static_cast<uint32_t>(std::clamp(v + 0.5f, 0.0f, 255.0f)); };
+            return 0xFF000000u | (byte(r) << 16) | (byte(g) << 8) | byte(b);
+        };
+        ground.cover(height, colour, i0, j0, n, nh, mpp, step, fine);
+        const int sx0 = i0 - ground.ci0, sy0 = j0 - ground.cj0;
+        for (int y = 0; y < nh; ++y) {
+            const int ty = y + c.oy, tx = c.ox;
+            if (ty < 0 || ty >= c.h || tx < 0 || tx + n > c.w) continue;
+            std::memcpy(&c.px[static_cast<size_t>(ty) * c.w + tx], &ground.px[static_cast<size_t>(sy0 + y) * ground.cw + sx0],
+                        static_cast<size_t>(n) * 4);
+        }
+        x_east = (static_cast<float>(i0) + mid) * mpp;
+        z_north = static_cast<float>(MapData::kWorld) - (static_cast<float>(j0) + midy) * mpp;
+    }
     const size_t row = static_cast<size_t>(n) + 1;
-    if (map.ok) {
+    if (map.ok && !gm.rect) {
         map.forget_far(px0, py0);
         heights.assign(row * (static_cast<size_t>(nh) + 1), 0.0f);
         for (int y = 0; y <= nh; ++y) {
@@ -2325,7 +2366,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float me_x,
             }
         }
     }
-    for (int y = 0; y < nh; ++y) {
+    for (int y = 0; y < nh && !(gm.rect && map.ok); ++y) {  // (windowed with the map: the ground cache above)
         for (int x = 0; x < n; ++x) {
             const float dx = static_cast<float>(x) + 0.5f - mid, dy = static_cast<float>(y) + 0.5f - midy;
             // the distance from the middle: round for the circle, the larger of the two for the square (0.15.75), so the
@@ -3071,7 +3112,8 @@ struct MinimapLayer : Layer {
                    f.in_world, in_menu);
         }
         if (!visible) return;
-        if (f.now - drawn_at < 33 && !dragging) return;  // about 30 pictures a second
+        // about 30 pictures a second; (0.15.630) about 60 while the windowed map is panned or the window moved or sized
+        if (f.now - drawn_at < ((panning || wdrag != kNoDrag) ? 15u : 33u) && !dragging) return;
         drawn_at = f.now;
 
         // (0.15.628) windowed: the window's place and size (or the whole game window), the map under the title bar
@@ -3159,9 +3201,10 @@ struct MinimapLayer : Layer {
         draw_max_us = std::max(draw_max_us, us);
         if (f.now - timing_at >= 10000) {
             FK_LOG(fklog::kDebug, "minimap: %llu pictures in %.1f s, %.2f ms each on average, %.2f ms the longest; player at x %.0f z %.0f, "
-                   "heading %.2f, %d marker(s), %d other player(s)", draws, (f.now - timing_at) / 1000.0, draws ? draw_us / 1000.0 / draws : 0.0,
+                   "heading %.2f, %d marker(s), %d other player(s)%s", draws, (f.now - timing_at) / 1000.0, draws ? draw_us / 1000.0 / draws : 0.0,
                    draw_max_us / 1000.0, g_x.load(), g_z.load(), g_heading.load(), static_cast<int>(over.markers.size()),
-                   static_cast<int>(over.players.size()));
+                   static_cast<int>(over.players.size()),
+                   s.window ? ("; ground " + std::to_string(g_ground.built) + " built, " + std::to_string(g_ground.strips) + " strip updates").c_str() : "");
             draws = draw_us = draw_max_us = 0;
             timing_at = f.now;
         }
