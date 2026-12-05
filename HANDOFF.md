@@ -6608,3 +6608,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   633 moved to _to_delete as .running_633, backups .50bd_before_634_2041; the oldest, 5434, to _to_delete); textures
   as 3 parts in both; mod.json 0.15.634 + changes.txt + list_test.lua in both. Needs a restart of both (the server
   must know the block for crafting and saving); the owner checks it in game.
+- 14:48 owner "I crafted the item but the block went down just black": the log had no "own textures: ... ready" line
+  and "own materials (Ice 252 and 0 more) ... 0 new textures added": NO FlameKit texture loaded (Amethyst, Jade too).
+  Cause: load_texture_slots refused a blob over 64 MB WITHOUT a log line (return); the Diamond took it from 61.5 to
+  81 MB. Fix (same 0.15.634): kTexFileMax 128 MB / kTexBlobMax 256 MB (room for ~13 materials, ~19.6 MB each), and
+  past them a WARN line + the "Block textures" status; encode.py asserts the same FILE_MAX / BLOB_MAX before writing.
+  Build OK 14:50 (77 warnings, 5 test sets pass), DLL a2a0f412 in the game and the local server (the broken 1d67 to
+  _to_delete as .1d67_634_textures_cap). Needs a restart of both.

@@ -3738,6 +3738,11 @@ void load_texture_slots() {
     std::wstring file(path, pn);
     const std::wstring dir = file.substr(0, file.find_last_of(L"\\/") + 1);
     file = dir + L"fk_textures.bin";
+    // (2026-12-05, owner 14:48 "the block went down just black") the limits: the file as read and its blob unpacked.
+    // Each material adds about 19.6 MB unpacked (BC7/BC5/BC4 at 2048 px with their mip levels); the blob grew past the
+    // old 64 MB with the Diamond Block (81 MB) and the load stopped without a word: every FlameKit texture was missing.
+    // Room now for about 13 materials; encode.py refuses to write a file past these (its FILE_MAX, BLOB_MAX).
+    constexpr size_t kTexFileMax = 128u << 20, kTexBlobMax = 256u << 20;
     std::vector<uint8_t> d;
     auto append = [&](const std::wstring& name) {  // the file's bytes after d; false when it is not there or unreadable
         FILE* f = _wfsopen(name.c_str(), L"rb", _SH_DENYNO);
@@ -3745,7 +3750,7 @@ void load_texture_slots() {
         fseek(f, 0, SEEK_END);
         const long size = ftell(f);
         fseek(f, 0, SEEK_SET);
-        bool ok = size > 0 && d.size() + static_cast<size_t>(size) < (64u << 20);
+        bool ok = size > 0 && d.size() + static_cast<size_t>(size) <= kTexFileMax;
         if (ok) {
             const size_t at = d.size();
             d.resize(at + static_cast<size_t>(size));
@@ -3777,7 +3782,12 @@ void load_texture_slots() {
         return;
     }
     const uint32_t full = u(hdr), packed = u(hdr + 4);
-    if (full > (64u << 20) || hdr + 8 + packed > d.size()) return;
+    if (full > kTexBlobMax || hdr + 8 + packed > d.size()) {
+        fkstat::set("Block textures", false, full > kTexBlobMax ? "the texture file is too big" : "the texture file is damaged");
+        say(fklog::kWarn, "texture slots: fk_textures.bin %s (unpacked %u bytes, at most %zu): FlameKit's own textures are missing",
+            full > kTexBlobMax ? "is too big" : "is cut short", full, kTexBlobMax);
+        return;
+    }
     g_tex_blob.resize(full);
     const size_t got = ZSTD_decompress(g_tex_blob.data(), full, &d[hdr + 8], packed);
     if (ZSTD_isError(got) || got != full) {

@@ -122,5 +122,9 @@ for k,d,o in contents: out+=k+struct.pack('<II',d,o)
 out+=struct.pack('<I',len(materials))
 for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<12I',*ix)
 out+=struct.pack('<II',len(blob),cn)+dst.raw[:cn]
+# (2026-12-05) FlameKit Native reads at most these (custom_blocks.cpp kTexFileMax, kTexBlobMax): past them every FlameKit
+# texture would be missing in game, so refuse here instead (each material adds ~19.6 MB to the blob)
+FILE_MAX, BLOB_MAX = 128 << 20, 256 << 20
+assert len(out) <= FILE_MAX and len(blob) <= BLOB_MAX, 'fk_textures.bin too big for FlameKit Native: file %d (max %d), blob %d (max %d)' % (len(out), FILE_MAX, len(blob), BLOB_MAX)
 open('fk_textures.bin','wb').write(out)
 print('fk_textures.bin',len(out),'bytes: regions',len(regions),'new contents',len(contents),'materials',len(materials),'blob',len(blob))
