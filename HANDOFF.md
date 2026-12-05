@@ -5960,3 +5960,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   options are kept is not known yet).
 - 17:57 owner: "no I'll just turn it off in the game settings, I didn't know that was an option" -> (1) closed, no
   FlameKit switch for the game's own hostile health bars.
+- 18:00 game 596 (owner "yes"). 18:06 owner: "make the HP text stick out more? make the font bigger. put a red diamond
+  above the monster's name?" -> 0.15.597 (local, game only): bar letters 15 px (were 11) with a dark rim in 8
+  directions (blit_rim), bar 160 x 20 px, a diamond in the marker's colour (red) with a dark rim over the name. Build OK
+  + 3 TESTS OK (DLL def514f0), copied into the owner's game; needs a game restart.

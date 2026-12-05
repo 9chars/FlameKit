@@ -7060,13 +7060,32 @@ struct WorldMarkLayer : Layer {
             changed = true;
         }
     }
+    // (0.15.597, owner 18:06 "make the HP text stick out more") the sprite with a dark rim all round (8 directions)
+    static void blit_rim(Canvas& c, const Sprite& sp, int x, int y, float r, float g, float b, float alpha) {
+        static const int d[8][2] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+        for (int pass = 0; pass < 2; ++pass)
+            for (int row = 0; row < sp.h; ++row)
+                for (int col = 0; col < sp.w; ++col) {
+                    const float cover = sp.a[static_cast<size_t>(row) * sp.w + col] / 255.0f;
+                    if (cover <= 0.0f) continue;
+                    if (pass == 0) {
+                        for (const auto& o : d) c.blend(x + col + o[0], y + row + o[1], 6, 6, 8, alpha * cover * 0.85f);
+                    } else {
+                        c.blend(x + col, y + row, r, g, b, alpha * cover);
+                    }
+                }
+    }
     // Text that changes often (numbers) put together from cached letters: its width, and drawn at x, y when c is given
-    int glyphs(Canvas* c, int x, int y, const wchar_t* t, int px, uint64_t now, float r, float g, float b, float alpha) {
+    // (rim: with blit_rim)
+    int glyphs(Canvas* c, int x, int y, const wchar_t* t, int px, uint64_t now, float r, float g, float b, float alpha, bool rim = false) {
         int w = 0;
         for (const wchar_t* q = t; *q; ++q) {
             const Sprite* sp = sprite(std::wstring(1, *q), px, now);
             if (!sp) continue;
-            if (c) blit(*c, *sp, x + w, y, r, g, b, alpha);
+            if (c) {
+                if (rim) blit_rim(*c, *sp, x + w, y, r, g, b, alpha);
+                else blit(*c, *sp, x + w, y, r, g, b, alpha);
+            }
             w += sp->w;
         }
         return w;
@@ -7136,8 +7155,11 @@ struct WorldMarkLayer : Layer {
         const float rad = 6.5f * s;
         // (0.15.595, owner 17:42 "it doesn't look very good, its a small red bar"; his pick "Bar with HP numbers") the
         // nameplate: the bar 120 x 14 px (at 1080 lines), its health "87 / 120" in it, the name and level above it
-        const float plate_w = 140.0f * s, plate_h = 14.0f * s;  // (0.15.596) 140: the level fits in it too
-        const int hp_px = std::max(9, static_cast<int>(11.0f * s + 0.5f));
+        // (0.15.597, owner 18:06 "make the font bigger. put a red diamond above the monster's name") the bar's letters 15 px
+        // (were 11) with a dark rim, the bar 20 px tall and 160 wide, a red diamond over the name
+        const float plate_w = 160.0f * s, plate_h = 20.0f * s;
+        const int hp_px = std::max(11, static_cast<int>(15.0f * s + 0.5f));
+        const float gem = 6.0f * s;  // the diamond's half size
         for (auto& it : items) {
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
@@ -7149,7 +7171,7 @@ struct WorldMarkLayer : Layer {
                 it.hp_w = glyphs(nullptr, 0, 0, it.hp_text, hp_px, f.now, 0, 0, 0, 0);
                 l = it.x - plate_w * 0.5f - 3;
                 r = it.x + plate_w * 0.5f + 3;
-                t = it.y - 3 * s - (it.label ? it.label->h : 0) - 2;
+                t = it.y - 3 * s - (it.label ? it.label->h : 0) - 4 * s - 2 * gem - 4;
                 b = it.y + plate_h + 3;
                 if (it.label) {
                     l = std::min(l, it.x - it.label->w * 0.5f - 2);
@@ -7223,8 +7245,12 @@ struct WorldMarkLayer : Layer {
                 }
                 // the letters' ink is about hp_px tall from the top of their picture (Segoe UI: a little lower): centred on that
                 glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f), it.hp_text, hp_px,
-                       f.now, 255, 255, 255, it.alpha);
-                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(y0 - 3 * s - it.label->h), 255, 255, 255, it.alpha);
+                       f.now, 255, 255, 255, it.alpha, true);
+                const float label_top = y0 - 3 * s - (it.label ? it.label->h : 0);
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), 255, 255, 255, it.alpha);
+                const float gy = label_top - 2 * s - gem;  // the red diamond over the name
+                canvas.diamond(x, gy, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
+                canvas.diamond(x, gy, gem, cr, cg, cb, ca);
                 continue;
             }
             switch (it.v->shape) {

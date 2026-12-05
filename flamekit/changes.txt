@@ -1,3 +1,6 @@
+0.15.597 Dec 4, 2026
+- Monster nameplates: bigger letters in the health bar with a dark edge so they stand out, a taller and wider bar, and a red diamond over the monster's name.
+
 0.15.596 Dec 4, 2026
 - Monster nameplates: the level is written in the health bar with the health ("Lvl 45  2000/2000"), the name alone above it.
 
