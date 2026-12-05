@@ -6595,10 +6595,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 ## 2026-12-05 DIAMOND BLOCK (0.15.634, local)
 - owner "it would be nice to add a new material type maybe"; asked: "I would like you to make a sparkling diamond
   block. one that is clean cut shiney and showing flat cut pieces of diamond"; "1 diamond and 3 stone to make it?".
-- tools/content/fk_textures/diamond.py: 289 diamond pieces (periodic jittered Voronoi, 17 x 17) each cut like a
-  brilliant seen from above: a polygonal table and 6-9 crown facets sloping out, every facet a flat plane (normal map),
-  mirror-smooth (roughness ~0.03); mostly bright white facets, some pale grey, few steel grey (the first take with a
-  fifth dark read as grey granite at a distance in the 4x4 tiling); a faint rainbow "fire" on 10% of crown facets.
+- tools/content/fk_textures/diamond.py (first take, replaced at 14:56, see below): 289 cut-gem pieces (Voronoi), each
+  a table and crown facets as flat planes in the normal map.
 - Material 250 (template 134, plain), "Block_T5_Diamond_FK" "Diamond Block", a Granite copy; recipe kDiamondBlockInputs
   1 Material_T7_Diamond (bb539770) + 3 Stone (8870fa83), the same items as the Diamond Rock (a different block: the
   ground material 113). Own material GUID 6f57a158-5e55-426d-8959-6ff35237c639 (PERMANENT), sound polished obsidian
@@ -6615,3 +6613,14 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   past them a WARN line + the "Block textures" status; encode.py asserts the same FILE_MAX / BLOB_MAX before writing.
   Build OK 14:50 (77 warnings, 5 test sets pass), DLL a2a0f412 in the game and the local server (the broken 1d67 to
   _to_delete as .1d67_634_textures_cap). Needs a restart of both.
+- 14:53 restart: all 4 FlameKit materials drawn (24 new textures, 21 registered with the renderer). 14:56 owner "they
+  need to be flat cut like a completely flat solid block of diamond. maybe add some gold flakes and natural mineral
+  particles with it?": diamond.py REWRITTEN: one flat polished slab, silvery white (it mirrors its surroundings) with
+  soft clouds in depth (blurred layers); straight cleavage glints inside on 3 directions 60 degrees apart (deep ones
+  soft with a steel-blue side, near ones crisp, some with rainbow fire); 760 gold flakes (angular polygons 4-20 px,
+  each its own tilt: dark to bright gold, a warm rim) + 380 deep soft ones, in clusters; mineral specks (graphite,
+  garnet red, olivine green, brown) + deep soft ones; a fine grey dust. The face completely flat (flat normal, flat
+  height), roughness 0.03-0.045, ao 1. GI albedo now 0.761/0.803/0.856; icon redone; changes.txt line updated.
+  fk_textures.bin 43516653 B (d20dc1e3). Build OK 15:02 (77 warnings, 5 test sets pass), DLL c6bab227 in the game
+  and the local server (the 14:50 a2a0 to _to_delete as .a2a0_634_gems), textures as 3 parts in both (old ones to
+  _to_delete/old_textures_634b). Needs a restart of both.
