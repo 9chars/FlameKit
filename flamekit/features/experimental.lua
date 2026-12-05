@@ -291,7 +291,21 @@ end
 -- and tells the player's game (op "tip"; older games ignore it). The height counts from the last place the player stood
 -- or swam (the game knows the ground below only about 1 m before a landing). Taken back when the glider closes, at a
 -- landing (the dive start takes it back in the player's game).
-function glide.glider_tip(world, p, o, what)
+-- (0.15.607, owner 2026-12-04 19:58 "only keep the "Quickly double tap forward to initiate Fast Dive" message until
+-- after the first time they use it") a player who has dived once (any Fast Dive: the double tap or the automatic one;
+-- experimental.json dive_used, by account, kept across restarts) gets the tip no more.
+function glide.dive_used(account)
+  return ((saved or {})[account] or {}).dive_used == true
+end
+function glide.note_dive(account, entity)
+  if glide.dive_used(account) then return end
+  local set = saved[account] or {}
+  set.dive_used = true
+  saved[account] = set
+  save_all()
+  emf.log(string.format("experimental: fast dive: player %s dived for the first time: no glider tip for them any more", tostring(entity)))
+end
+function glide.glider_tip(world, p, o, what, account)
   local d = p.dive
   -- Shows or takes away the tip in the player's game (directly for the host's own player).
   local function say(on)
@@ -308,10 +322,11 @@ function glide.glider_tip(world, p, o, what)
     local min = glide.dive.MIN_HEIGHT  -- (0.15.263) as the double tap: not within 10 m above where you last stood
     local above = glide.dive.above_ground(d, y)
     local high = not (min > 0 and above and above < min)
+    local used = glide.dive_used(account)
     emf.log(string.format("experimental: fast dive: player %s opened the glider at %.1f m, %s above where they last stood: tip %s",
       tostring(p.entity), y or 0, above and string.format("%.1f m", above) or "unknown height",
-      high and "shown" or string.format("not shown (under %s m)", tostring(min))))
-    if high then
+      used and "not shown (they have dived before)" or high and "shown" or string.format("not shown (under %s m)", tostring(min))))
+    if high and not used then
       say(true)
       d.tip_shown = true
     end
@@ -1701,7 +1716,8 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
                   protected = (is_on(account, "fall") or is_on(account, "immortal")) and true or nil }  -- (0.15.251)
       local what = glide.dive.step(world, p.entity, p.dive, o)
       p.dive.landed_now = what == "landed" or nil
-      pcall(glide.glider_tip, world, p, o, what)  -- (0.15.254)
+      pcall(glide.glider_tip, world, p, o, what, account)  -- (0.15.254)
+      if what == "dive" then pcall(glide.note_dive, account, p.entity) end  -- (0.15.607) after the tip's last word
       pcall(glide.fall_probe, world, p, what)  -- (0.15.250, probe)
       -- the server tells the diver's own game when a dive starts and when it lands (op "dive", 0.15.241; older games
       -- ignore it): the glider tip goes at the start (the dive notice is gone since 0.15.607)

@@ -6090,3 +6090,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   reused). companion_health_test +5 checks (pet 0, fresh 0, alive then 0, unreadable) pass; run.lua host + joined pass.
   In the work folder, game and server files (03_follow 55e0e3c0, 10_tick 80ad9b29). Needs a SERVER restart (+ the game
   for the Fast Dive change: the helper's "server" does both). Hound death notice untested in game.
+- 19:58 owner "only keep the "Quickly double tap forward to initiate Fast Dive" message until after the first time they
+  use it" -> in 0.15.607 (Lua, server side): experimental.lua glide.dive_used / glide.note_dive: the first Fast Dive
+  (what == "dive": the double tap or the automatic one) sets experimental.json dive_used = true for the account
+  (save_all, kept across restarts; logged once "dived for the first time"); glider_tip shows the tip only while not
+  dive_used (log "tip not shown (they have dived before)"). The owner has not dived since, so his first dive after the
+  restart sets it. run.lua host + joined pass. In the work folder, game and server files (experimental a3680378).
