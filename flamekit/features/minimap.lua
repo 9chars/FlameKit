@@ -181,7 +181,8 @@ function F.panel(world)
     rows[#rows + 1] = { button = "full", text = full and "Back to window" or "Full screen", selected = full,
                         tooltip = full and "The minimap goes back to its window." or "The minimap fills the game window." }
     rows[#rows + 1] = { dim = true, text = "With the pointer out (FlameKit's window open, or the pointer key held): drag the title bar to move it, "
-      .. "its lower right corner to size it; double-click the title bar or use its square button for full screen and back." }
+      .. "its lower right corner to size it; double-click the title bar or use its square button for full screen and back. "
+      .. "Drag the map to look at another place; the round target button in the title bar centres it on you again." }
   else
     local size = tonumber(kit.setting("map_size", 300)) or 300
     for i, z in ipairs(SIZES) do

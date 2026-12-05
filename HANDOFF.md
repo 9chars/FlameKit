@@ -6522,3 +6522,14 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   new), DLL d68f4359 in the game (backups 158e/5434/e4bb) and the local server (37d4/5434/6da1); minimap.lua,
   settings.lua, mod.json 0.15.628, changes.txt in work folder, game, server. Needs a GAME restart (the server's DLL
   waits for its next restart: the minimap is the game's only). NOT on Development.
+- 13:23 owner "yes": client restart on 0.15.628 (game joined 13:25:08; the round minimap first shown 13:25:41).
+- 13:28 owner "anyway I can click and drag the mouse to move around the piece of the map I am looking at?" + 13:29 "add
+  another title bar button to toggle transparency on and off" -> 0.15.629 (native + Lua): windowed only: a drag on
+  the map pans it (MinimapLayer panned/view_x/view_z; dragged right = the place to the west in the middle; a click
+  without moving is still a marker's waypoint); draw_dial takes the player's place apart from the middle (me_x, me_z):
+  the arrow at the player, at the edge when off the map; title bar buttons now (right to left): x hide, full screen,
+  Center (ring + dot, gold while panned; back to following the player), see-through (ring, filled = solid) = setting
+  map_solid (layer opacity 255 instead of map_opacity). The round/square minimap: a drag still moves it (no pan).
+  Pointer put away mid-pan: the pan stays. Build OK + 4 TESTS OK, 77 warnings; DLL 5dfcf4b8 in game (backups
+  158e/5434/d68f) and server (37d4/5434/d68f); minimap.lua, mod.json 0.15.629 (map_solid), changes.txt in work folder,
+  game, server; run.lua mock + map_solid; host + joined pass. Needs a GAME restart. NOT on Development.

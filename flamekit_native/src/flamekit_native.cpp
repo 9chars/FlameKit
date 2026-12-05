@@ -121,6 +121,9 @@ struct Settings {
     bool window = false;
     bool full = false;
     uint32_t full_vk = 0;
+    // (0.15.629, owner 13:29 "add another title bar button to toggle transparency on and off") map_solid: the minimap
+    // fully solid instead of map_opacity (the windowed minimap's title bar button)
+    bool solid = false;
     uint32_t toggle_vk = VK_F10;
     uint32_t window_vk = VK_F4;   // opens and closes FlameKit's window (setting window_key)
     uint32_t exp_vk = VK_F6;      // shows and hides the Experimental window (setting exp_window_key, 0.15.74)
@@ -183,6 +186,7 @@ void read_settings() {
     s.square = shape == "square";
     s.window = shape == "window";
     s.full = emf::setting_bool(kKit, "map_full", false);
+    s.solid = emf::setting_bool(kKit, "map_solid", false);
     const std::string fkey = emf::setting_text(kKit, "map_full_key", "");
     s.full_vk = fkey.empty() ? 0 : emf::keys::parse_key(std::wstring(fkey.begin(), fkey.end()));
     const std::string key = emf::setting_text(kKit, "map_toggle_key", "F10");
@@ -2283,8 +2287,10 @@ DialGeom dial_geom(int w, int h, float range, bool windowed) {
     return g;
 }
 
-void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range, float heading, const Overlay& ov,
-               const Settings& s, TextPainter& text, Icons& icons) {
+// x_east, z_north: the place in the middle of the map (the player, or where the windowed minimap was panned to);
+// me_x, me_z: the player, where the arrow is drawn (0.15.629: at the edge when panned away from him).
+void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float me_x, float me_z, float range, float heading,
+               const Overlay& ov, const Settings& s, TextPainter& text, Icons& icons) {
     // the dial is the square at the top of the picture, in its middle; windowed (0.15.628) the map is c.dial x c.dial_h
     const DialGeom gm = dial_geom(c.dial, c.dial_h, range, s.window);
     const int n = gm.w, nh = gm.h;
@@ -2603,9 +2609,14 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     // behind it, and a dark outline
     const float L = sym_n * 0.062f, W = L * 0.70f;  // like the other symbols: no bigger than on the Large dial
     const float cs = std::cos(heading), sn = std::sin(heading);
+    float ax = mid, ay = midy;  // (0.15.629) where the player is on the map: the middle, or (panned) his place, at the edge when off it
+    if (me_x != x_east || me_z != z_north) {
+        bool off;
+        place(me_x, me_z, L * 1.2f, true, ax, ay, off);
+    }
     auto turn = [&](float px_, float py_, float& ox, float& oy) {
-        ox = mid + px_ * cs - py_ * sn;
-        oy = midy + px_ * sn + py_ * cs;
+        ox = ax + px_ * cs - py_ * sn;
+        oy = ay + px_ * sn + py_ * cs;
     };
     // a shape of four corners: tip, left, notch, right (notch between the back corners), as two triangles
     auto quad = [&](float tx_, float ty_, float lx_, float ly_, float nx_, float ny_, float rx_, float ry_, float r, float g,
@@ -3003,6 +3014,13 @@ struct MinimapLayer : Layer {
     POINT wgrab{};
     RECT full_r{}, hide_r{};
     uint64_t title_down_at = 0;  // the last press on the title bar: a second within the double-click time = full screen
+    // (0.15.629, owner 13:28 "anyway I can click and drag the mouse to move around the piece of the map I am looking
+    // at?") the windowed map is panned by dragging it: it then shows view_x, view_z (metres) in its middle instead of the
+    // player, until the title bar's Center button
+    bool panned = false, panning = false;
+    float view_x = 0, view_z = 0, pan_x0 = 0, pan_z0 = 0;
+    RECT center_r{}, solid_r{};
+    bool last_solid = false;
     TextPainter title_text;
     bool title_fonts = false;
     // timing, for the log at full
@@ -3029,7 +3047,7 @@ struct MinimapLayer : Layer {
         Settings s = settings();
         // (0.15.611, owner 2026-12-04 20:41 "can you also make the mini map 50% transparent and add an option for this in
         // the mini map settings tab?") the whole minimap (its dial, markers and names) at map_opacity %
-        const uint32_t op = static_cast<uint32_t>(s.map_opacity * 255 / 100);
+        const uint32_t op = s.solid ? 255u : static_cast<uint32_t>(s.map_opacity * 255 / 100);  // (0.15.629) or solid
         if (op != opacity) {
             opacity = op;
             changed = true;
@@ -3060,6 +3078,7 @@ struct MinimapLayer : Layer {
         int win_x = 0, win_y = 0;
         if (s.window) {
             if (wdrag != kNoDrag && (!g_pointer_mode || s.full)) end_window_drag();  // the pointer put away mid-drag: kept there
+            if (!g_pointer_mode) pressed = panning = false;  // (0.15.629) a pan ends where it was when the pointer goes away
             window_rect(f, s, win_x, win_y, dial_w, dial_h);
             const int line = letter_px(s, std::min(dial_w, dial_h)) * 4 / 3 + 8;  // one line of text under the map
             const int info = ((s.clock || s.altitude) ? line : 0) + (s.where ? line : 0);
@@ -3121,8 +3140,15 @@ struct MinimapLayer : Layer {
         last_square = s.square;
         last_window = s.window;
         last_full = s.full;
+        last_solid = s.solid;
         last_markers = over.markers;
-        draw_dial(canvas, map, last_x, last_z, last_range, g_heading.load(), over, s, text, icons);
+        const float me_x = g_x.load(), me_z = g_z.load();
+        if (!s.window) panned = false;  // (0.15.629) panning is the windowed minimap's only
+        if (panned) {
+            last_x = view_x;
+            last_z = view_z;
+        }
+        draw_dial(canvas, map, last_x, last_z, me_x, me_z, last_range, g_heading.load(), over, s, text, icons);
         if (s.window) draw_window_frame(s);
         draw_hover_name();
         QueryPerformanceCounter(&t1);
@@ -3258,10 +3284,29 @@ struct MinimapLayer : Layer {
         // the buttons at the right: full screen (a square; at full screen two, back to the window) and hide
         hide_r = {w - 26, 3, w - 4, kHead - 3};
         full_r = {w - 52, 3, w - 30, kHead - 3};
+        center_r = {w - 78, 3, w - 56, kHead - 3};  // (0.15.629) Center: back to the player (lit gold while panned away)
+        solid_r = {w - 104, 3, w - 82, kHead - 3};  // (0.15.629) see-through off and on
         auto over = [&](const RECT& r) { return g_pointer_mode && hover_x >= r.left && hover_y >= r.top && hover_x < r.right && hover_y < r.bottom; };
-        for (const RECT* r : {&full_r, &hide_r}) {
+        for (const RECT* r : {&solid_r, &center_r, &full_r, &hide_r}) {
             const bool lit = over(*r);
             box(r->left, r->top, r->right, r->bottom, lit ? 80.0f : 50.0f, lit ? 84.0f : 54.0f, lit ? 96.0f : 64.0f, 1.0f);
+        }
+        {
+            const float ccx = (center_r.left + center_r.right) * 0.5f, ccy = (center_r.top + center_r.bottom) * 0.5f;
+            const float cr = panned ? 255.0f : 150.0f, cg = panned ? 214.0f : 150.0f, cb = panned ? 90.0f : 160.0f;
+            canvas.disc(ccx, ccy, 6.5f, cr, cg, cb, 1.0f, 1.6f);  // a ring with a dot: the player
+            canvas.disc(ccx, ccy, 2.2f, cr, cg, cb, 1.0f);
+        }
+        {  // see-through: a ring, filled when solid, a faint half when see-through
+            const float scx = (solid_r.left + solid_r.right) * 0.5f, scy = (solid_r.top + solid_r.bottom) * 0.5f;
+            canvas.disc(scx, scy, 6.5f, 230, 230, 235, 1.0f, 1.6f);
+            if (s.solid) {
+                canvas.disc(scx, scy, 5.0f, 230, 230, 235, 1.0f);
+            } else {
+                for (int yy = static_cast<int>(scy) - 5; yy <= static_cast<int>(scy) + 5; ++yy)
+                    for (int xx = static_cast<int>(scx) - 5; xx < static_cast<int>(scx); ++xx)
+                        if ((xx + 0.5f - scx) * (xx + 0.5f - scx) + (yy + 0.5f - scy) * (yy + 0.5f - scy) <= 25.0f) canvas.blend(xx, yy, 230, 230, 235, 0.45f);
+            }
         }
         title_text.draw(canvas, hide_r.left + (hide_r.right - hide_r.left - title_text.width(L"\u00D7")) / 2, hide_r.top + 1, L"\u00D7", 230, 230, 235);
         auto outline = [&](int x0, int y0, int x1, int y1) {
@@ -3304,6 +3349,22 @@ struct MinimapLayer : Layer {
         if (msg == WM_MOUSEMOVE) {
             hover_x = x;
             hover_y = y;
+            if (pressed && !panning && (std::abs(x - down_at.x) > 4 || std::abs(y - down_at.y) > 4)) {  // a drag on the map: panning
+                panning = true;
+                if (!panned) {
+                    view_x = last_x;
+                    view_z = last_z;
+                }
+                pan_x0 = view_x;
+                pan_z0 = view_z;
+            }
+            if (panning) {  // the map follows the pointer: dragged right, the place more to the west is in the middle
+                const DialGeom g = dial_geom(map_w, map_h, last_range, true);
+                view_x = pan_x0 - static_cast<float>(x - down_at.x) * g.mpp;
+                view_z = pan_z0 + static_cast<float>(y - down_at.y) * g.mpp;
+                panned = true;
+                drawn_at = 0;
+            }
             if (wdrag == kWinMove) {
                 e.x = rect.left + x - wgrab.x;
                 e.y = rect.top + y - wgrab.y;
@@ -3320,13 +3381,25 @@ struct MinimapLayer : Layer {
                 end_window_drag();
             } else if (pressed) {
                 pressed = false;
-                if (y >= map_oy && y < map_oy + map_h) click(x - map_ox, y - map_oy);
+                if (panning) {
+                    panning = false;
+                    FK_LOG(fklog::kDebug, "minimap: panned to %.0f %.0f", view_x, view_z);
+                } else if (y >= map_oy && y < map_oy + map_h) {
+                    click(x - map_ox, y - map_oy);
+                }
             }
             return;
         }
         if (msg != WM_LBUTTONDOWN) return;
         const uint64_t now = GetTickCount64();
-        if (in(hide_r)) {
+        if (in(solid_r)) {
+            FK_LOG(fklog::kInfo, "minimap: %s with its title bar button", last_solid ? "see-through again" : "solid");
+            set_map("map_solid", !last_solid);
+        } else if (in(center_r)) {
+            if (panned) FK_LOG(fklog::kInfo, "minimap: centred on the player again (was panned to %.0f %.0f)", view_x, view_z);
+            panned = panning = false;
+            drawn_at = 0;
+        } else if (in(hide_r)) {
             FK_LOG(fklog::kInfo, "minimap: hidden with its x button (the minimap key shows it again)");
             set_map("map_show", false);
         } else if (in(full_r)) {
@@ -3353,6 +3426,7 @@ struct MinimapLayer : Layer {
             e.h = canvas.h;
         } else {
             pressed = true;
+            down_at = {x, y};
         }
     }
 
@@ -3386,7 +3460,7 @@ struct MinimapLayer : Layer {
     // (0.15.77, owner) With the pointer out, the name of the marker under it, in a small dark box beside it: the name
     // a player gave it, else the game's name for that kind of marker (the same text as the labels under the markers).
     void draw_hover_name() {
-        if (!g_pointer_mode || hover_x < 0 || dragging || wdrag != kNoDrag) return;
+        if (!g_pointer_mode || hover_x < 0 || dragging || wdrag != kNoDrag || panning) return;
         const Marker* k = nearest(hover_x - map_ox, hover_y - map_oy);
         if (!k) return;
         const Style& st = kStyles[k->kind];

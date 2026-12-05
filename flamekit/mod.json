@@ -1,7 +1,7 @@
 {
   "id": "flamekit",
   "name": "FlameKit",
-  "version": "0.15.628",
+  "version": "0.15.629",
   "description": "One toolkit, many features (F4 opens its window). Auto Junk List: junk is dropped or deleted when you loot it. Minimap: a round map of the ground around you. Experimental: each player's own switches (no shroud damage, no fall damage, invincible mode, unlimited stamina, enhanced glider), travel buttons, PvP and test monsters. Building: Free build and bigger flame altar areas. Spawn Nodes: raids of monsters from nodes you place. Settings: Auto Loot. On a dedicated server, install FlameKit and FlameKit Native on the server and in your game.",
   "authors": [
     "Ninechars"
@@ -119,6 +119,15 @@
       "default": "",
       "label": "Key for full screen (windowed minimap)",
       "help": "Switches the windowed minimap between full screen and its window. Only F1-F12 or a numpad key (other keys would also fire while you type in chat). No key by default: the button in the minimap's title bar, or a double click on its title bar, does the same.",
+      "live": true,
+      "group": "Minimap"
+    },
+    {
+      "key": "map_solid",
+      "type": "bool",
+      "default": false,
+      "label": "Solid (windowed minimap: not see-through)",
+      "help": "The minimap fully solid instead of your Opacity setting. Switched with the button in the windowed minimap's title bar.",
       "live": true,
       "group": "Minimap"
     },
