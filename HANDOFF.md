@@ -6318,3 +6318,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   inventory", 10 at most) to confirm. chests_test +1 (a spawner is left out) pass; run.lua pass. In work folder, game,
   server (chests.lua md5 in git). TO DO at the restart: the server's chests.json holds the wrong entry: rename it
   (chests.json.v618) so the lists are built again. Needs a SERVER restart.
+- 09:37 owner "the circle icons on the mini map for the chests could be smaller I think and the circle on the overlay is
+  the right size, but the treasure chest icon is a bit too small inside the circle" -> 0.15.619 native: minimap chest
+  disc 0.65 x icon_px (was 0.9), its icon 0.95 of the disc (was 0.8); overlay chest icon 2.2 x the disc radius (was
+  1.6). Build OK + 3 TESTS OK (helper 09:38, DLL 0f446fb4) in the owner's game (618 renamed .4067_before_619_0939;
+  615's to _to_delete); native mod.json 0.15.619. Needs SERVER (619 Lua) + GAME restart; rename chests.json first.

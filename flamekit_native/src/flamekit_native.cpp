@@ -2356,7 +2356,9 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     }
     // (0.15.618) the chests the player has been near: the game's chest icon on a gold or blue disc, an opened one faint
     {
-        const int cpx = static_cast<int>(icon_px * 0.9f + 0.5f);
+        // (0.15.619, owner 09:37 "the circle icons on the mini map for the chests could be smaller") 0.65 of a marker's
+        // icon size (was 0.9); the chest icon fills more of its disc (0.95, was 0.8)
+        const int cpx = static_cast<int>(icon_px * 0.65f + 0.5f);
         for (const ChestMark& k : ov.chests) {
             if (!place(k.x, k.z, icon_px * 0.45f, false, sx, sy, outside) || outside) continue;
             const float a = k.opened ? 0.4f : 1.0f;
@@ -2364,7 +2366,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
             c.disc(sx, sy, rr + 1.4f, 14, 12, 10, 0.9f * a);
             if (k.gold) c.disc(sx, sy, rr, 214, 160, 40, a);
             else c.disc(sx, sy, rr, 52, 112, 214, a);
-            if (const uint8_t* pic = icons.sized(kIconChest, static_cast<int>(cpx * 0.8f))) c.picture(pic, static_cast<int>(cpx * 0.8f), sx, sy, a);
+            if (const uint8_t* pic = icons.sized(kIconChest, static_cast<int>(cpx * 0.95f))) c.picture(pic, static_cast<int>(cpx * 0.95f), sx, sy, a);
         }
     }
     for (const Ping& k : ov.pings) {  // a ping: bright green, with two rings that keep growing, for eight seconds
@@ -7553,7 +7555,9 @@ struct WorldMarkLayer : Layer {
                         chest_icon.h = g_map_icons->icon[kIconChest].h;
                         chest_icon.rgba = g_map_icons->icon[kIconChest].rgba;  // its own copy: its own size cache
                     }
-                    const int ipx = static_cast<int>(rad * 1.6f);
+                    // (0.15.619, owner 09:37 "the circle on the overlay is the right size, but the treasure chest icon is a bit
+                    // too small inside the circle") the icon 2.2 x the disc's radius (was 1.6): its picture has empty edges
+                    const int ipx = static_cast<int>(rad * 2.2f);
                     if (const uint8_t* pic = Icons::icon_sized(chest_icon, ipx)) canvas.picture(pic, ipx, x, y, it.alpha);
                     break;
                 }
