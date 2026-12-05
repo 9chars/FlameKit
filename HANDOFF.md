@@ -6041,3 +6041,17 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Build OK + 3 TESTS OK (helper build 19:32, DLL 75baa840), copied into the owner's game (604 renamed
   .bcc6_before_605_1933; the 601 one to _to_delete: 3 kept); both mod.json 0.15.605; Lua mod.json/changes.txt also in
   the work folder and the server's files. Needs a game restart. (Not on Development.)
+- 19:34 owner "go ahead" (restart): game 19:34:19 runs 605 (v0.15.605 connected; no errors).
+- CORRECTION (604 entry): run.lua joined does NOT fail: I reused the temp folder of the host run (the known stale
+  ui_actions.txt trap, line 491). In a fresh folder: ALL PASSED (joined) with 604.
+- 19:34 owner "what else is broke in the mod because of EMF or update changes?" Checked the game's log (19:34 start)
+  and the server's (17:37 start). EMF off on 1313305 and FlameKit's own ON: markers, enemy orders, item names, put/take,
+  attribute_add, fall/shroud/cold/drowning, hits before (raid protection, spare), teleport, E prompts, Lua host.
+  STILL broken by the update: (1) path_find (EMF off, no own one): spawn nodes' stuck check and spot check stay off;
+  (2) companions: RecoverHealthSetup gone, HealthRecharge/ManaRegeneration.dataStorage gone, a pet has no Health
+  (07_fight 48/205/209/225, 03_follow 160): pcall-caught, effect in game not checked; (3) OPEN since 12-02: loot left
+  in bodies / bodies not clearing; (4) emf.tell (server_version's chat line to players without FlameKit, loot_filter)
+  never seen in a log on 1313305. Harmless: threat.lua's targetId/faction pcalls (logged once), loot_spots ForceSave
+  (type gone; the check still right), travel_hide 17:56 nil reads (one-off; travel hide works 18:51). EMF-only offs
+  FlameKit does not use: HUD editor, save info/on_save, change_component; emf.damage only in experimental test commands.
+  Not from the update: bag-only blocks in the build menu (parked); G-Portal still on 575 (582-605 unreleased).
