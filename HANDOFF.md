@@ -6055,3 +6055,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (type gone; the check still right), travel_hide 17:56 nil reads (one-off; travel hide works 18:51). EMF-only offs
   FlameKit does not use: HUD editor, save info/on_save, change_component; emf.damage only in experimental test commands.
   Not from the update: bag-only blocks in the build menu (parked); G-Portal still on 575 (582-605 unreleased).
+- 19:39 owner "I think we tested #4 once": yes - the server's commands.done.txt has an earlier "flamekit.fkplayers warn 1"
+  (not noted here then). 19:40 re-test: "flamekit.fkplayers warn 1" (server emf\commands.txt) -> "player 1 told"; owner
+  19:40 "yes I saw it, same as before". emf.tell WORKS on 1313305 (system chat line, one player). Off the broken list.
