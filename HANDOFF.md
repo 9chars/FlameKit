@@ -6675,3 +6675,14 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   46.5 / 50.0 dB. fk_textures.bin 46597668 B (cdd472fa), 3 parts. GI 0.735/0.780/0.830, icon redone, changes.txt
   "A natural pile of clean, clear cut diamonds." Build OK 16:17 (77 warnings, 5 test sets pass), DLL c3b7fb15 in both
   (e456 to _to_delete as .e456_634_finecrystals). Needs a restart.
+- 16:19 restart on the pile. 16:22 owner "it needs to look like a natural outcropping of diamonds"; 16:27 "the surface
+  needs to have depth and dimension to it as well, it cannot be flat". diamond.py (seventh look): crystals = diamond's
+  octahedron drawn out along its axis (point(k): |x|+|y|+|z|/k <= 1, k 1.3-2.2), placed by frame(axis, spin); 32
+  growth centres (>= 250 px apart, wrapping), 70-100 crystals each: radius from the heart |N(0,1)|*140, leaning out
+  with distance (0 at the heart to 65 degrees), size 50 -> 26 outward, depth highest at the heart; small crystals (18-30)
+  pointing roughly up fill the rest = 6471 (20 centres showed as repeating blobs when tiled). DEPTH: full face tilt in
+  the normal map (was softened 55%), height = the full 0..1 of the depth buffer, ao from depth and hollows (0.45..1),
+  deeper crystals cooler (#b4c8de, 32%), albedo clipped >= 0.6. tilt_rot/brilliant removed (unused). check.py albedo
+  47.2, normal 44.2 dB. fk_textures.bin 49009352 B (78f34170) = 4 parts. GI 0.580/0.645/0.722, icon redone,
+  changes.txt "A natural outcrop of clear diamond crystals." Build OK 16:34 (77 warnings, 5 test sets pass), DLL
+  e6a24382 in both (c3b7 to _to_delete as .c3b7_634_pile). Needs a restart.
