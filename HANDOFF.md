@@ -7,8 +7,8 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
 
 ## 2026-12-05 13:15 STATE NOW (read first)
 - Channels: Stable (dist/) 0.15.581. Development (dist-test/) 0.15.627: made, signed (update.sig good), install-checked
-  against the owner's game and the local server (both exactly the release); pushed only after a live run (see the end
-  of this file for whether that happened). G-Portal (production) runs Lua 0.15.575 and an old native DLL: Stable and
+  against the owner's game and the local server (both exactly the release); ran live on both 2026-12-05 13:05 and
+  PUSHED. G-Portal (production) runs Lua 0.15.575 and an old native DLL: Stable and
   G-Portal only on the owner's word.
 - Game build 1313305 (the 2026-12-01 update). EMF does not know it: many EMF functions are off, FlameKit uses its own
   (markers, item names, put/take, attributes, hits incl. fall/shroud/cold/drowning, teleport, E prompts, enemy orders,
@@ -6498,3 +6498,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - dist-test: make_dist 87 files (textures in 3 parts), signed by the helper 12:53:58, check_sig "update.sig is good
   (0.15.627)"; check_install.py: the game and the local server = the release (0 missing / different / not in game).
 - Not yet: a server + game restart to run 0.15.627 (asked), then commit + push dist-test.
+- 13:04 owner "go ahead": helper "server" 13:04-13:05:32; the server's native part 0.15.627 loaded ("only the companion
+  part runs"), blocks safety ok; the game joined 13:05:56 on v0.15.627, no ERROR (one WARN: debug level), quest tables
+  found 13:06:45 (14 marked), 3D markers 0.40 ms a picture. -> pushed to Development (dist-test 0.15.627).
