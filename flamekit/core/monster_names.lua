@@ -183,6 +183,8 @@ return {
   species = {
     ["117e35f5-33a3-4ae4-b643-f6742b0c03c7"] = "Scavenger Ranger",
     ["2e6cbbf2-61ad-4ed3-b27d-48933b8bcd49"] = "Vulture Hover Roaming",
+    ["3180813f-a50d-47fc-be92-29a2383bd47d"] = "Wolf",
+    ["57a2f080-1f1e-4d18-8170-2d80b756fe56"] = "Wolf",
     ["5c5ecb61-1bff-4c18-a830-9125280a86c4"] = "Scavenger Melee Elite",
     ["ce3de293-b6b1-4b86-9ef7-d54842368ec6"] = "Raven Hover",
     ["e5aa6265-67fb-4a3c-bc94-5068fd87ff92"] = "Bat Hover",

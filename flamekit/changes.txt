@@ -1,3 +1,6 @@
+0.15.603 Dec 4, 2026
+- Monster nameplates: wolves have their name.
+
 0.15.602 Dec 4, 2026
 - Monster nameplates: the level and health text sits centred in the bar (it was a little low).
 - Settings tab: a Monster HP Bars section with its switch and "What monsters show": the full nameplate, or only a red diamond over each monster (no name, no bar).

@@ -66,6 +66,16 @@ def main(src, dst):
                     names["species"][v] = " ".join(common)
                 continue
             names[key][v] = " ".join(w)
+    # (0.15.603) names by hand for graphs the prints leave unnamed (monster_names_extra.tsv beside the prints)
+    import os
+    extra = os.path.join(os.path.dirname(os.path.abspath(src)), "monster_names_extra.tsv")
+    if os.path.exists(extra):
+        for line in open(extra, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            f = line.rstrip("\n").split("\t")
+            if len(f) >= 2 and f[0] not in names["graph"]:
+                names["species"][f[0]] = f[1]
     with open(dst, "w", encoding="utf-8", newline="\n") as o:
         o.write("-- core/monster_names.lua (0.15.384): made by tools/gamedata/make_monster_names.py from monster_prints.txt\n")
         o.write("-- (the console's flamekit.monprints): a monster's name from its template's arsenal (the kind) or its\n")

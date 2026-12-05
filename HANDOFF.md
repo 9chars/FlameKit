@@ -6008,3 +6008,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   monster_bars re-sets every marker when the style changes. Tests: monster_bars +1, run.lua settings mb_style. Build OK +
   3 TESTS OK (DLL 57ee48e9). Game 19:02 runs 602 (text 2 px up + the style). Lua 602 also in the server's files (it
   still runs 594 until a restart).
+- 19:07 owner "I noticed there no names for wolves". monster_prints.txt: Wolf's graph 3180813f-... is shared with
+  Scavengers Hound (no word in common: dropped), and the unnamed kind his game logged at 18:54 (graph
+  57a2f080-1f1e-4d18-8170-2d80b756fe56, bar 1.5 m) is in no print. 0.15.603 (local, Lua): NEW
+  tools/gamedata/monster_names_extra.tsv (graph, name, why; both graphs -> "Wolf"), make_monster_names.py reads it into
+  "species"; monster_bars logs EACH unnamed graph once (20 at most) with level, health, place (was only the first).
+  Copied into the work folder, the game and the server's files (flamekit/mod.json 0.15.603; native stays 602).
+  Needs a game restart. The tsv is in the repo only (tools/gamedata).

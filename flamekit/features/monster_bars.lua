@@ -164,10 +164,17 @@ function F.client_tick(world)
       -- above, the level in the bar
       local level = lv and lv > 0 and math.floor(lv) or 0
       local text = name
-      if name == "" and not C.unnamed_said then  -- a kind FlameKit has no name for: once, for core/monster_names.lua
-        C.unnamed_said = true
+      if name == "" then  -- (0.15.603) each kind FlameKit has no name for, once (20 at most), for monster_names_extra.tsv
         local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
-        emf.log("monster bars: no name for monster " .. tostring(id) .. " (animation graph " .. tostring(okg and g) .. ")")
+        local key = tostring(okg and g)
+        C.unnamed_said = C.unnamed_said or { n = 0 }
+        if not C.unnamed_said[key] and C.unnamed_said.n < 20 then
+          C.unnamed_said[key] = true
+          C.unnamed_said.n = C.unnamed_said.n + 1
+          local okp2, mx, my, mz = pcall(world.position, world, id)
+          emf.log(string.format("monster bars: no name for monster %s (animation graph %s, level %s, health %s, at %s)", tostring(id), key,
+            tostring(lv), tostring(max), okp2 and mx and string.format("%.0f %.0f %.0f", mx, my, mz) or "?"))
+        end
       end
       -- (0.15.595, owner 17:42 "a small red bar"; his pick "Bar with HP numbers") a nameplate: the bar with "87 / 120" in it
       local m = C.marks[id]

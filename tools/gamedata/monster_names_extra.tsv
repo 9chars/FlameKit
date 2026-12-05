@@ -1,0 +1,5 @@
+# (0.15.603) names for animation graphs monster_prints.txt does not name, by hand: graph<TAB>name<TAB>why
+# The player's own game knows a monster only by its animation graph (no arsenal), so a graph several kinds share, or one
+# FlameKit never spawned, has no name there without this list.
+57a2f080-1f1e-4d18-8170-2d80b756fe56	Wolf	owner 2026-12-04 19:07 "there no names for wolves": the one unnamed kind his game logged near him (bar 1.5 m), not in monster_prints.txt
+3180813f-a50d-47fc-be92-29a2383bd47d	Wolf	shared by Beasts Wolf and Scavengers Hound (no word in common)
