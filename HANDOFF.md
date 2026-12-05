@@ -5997,3 +5997,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   section lists it), switched_off() takes every nameplate off. Tests: monster_bars +3 checks; run.lua's settings got
   mb_enabled (the harness refuses unknown settings). Lua 601 copied to the work folder, the owner's game and the local
   server (the server's files only; it still runs 594 until a restart). Needs a game restart.
+- 18:52 game 601: heights logged (Scavengers 2.40 m; an unnamed kind 1.50 m: "no name for monster 155402 (animation
+  graph 57a2f080-1f1e-4d18-8170-2d80b756fe56)", not in monster_prints.txt; asked the owner what it is). 18:56 owner "move
+  the HP bar text label up at least a pixel or so" -> 0.15.602 (local, game): the bar text 2 px higher (x scale). Build
+  OK (DLL 69bbd33f), copied into the owner's game (loaded 601 renamed). Needs a game restart.

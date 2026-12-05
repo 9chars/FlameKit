@@ -7273,7 +7273,8 @@ struct WorldMarkLayer : Layer {
                     box(canvas, x0, y0, xf, y0 + (y1 - y0) * 0.35f, std::min(255.0f, cr + 45), std::min(255.0f, cg + 35), std::min(255.0f, cb + 35), ca * 0.20f);
                 }
                 // the letters' ink is about hp_px tall from the top of their picture (Segoe UI: a little lower): centred on that
-                glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f), it.hp_text, hp_px,
+                // (0.15.602, owner 18:56 "move the HP bar text label up at least a pixel or so") 2 px higher (at 1080 lines)
+                glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f - 2.0f * s), it.hp_text, hp_px,
                        f.now, 255, 255, 255, it.alpha, true);
                 const float label_top = y0 - 3 * s - (it.label ? it.label->h : 0);
                 if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), 255, 255, 255, it.alpha);
