@@ -443,6 +443,15 @@
       "live": true,
       "group": "Spawn Nodes",
       "help": "Off: no Spawn Nodes tab or window in your game, and none of its raid notices or sounds. On a server: no raid starts and every running raid ends."
+    },
+    {
+      "key": "mb_enabled",
+      "type": "bool",
+      "default": true,
+      "label": "Monster HP Bars",
+      "live": true,
+      "group": "Monster HP Bars",
+      "help": "On: every monster within 50 m shows FlameKit's nameplate: its name over a red health bar with its level and health in it. To see only FlameKit's, switch the game's own Hostile Health Bars off (the game's Settings, Game tab). Off: no nameplates of FlameKit's."
     }
   ]
 }

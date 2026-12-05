@@ -7173,7 +7173,9 @@ struct WorldMarkLayer : Layer {
         // nameplate: the bar 120 x 14 px (at 1080 lines), its health "87 / 120" in it, the name and level above it
         // (0.15.597, owner 18:06 "make the font bigger. put a red diamond above the monster's name") the bar's letters 15 px
         // (were 11) with a dark rim, the bar 20 px tall and 160 wide, a red diamond over the name
-        const float plate_w = 160.0f * s, plate_h = 20.0f * s;
+        // (0.15.601, owner 18:47 "make the HP bar height (not its position) a few pixels smaller. keep the width the
+        // same") 16 px tall (was 20), 160 wide; the letters stay 15 px (their ink, digits about 11 px, fits)
+        const float plate_w = 160.0f * s, plate_h = 16.0f * s;
         const int hp_px = std::max(11, static_cast<int>(15.0f * s + 0.5f));
         const float gem = 6.0f * s;  // the diamond's half size
         for (auto& it : items) {

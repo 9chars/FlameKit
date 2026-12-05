@@ -1,5 +1,7 @@
 0.15.601 Dec 4, 2026
 - A raid monster with a nameplate over it no longer also shows the "Raid monster" marker; farther away (no nameplate) and off screen (the arrow at the screen's edge) the raid marker stays.
+- The nameplate's health bar is a little thinner (same width).
+- Settings tab, Features: "Monster HP Bars" switches FlameKit's monster nameplates on and off (on by default). To see only FlameKit's, switch the game's own Hostile Health Bars off in the game's Settings (Game tab).
 
 0.15.600 Dec 4, 2026
 - Monster nameplates sit where the game puts its own health bar for each kind of monster (big ones higher, small ones lower) instead of the same height over every monster.

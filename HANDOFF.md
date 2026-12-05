@@ -5989,3 +5989,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   monster's sent "Raid monster" diamond); off screen its edge arrow stays, beyond 50 m (no plate) the raid marker stays.
   The ids match: the server's raid monster 45557 was entity 45557 in the owner's world too (probe 17:31). Build OK +
   3 TESTS OK (DLL 7a66ede9), copied into the owner's game (loaded 599 renamed). Needs a game restart.
+- 18:47 owner "make the HP bar height (not its position) a few pixels smaller. keep the width the same" -> 601 rebuilt:
+  bar 160 x 16 (letters stay 15 px). DLL fe355293 copied into the owner's game over the unloaded 601.
+- 18:48 owner "add a setting under the Settings tab to show FlameKit's Monster HP Bars instead of the in game ones" ->
+  mod.json setting mb_enabled (bool, default on, group "Monster HP Bars", help: switch the game's own Hostile Health
+  Bars off in its Settings, Game tab); monster_bars enabled_setting = "mb_enabled" (the Settings tab's Features
+  section lists it), switched_off() takes every nameplate off. Tests: monster_bars +3 checks; run.lua's settings got
+  mb_enabled (the harness refuses unknown settings). Lua 601 copied to the work folder, the owner's game and the local
+  server (the server's files only; it still runs 594 until a restart). Needs a game restart.

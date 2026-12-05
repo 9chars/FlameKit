@@ -14,7 +14,10 @@
 
 local print_ = require("core.monster_print")
 
-local F = { id = "monster_bars", title = "Monster bars" }
+-- (0.15.601, owner 18:48 "add a setting under the Settings tab to show FlameKit's Monster HP Bars instead of the in game
+-- ones") the switch "Monster HP Bars" (mb_enabled, on by default) in the Settings tab's Features section; off: every
+-- nameplate of FlameKit's is taken off (switched_off) and none is made
+local F = { id = "monster_bars", title = "Monster HP Bars", enabled_setting = "mb_enabled" }
 
 local RANGE = 50        -- metres: a monster farther away has no bar
 local SCAN_S = 1.0      -- a new walk over the entities every second
@@ -173,6 +176,12 @@ function F.client_tick(world)
       end
     end
   end
+end
+
+-- Switched off: every nameplate off, the walk and the lists forgotten
+function F.switched_off()
+  for id in pairs(C.marks) do take_off(id) end
+  C.walk, C.near, C.marks, C.names, C.heights = nil, {}, {}, {}, {}
 end
 
 F._state = C

@@ -43,4 +43,11 @@ pos[11] = { 0, 0, 80 }
 t = 0.6
 F.client_tick(W)
 check(not marks.mb11, "walked away (80 m): taken off")
+t = 2.0
+pos[11] = { 0, 0, 30 }
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks.mb11 ~= nil, "back near: on again")
+F.switched_off()
+check(next(marks) == nil, "switched off: every nameplate taken off")
+check(F.enabled_setting == "mb_enabled", "its switch is mb_enabled (the Settings tab's Features section)")
 print(fails == 0 and "ALL PASSED (monster_bars)" or (fails .. " FAILED"))
