@@ -6323,3 +6323,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   disc 0.65 x icon_px (was 0.9), its icon 0.95 of the disc (was 0.8); overlay chest icon 2.2 x the disc radius (was
   1.6). Build OK + 3 TESTS OK (helper 09:38, DLL 0f446fb4) in the owner's game (618 renamed .4067_before_619_0939;
   615's to _to_delete); native mod.json 0.15.619. Needs SERVER (619 Lua) + GAME restart; rename chests.json first.
+- 09:59 owner "go ahead": helper "server"; chests.json renamed chests.json.v618 while the server was stopped
+  (10:00:03); both up 10:00:58 on 0.15.619. The spawner log (10 lines, 10:00:20) went to RandomLoot entities without
+  an inventory all over the world (most with no graph; one a946cf09): it did not reach the 4167/7494 entry, so that
+  cause is still unconfirmed. Lists start empty; the owner came back in at his base (lootnear 1 70: storage chests).
