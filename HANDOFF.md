@@ -6343,3 +6343,14 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 10:32 owner "seems like its working": the game joined (he did it himself); chests.dat now has the 4135 blue chest
   opened. Chest Finder 0.15.620 OK in game (markers, sizes, opened state). The spawner cause for the 09:34 empty
   marker is still unconfirmed in a log, but the entry is gone and spawners need an inventory now.
+- 10:33 owner "I need a complete list of everything the mod was using with EMF that got turned off thats still not
+  fixed yet" (checked both logs of 10:16/10:17 + code). STILL BROKEN: (1) emf.path_find (Spawn Nodes: stuck-monster
+  swap, spawn-spot path check); (2) emf.damage (EMF "damage off") = the FAST DIVE BLAST (experimental.lua 409,
+  BLAST_KILL true) hurts no monster - CORRECTION of 19:34's "emf.damage only in experimental test commands";
+  (3) quest marks on the minimap (FlameKit's own read, gated by g_layouts_ok: "quest marks: the game's list is not
+  where it was (found 0, wanted 8)"). UNVERIFIED: EMF's save hook (save2WriteWorld) is off - emf.save_world_data
+  (junk lists, companion roster) seems fine (roster loads after restarts). Replaced and working: markers, item names,
+  put/take, attributes, hits before + fall/shroud/cold/drowning, teleport, E prompts, enemy orders, custom map markers,
+  item details (written 10:23). EMF offs FlameKit does not use: HUD editor, change_component, save info, the session /
+  menu / vital bar signatures (CharacterSelected, PostJoinPending, PostSelectWorld, PostSessionArea, PanelLayerOpen,
+  PlayerVitalBar), VoxelBoxFillAir. FlameKit's own "shadow" core checks OFF on this build (test logging only).
