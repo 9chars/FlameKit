@@ -1,11 +1,11 @@
-# Reads fk_textures.bin (version 2) back: decodes every texture chain's largest mip (bcdec) and compares it with the
+# Reads fk_textures.bin (version 3) back: decodes every texture chain's largest mip (bcdec) and compares it with the
 # PNG it came from; checks each tail is its chain's last bytes and the new contents' keys and places.
 import struct, ctypes, numpy as np
 from PIL import Image
-d=open('fk_textures.bin','rb').read(); assert d[:4]==b'FKTX'; v,nr=struct.unpack_from('<II',d,4); assert v==2
+d=open('fk_textures.bin','rb').read(); assert d[:4]==b'FKTX'; v,nr=struct.unpack_from('<II',d,4); assert v==3
 p=12; R=[struct.unpack_from('<IIII',d,p+i*16) for i in range(nr)]; p+=nr*16
 nc,=struct.unpack_from('<I',d,p); p+=4; C=[(d[p+i*24:p+i*24+16],)+struct.unpack_from('<II',d,p+i*24+16) for i in range(nc)]; p+=nc*24
-nm,=struct.unpack_from('<I',d,p); p+=4; M=[struct.unpack_from('<14I',d,p+i*56) for i in range(nm)]; p+=nm*56
+nm,=struct.unpack_from('<I',d,p); p+=4; M=[struct.unpack_from('<18I',d,p+i*72) for i in range(nm)]; p+=nm*72
 full,cn=struct.unpack_from('<II',d,p); p+=8
 Z=ctypes.CDLL('libzstd.so.1'); Z.ZSTD_decompress.restype=ctypes.c_size_t
 out=ctypes.create_string_buffer(full); assert Z.ZSTD_decompress(out,full,d[p:],cn)==full; blob=out.raw
@@ -14,8 +14,8 @@ def dec(kind,b,w):
     px={1:4,4:1,5:2,7:4}[kind]; o=ctypes.create_string_buffer(w*w*px); L.rect(kind,b,o,w,w)
     return np.frombuffer(o.raw,np.uint8).reshape(w,w,px)
 def psnr(a,b): mse=((a-b)**2).mean(); return 10*np.log10(255**2/max(mse,1e-9))
-KIND={'albedo':(7,3),'normal':(5,2),'roughness':(4,1),'height':(4,1),'ao':(4,1),'emissive':(1,3)}
-names=[('amethyst',f) for f in ('albedo','roughness','normal','height','ao')]+[('amethyst_obsidian',f) for f in ('emissive','albedo','roughness','normal','height','ao')]+[('jade_marble',f) for f in ('albedo','roughness','normal','height','ao')]+[('diamond',f) for f in ('emissive','albedo','roughness','normal','height','ao')]
+KIND={'albedo':(7,3),'normal':(5,2),'roughness':(4,1),'height':(4,1),'ao':(4,1),'emissive':(1,3),'reflectance':(4,1)}
+names=[('amethyst',f) for f in ('albedo','roughness','normal','height','ao')]+[('amethyst_obsidian',f) for f in ('emissive','albedo','roughness','normal','height','ao')]+[('jade_marble',f) for f in ('albedo','roughness','normal','height','ao')]+[('diamond',f) for f in ('emissive','albedo','roughness','normal','height','ao','reflectance')]
 for i,(pre,f) in enumerate(names):
     ch,tl=R[2*i],R[2*i+1]
     assert blob[ch[3]+ch[2]-tl[2]:ch[3]+ch[2]]==blob[tl[3]:tl[3]+tl[2]]

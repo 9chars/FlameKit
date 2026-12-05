@@ -5034,7 +5034,9 @@ owner 23:51 "it looks correct":
    (2048 px, tileable; 4096 works too: the Diamond Block, 2026-12-05). encode.py NEW: add (wished number, template, '<name>'): wished number = the next free one
    counting DOWN from 254 (now 254 Amethyst, 253 Amethyst Obsidian, 252 Ice, 251 Jade Marble, 250 Diamond Block: next
    249), never 255;
-   template 134 (plain) or 175 (glowing, has emissive). check.py: add the name to its list. Run encode.py and
+   template 134 (plain) or 175 (glowing, has emissive). Optional own metallic / reflectance maps (<name>_metallic.png,
+   _reflectance.png, BC4; fk_textures.bin version 3, 2026-12-05): none keeps the template's. check.py: add the name
+   (and each field it has, in FIELDS order) to its list. Run encode.py and
    check.py; fk_textures.bin to the repo's flamekit_native\ (whole) and, in parts of 15 MB as make_dist.py cuts it
    (fk_textures_1.bin, _2, ...), to BOTH mod folders (old parts to _to_delete). check.py needs /tmp/texcat/librectall.so
    and bc7_encode.py (step 2) /tmp/kfc/libbcx.so: neither is kept, build both from flamekit_native/src/bcdec.h with gcc
@@ -6711,3 +6713,18 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   emissive = the glow map's linear mean 0.166/0.189/0.221 (lights its surroundings). fk_textures.bin 67319338 B
   (f9788344) = 5 parts, 44 contents. Icon unchanged (albedo unchanged). Build OK 17:12 (77 warnings, 5 test sets
   pass), DLL 907ce59a in both (3505 to _to_delete as .3505_634_gems). Needs a restart.
+- 17:10 restart on the glow: all six 4096 maps registered (emissive format 132). 17:13 owner "the lighting color
+  looks good, but the white lines on the edges stand out too much. also anyway to make the gemstones slightly larger
+  so they stand out a bit more?": crown edges now a faint soft highlight (18%, was a crisp white line), the glow on
+  edges 0.08 (was 0.35 on a hard line); GEM 58*SC (was 46). 17:18 owner (mid-change) "can it still have a high glossy
+  glass like finish too": drawn like the Red Luminescent Block (glowing dirt) it had that template's metallic and
+  reflectance. FORMAT CHANGE: fk_textures.bin VERSION 3 (encode.py FIELDS + metallic, reflectance; materials 72 B:
+  16 content indices); custom_blocks.cpp kOwnFields = 8 (OwnMaterial.content[16], kMatBytes, kOwnField/kOwnName with
+  metallic 0x10 / reflectance 0x18, OwnPlan.use[] per field, own texture indices tn + 5 + mi*8 + k, the feedback list
+  per material kOwnFields long; it was always 8 = 6 + the template's metal / refl); the loader reads version 3 ONLY
+  (the DLL and the texture parts go together). An own metallic / reflectance is used only when the template's record
+  is BC4 (format 139) else WARN "left out (the template's kept)"; "material N: its own reflectance" logs it.
+  check.py reads v3. diamond.py: diamond_reflectance.png 512 px all 255 (diamond ~17% at normal incidence = 1.0 in
+  the PBR reflectance scale), roughness 0.02. fk_textures.bin 64112018 B (d1bc8f34) = 5 parts, 46 contents. GI
+  albedo 0.634/0.701/0.784, emissive 0.148/0.168/0.197; icon redone. Build OK 17:27 (77 warnings, 5 test sets
+  pass), DLL 6745fc62 in both (907c to _to_delete as .907c_634_glow). Needs a restart; check "its own reflectance".

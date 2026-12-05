@@ -1,6 +1,6 @@
 # (2026-11-30) Encodes FlameKit's own textures as the game stores them (full mip chains, largest first, levels
 # under 4x4 as one 4x4 block): albedo BC7 (sRGB, 1024: 1398128 B), normal BC5 (1398128 B), roughness / height / ao BC4
-# (699064 B each), and writes fk_textures.bin for the DLL: "FKTX", u32 version 1, u32 count, then per region
+# (699064 B each), and writes fk_textures.bin for the DLL (its format: "version 3" below; this paragraph is the first one): "FKTX", u32 version, u32 count, then per region
 # {u32 dat, u32 offset, u32 size, u32 data offset in the decompressed blob}, u32 decompressed size, u32 compressed size,
 # then the zstd-compressed blob. The regions are the unused "white" material's texture data in the game's files (its
 # albedo, and the normal, roughness, height and ao that only the unused colour materials use), full chains and their
@@ -80,7 +80,7 @@ import hashlib, os
 def load(prefix, name):
     im=Image.open(f'{prefix}_{name}.png')
     return np.array(im.convert('RGB')) if name in ('albedo','normal','emissive') else np.array(im.convert('L'))[...,None]
-KIND={'albedo':'bc7','normal':'bc5','roughness':'bc4','height':'bc4','ao':'bc4','emissive':'bc1'}
+KIND={'albedo':'bc7','normal':'bc5','roughness':'bc4','height':'bc4','ao':'bc4','emissive':'bc1','metallic':'bc4','reflectance':'bc4'}
 TAIL={'bc7':1392,'bc5':1392,'bc4':2744,'bc1':2744}
 blob=b''; regions=[]; contents=[]; materials=[]
 def put(data):
@@ -91,7 +91,9 @@ def put(data):
 VBASE=0xC0000000; vnext=VBASE
 # (owner 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": every texture of FlameKit's is a new entry)
 NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond')]  # (18:47 owner "move them to the end": 255 down; 252 is the Ice Block; 2026-12-05: 250 the Diamond Block; 17:01 owner "a bright glow": drawn like 175, with its glow map)
-FIELDS=['emissive','albedo','roughness','normal','height','ao']   # the order of the materials section
+# the order of the materials section (custom_blocks.cpp kOwnFields; metallic and reflectance since 2026-12-05, owner 17:18
+# "a high glossy glass like finish": each optional, none keeps the template's)
+FIELDS=['emissive','albedo','roughness','normal','height','ao','metallic','reflectance']
 for mat,tmpl,prefix in NEW:
     idx=[]
     for f in FIELDS:
@@ -115,15 +117,15 @@ Z=ctypes.CDLL('libzstd.so.1'); Z.ZSTD_compressBound.restype=ctypes.c_size_t; Z.Z
 Z.ZSTD_compress.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int]
 cap=Z.ZSTD_compressBound(ctypes.c_size_t(len(blob))); dst=ctypes.create_string_buffer(cap)
 cn=Z.ZSTD_compress(dst,cap,blob,len(blob),19)
-# version 2: "FKTX", 2, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
-# materials {material, template material, 12 content indices: chain and tail of emissive, albedo, roughness, normal,
-# height, ao}, blob size, packed size, the zstd blob
-out=b'FKTX'+struct.pack('<II',2,len(regions))
+# version 3: "FKTX", 3, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
+# materials {material, template material, 16 content indices: chain and tail of each of FIELDS}, blob size, packed
+# size, the zstd blob (version 2 had 12: no metallic, no reflectance)
+out=b'FKTX'+struct.pack('<II',3,len(regions))
 for r in regions: out+=struct.pack('<IIII',*r)
 out+=struct.pack('<I',len(contents))
 for k,d,o in contents: out+=k+struct.pack('<II',d,o)
 out+=struct.pack('<I',len(materials))
-for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<12I',*ix)
+for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<%dI'%(2*len(FIELDS)),*ix)
 out+=struct.pack('<II',len(blob),cn)+dst.raw[:cn]
 # (2026-12-05) FlameKit Native reads at most these (custom_blocks.cpp kTexFileMax, kTexBlobMax): past them every FlameKit
 # texture would be missing in game, so refuse here instead (each material adds ~19.6 MB to the blob)

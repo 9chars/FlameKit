@@ -299,7 +299,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
-     {0.645f, 0.710f, 0.791f}, {0.166f, 0.189f, 0.221f}},  // (17:01 "a bright glow": its glow map's average)
+     {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
 };
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
@@ -3728,10 +3728,14 @@ struct NewContent {
 };
 std::vector<NewContent> g_new_contents;
 // A building material drawn with new textures: the template material's drawing data and patch points, its textures
-// FlameKit's (content indices into g_new_contents: chain and tail of emissive, albedo, roughness, normal, height, ao).
+// FlameKit's (content indices into g_new_contents: chain and tail of each map, kOwnFields below).
+// (2026-12-05, owner 17:18 "can it still have a high glossy glass like finish too": the Diamond Block drawn like the
+// Red Luminescent Block got that glowing dirt's metallic and reflectance) a material's own maps: emissive, albedo,
+// roughness, normal, height, ao, metallic, reflectance (each optional: none keeps the template's)
+constexpr int kOwnFields = 8;
 struct OwnMaterial {
     uint32_t material, tmpl;
-    uint32_t content[12];
+    uint32_t content[kOwnFields * 2];  // per map its chain and tail (indices into g_new_contents; 0xffffffff none)
 };
 std::vector<OwnMaterial> g_own_materials;
 void load_texture_slots() {
@@ -3773,13 +3777,15 @@ void load_texture_slots() {
     if (parts == 0 && !append(file)) d.clear();
     say(fklog::kInfo, "texture slots: %d part file(s) read, %zu bytes", parts, d.size());
     auto u = [&](size_t at) { uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
-    // version 2: "FKTX", 2, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
-    // materials {material, template, 12 content indices}, blob size, packed size, zstd blob (tools/content/fk_textures/encode.py)
+    // version 3: "FKTX", 3, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
+    // materials {material, template, 16 content indices (OwnMaterial)}, blob size, packed size, zstd blob
+    // (tools/content/fk_textures/encode.py; version 3 since 2026-12-05: metallic and reflectance, the materials 72 B)
+    constexpr size_t kMatBytes = 8 + kOwnFields * 2 * 4;
     const uint32_t count = u(8);
     size_t p = 12 + static_cast<size_t>(count) * 16;
     const uint32_t ncon = u(p), nmat = u(p + 4 + static_cast<size_t>(ncon) * 24);
-    const size_t at_con = p + 4, at_mat = at_con + ncon * 24 + 4, hdr = at_mat + nmat * 56;
-    if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 2 || count == 0 || count > 256 || ncon > 256 || nmat > 64 ||
+    const size_t at_con = p + 4, at_mat = at_con + ncon * 24 + 4, hdr = at_mat + nmat * kMatBytes;
+    if (d.size() < 20 || std::memcmp(d.data(), "FKTX", 4) != 0 || u(4) != 3 || count == 0 || count > 256 || ncon > 256 || nmat > 64 ||
         d.size() < hdr + 8) {
         fkstat::set("Block textures", false, d.empty() ? "the texture file is missing" : "the texture file is damaged");
         say(fklog::kWarn, "texture slots: fk_textures.bin %s: FlameKit's own textures are missing (their blocks look like other blocks)",
@@ -3819,8 +3825,8 @@ void load_texture_slots() {
     }
     for (uint32_t i = 0; i < nmat; ++i) {
         OwnMaterial m{};
-        m.material = u(at_mat + i * 56);
-        m.tmpl = template_now(u(at_mat + i * 56 + 4));  // (F3) the template's number in this game version
+        m.material = u(at_mat + i * kMatBytes);
+        m.tmpl = template_now(u(at_mat + i * kMatBytes + 4));  // (F3) the template's number in this game version
         // (2026-11-30 22:32, stage 2) the file names a material by its block's wished-for number (kBlocks): it is drawn
         // on the number picked at start
         bool named = false;
@@ -3834,8 +3840,8 @@ void load_texture_slots() {
             }
         bool ok = named && m.material > static_cast<uint32_t>(g_last_game) && m.material < 255 && m.tmpl >= 128 &&
                   m.tmpl <= static_cast<uint32_t>(g_last_game);
-        for (int k = 0; k < 12; ++k) {
-            m.content[k] = u(at_mat + i * 56 + 8 + k * 4);
+        for (int k = 0; k < kOwnFields * 2; ++k) {
+            m.content[k] = u(at_mat + i * kMatBytes + 8 + k * 4);
             ok = ok && (m.content[k] < ncon || m.content[k] == 0xffffffffu);  // 0xffffffff: none (the template's own)
         }
         if (ok) g_own_materials.push_back(m);
@@ -4930,12 +4936,14 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     const std::vector<uint32_t> wp = points_of(kWhite);
     if (wp.empty() || wp.size() > 64) return nullptr;
     // the own materials' templates: their patch points and side-set texture per field (0 emissive, 0xc albedo, 0x14
-    // roughness, 0x1c normal, 0x20 height, 0x24 ao, 0x10 metallic, 0x18 reflectance)
-    static const uint32_t kOwnField[6] = {0x00, 0x0c, 0x14, 0x1c, 0x20, 0x24};
-    static const char* const kOwnName[6] = {"emissive", "albedo", "roughness", "normal", "height", "ao"};
+    // roughness, 0x1c normal, 0x20 height, 0x24 ao, 0x10 metallic, 0x18 reflectance: OwnMaterial's order)
+    static const uint32_t kOwnField[kOwnFields] = {0x00, 0x0c, 0x14, 0x1c, 0x20, 0x24, 0x10, 0x18};
+    static const char* const kOwnName[kOwnFields] = {"emissive", "albedo", "roughness", "normal", "height", "ao", "metallic", "reflectance"};
+    constexpr uint8_t kBc4 = 139;  // (the format of the templates' roughness, height and ao: BC4, what encode.py writes)
     struct OwnPlan {
         std::vector<uint32_t> pts;
-        uint32_t tex[6], metal, refl;
+        uint32_t tex[kOwnFields];
+        bool use[kOwnFields];  // FlameKit's own texture for this field (else the template's)
     };
     std::vector<OwnPlan> plan;
     size_t own_points = 0;
@@ -4950,28 +4958,39 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             std::memcpy(&idx, b + pp + i * 16 + 12, 4);
             const uint32_t fo = off - tl * 392;
             if (b[pp + i * 16] != 0 || fo >= 60) continue;  // the side set's textures
-            for (int k = 0; k < 6; ++k)
+            for (int k = 0; k < kOwnFields; ++k)
                 if (fo == kOwnField[k]) { op.tex[k] = idx; found[k] = true; }
-            if (fo == 0x10) { op.metal = idx; found[6] = true; }
-            if (fo == 0x18) { op.refl = idx; found[7] = true; }
         }
-        bool all = !op.pts.empty() && op.pts.size() <= 64 && found[6] && found[7];
-        for (int k = 0; k < 6 && all; ++k) {
-            const bool mine = m->content[k * 2] != 0xffffffffu;
-            all = (!mine || found[k]) && (!found[k] || op.tex[k] < tn);  // FlameKit's texture needs the template's place for it
+        bool all = !op.pts.empty() && op.pts.size() <= 64 && found[6] && found[7];  // (metallic and reflectance: every one has them)
+        for (int k = 0; k < kOwnFields && all; ++k) {
+            op.use[k] = m->content[k * 2] != 0xffffffffu;
+            all = (!op.use[k] || found[k]) && (!found[k] || op.tex[k] < tn);  // FlameKit's texture needs the template's place for it
             if (!found[k]) op.tex[k] = 0xffffffffu;
         }
         if (!all) {
             say(fklog::kWarn, "material %u: its template %u has not the textures expected: not drawn", m->material, m->tmpl);
             return nullptr;
         }
+        // its metallic and reflectance are drawn in the template's record's format: FlameKit's are BC4 (one channel);
+        // a template with another format keeps its own
+        for (int k = 6; k < kOwnFields; ++k)
+            if (op.use[k]) {
+                const uint8_t fmt = b[tp + static_cast<size_t>(op.tex[k]) * LY.tex_size + 5];
+                if (fmt != kBc4) {
+                    say(fklog::kWarn, "material %u: its template's %s is format %u, not BC4: FlameKit's %s left out (the template's kept)",
+                        m->material, kOwnName[k], fmt, kOwnName[k]);
+                    op.use[k] = false;
+                } else {
+                    say(fklog::kInfo, "material %u: its own %s", m->material, kOwnName[k]);
+                }
+            }
         own_points += op.pts.size();
         plan.push_back(op);
     }
-    const size_t own_tex = own.size() * 6;
+    const size_t own_tex = own.size() * kOwnFields;
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
     const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * LY.tex_size),
-                 at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 8 * own.size()) * 4),
+                 at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + kOwnFields * own.size()) * 4),
                  total = up(at_x + extra + own_tex * (64 + 128));
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
     if (!nb) return nullptr;
@@ -5016,8 +5035,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             if (e[0] == 1) {
                 idx = fn + 1 + static_cast<uint32_t>(mi);
             } else if (fo < 360) {
-                for (int k = 0; k < 6; ++k)
-                    if (fo % 60 == kOwnField[k] && own[mi]->content[k * 2] != 0xffffffffu) idx = tn + 5 + static_cast<uint32_t>(mi) * 6 + k;
+                for (int k = 0; k < kOwnFields; ++k)
+                    if (fo % 60 == kOwnField[k] && plan[mi].use[k]) idx = tn + 5 + static_cast<uint32_t>(mi) * kOwnFields + k;
             }
             std::memcpy(e + 12, &idx, 4);
         }
@@ -5047,11 +5066,11 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         x = up(x + l + 1);
     }
     for (size_t mi = 0; mi < own.size(); ++mi)
-        for (int k = 0; k < 6; ++k) {
-            const uint32_t at = static_cast<uint32_t>(tn + 5 + mi * 6 + k);
+        for (int k = 0; k < kOwnFields; ++k) {
+            const uint32_t at = static_cast<uint32_t>(tn + 5 + mi * kOwnFields + k);
             uint32_t src = plan[mi].tex[k];
             uint8_t* e = nb + at_t + static_cast<size_t>(at) * LY.tex_size;
-            if (own[mi]->content[k * 2] == 0xffffffffu) {  // none of FlameKit's: an unused copy of the albedo record
+            if (!plan[mi].use[k]) {  // none of FlameKit's: an unused copy of the albedo record
                 src = plan[mi].tex[1];
                 std::memcpy(e, b + tp + static_cast<size_t>(src) * LY.tex_size, LY.tex_size);
                 uint32_t c = 0;
@@ -5119,14 +5138,12 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     std::memcpy(nb + at_l, list, sizeof list);
     set_rel_at(nb, at_f + fn * 8, at_l, 7);
     for (size_t mi = 0; mi < own.size(); ++mi) {
-        uint32_t ol[8];
-        for (int k = 0; k < 6; ++k)
-            ol[k] = own[mi]->content[k * 2] != 0xffffffffu ? static_cast<uint32_t>(tn + 5 + mi * 6 + k) : plan[mi].tex[k == 0 ? 1 : k];
-        ol[6] = plan[mi].metal;
-        ol[7] = plan[mi].refl;
-        const size_t at = at_l + 7 * 4 + mi * 8 * 4;
+        uint32_t ol[kOwnFields];
+        for (int k = 0; k < kOwnFields; ++k)
+            ol[k] = plan[mi].use[k] ? static_cast<uint32_t>(tn + 5 + mi * kOwnFields + k) : plan[mi].tex[k == 0 ? 1 : k];
+        const size_t at = at_l + 7 * 4 + mi * kOwnFields * 4;  // (a feedback list: every texture the material draws with)
         std::memcpy(nb + at, ol, sizeof ol);
-        set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, 8);
+        set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, kOwnFields);
     }
     set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
     // material 213: white's data (texture indices are set from the patch points); the own ones: their template's

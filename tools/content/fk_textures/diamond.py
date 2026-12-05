@@ -15,7 +15,10 @@
 # the Red Luminescent Block, 175, which has one): the stones glow icy white from within in their own facet pattern,
 # brightest through the tables and along the facets, dimmer on deeper stones and in the gaps (so the cut still shows,
 # not a white blob).
-# Writes diamond_{albedo,normal,roughness,height,ao,emissive}.png and /tmp/diamond_tiled_4x4.png (the tiling check).
+# 17:18 "can it still have a high glossy glass like finish too": a reflectance map of its own (drawn like the Red
+# Luminescent Block it had that glowing dirt's): diamond reflects about 17% straight on (its refractive index 2.42),
+# glass and stone about 4%, so full reflectance (1.0 = 16% in the usual PBR scale), and the surface smoother (0.02).
+# Writes diamond_{albedo,normal,roughness,height,ao,emissive,reflectance}.png and /tmp/diamond_tiled_4x4.png.
 import numpy as np
 from PIL import Image
 N = 4096  # (16:39 owner "higher resolution": was 2048)
@@ -113,7 +116,7 @@ def draw(oid, ns, ds, cx, cy, cz, s):
 
 
 bn, bd = brilliant()
-GEM = 46 * SC  # every stone the same size (girdle radius)
+GEM = 58 * SC  # every stone the same size (girdle radius; 17:13 owner "slightly larger so they stand out": was 46)
 oid = 0
 
 
@@ -166,10 +169,11 @@ same = ~edges(O1)
 # the pavilion's facet lines seen through the top: fine and soft, icy blue
 pl = soften(edges(B1) & same, int(SC * SC))
 c = c * (1 - 0.35 * pl[..., None]) + col('#9fb8d6') * 0.35 * pl[..., None]
-# the crown's facet edges: crisp white
+# the crown's facet edges: a faint soft highlight (17:13 owner "the white lines on the edges stand out too much": they
+# were a crisp white line)
 fe = edges(F1) & same
-c = c * (1 - 0.5 * soften(fe, int(SC * SC))[..., None]) + 0.5 * soften(fe, int(SC * SC))[..., None]
-c = np.where(fe[..., None], np.float32(1.0), c)
+fs = soften(fe, int(SC * SC))
+c = c * (1 - 0.18 * fs[..., None]) + 0.18 * fs[..., None]
 # each stone's outline: soft icy blue
 so = soften(~same, int(SC * SC))
 c = c * (1 - 0.5 * so[..., None]) + col('#a3b9d3') * 0.5 * so[..., None]
@@ -198,13 +202,13 @@ ao = np.clip((0.62 + 0.38 * hn ** 0.7) * (1 - 0.35 * hollow), 0.45, 1).astype(np
 nx, ny, nz = nrm[..., 0], nrm[..., 1], np.maximum(nrm[..., 2], 0.08)
 ln = np.sqrt(nx * nx + ny * ny + nz * nz)
 nx, ny, nz = nx / ln, ny / ln, nz / ln
-rough = np.full((N, N), 0.05, np.float32)
+rough = np.full((N, N), 0.02, np.float32)  # (17:18: was 0.05)
 
 
 # ---- the glow (17:01) ----
 lum = c.mean(2)
 glow = np.clip((lum - 0.5) / 0.5, 0, 1) ** 1.2 * (0.45 + 0.55 * hn)  # the brighter facets glow, the deeper stones less
-glow = np.clip(glow + 0.35 * fe * hn, 0, 1)  # the crown's facet edges brightest
+glow = np.clip(glow + 0.08 * fs * hn, 0, 1)  # the crown's facet edges a little brighter (was 0.35 on a hard line)
 emis = (glow[..., None] * (col('#dcebff') * 0.75 + c * 0.25)).astype(np.float32)
 del lum, glow
 
@@ -219,6 +223,8 @@ save(rough * 255, 'roughness', 'L')
 save(hn * 255, 'height', 'L')
 save(ao * 255, 'ao', 'L')
 save(emis * 255, 'emissive', 'RGB')
+# one value over the whole face: 512 px is enough (the game draws each map at its own size)
+Image.fromarray(np.full((512, 512), 255, np.uint8), 'L').save('diamond_reflectance.png')
 img = Image.open('diamond_albedo.png').resize((2048, 2048), Image.LANCZOS)  # (the check at 2048: memory)
 tile = Image.new('RGB', (4 * 2048, 4 * 2048))
 for i in range(4):
