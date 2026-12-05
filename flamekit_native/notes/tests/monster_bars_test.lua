@@ -113,7 +113,7 @@ package.loaded["core.companions"] = { places = function() return { { id = 15, na
 package.loaded["core.players"] = { ids = function() return { 1 } end }
 local sent = {}
 emf.net = { send_to = function(w, pid, ch, text) sent[#sent + 1] = { pid, ch, text } return true end, channel = function() return true end }
-F.setup({ is_host = function() return true end })
+F.setup({ is_host = function() return true end, guard = function(f, fn) return fn end })
 F.tick(W)
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb15 and marks.mb15.text == "Skull Smasher" and marks.mb15.colour == 0x32c850ff, "(0.15.609) his name over his green bar: " .. tostring(marks.mb15 and marks.mb15.text))

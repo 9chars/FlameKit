@@ -6169,3 +6169,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   restart (609 + 610). 150 is a guess on the game's scale: watch whether a player's hits pull monsters back.
 - 20:35 owner "yes": helper "server" 20:35:47 (world saved) -> both up 20:36:47, 0.15.610 on server and game; hound
   42765 (3680/3680, green bar), pet 42766 (0/0, none); no Lua errors, no "died:", no taunt line yet (no fight yet).
+- 20:39 owner "its not showing the companions name above the HP bar" -> MY BUG (609): the channel "flamekit/mbnames"
+  was refused by EMF on both ends (log 20:35:51 / 20:36:50 "net_channel refused (flamekit_native): a channel's mod id
+  and name are 1-48 and 1-32 of a-z 0-9 _ . -"), hidden by my pcall in F.setup. Fixed: channel "mbnames" (the host
+  adds the mod id), registered without pcall, a refusal logged, the player handler through kit.guard. run.lua's
+  channel mock now checks EMF's name rule (would have caught it) and knows mbnames (to players). Tests pass. In the
+  work folder, game, server (monster_bars 70940ac3). Needs server + game restart.

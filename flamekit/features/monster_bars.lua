@@ -45,8 +45,8 @@ local COLOUR = 0xd23232ff
 local COMP_COLOUR = 0x32c850ff
 -- (0.15.609, owner 20:24 "Maybe put its Name label above the HP bar, otherwise it looks good") the companion's name over
 -- his green bar, as a monster's: the server sends each player's game the companions' bodies and names (channel
--- flamekit/mbnames, "<entity>\t<name>" lines, from core/companions: when they change and every 10 s for late joiners)
-local NAMES_CHANNEL = "flamekit/mbnames"
+-- mbnames, "<entity>\t<name>" lines, from core/companions: when they change and every 10 s for late joiners)
+local NAMES_CHANNEL = "mbnames"  -- (a channel name is a-z 0-9 _ . - only: "flamekit/mbnames" was refused, 20:36)
 -- (0.15.610, owner 20:31 "the green HP label is a bit high on the dog and could be lowered closer to the monster
 -- companion") a companion's bar this much lower than the game's own bar place (the hound's: 1.8 m -> 1.3 m)
 local COMP_LOWER = 0.5
@@ -179,8 +179,9 @@ end
 
 function F.setup(k)
   kit = k
-  pcall(emf.net.channel, NAMES_CHANNEL, { version = 1, to = "players", max = 4096, per_10s = 30,
-    on_player = function(world, from, data) take_names(data) end })
+  local ok = emf.net.channel(NAMES_CHANNEL, { version = 1, to = "players", max = 4096, per_10s = 30,
+    on_player = kit.guard(F, function(world, from, data) take_names(data) end, "the companions' names") })
+  if not ok then emf.log("monster bars: the channel " .. NAMES_CHANNEL .. " was refused: no companion names") end
 end
 
 -- The server: the companions' bodies and names to every player's game (and to the host's own game directly).
