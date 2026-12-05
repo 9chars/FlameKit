@@ -266,9 +266,9 @@ Block kBlocks[] = {
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 251, kJadeMarbleInputs, 2, 23, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     // (owner 2026-12-05 "a sparkling diamond block. one that is clean cut shiney and showing flat cut pieces of diamond";
     // after a flat slab, a glitter slab and a bed of small cut diamonds, 15:44 "can we just have clean clear diamond
-    // like crystals?", "no gold flake or other dark artifacts"; 15:58 "make it smaller, finer diamonds") material 250:
-    // small clean clear diamond crystals (octahedra) packed edge to edge, every face bright, FlameKit's own textures
-    // (diamond.py),
+    // like crystals?", "no gold flake or other dark artifacts"; 16:08 "the same uniform shape? a clean gemstone look?",
+    // 16:10 "a more natural arrangement of cut diamonds like that you find in a real deposit") material 250: a natural
+    // pile of identical brilliant-cut diamonds, every facet bright, FlameKit's own textures (diamond.py),
     // drawn like the unused white material (134) as the Amethyst Block; a copy of the Granite block (its sounds and physics)
     {"3cd3a335-b42e-4e06-a157-e70936a11cc0", "0046d546-60f5-4fea-a018-a507000eb27e", "fafdd7f5-d253-47be-aeab-dbfa2d46f57a",
      "Block_T5_Diamond_FK", "Diamond Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
@@ -297,7 +297,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
-     {0.768f, 0.814f, 0.861f}, {0, 0, 0}},
+     {0.735f, 0.780f, 0.830f}, {0, 0, 0}},
 };
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials

@@ -6664,3 +6664,14 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   check.py 47.1 / 50.1 dB. fk_textures.bin 46314982 B (500cbaa0), 3 parts. GI 0.768/0.814/0.861, icon redone.
   Build OK 16:03 (77 warnings, 5 test sets pass), DLL e456d73f in both (92fb to _to_delete as .92fb_634_bigcrystals).
   Needs a restart.
+- 16:05 restart on the finer crystals. 16:08 owner "can you make the diamonds the same uniform shape? a clean gemstone
+  look?": two previews (A pave grid of identical face-up brilliants, B identical octahedra at random angles); 16:10
+  "I was looking for a more natural arrangement of cut diamonds like that you find in a real deposit". diamond.py
+  (sixth look): a natural pile of IDENTICAL round brilliants (girdle radius 34 px; the brilliant() planes), 75% tilted
+  <= 45 degrees (roughly face up), 25% <= 85 (on their side), random spin, depth 0-30; 900 random + bare-spot fill =
+  3123 (2600 random stacked them too deep: busy). Colour as the crystals (bright, icy blue turned away, white facet
+  edges, clip >= 0.66) plus a soft light icy-blue outline per stone (#a9bdd4, 55%: white edges alone ran them
+  together); see-through outlines down to 8%; reflection bands on 15% of facets. rot() removed (unused). check.py
+  46.5 / 50.0 dB. fk_textures.bin 46597668 B (cdd472fa), 3 parts. GI 0.735/0.780/0.830, icon redone, changes.txt
+  "A natural pile of clean, clear cut diamonds." Build OK 16:17 (77 warnings, 5 test sets pass), DLL c3b7fb15 in both
+  (e456 to _to_delete as .e456_634_finecrystals). Needs a restart.

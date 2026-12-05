@@ -1,14 +1,17 @@
 # (2026-12-05) The Diamond Block's textures, made by FlameKit (not game art): seamless (tileable) 2048 px.
 # Owner: "a sparkling diamond block. one that is clean cut shiney and showing flat cut pieces of diamond"; then a flat
-# slab with gold (14:56), a glitter slab (15:08), a bed of small cut diamonds with gold (15:28); 15:44 "that did not
-# turn out very well at all. can we just have clean clear diamond like crystals?", "no gold flake or other dark
-# artifacts".
-# So: large, clean, clear crystals in diamond's own habit (octahedra, some with their corners cut by cube faces),
-# packed edge to edge, each at a random 3D angle, drawn from above with a depth buffer (each pixel: the crystal face
-# nearest the eye; its normal is that face's plane, softened toward the block's face so the block stays calm). Clear,
-# not solid: the edges of the crystal BEHIND each face show faintly through it (a second depth layer). Every face is
-# bright: icy white with a cool tint that shifts with the face's direction, a soft gradient across it (light inside
-# glass), crisp light edges, a faint hint of fire along some edges. Nothing dark, no flakes, no specks.
+# slab with gold (14:56), a glitter slab (15:08), a bed of small cut diamonds with gold (15:28), clean clear crystals
+# (15:44 "can we just have clean clear diamond like crystals?", "no gold flake or other dark artifacts"; 15:58
+# "smaller, finer"); 16:08 "can you make the diamonds the same uniform shape? a clean gemstone look?"; 16:10 (after a
+# pave grid and uniform crystals were shown) "I was looking for a more natural arrangement of cut diamonds like that
+# you find in a real deposit".
+# So: a natural pile of identical round brilliant-cut diamonds (one size, one cut: table, 8 bezel, 8 star, 16 upper
+# girdle, 16 girdle, 16 lower girdle, 8 pavilion facets, as real convex 3D gems), lying loosely: most roughly face up
+# (tilted up to 45 degrees), some tipped on their sides (up to 85), overlapping at their own depths; drawn from above
+# with a depth buffer (each pixel: the facet nearest the eye; its normal is that facet's plane, softened toward the
+# block's face). Packed until nothing is bare. All bright: facets toward an even upper-left sky white, those turned
+# away icy blue, crisp light facet edges, the outlines of the stones behind faintly through (clear stones), a faint
+# hint of fire on some edges. Nothing dark, no gold, no specks.
 # Writes diamond_{albedo,normal,roughness,height,ao}.png and /tmp/diamond_tiled_4x4.png (the tiling check).
 import numpy as np
 from PIL import Image
@@ -20,28 +23,41 @@ def col(hx):
     return np.array([int(hx[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
 
 
-def crystal(r):
-    """Diamond's crystal: an octahedron (|x|+|y|+|z| <= 1), on 40% of them the corners cut by cube faces."""
-    ns = [np.array([sx, sy, sz]) / np.sqrt(3) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
-    ds = [1 / np.sqrt(3)] * 8
-    if r.random() < 0.4:
-        cut = 0.62 + 0.25 * r.random()
-        for k in range(3):
-            for sgn in (-1, 1):
-                n = np.zeros(3)
-                n[k] = sgn
-                ns.append(n)
-                ds.append(cut)
-    return np.array(ns), np.array(ds)
+def brilliant():
+    """A round brilliant as planes n.x <= d (girdle radius 1, centre at the origin). Proportions near the ideal cut:
+    crown 34.5 degrees, table 56%, pavilion 40.8 degrees, a thin girdle."""
+    P = []
+
+    def facet(tilt_deg, az, through):  # a plane with its normal tilted from +z, through a given point
+        t = np.radians(tilt_deg)
+        n = np.array([np.sin(t) * np.cos(az), np.sin(t) * np.sin(az), np.cos(t)])
+        P.append((n, float(n @ np.asarray(through))))
+    g = 0.02  # half the girdle's height
+    crown_h = np.tan(np.radians(34.5)) * (1 - 0.56)
+    P.append((np.array([0, 0, 1.0]), g + crown_h))  # table
+    for k in range(8):
+        a = k * np.pi / 4
+        facet(34.5, a, (np.cos(a), np.sin(a), g))  # bezel (kite) facets
+        b = a + np.pi / 8
+        facet(24.0, b, (0.85 * np.cos(b), 0.85 * np.sin(b), g + crown_h * 0.75))  # star facets
+        facet(180 - 40.8, a, (np.cos(a), np.sin(a), -g))  # pavilion mains
+    for k in range(16):
+        a = k * np.pi / 8 + np.pi / 16
+        facet(42.0, a, (np.cos(a), np.sin(a), g))  # upper girdle
+        facet(90.0, k * np.pi / 8, (np.cos(k * np.pi / 8), np.sin(k * np.pi / 8), 0))  # girdle
+        facet(180 - 42.5, a, (np.cos(a), np.sin(a), -g))  # lower girdle
+    return np.array([p[0] for p in P]), np.array([p[1] for p in P])
 
 
-def rot(r):  # a uniformly random 3D rotation (unit quaternion)
-    q = r.normal(size=4)
-    q /= np.linalg.norm(q)
-    w, x, y, z = q
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+def tilt_rot(r, max_deg):  # a spin about z, then a tilt of at most max_deg toward a random direction
+    sp = r.random() * 2 * np.pi
+    t = np.radians(max_deg) * r.random()
+    az = r.random() * 2 * np.pi
+    Rz = np.array([[np.cos(sp), -np.sin(sp), 0], [np.sin(sp), np.cos(sp), 0], [0, 0, 1]])
+    k = np.array([-np.sin(az), np.cos(az), 0])  # the tilt axis (in the plane)
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    Rt = np.eye(3) + np.sin(t) * K + (1 - np.cos(t)) * K @ K
+    return Rt @ Rz
 
 
 # two depth layers: the face nearest the eye (1) and the one behind it (2), with ids; the front face's normal
@@ -96,23 +112,25 @@ def draw(oid, ns, ds, cx, cy, cz, s):
 
 
 oid = 0
-# crystals radius 24-64 px (15:58 owner "make it smaller, finer diamonds": they were 70-190): 6000 at random places,
-# then more on what is still bare until nothing is
+bn, bd = brilliant()
+GEM = 34.0  # every stone the same size (girdle radius, px)
+
+
 def one(x, y):
     global oid
-    s = 24 * (64 / 24) ** rng.random()
-    ns, ds = crystal(rng)
-    draw(oid, ns @ rot(rng).T, ds, x, y, rng.random() * 20, s)
+    R = tilt_rot(rng, 45 if rng.random() < 0.75 else 85)  # most lie roughly face up, some tipped on their side
+    draw(oid, bn @ R.T, bd, x, y, rng.random() * 30, GEM)
     oid += 1
 
 
-for i in range(6000):
+# scattered at random, then more on whatever is still bare until nothing is (a pile, not a grid)
+for i in range(900):  # (2600 stacked them so deep the pile looked busy)
     one(rng.random() * N, rng.random() * N)
 while (O1 < 0).any() and oid < 20000:
     ys, xs = np.nonzero(O1 < 0)
     j = rng.integers(len(ys))
-    one(xs[j] + rng.normal() * 7, ys[j] + rng.normal() * 7)
-print('crystals', oid, 'uncovered', int((O1 < 0).sum()))
+    one(xs[j] + rng.normal() * 8, ys[j] + rng.normal() * 8)
+print('diamonds', oid, 'uncovered', int((O1 < 0).sum()))
 assert (O1 >= 0).all(), 'gaps left: add crystals'
 
 # ---- colour: everything bright ----
@@ -121,7 +139,7 @@ nrm = N1 / np.linalg.norm(N1, axis=2, keepdims=True)
 light = np.array([-0.35, -0.45, 0.82])
 light /= np.linalg.norm(light)
 facing = np.clip((nrm * light).sum(2), -1, 1)
-tone = 0.86 + 0.13 * facing  # 0.73 .. 0.99: never dark
+tone = 0.8 + 0.19 * facing  # 0.61 .. 0.99 (clipped at 0.66 below): never dark
 key = (O1.astype(np.int64) * 131 + F1 * 7919) % 1000003
 h1 = ((key * 2654435761) % 4294967296) / 4294967296.0
 cool = np.clip(0.15 + 0.55 * (1 - facing), 0, 1)[..., None]  # faces turned away from the light icy blue
@@ -133,7 +151,7 @@ grad = np.sin((xx * 0.7 + yy * 0.5) * 2 * np.pi / 90 + h1 * 6.28) * 0.5 + 0.5
 c = c * (0.96 + 0.06 * grad[..., None])
 # a soft bright reflection band across about a third of the faces (as on glass), along each face's own direction
 ang = h1 * np.pi
-band = np.exp(-(((xx * np.cos(ang) + yy * np.sin(ang)) % 100 - 50) / 10) ** 2) * (((key * 53) % 100) < 35)
+band = np.exp(-(((xx * np.cos(ang) + yy * np.sin(ang)) % 100 - 50) / 10) ** 2) * (((key * 53) % 100) < 15)
 c = c * (1 - 0.5 * band[..., None]) + col('#ffffff') * 0.5 * band[..., None]
 
 
@@ -154,11 +172,18 @@ def soften(e, passes):  # widen a 1 px line into a soft one (wrapping)
 e1 = edges(O1, F1)
 e2 = edges(O2, np.zeros_like(F2)) & (O2 >= 0)  # only the outlines of the crystals behind (all facets was busy)
 s2 = soften(e2, 1)
-c = c * (1 - 0.16 * s2[..., None]) + col('#e9f1fb') * 0.16 * s2[..., None]  # the edges behind, seen through
-c = c + 0.04 * e2[..., None]  # (fainter since the crystals are small: denser lines)
+c = c * (1 - 0.08 * s2[..., None]) + col('#e9f1fb') * 0.08 * s2[..., None]  # the outlines behind, seen through, faint
+# (stronger looked busy with round stones)
 glow = soften(e1, 2)
 c = c * (1 - 0.45 * glow[..., None]) + col('#ffffff') * 0.45 * glow[..., None]  # crisp light edges in front
 c = np.where(e1[..., None], col('#ffffff'), c)
+# each stone's outline (where one stone meets another): a soft icy blue line, light (not dark), so every diamond
+# reads on its own (white facet edges alone ran the stones together)
+eo = np.zeros((N, N), bool)
+for ddx, ddy in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+    eo |= np.roll(O1, (-ddy, -ddx), (0, 1)) != O1
+so = soften(eo, 1)
+c = c * (1 - 0.55 * so[..., None]) + col('#a9bdd4') * 0.55 * so[..., None]
 # a faint hint of fire along some front edges
 fire_on = ((key * 97) % 100) < 18
 hue = ((O1 * 37 + F1 * 11) % 100) / 100.0
