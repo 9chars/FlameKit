@@ -6573,3 +6573,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
     run.lua +2 (w lines sent, not in ui_party.dat); all 13 Lua tests + host + joined pass. Build OK + 5 TESTS OK, 77
     warnings; DLL adb47e6e in game and server (631's 9030 never ran: _to_delete); monster_bars/party/minimap.lua,
     mod.json 0.15.632, changes.txt in work folder, game, server. Needs SERVER + GAME restart. NOT on Development.
+- 13:53 owner "go ahead": helper "server" 13:53-13:54:46; the server up on 0.15.632; the game did NOT join by itself
+  (main menu, as at 10:17); the owner joined by hand. 14:16:15 log "waypoint: in the 3D view at 3908 965 7550,
+  'Cromville Throne Room'" (0.15.632 waypoint works).
+- 14:19 owner "the coordinate tool tip needs to be moved over to the right a few pixels ... on the waypoint overlay, can
+  the waypoint label text be below the dot? and the distance to the right of the dot?" -> 0.15.633 (native): the
+  position box at +26 px right of the pointer (was +16); NEW marker flag fkmarks::kLabelBelow (128, core_markers.hpp):
+  the text under the shape and the distance to its right, level with its middle (WorldMarkLayer bounds + drawing);
+  only the waypoint uses it. Build OK + 5 TESTS OK, 77 warnings; DLL 50bde4c5 in game and server (backups 5434/5dfc/
+  adb4; 158e and 37d4 to _to_delete); mod.json 0.15.633 + changes.txt everywhere. Needs a GAME restart.

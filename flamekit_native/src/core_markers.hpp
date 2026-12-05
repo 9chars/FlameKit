@@ -25,7 +25,8 @@
 
 namespace fkmarks {
 
-enum : uint32_t { kWorld = 1, kGameMap = 2, kEdgeArrow = 4, kDistance = 8, kMinimap = 16, kBar = 32, kPlate = 64 };
+enum : uint32_t { kWorld = 1, kGameMap = 2, kEdgeArrow = 4, kDistance = 8, kMinimap = 16, kBar = 32, kPlate = 64,
+                  kLabelBelow = 128 };  // (0.15.633) the text under the shape, the distance to its right (the waypoint's)
 enum : uint8_t { kDiamond = 0, kCircle = 1, kSquare = 2, kNone = 3, kChest = 4 };  // kChest (0.15.618): the game's chest icon on a disc
 
 struct Mark {

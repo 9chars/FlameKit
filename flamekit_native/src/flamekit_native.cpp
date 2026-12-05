@@ -1327,7 +1327,8 @@ void waypoint_mark(const Settings& s) {
     m.id = "fk_waypoint";
     m.rgba = 0x6ee2ffffu;
     m.shape = fkmarks::kDiamond;
-    m.flags = fkmarks::kWorld | fkmarks::kDistance | fkmarks::kEdgeArrow;
+    // (0.15.633, owner 14:19 "can the waypoint label text be below the dot? and the distance to the right of the dot?")
+    m.flags = fkmarks::kWorld | fkmarks::kDistance | fkmarks::kEdgeArrow | fkmarks::kLabelBelow;
     m.max_distance = 0;  // any distance
     if (fkmarks::set(m)) {
         shown = key;
@@ -3614,7 +3615,9 @@ struct MinimapLayer : Layer {
         const int ox = canvas.ox, oy = canvas.oy;
         canvas.ox = canvas.oy = 0;
         const int tw = coords.width(place_text), bw = tw + 10, bh = 13 + 8;
-        int x0 = hover_x + 16, y0 = hover_y + 18;  // below and to the right of the pointer; turned over at the edges
+        // below and to the right of the pointer, clear of the arrow (0.15.633, owner 14:19: at +16 the pointer's right edge
+        // covered the box's left side); turned over at the edges
+        int x0 = hover_x + 26, y0 = hover_y + 18;
         if (x0 + bw > canvas.w) x0 = hover_x - 8 - bw;
         if (y0 + bh > canvas.h) y0 = hover_y - 8 - bh;
         x0 = std::clamp(x0, 0, std::max(0, canvas.w - bw));
@@ -8008,14 +8011,22 @@ struct WorldMarkLayer : Layer {
                     it.metres_w = metres(nullptr, 0, 0, it.dist, px, f.now, 1.0f);
                     if (const Sprite* d = sprite(L"0", px, f.now)) metres_h = d->h;
                 }
+                const bool below = (it.v->flags & fkmarks::kLabelBelow) != 0;  // (0.15.633) the waypoint's layout
                 if (it.label) {
                     l = std::min(l, it.x - it.label->w * 0.5f - 2);
                     r = std::max(r, it.x + it.label->w * 0.5f + 2);
-                    t = std::min(t, it.y - rad - 4 * s - it.label->h);
+                    if (!below) t = std::min(t, it.y - rad - 4 * s - it.label->h);
                 }
                 float under = it.y + rad + 3 * s;
                 if (it.v->bar >= 0) under += 6 * s;
-                if (it.metres_w) {
+                if (below) {  // the text under the shape, the distance to its right
+                    if (it.label) under += it.label->h;
+                    if (it.metres_w) {
+                        r = std::max(r, it.x + rad + 5 * s + it.metres_w + 2);
+                        t = std::min(t, it.y - metres_h * 0.5f - 2);
+                        b = std::max(b, it.y + metres_h * 0.5f + 2);
+                    }
+                } else if (it.metres_w) {
                     l = std::min(l, it.x - it.metres_w * 0.5f - 2);
                     r = std::max(r, it.x + it.metres_w * 0.5f + 2);
                     under += metres_h;
@@ -8139,7 +8150,8 @@ struct WorldMarkLayer : Layer {
                     canvas.diamond(x, y, rad, cr, cg, cb, ca);
                     break;
             }
-            if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(y - rad - 4 * s - it.label->h), 255, 255, 255, it.alpha);
+            const bool below = (it.v->flags & fkmarks::kLabelBelow) != 0;  // (0.15.633) the waypoint's layout
+            if (it.label && !below) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(y - rad - 4 * s - it.label->h), 255, 255, 255, it.alpha);
             float under = y + rad + 3 * s;
             if (it.v->bar >= 0) {
                 const float bw = 20 * s, bh = 4 * s;
@@ -8147,7 +8159,12 @@ struct WorldMarkLayer : Layer {
                 if (it.v->bar > 0.01f) canvas.pill(x - bw, under, x - bw + 2 * bw * it.v->bar, under + bh, cr, cg, cb, ca);
                 under += bh + 2 * s;
             }
-            if (it.metres_w) metres(&canvas, static_cast<int>(x - it.metres_w * 0.5f), static_cast<int>(under), it.dist, px, f.now, it.alpha);
+            if (below) {  // the text under the shape, the distance to its right, level with the shape's middle
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(under), 255, 255, 255, it.alpha);
+                if (it.metres_w) metres(&canvas, static_cast<int>(x + rad + 5 * s), static_cast<int>(y - metres_h * 0.5f), it.dist, px, f.now, it.alpha);
+            } else if (it.metres_w) {
+                metres(&canvas, static_cast<int>(x - it.metres_w * 0.5f), static_cast<int>(under), it.dist, px, f.now, it.alpha);
+            }
         }
         place(all.left, all.top);
         visible = true;
