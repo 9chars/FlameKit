@@ -6327,3 +6327,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (10:00:03); both up 10:00:58 on 0.15.619. The spawner log (10 lines, 10:00:20) went to RandomLoot entities without
   an inventory all over the world (most with no graph; one a946cf09): it did not reach the 4167/7494 entry, so that
   cause is still unconfirmed. Lists start empty; the owner came back in at his base (lootnear 1 70: storage chests).
+- 10:10 owner "im standing in front of a chest, but its loot is empty when I check it"; 10:11 "this is a blue chest":
+  he was at 4135/7487 = the blue "4135,928,7484" - in the 0.15.618 list (chests.json.v618) it was OPENED (o true).
+  Server now: entity 3380872933, no items, RandomLoot version 0, lock/emptyState isEmpty false: the game forgot its
+  empty state at the 10:00 restart but not that its loot was taken. FlameKit took nothing (auto loot off, no takes).
+  -> 0.15.620 (Lua, server): opened stays opened (a live "not empty" never undoes a known opened). chests_test +1
+  pass; run.lua pass. One-off at the next restart: merge_chests.py (claude_staging) puts chests.json.v618's entries
+  (minus the 4167 spawner) into chests.json while the server is stopped, opened if either says so.

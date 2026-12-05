@@ -166,7 +166,10 @@ local function update_lists(world)
       for _, c in pairs(S.live) do
         local have = list[c.key]
         if have then
-          if have.o ~= c.o then have.o, S.dirty = c.o, true end
+          -- (0.15.620, owner 10:10-10:11: a blue chest he had emptied before the 10:00 restart opened empty, its marker
+          -- back to unopened) opened stays opened: the game forgets the chest's empty state at a restart
+          -- (InventoryEmptyState.isEmpty false again) but not that its loot was taken
+          if c.o and not have.o then have.o, S.dirty = true, true end
         elseif (c.x - px) ^ 2 + (c.z - pz) ^ 2 <= SEEN * SEEN then
           list[c.key] = { x = c.x, y = c.y, z = c.z, k = c.k, o = c.o }
           S.dirty = true

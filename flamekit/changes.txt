@@ -1,3 +1,6 @@
+0.15.620 Dec 5, 2026
+- Chest Finder: an opened chest stays opened on your map after a server restart (the game forgets that it was emptied).
+
 0.15.619 Dec 5, 2026
 - Chest Finder: no marker where a chest has not appeared yet (the game's hidden chest spawners are not chests).
 - Chest Finder: smaller chest circles on the minimap; a bigger chest icon in the world's circles.

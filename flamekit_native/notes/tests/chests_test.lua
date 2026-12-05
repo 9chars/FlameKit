@@ -81,18 +81,23 @@ F.tick(W)
 local last = sent[#sent]
 check(last:find("110.0 50.0 100.0 g 1", 1, true) ~= nil, "the gold chest opened: sent as opened")
 F._take(last)
-t = 81
+-- (0.15.620) a restart: the game says "not empty" again; it stays opened
+comps[20].InventoryEmptyState.isEmpty = false
+t = 120
+F.tick(W)
+check(sent[#sent]:find("110.0 50.0 100.0 g 1", 1, true) ~= nil, "(0.15.620) not empty again after a restart: still opened")
+t = 121
 pos[1] = { 100, 50, 100 }
 F.client_tick(W)
 check(next(marks) == nil, "no markers now (both near ones opened; the far one is 300 m away)")
 sets.chests_range = 400
-t = 82
+t = 122
 F.client_tick(W)
 n = 0
 for _ in pairs(marks) do n = n + 1 end
 check(n == 1, "with a 400 m distance the far gold chest shows: " .. n)
 sets.chests_overlay = false
-t = 83
+t = 123
 F.client_tick(W)
 check(next(marks) == nil, "Chest icons in the world off: none")
 F.switched_off()
