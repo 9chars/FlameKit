@@ -6070,3 +6070,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   notice. NEW notes/tests/companion_health_test.lua (4 checks) pass; run.lua host + joined ALL PASSED (fresh folders).
   Copied into the work folder, game and server files (03_follow 3dc15951, mod.json ab92c0fe; native stays 0.15.605).
   Needs a SERVER restart (companions run there; the helper's "server" restarts the game too). Untested in game.
+- 19:47 owner "go ahead": helper "server" 19:47:54 (world saved) -> server up 19:48:45, game 19:48:52; both run 0.15.606
+  (game log 19:51 "the server runs FlameKit v0.15.606"). Poop Eater spawned 19:50:37 as 43525, armor + level set, set up
+  ok. The only Lua error since: 04_roster.lua:291 (DynamicEnemy01BehaviorState.enabled = false on a PET: an animal has
+  none; harmless, from before). Fixed nil-safe (only a hound's is switched off) in the work folder, game and server
+  files (04_roster md5 in git); loads with the next server restart. run.lua host + joined ALL PASSED.
+  Hounds untested in game (none out).
