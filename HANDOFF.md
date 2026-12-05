@@ -6340,3 +6340,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   merge_chests.py put chests.json.v618 (minus the 4167 spawner) into chests.json (5 chests, 4135 opened; the file
   before the merge kept in _to_delete/claude_staging_586/v620). Server up 10:16:53. The GAME started 10:17:00 but
   did NOT join the world (at 10:21: no "connected", overlay hidden, 1.7 GB: the main menu?).
+- 10:32 owner "seems like its working": the game joined (he did it himself); chests.dat now has the 4135 blue chest
+  opened. Chest Finder 0.15.620 OK in game (markers, sizes, opened state). The spawner cause for the 09:34 empty
+  marker is still unconfirmed in a log, but the entry is gone and spawners need an inventory now.
