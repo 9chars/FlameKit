@@ -5964,3 +5964,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   above the monster's name?" -> 0.15.597 (local, game only): bar letters 15 px (were 11) with a dark rim in 8
   directions (blit_rim), bar 160 x 20 px, a diamond in the marker's colour (red) with a dark rim over the name. Build OK
   + 3 TESTS OK (DLL def514f0), copied into the owner's game; needs a game restart.
+- 18:12 owner "make the HP bar translucent a bit so it blends in with the game more" -> 597 rebuilt (same version, not
+  yet run): the frame 55 %, the empty part 40 %, the health 70 % (its lighter top 35 %); letters, name and diamond solid.
+  DLL 9f0d188e copied into the owner's game over the unloaded 597 (the loaded 596 had been renamed). Needs a game restart.

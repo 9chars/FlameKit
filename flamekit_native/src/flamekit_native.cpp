@@ -7236,12 +7236,14 @@ struct WorldMarkLayer : Layer {
             if (it.plate) {  // frame, the empty part, the health in red with a lighter top, its numbers, the name above
                 const float x0 = x - plate_w * 0.5f, x1 = x + plate_w * 0.5f, y0 = y, y1 = y + plate_h;
                 const float share = it.v->health_max ? std::clamp(static_cast<float>(it.v->health) / it.v->health_max, 0.0f, 1.0f) : 0.0f;
-                box(canvas, x0 - 1.5f, y0 - 1.5f, x1 + 1.5f, y1 + 1.5f, 8, 8, 10, 0.9f * it.alpha);
-                box(canvas, x0, y0, x1, y1, 46, 18, 18, 0.85f * it.alpha);
+                // (0.15.597, owner 18:12 "make the HP bar translucent a bit so it blends in with the game more") the bar's
+                // parts see-through (the frame 55 %, the empty part 40 %, the health 70 %); its letters stay solid
+                box(canvas, x0 - 1.5f, y0 - 1.5f, x1 + 1.5f, y1 + 1.5f, 8, 8, 10, 0.55f * it.alpha);
+                box(canvas, x0, y0, x1, y1, 46, 18, 18, 0.40f * it.alpha);
                 if (share > 0.0f) {
                     const float xf = x0 + (x1 - x0) * share;
-                    box(canvas, x0, y0, xf, y1, cr, cg, cb, ca);
-                    box(canvas, x0, y0, xf, y0 + (y1 - y0) * 0.35f, std::min(255.0f, cr + 45), std::min(255.0f, cg + 35), std::min(255.0f, cb + 35), ca * 0.6f);
+                    box(canvas, x0, y0, xf, y1, cr, cg, cb, ca * 0.70f);
+                    box(canvas, x0, y0, xf, y0 + (y1 - y0) * 0.35f, std::min(255.0f, cr + 45), std::min(255.0f, cg + 35), std::min(255.0f, cb + 35), ca * 0.35f);
                 }
                 // the letters' ink is about hp_px tall from the top of their picture (Segoe UI: a little lower): centred on that
                 glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f), it.hp_text, hp_px,
