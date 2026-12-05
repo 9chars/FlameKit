@@ -96,21 +96,22 @@ def draw(oid, ns, ds, cx, cy, cz, s):
 
 
 oid = 0
-# large crystals (radius 70-190 px): 700 at random places, then more on what is still bare until nothing is
+# crystals radius 24-64 px (15:58 owner "make it smaller, finer diamonds": they were 70-190): 6000 at random places,
+# then more on what is still bare until nothing is
 def one(x, y):
     global oid
-    s = 70 * (190 / 70) ** rng.random()
+    s = 24 * (64 / 24) ** rng.random()
     ns, ds = crystal(rng)
-    draw(oid, ns @ rot(rng).T, ds, x, y, rng.random() * 60, s)
+    draw(oid, ns @ rot(rng).T, ds, x, y, rng.random() * 20, s)
     oid += 1
 
 
-for i in range(700):
+for i in range(6000):
     one(rng.random() * N, rng.random() * N)
-while (O1 < 0).any() and oid < 3000:
+while (O1 < 0).any() and oid < 20000:
     ys, xs = np.nonzero(O1 < 0)
     j = rng.integers(len(ys))
-    one(xs[j] + rng.normal() * 20, ys[j] + rng.normal() * 20)
+    one(xs[j] + rng.normal() * 7, ys[j] + rng.normal() * 7)
 print('crystals', oid, 'uncovered', int((O1 < 0).sum()))
 assert (O1 >= 0).all(), 'gaps left: add crystals'
 
@@ -128,11 +129,11 @@ c = col('#ffffff')[None, None, :] * (1 - cool) + col('#c4dcf5')[None, None, :] *
 c = c * tone[..., None] * (0.97 + 0.05 * h1[..., None])
 # light inside glass: a soft gradient across each face
 yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
-grad = np.sin((xx * 0.7 + yy * 0.5) * 2 * np.pi / 256 + h1 * 6.28) * 0.5 + 0.5
+grad = np.sin((xx * 0.7 + yy * 0.5) * 2 * np.pi / 90 + h1 * 6.28) * 0.5 + 0.5
 c = c * (0.96 + 0.06 * grad[..., None])
 # a soft bright reflection band across about a third of the faces (as on glass), along each face's own direction
 ang = h1 * np.pi
-band = np.exp(-(((xx * np.cos(ang) + yy * np.sin(ang)) % 300 - 150) / 28) ** 2) * (((key * 53) % 100) < 35)
+band = np.exp(-(((xx * np.cos(ang) + yy * np.sin(ang)) % 100 - 50) / 10) ** 2) * (((key * 53) % 100) < 35)
 c = c * (1 - 0.5 * band[..., None]) + col('#ffffff') * 0.5 * band[..., None]
 
 
@@ -152,17 +153,17 @@ def soften(e, passes):  # widen a 1 px line into a soft one (wrapping)
 
 e1 = edges(O1, F1)
 e2 = edges(O2, np.zeros_like(F2)) & (O2 >= 0)  # only the outlines of the crystals behind (all facets was busy)
-s2 = soften(e2, 2)
-c = c * (1 - 0.25 * s2[..., None]) + col('#e9f1fb') * 0.25 * s2[..., None]  # the edges behind, seen through
-c = c + 0.06 * e2[..., None]
-glow = soften(e1, 3)
+s2 = soften(e2, 1)
+c = c * (1 - 0.16 * s2[..., None]) + col('#e9f1fb') * 0.16 * s2[..., None]  # the edges behind, seen through
+c = c + 0.04 * e2[..., None]  # (fainter since the crystals are small: denser lines)
+glow = soften(e1, 2)
 c = c * (1 - 0.45 * glow[..., None]) + col('#ffffff') * 0.45 * glow[..., None]  # crisp light edges in front
 c = np.where(e1[..., None], col('#ffffff'), c)
 # a faint hint of fire along some front edges
 fire_on = ((key * 97) % 100) < 18
 hue = ((O1 * 37 + F1 * 11) % 100) / 100.0
 spec = np.dstack([0.5 + 0.5 * np.cos(2 * np.pi * (hue + k / 3)) for k in range(3)]).astype(np.float32)
-fe = soften(e1, 4) * fire_on
+fe = soften(e1, 2) * fire_on
 c = c * (1 - 0.18 * fe[..., None]) + (0.6 * spec + 0.4) * 0.18 * fe[..., None]
 c = np.clip(c, 0.66, 1)  # (owner 15:44 "no ... dark artifacts")
 

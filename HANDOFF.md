@@ -6658,3 +6658,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   with them). GI 0.734/0.784/0.838, icon redone, changes.txt "Clean, clear diamond crystals." Build OK 15:52 (77
   warnings, 5 test sets pass), DLL 92fb67a0 in both (9319 to _to_delete as .9319_634_smallgems). Needs a restart.
   NOTE for next time: show a preview image BEFORE building a new look (the owner liked being shown it).
+- 15:55 restart on the crystals; 15:58 owner "thats good, but make it smaller, finer diamonds": crystals radius 24-64 px
+  (were 70-190), 6000 random + bare-spot fill = 6333, depth spread 20; the face gradient period 90 px, reflection
+  bands every 100 px (10 px wide), edge glows narrower, the see-through outlines fainter (denser at this size).
+  check.py 47.1 / 50.1 dB. fk_textures.bin 46314982 B (500cbaa0), 3 parts. GI 0.768/0.814/0.861, icon redone.
+  Build OK 16:03 (77 warnings, 5 test sets pass), DLL e456d73f in both (92fb to _to_delete as .92fb_634_bigcrystals).
+  Needs a restart.
