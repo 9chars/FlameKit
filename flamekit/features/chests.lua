@@ -67,7 +67,7 @@ local S = {
   known = nil,                              -- account -> { key -> { x, y, z, k, o } } (chests.json)
   dirty = false, saved_at = 0,
   sent = {}, sent_at = {}, seq = 0,         -- account -> the text last sent, when
-  unknown_said = {}, unknown_n = 0,
+  unknown_said = {}, unknown_n = 0, spawner_n = 0,
 }
 
 local function load_known()
@@ -86,12 +86,22 @@ local function load_known()
   end
 end
 
--- "g", "b" or false: a gold or blue loot chest (a RandomLoot component and a gold or silver chest's graph)
+-- "g", "b" or false: a gold or blue loot chest (a RandomLoot component, an inventory and a gold or silver chest's graph)
+-- (0.15.619, owner 09:34 "im standing next to a marker where there is no chest?": the chest templates' *_trigger
+-- variants are the chests' spawners, with RandomLoot and the chest's graph but no inventory - a chest only once the
+-- game spawns it; lootnear found nothing with an inventory there) a chest has its inventory (InventorySetup).
 local function kind_of(world, id)
   local k = S.kinds[id]
   if k ~= nil then return k end
   k = false
-  if get(world, "RandomLoot", id) then
+  if get(world, "RandomLoot", id) and not get(world, "InventorySetup", id) and S.spawner_n < 10 then  -- said, 10 at most
+    S.spawner_n = S.spawner_n + 1
+    local okp, x, y, z = pcall(world.position, world, id)
+    local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
+    emf.log(string.format("chests: a chest spawner, no inventory (not a chest yet): entity %s at %s, graph %s", tostring(id),
+      okp and x and string.format("%.0f %.0f %.0f", x, y, z) or "?", tostring(okg and g)))
+  end
+  if get(world, "RandomLoot", id) and get(world, "InventorySetup", id) then
     local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
     g = okg and g or nil
     if g and GOLD[g] then k = "g"

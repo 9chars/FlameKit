@@ -1,3 +1,6 @@
+0.15.619 Dec 5, 2026
+- Chest Finder: no marker where a chest has not appeared yet (the game's hidden chest spawners are not chests).
+
 0.15.618 Dec 5, 2026
 - Chest Finder (Settings tab): every gold and blue chest you have been near is remembered and shown on your minimap (Minimap tab filters Gold chests, Blue chests; opened ones faint) and, until it is opened, as a chest icon with its distance in the world.
 

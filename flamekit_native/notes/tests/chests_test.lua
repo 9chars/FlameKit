@@ -13,15 +13,17 @@ local graphs = { [20] = "05238882-e436-41cc-8706-772c9761b620", [21] = "fe4774fd
 package.loaded["core.monster_print"] = { part = function(w, id) return graphs[id] end }
 package.loaded["core.players"] = { ids = function() return { 1 } end }
 local comps = {
-  [20] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 10 m
-  [21] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = true } },   -- blue, opened, 20 m
-  [22] = { RandomLoot = {} },                                             -- wood: left out
-  [23] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 300 m: not near
-  [24] = { Inventory = {} },                                              -- not a loot chest
+  [20] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 10 m
+  [21] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = true } },   -- blue, opened, 20 m
+  [22] = { RandomLoot = {}, InventorySetup = {} },                                             -- wood: left out
+  [23] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 300 m: not near
+  [24] = { Inventory = {} },                                                                   -- not a loot chest
+  [25] = { RandomLoot = {} },  -- (0.15.619) a gold chest's spawner (*_trigger): no inventory, not a chest
 }
-local pos = { [1] = { 100, 50, 100 }, [20] = { 110, 50, 100 }, [21] = { 100, 50, 120 }, [22] = { 105, 50, 100 }, [23] = { 400, 50, 100 }, [24] = { 101, 50, 100 } }
+graphs[25] = "05238882-e436-41cc-8706-772c9761b620"
+local pos = { [25] = { 102, 50, 102 }, [1] = { 100, 50, 100 }, [20] = { 110, 50, 100 }, [21] = { 100, 50, 120 }, [22] = { 105, 50, 100 }, [23] = { 400, 50, 100 }, [24] = { 101, 50, 100 } }
 local W = {
-  entities = function() return { 1, 20, 21, 22, 23, 24 } end,
+  entities = function() return { 1, 20, 21, 22, 23, 24, 25 } end,
   get = function(self, c, id) return comps[id] and comps[id][c] or nil end,
   position = function(self, id) local p = pos[id] if p then return p[1], p[2], p[3] end end,
   account = function(self, id) return id == 1 and "acc1" or nil end,
@@ -45,6 +47,7 @@ check(body:find("^%d+ 1 1\n"), "the message's head: seq 1 of 1")
 check(body:find("110.0 50.0 100.0 g 0", 1, true) ~= nil, "the gold chest 10 m away, not opened")
 check(body:find("100.0 50.0 120.0 b 1", 1, true) ~= nil, "the blue chest 20 m away, opened")
 check(not body:find(" 105.0 50.0 100.0", 1, true) and not body:find("400.0", 1, true), "no wood chest, none 300 m away")
+check(not body:find("102.0 50.0 102.0", 1, true), "(0.15.619) no spawner without an inventory")
 local said
 for _, l in ipairs(logs) do if l:find("another kind") then said = l end end
 check(said and said:find("d7664e2d"), "the wood chest's graph logged once")

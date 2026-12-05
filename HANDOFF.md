@@ -6310,3 +6310,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (1fc6e01e, e810f838, d7664e2d wood, 2015f6ea, a946cf09, 80c55ef1, b1f078d2, 68d25cf8, a5a7f877, 932e19b3 wood
   sarcophagus, 6c0fda83, one nil); no gold/blue yet: the player spawned away from the gold chest (lootnear 1 12:
   nothing near). chests.dat "\n" (an empty list received). Waiting for him at a gold / blue chest.
+- 09:34 owner "im standing next to a marker where there is no chest?": he was at 4167/7494 = the blue entry
+  "4167,922,7495"; lootnear 1 15 there: no inventory entity at all. Server list then: 2 gold, 3 blue (chests.json).
+  Cause (most likely, to confirm): the chest templates' *_trigger variants (LootChest_Random_*_trigger, game data)
+  are spawners: RandomLoot + the chest's graph, no inventory until the game spawns the chest. -> 0.15.619 (Lua,
+  server): kind_of also needs InventorySetup; a RandomLoot entity without one is logged ("chests: a chest spawner, no
+  inventory", 10 at most) to confirm. chests_test +1 (a spawner is left out) pass; run.lua pass. In work folder, game,
+  server (chests.lua md5 in git). TO DO at the restart: the server's chests.json holds the wrong entry: rename it
+  (chests.json.v618) so the lists are built again. Needs a SERVER restart.
