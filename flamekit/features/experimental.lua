@@ -428,15 +428,11 @@ function glide.watch_tick(world)
     if not marks[w.step + 1] then table.remove(glide.watches, i) end
   end
 end
--- (0.15.241) the Fast Dive notice in the diver's own Notices window: up while the dive lasts (at most 120 s, in case the
--- landing's word never comes), taken back at the landing
+-- The diver's own game, when the server says a dive starts or ends: the glider tip goes when the dive starts (0.15.253).
+-- (0.15.607, owner 2026-12-04 19:54 "Can you remove the "Fast Dive in progress! Prepare for impact!" message
+-- completely?") no dive notice any more (0.15.241-0.15.606 showed it in orange until the landing)
 function glide.dive_notice(msg)
-  if msg.on == true then
-    kit.notice("fastdive", "Fast Dive in progress! Prepare for impact!", "#ff9632", 120)  -- (0.15.242, owner's words)
-    kit.notice("fastdive_tip")  -- (0.15.253) the glider tip goes when the dive starts
-  else
-    kit.notice("fastdive")
-  end
+  if msg.on == true then kit.notice("fastdive_tip") end
 end
 -- A Super B Jump setting's value as text.
 function glide.sbj_label(f, d)
@@ -1707,8 +1703,8 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
       p.dive.landed_now = what == "landed" or nil
       pcall(glide.glider_tip, world, p, o, what)  -- (0.15.254)
       pcall(glide.fall_probe, world, p, what)  -- (0.15.250, probe)
-      -- (0.15.241, owner: "Fast Dive in progress!" in orange in the Notices window until the landing) the diver's own
-      -- game shows it: the server says when a dive starts and when it lands (op "dive"; older games ignore it)
+      -- the server tells the diver's own game when a dive starts and when it lands (op "dive", 0.15.241; older games
+      -- ignore it): the glider tip goes at the start (the dive notice is gone since 0.15.607)
       if what == "dive" or what == "landed" or what == "cancel" then
         local m = { op = "dive", on = what == "dive" }
         if kit.is_host() and emf.local_player() == p.entity then

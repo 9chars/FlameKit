@@ -6076,3 +6076,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   none; harmless, from before). Fixed nil-safe (only a hound's is switched off) in the work folder, game and server
   files (04_roster md5 in git); loads with the next server restart. run.lua host + joined ALL PASSED.
   Hounds untested in game (none out).
+- 19:54 owner "Can you remove the "Fast Dive in progress! Prepare for impact!" message completely?" -> 0.15.607 (Lua,
+  local): experimental.lua glide.dive_notice shows no notice any more (only takes the glider tip away at a dive's start,
+  as since 0.15.253); the server still sends op "dive" for that. changes.txt, Lua mod.json 0.15.607 (native 0.15.605).
+  run.lua host + joined ALL PASSED. In the work folder, game and server files (experimental 4a367c6b, mod.json
+  ed0b0de2). The notice is drawn by the player's game: needs a GAME restart (the server part is unchanged in effect).
