@@ -6305,3 +6305,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   icon on a gold/blue disc (opened 40 %), filters "cg"/"cb" (Settings.chests_gold/blue; Minimap tab group CHESTS).
   NEW notes/tests/chests_test.lua (16) pass; run.lua host + joined pass. Build OK + 3 TESTS OK (helper 09:14, DLL in
   the game over the unloaded 617; backups unchanged). Lua in work folder, game, server. Needs SERVER + GAME restart.
+- 09:17 owner "go ahead and restart": helper "server" 09:17:41 (world saved) -> both up 09:18:39 on 0.15.618 (client
+  icons 43 of 47 found: the 4 empty kLabel rows). Chest Finder running: 12 RandomLoot entities of other graphs logged
+  (1fc6e01e, e810f838, d7664e2d wood, 2015f6ea, a946cf09, 80c55ef1, b1f078d2, 68d25cf8, a5a7f877, 932e19b3 wood
+  sarcophagus, 6c0fda83, one nil); no gold/blue yet: the player spawned away from the gold chest (lootnear 1 12:
+  nothing near). chests.dat "\n" (an empty list received). Waiting for him at a gold / blue chest.
