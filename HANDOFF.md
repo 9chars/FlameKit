@@ -6624,3 +6624,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   fk_textures.bin 43516653 B (d20dc1e3). Build OK 15:02 (77 warnings, 5 test sets pass), DLL c6bab227 in the game
   and the local server (the 14:50 a2a0 to _to_delete as .a2a0_634_gems), textures as 3 parts in both (old ones to
   _to_delete/old_textures_634b). Needs a restart of both.
+- 15:05 restart: the slab drawn (4 materials, 21 textures registered). 15:08 owner "anyway to make the block itself
+  sparkle?": glitter in the normal map (diamond.py): 12000 points of 2-4 px, each tilted 4-34 degrees its own way
+  (stamps() now also gives each polygon a direction), roughness 0.12 on them (a mirror point that small with 0.03
+  flashes too rarely); the gold flakes tilted 4-30 degrees, roughness 0.08; height stays flat. A light simulation
+  (GGX, 3 light angles on the 2048 map): 230-270 points flash per angle, none shared between two angles, so the
+  glints move as the player or the light moves; further away the mip levels average them out. GI 0.763/0.804/0.856,
+  icon redone, changes.txt line says it sparkles. fk_textures.bin 44593213 B (515d1661). Build OK 15:15 (77
+  warnings, 5 test sets pass), DLL b65efa3a in both (c6ba to _to_delete as .c6ba_634_slab; old texture parts to
+  _to_delete/old_textures_634c). Needs a restart of both.

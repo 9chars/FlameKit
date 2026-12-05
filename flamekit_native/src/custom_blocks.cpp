@@ -267,7 +267,8 @@ Block kBlocks[] = {
     // (owner 2026-12-05 "a sparkling diamond block. one that is clean cut shiney and showing flat cut pieces of diamond";
     // 14:56 after the cut-gem pieces: "they need to be flat cut like a completely flat solid block of diamond. maybe add
     // some gold flakes and natural mineral particles with it?") material 250: one flat, polished slab of diamond with
-    // gold flakes and mineral specks inside, FlameKit's own textures (diamond.py),
+    // gold flakes and mineral specks inside; 15:08 "anyway to make the block itself sparkle?": tiny tilted mirror
+    // points in its normal map (glitter), FlameKit's own textures (diamond.py),
     // drawn like the unused white material (134) as the Amethyst Block; a copy of the Granite block (its sounds and physics)
     {"3cd3a335-b42e-4e06-a157-e70936a11cc0", "0046d546-60f5-4fea-a018-a507000eb27e", "fafdd7f5-d253-47be-aeab-dbfa2d46f57a",
      "Block_T5_Diamond_FK", "Diamond Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
@@ -296,7 +297,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
-     {0.761f, 0.803f, 0.856f}, {0, 0, 0}},
+     {0.763f, 0.804f, 0.856f}, {0, 0, 0}},
 };
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials

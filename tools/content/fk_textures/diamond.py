@@ -102,13 +102,15 @@ def lerp(a, c2, t):
 
 def stamps(count, size_lo, size_hi, sides_lo, sides_hi, seed, where):
     """count angular flakes (random polygons), drawn at 2x and reduced (smooth edges), wrapping at the edges. Returns
-    coverage (0..1) and each flake's own value (0..1: its tilt, which sets how bright it is) where it lies. where: a
-    0..1 map; flakes are placed where it is high (clusters)."""
+    coverage (0..1), each flake's own value (0..1: its tilt, which sets how bright it is) and its own direction (0..1 of
+    a turn: which way it is tilted, for the normal map) where it lies. where: a 0..1 map; flakes are placed where it is
+    high (clusters)."""
     r = np.random.default_rng(seed)
     S = 2 * N
     cov = Image.new('L', (S, S), 0)
     val = Image.new('L', (S, S), 0)
-    dc, dv = ImageDraw.Draw(cov), ImageDraw.Draw(val)
+    azi = Image.new('L', (S, S), 0)
+    dc, dv, da = ImageDraw.Draw(cov), ImageDraw.Draw(val), ImageDraw.Draw(azi)
     placed = 0
     while placed < count:
         x, y = r.random() * N, r.random() * N
@@ -126,6 +128,7 @@ def stamps(count, size_lo, size_hi, sides_lo, sides_hi, seed, where):
         qx = px * np.cos(rot) - py * np.sin(rot)
         qy = px * np.sin(rot) + py * np.cos(rot)
         v = int(30 + 225 * r.random() ** 0.7)
+        az = int(r.integers(256))
         for ox in (-N, 0, N):
             for oy in (-N, 0, N):
                 pts = [(2 * (x + a + ox), 2 * (y + b + oy)) for a, b in zip(qx, qy)]
@@ -133,9 +136,11 @@ def stamps(count, size_lo, size_hi, sides_lo, sides_hi, seed, where):
                     continue
                 dc.polygon(pts, fill=255)
                 dv.polygon(pts, fill=v)
+                da.polygon(pts, fill=az)
     c = np.asarray(cov.resize((N, N), Image.BOX), np.float32) / 255
     v = np.asarray(val.resize((N, N), Image.BOX), np.float32) / 255
-    return c, np.where(c > 0.01, v / np.maximum(c, 1e-3), 0).clip(0, 1)
+    a = np.asarray(azi.resize((N, N), Image.NEAREST), np.float32) / 256
+    return c, np.where(c > 0.01, v / np.maximum(c, 1e-3), 0).clip(0, 1), a
 
 
 # ---- the diamond itself: icy white, soft clouds in depth, faint feathers ----
@@ -169,7 +174,7 @@ c = lerp(c, col('#ffffff'), np.clip(gn * 1.4, 0, 1) * (1 - gf))
 spots = np.clip((fnoise(3.0, 41) - 0.3) * 1.6, 0.05, 1)  # where inclusions gather
 kinds = [('#1c1f24', 900, 0.9), ('#7a1d26', 260, 0.85), ('#4f6b2c', 220, 0.8), ('#6a4f33', 300, 0.8)]
 for i, (hx, count, strength) in enumerate(kinds):
-    cov, v = stamps(count, 1.0, 3.6, 4, 7, 100 + i, spots)
+    cov, v, _ = stamps(count, 1.0, 3.6, 4, 7, 100 + i, spots)
     deep = stamps(count // 2, 1.5, 4.5, 4, 7, 200 + i, spots)[0]
     tint = col(hx)[None, None, :] * (0.75 + 0.5 * v[..., None])
     c = c * (1 - (cov * strength)[..., None]) + tint * (cov * strength)[..., None]
@@ -180,7 +185,7 @@ c = lerp(c, col('#9aa4b0'), blur(dust, 0.7) * 0.9)
 
 # ---- gold flakes: angular, each at its own tilt (bright where it faces the light), a few deep and soft ----
 gold_where = np.clip((fnoise(3.2, 51) - 0.35) * 1.8, 0.04, 1)
-g_cov, g_tilt = stamps(760, 4.0, 20.0, 4, 8, 52, gold_where)
+g_cov, g_tilt, g_azi = stamps(760, 4.0, 20.0, 4, 8, 52, gold_where)
 g_deep = stamps(380, 4.0, 14.0, 4, 7, 53, gold_where)[0]
 shade = np.clip(g_tilt + 0.15 * (fnoise(1.0, 54) - 0.5), 0, 1)
 gold = lerp(lerp(np.broadcast_to(col('#7a5418'), (N, N, 3)), col('#c9952f'), np.clip(shade * 1.8, 0, 1)), col('#ffe6a0'), np.clip(shade * 2 - 1.1, 0, 1))
@@ -190,12 +195,28 @@ gold_edge = np.clip(blur(g_cov, 1.2) - g_cov, 0, 1)  # a thin warm glow where th
 c = lerp(c, col('#f2d58a'), gold_edge * 0.5)
 c = c * (0.985 + 0.03 * nf[..., None])
 
-# ---- the face: completely flat, mirror-smooth (the flakes and specks are inside, under the polish) ----
-nx = np.zeros((N, N), np.float32)
-ny = np.zeros((N, N), np.float32)
-nz = np.ones((N, N), np.float32)
+# ---- sparkle (owner 15:08 "anyway to make the block itself sparkle?"): thousands of tiny mirror points, each tilted
+# its own way in the normal map, so different ones catch the light as the player or the light moves (how glitter
+# works); the gold flakes are tilted mirrors too (they flash gold). The face still reads flat: the points are 2-4 px,
+# and the height map stays flat. Further away the normal map's smaller levels average the tilts out (it calms down).
+sp_cov, sp_val, sp_azi = stamps(12000, 1.8, 4.2, 4, 5, 71, np.ones((N, N), np.float32))
+c = lerp(c, col('#ffffff'), sp_cov * (0.25 + 0.5 * sp_val))  # a faint bright point even off the light
+
+
+def tilted(cov, tilt, azi):  # a normal tilted by tilt (radians) toward azi (turns), where cov
+    return np.sin(tilt) * np.cos(2 * np.pi * azi) * cov, np.sin(tilt) * np.sin(2 * np.pi * azi) * cov
+
+
+sx, sy = tilted(sp_cov, np.radians(4 + 30 * sp_val), sp_azi)
+gx, gy = tilted(g_cov, np.radians(4 + 26 * g_tilt), g_azi)
+nx = (sx + gx).astype(np.float32)
+ny = (sy + gy).astype(np.float32)
+nz = np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0.05, 1)).astype(np.float32)
 h = np.full((N, N), 0.5, np.float32)
-rough = 0.03 + 0.015 * nf
+# the points a little less sharp than the face (0.12): a mirror point that small flashes only when its tilt is just right;
+# a slightly wider highlight lets enough of them catch the light at any moment to sparkle
+rough = (0.03 + 0.015 * nf) * (1 - sp_cov) + 0.12 * sp_cov
+rough = rough * (1 - g_cov) + 0.08 * g_cov
 ao = np.ones((N, N), np.float32)
 
 
