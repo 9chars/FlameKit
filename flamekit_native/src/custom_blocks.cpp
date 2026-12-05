@@ -269,8 +269,9 @@ Block kBlocks[] = {
     // like crystals?", "no gold flake or other dark artifacts"; 16:08 "the same uniform shape? a clean gemstone look?",
     // 16:27 "depth and dimension ... it cannot be flat", 16:45 "they want it to look more like gems... with depth and
     // dimension, not flat") material 250: a natural pile of cut gems (round brilliants, their pavilion seen through the
-    // top) with full depth, 4096 px (16:39 "higher resolution"), FlameKit's own textures (diamond.py),
-    // drawn like the unused white material (134) as the Amethyst Block; a copy of the Granite block (its sounds and physics)
+    // top) with full depth, 4096 px (16:39 "higher resolution"), FlameKit's own textures (diamond.py); 17:01 "any way to
+    // add a bright glow to it? light it up?": drawn like the Red Luminescent Block (175, a glow map) as the Amethyst
+    // Obsidian Block, the stones glowing from within; a copy of the Granite block (its sounds and physics)
     {"3cd3a335-b42e-4e06-a157-e70936a11cc0", "0046d546-60f5-4fea-a018-a507000eb27e", "fafdd7f5-d253-47be-aeab-dbfa2d46f57a",
      "Block_T5_Diamond_FK", "Diamond Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 250, kDiamondBlockInputs, 2, 24, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
@@ -298,7 +299,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
-     {0.645f, 0.710f, 0.791f}, {0, 0, 0}},
+     {0.645f, 0.710f, 0.791f}, {0.166f, 0.189f, 0.221f}},  // (17:01 "a bright glow": its glow map's average)
 };
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials

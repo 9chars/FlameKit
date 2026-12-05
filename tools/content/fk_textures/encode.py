@@ -72,7 +72,9 @@ _chain_old=chain
 def chain(img, levels, kind):
     if kind!='bc1': return _chain_old(img, levels, kind)
     data=b''
-    for l in mips(img, levels): data+=bc1(blk(pad4(l))[:,:,:3]).tobytes()
+    for l in mips(img, levels):
+        B=blk(pad4(l))[:,:,:3]
+        for i in range(0,len(B),65536): data+=bc1(B[i:i+65536]).tobytes()  # (4096 px: in batches; the same bytes)
     return data
 import hashlib, os
 def load(prefix, name):
@@ -88,7 +90,7 @@ def put(data):
 #    FlameKit serves): (material, template material, file prefix)
 VBASE=0xC0000000; vnext=VBASE
 # (owner 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": every texture of FlameKit's is a new entry)
-NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,134,'diamond')]  # (18:47 owner "move them to the end": 255 down; 252 is the Ice Block; 2026-12-05: 250 the Diamond Block)
+NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond')]  # (18:47 owner "move them to the end": 255 down; 252 is the Ice Block; 2026-12-05: 250 the Diamond Block; 17:01 owner "a bright glow": drawn like 175, with its glow map)
 FIELDS=['emissive','albedo','roughness','normal','height','ao']   # the order of the materials section
 for mat,tmpl,prefix in NEW:
     idx=[]

@@ -11,7 +11,11 @@
 # pavilion facets below (the kaleidoscope), so each pixel knows both the facet on top and the pavilion facet under it
 # and mixes the two. Depth: every facet's full tilt in the normal map, the full height range (stones on top of the pile
 # highest), shade in the hollows, deeper stones cooler. All bright (no gold, nothing dark): white, icy blue, blue-grey.
-# Writes diamond_{albedo,normal,roughness,height,ao}.png and /tmp/diamond_tiled_4x4.png (the tiling check, at 2048).
+# 17:01 "it looks good, any way to add a bright glow to it? light it up?": a glow map (emissive; the block is drawn like
+# the Red Luminescent Block, 175, which has one): the stones glow icy white from within in their own facet pattern,
+# brightest through the tables and along the facets, dimmer on deeper stones and in the gaps (so the cut still shows,
+# not a white blob).
+# Writes diamond_{albedo,normal,roughness,height,ao,emissive}.png and /tmp/diamond_tiled_4x4.png (the tiling check).
 import numpy as np
 from PIL import Image
 N = 4096  # (16:39 owner "higher resolution": was 2048)
@@ -197,6 +201,14 @@ nx, ny, nz = nx / ln, ny / ln, nz / ln
 rough = np.full((N, N), 0.05, np.float32)
 
 
+# ---- the glow (17:01) ----
+lum = c.mean(2)
+glow = np.clip((lum - 0.5) / 0.5, 0, 1) ** 1.2 * (0.45 + 0.55 * hn)  # the brighter facets glow, the deeper stones less
+glow = np.clip(glow + 0.35 * fe * hn, 0, 1)  # the crown's facet edges brightest
+emis = (glow[..., None] * (col('#dcebff') * 0.75 + c * 0.25)).astype(np.float32)
+del lum, glow
+
+
 def save(a, name, mode):
     Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), mode).save(f'diamond_{name}.png')
 
@@ -206,6 +218,7 @@ save(np.dstack([(nx + 1) * 127.5, (ny + 1) * 127.5, (nz + 1) * 127.5]), 'normal'
 save(rough * 255, 'roughness', 'L')
 save(hn * 255, 'height', 'L')
 save(ao * 255, 'ao', 'L')
+save(emis * 255, 'emissive', 'RGB')
 img = Image.open('diamond_albedo.png').resize((2048, 2048), Image.LANCZOS)  # (the check at 2048: memory)
 tile = Image.new('RGB', (4 * 2048, 4 * 2048))
 for i in range(4):

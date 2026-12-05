@@ -6702,3 +6702,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   brilliant-cut diamonds, in high resolution." Build OK 16:57 (77 warnings, 5 test sets pass), DLL 35050aef in both
   (e6a2 to _to_delete as .e6a2_634_outcrop). Needs a restart; FIRST 4096 texture in game: check its "registered with
   the renderer" line says 4096x4096.
+- 16:57 restart: the five 4096 textures "registered with the renderer" at 4096x4096 (the first 4096 in game: works).
+  17:01 owner "it looks good, any way to add a bright glow to it? light it up?": diamond.py writes diamond_emissive.png
+  (the stones glow icy white #dcebff from within in their facet pattern: from the albedo's brighter facets, the crown
+  edges brightest, deeper stones less; mean sRGB ~0.45); encode.py NEW (250,175,'diamond') (drawn like the Red
+  Luminescent Block, a glow map, as the Amethyst Obsidian); BC1 in batches too (4096); check.py's diamond list has
+  'emissive' first (else every field after it is paired wrong: 5-11 dB). Emissive 36.9 dB. kOwnMaterialGuids GI
+  emissive = the glow map's linear mean 0.166/0.189/0.221 (lights its surroundings). fk_textures.bin 67319338 B
+  (f9788344) = 5 parts, 44 contents. Icon unchanged (albedo unchanged). Build OK 17:12 (77 warnings, 5 test sets
+  pass), DLL 907ce59a in both (3505 to _to_delete as .3505_634_gems). Needs a restart.
