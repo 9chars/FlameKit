@@ -5983,3 +5983,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (12 at most): "monster bars: <kind>: the game's health bar place: local y, world y, scale -> m". Test +2 checks.
   flamekit/mod.json 0.15.600 (native mod.json stays 0.15.599, DLL unchanged). Copied into the owner's game; needs a game
   restart.
+- 18:39 game 600: "Scavenger Cold Heights Melee: the game's health bar place: local y 2.40, world y 0.00, scale 1.00 ->
+  2.39 m". 18:45 owner "get rid of the raid monster label now when the new HP bar is active" -> 0.15.601 (local, game):
+  fkmarks::View.entity; WorldMarkLayer skips an ON-SCREEN non-plate marker whose entity has a plate marker (the raid
+  monster's sent "Raid monster" diamond); off screen its edge arrow stays, beyond 50 m (no plate) the raid marker stays.
+  The ids match: the server's raid monster 45557 was entity 45557 in the owner's world too (probe 17:31). Build OK +
+  3 TESTS OK (DLL 7a66ede9), copied into the owner's game (loaded 599 renamed). Needs a game restart.

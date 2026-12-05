@@ -7126,6 +7126,11 @@ struct WorldMarkLayer : Layer {
         const float s = std::max(0.75f, static_cast<float>(f.gh) / 1080.0f);
         const int px = std::max(11, static_cast<int>(14.0f * s + 0.5f));
         const float margin = 40.0f * s;
+        // (0.15.601, owner 18:45 "get rid of the raid monster label now when the new HP bar is active") a monster with a
+        // nameplate of this game's (monster bars) shows no other marker over it; off screen its edge arrow stays
+        std::unordered_set<uint32_t> plated;
+        for (const auto& v : vs)
+            if ((v.flags & fkmarks::kPlate) && v.entity) plated.insert(v.entity);
         std::vector<Item> items;
         items.reserve(vs.size());
         for (const auto& v : vs) {
@@ -7142,6 +7147,7 @@ struct WorldMarkLayer : Layer {
                 if (it.dist > fade0) it.alpha = 1.0f - (it.dist - fade0) / (v.max_distance - fade0);
             }
             const bool on_screen = front && it.x >= 0 && it.y >= 0 && it.x < f.gw && it.y < f.gh;
+            if (on_screen && !(v.flags & fkmarks::kPlate) && v.entity && plated.count(v.entity)) continue;
             if (!on_screen) {
                 if (!(v.flags & fkmarks::kEdgeArrow)) continue;
                 const float cx = f.gw * 0.5f, cy = f.gh * 0.5f;

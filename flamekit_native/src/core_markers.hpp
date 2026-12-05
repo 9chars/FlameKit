@@ -76,6 +76,7 @@ struct View {              // a marker as it is to be drawn now
     uint32_t rgba = 0, flags = 0;
     uint8_t shape = kDiamond;
     uint32_t health = 0, health_max = 0, level = 0;
+    uint32_t entity = 0;  // (0.15.601) the entity it follows (0: a place)
 };
 void views(std::vector<View>* out);  // every marker of this game (its own and the sent ones), followed places now
 uint64_t version();                   // changes whenever a marker or a place changed
