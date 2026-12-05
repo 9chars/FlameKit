@@ -174,8 +174,9 @@ end
 -- lines are gone: drive_fight's "attacks / bite / lunge / stops fighting" lines replace them.)
 -- (0.15.610, owner 2026-12-04 20:12 "is there a way to put the monster companion into the enemies threat table so they
 -- monster attacks the companion first before the player?"; 20:30 "it should probably do it in both cases") the taunt:
--- once a second a monster companion (not a pet: it takes no damage) that is not Passive and not down goes on top of
--- the threat table (core/threat.lua M.taunt) of every monster within FIGHT_RANGE of his player that is fighting: in
+-- once a second a monster companion (not a pet: it takes no damage) that is not Passive and not down is kept at a set
+-- aggro in the threat table (core/threat.lua M.taunt: above a fresh fight's start; the player can still pull a monster
+-- back with his own hits, owner 20:34) of every monster within FIGHT_RANGE of his player that is fighting: in
 -- Aggressive mode every monster near (he goes for them anyway), in Defensive mode those that hit him or the player
 -- and those whose target is the player. Never a rooted one (they stay where they are). Logged when his count changes.
 threat_core = threat_core or require("core.threat")
@@ -210,7 +211,7 @@ function taunt_step(world)
       end
     end
     if n ~= (h.taunt_n or 0) then
-      log(string.format("taunt %s: on top of %d monster(s)' threat tables (%s)%s", tostring(name_of[cid] or cid), n, mode,
+      log(string.format("taunt %s: in %d monster(s)' threat tables (%s)%s", tostring(name_of[cid] or cid), n, mode,
         full > 0 and string.format("; %d with no free slot", full) or ""))
       h.taunt_n = n
     end

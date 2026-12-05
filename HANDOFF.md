@@ -6160,3 +6160,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   0.5 m under the game's bar place for companions (hound 1.8 -> 1.3 m). Test +1. Work folder, game, server
   (threat 7efd1d44, 07_fight 586bd0dc, monster_bars 79b2d189, mod.json c37c89b7). Needs server + game restart
   (loads 609 + 610).
+- 20:34 owner "the hounds threat doesn't have to go up with mine. it just has to have enough threat to be attacked
+  first. If I build up my own threat, I can pull it off the monster companion. I would expect that" -> 0.15.610:
+  M.taunt now keeps the guard at a SET level M.TAUNT_AGGRO 150 (above a fresh fight's player start 40-100; only
+  raised back to it when time lowered it; his own hits may raise it higher); TAUNT_OVER (follow the player + 50) gone.
+  threat_taunt_test rewritten (9 checks: player 200 -> hound stays 150, decay back to 150, 300 from his hits kept) pass;
+  run.lua host + joined pass. Work folder, game, server (threat 1b73de77, 07_fight cf95d666). Needs server + game
+  restart (609 + 610). 150 is a guess on the game's scale: watch whether a player's hits pull monsters back.

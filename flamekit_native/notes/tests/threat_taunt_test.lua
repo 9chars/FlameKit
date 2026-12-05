@@ -18,14 +18,20 @@ local aggro = {
 local W = { get = function(self, c, id) return c == "DynamicAggro" and aggro[id] or nil end }
 local T = require("core.threat")
 local what, a = T.taunt(W, 100, 7)
-check(what == "added" and a == 130, "a free slot: the hound added at the player's 80 + 50 = 130: " .. tostring(what) .. " " .. tostring(a))
+check(what == "added" and a == 150, "a free slot: the hound added at the set 150 (the player at 80): " .. tostring(what) .. " " .. tostring(a))
 check(aggro[100].targets[2].entityId.id == 7 and aggro[100].targets[2].state == 3, "slot 2: the hound, Alarmed")
 check(aggro[100].targets[1].aggro == 80, "the player's slot untouched")
-aggro[100].targets[1].aggro = 200  -- the player hit it hard
+aggro[100].targets[1].aggro = 200  -- the player built his own threat
 what, a = T.taunt(W, 100, 7)
-check(what == "kept" and a == 250, "the player's aggro rose to 200: his follows to 250: " .. tostring(a))
+check(what == "kept" and a == 150, "(owner 20:34) the player at 200: the hound stays at 150, the player can pull it: " .. tostring(a))
+aggro[100].targets[2].aggro = 120  -- time lowered it
+what, a = T.taunt(W, 100, 7)
+check(a == 150, "fallen to 120: back to 150")
 what, a = T.taunt(W, 101, 7)
-check(what == "kept" and a == 140, "already above the others (140 > 80 + 50): left as it is")
+check(what == "kept" and a == 150, "his slot at 140: raised to 150")
+aggro[101].targets[2].aggro = 300  -- his bites raised it
+what, a = T.taunt(W, 101, 7)
+check(a == 300, "raised by his own hits to 300: left as it is")
 check(T.taunt(W, 102, 7) == "full", "6 slots of the game's own: full, none pushed out")
 check(T.taunt(W, 103, 7) == "none", "no threat table: none")
 print(fails == 0 and "ALL PASSED (threat taunt)" or (fails .. " FAILED"))
