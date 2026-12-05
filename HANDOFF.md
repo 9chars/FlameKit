@@ -6354,3 +6354,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   item details (written 10:23). EMF offs FlameKit does not use: HUD editor, change_component, save info, the session /
   menu / vital bar signatures (CharacterSelected, PostJoinPending, PostSelectWorld, PostSessionArea, PanelLayerOpen,
   PlayerVitalBar), VoxelBoxFillAir. FlameKit's own "shadow" core checks OFF on this build (test logging only).
+- 10:47 owner "explain #4": checked: EMF's world/player data (emf.save_world_data / save_player_data) is written straight
+  to emf\config\flamekit\<world slot>.txt / .players.txt when the text changes (EMF docs/modding/lua.md "Saving data"),
+  NOT by the game's save hook. Server: 0001.txt written 12-05 10:03, 0001.players.txt 12-04 22:26: WORKS. #4 off the
+  list (the world slot is found: "load slot offset: world slot +0x1754").
