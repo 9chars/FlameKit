@@ -1,7 +1,7 @@
 {
   "id": "flamekit",
   "name": "FlameKit",
-  "version": "0.15.631",
+  "version": "0.15.632",
   "description": "One toolkit, many features (F4 opens its window). Auto Junk List: junk is dropped or deleted when you loot it. Minimap: a round map of the ground around you. Experimental: each player's own switches (no shroud damage, no fall damage, invincible mode, unlimited stamina, enhanced glider), travel buttons, PvP and test monsters. Building: Free build and bigger flame altar areas. Spawn Nodes: raids of monsters from nodes you place. Settings: Auto Loot. On a dedicated server, install FlameKit and FlameKit Native on the server and in your game.",
   "authors": [
     "Ninechars"
@@ -119,6 +119,15 @@
       "default": "",
       "label": "Key for full screen (windowed minimap)",
       "help": "Switches the windowed minimap between full screen and its window. Only F1-F12 or a numpad key (other keys would also fire while you type in chat). No key by default: the button in the minimap's title bar, or a double click on its title bar, does the same.",
+      "live": true,
+      "group": "Minimap"
+    },
+    {
+      "key": "map_wp_world",
+      "type": "bool",
+      "default": true,
+      "label": "Waypoint in the world",
+      "help": "Your map waypoint in the 3D view: a light blue marker with the name of the place it is on and how far it is, and an arrow at the screen's edge when it is behind you.",
       "live": true,
       "group": "Minimap"
     },
@@ -546,6 +555,31 @@
       "live": true,
       "group": "Monster HP Bars",
       "help": "On: a green bar with the level and health over every player's pet and companion, their name over it (Show the name). A pet takes no damage, so it has no health to show and gets no bar. Off: none over them."
+    },
+    {
+      "key": "mb_players",
+      "type": "bool",
+      "default": true,
+      "label": "Players",
+      "live": true,
+      "group": "Monster HP Bars",
+      "help": "On: the other players get a green nameplate near you (their name, level and health, as companions), and farther away a green diamond with their name and how far they are. Off: none over them."
+    },
+    {
+      "key": "mb_player_range",
+      "type": "select",
+      "default": "0",
+      "label": "Players' diamond distance",
+      "live": true,
+      "group": "Monster HP Bars",
+      "help": "How far away the other players' green diamonds show. Unlimited: wherever they are in the world.",
+      "options": [
+        { "value": "0", "label": "Unlimited" },
+        { "value": "250", "label": "250 m" },
+        { "value": "500", "label": "500 m" },
+        { "value": "1000", "label": "1000 m" },
+        { "value": "2000", "label": "2000 m" }
+      ]
     },
     {
       "key": "mb_name",

@@ -1607,6 +1607,13 @@ local party = pf and pf:read("a") or ""
 if pf then pf:close() end
 check(party:find("^source %a+\n") ~= nil and party:find("\nend\n$") ~= nil, "ui_party.dat is written, complete")
 check(party:find("\np\t1\t", 1, true) ~= nil, "you are in the party list, marked as you")
+check(not party:find("\nw\t", 1, true), "(0.15.632) the players' heights (w lines) stay out of ui_party.dat")
+if JOINED then
+  local sent_text = ""
+  for _, data in ipairs(party_down) do sent_text = sent_text .. data end
+  check(sent_text:find("\np\t1\t[^\n]*\nw\t%-?[%d%.]+", 1) ~= nil or sent_text:find("^p\t1\t[^\n]*\nw\t%-?[%d%.]+") ~= nil,
+    "(0.15.632) the server sends each player's height after his line: " .. sent_text:gsub("\n", "|"):sub(1, 120))
+end
 check(party:find("\tPlayer\nb\tac13c6c3\t2\t812\tWet\nb\t1234\t1\t-1\tBlessing\n", 1, true) ~= nil,
   "your buffs follow your line: type, slot, seconds left (-1: none), name in your language")
 check(not party:find("Secret", 1, true) and not party:find("Stew", 1, true), "buffs the game hides, and one being removed, are left out")

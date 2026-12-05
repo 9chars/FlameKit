@@ -1,3 +1,7 @@
+0.15.632 Dec 5, 2026
+- Your map waypoint shows in the world: a light blue marker with the name of the place it is on and how far it is, and an arrow at the screen's edge when it is behind you (Minimap tab, "Waypoint in the world (3D)").
+- Monster HP Bars: the other players get a green nameplate near you (name, level and health), and farther away a green diamond with their name and how far they are, at any distance (Settings tab, Monster HP Bars: "Players" and "Players' diamond distance"). Needs the server's update too.
+
 0.15.631 Dec 5, 2026
 - Minimap: with the pointer out, a small box beside the pointer shows the map position under it (x east, z north, in metres), updating as you move across the map. Every shape.
 

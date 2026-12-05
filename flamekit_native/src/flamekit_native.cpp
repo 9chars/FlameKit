@@ -125,6 +125,9 @@ struct Settings {
     // (0.15.629, owner 13:29 "add another title bar button to toggle transparency on and off") map_solid: the minimap
     // fully solid instead of map_opacity (the windowed minimap's title bar button)
     bool solid = false;
+    // (0.15.632, owner 13:45 "add the currently selected way point to the 3d overlay maybe with a label with the waypoint
+    // name and how many m away") map_wp_world: the map waypoint in the 3D view
+    bool wp_world = true;
     uint32_t toggle_vk = VK_F10;
     uint32_t window_vk = VK_F4;   // opens and closes FlameKit's window (setting window_key)
     uint32_t exp_vk = VK_F6;      // shows and hides the Experimental window (setting exp_window_key, 0.15.74)
@@ -188,6 +191,7 @@ void read_settings() {
     s.window = shape == "window";
     s.full = emf::setting_bool(kKit, "map_full", false);
     s.solid = emf::setting_bool(kKit, "map_solid", false);
+    s.wp_world = emf::setting_bool(kKit, "map_wp_world", true);
     const std::string fkey = emf::setting_text(kKit, "map_full_key", "");
     s.full_vk = fkey.empty() ? 0 : emf::keys::parse_key(std::wstring(fkey.begin(), fkey.end()));
     const std::string key = emf::setting_text(kKit, "map_toggle_key", "F10");
@@ -279,7 +283,7 @@ struct Shared {
     std::vector<Other> enemies;     // (0.15.612) the living monsters this game knows of: x, z
     std::vector<Ping> pings;
     bool waypoint = false;
-    float wx = 0, wz = 0;
+    float wx = 0, wy = 0, wz = 0;  // (0.15.632: wy, for the waypoint's marker in the 3D view)
     float time_of_day = -1;  // hours, -1 not known
     bool is_day = true;
     float minutes_left = -1;  // real minutes until night (by day) or day (by night); -1 not known
@@ -292,6 +296,7 @@ struct Shared {
     std::vector<Spire> spires;        // every Ancient Spire known, with its region's name (for region_at)
 };
 Shared g_shared;
+void waypoint_mark(const Settings& s);  // (0.15.632) below: the map waypoint in the 3D view
 
 // The party window and the minimap (both on the UI thread): the player followed on the minimap (clicked in the party
 // window; "" none), and the players whose health is 0.
@@ -1272,11 +1277,61 @@ void on_world_tick(emf::World w) {
         g_shared.waypoint = wp && wp->enabled;
         if (g_shared.waypoint) {
             g_shared.wx = static_cast<float>(meters(wp->waypointPosition.x));
+            g_shared.wy = static_cast<float>(meters(wp->waypointPosition.y));  // (0.15.632) for the 3D view's marker
             g_shared.wz = static_cast<float>(meters(wp->waypointPosition.z));
         }
         g_shared.time_of_day = hours;
         g_shared.is_day = is_day;
         g_shared.minutes_left = minutes;
+    }
+    waypoint_mark(s);
+}
+
+// (0.15.632) The player's map waypoint in the 3D view (setting map_wp_world): one of FlameKit's world markers
+// (core_markers), light blue, with the name of the map marker it is on (the nearest within kWpNameR m, as the minimap
+// names it; "Waypoint" on none) and the distance, an arrow at the screen's edge when it is behind; at any distance.
+// Set again only when the place or the name changed; taken off when the waypoint is cleared or the setting is off.
+void waypoint_mark(const Settings& s) {
+    constexpr float kWpNameR = 30.0f;
+    static std::string shown;  // the place and name the marker has ("": none)
+    std::string key;
+    fkmarks::Mark m;
+    if (s.wp_world && fkmarks::drawing()) {
+        std::lock_guard<std::mutex> l(g_shared.lock);
+        if (g_shared.waypoint) {
+            float best = kWpNameR * kWpNameR;
+            for (const Marker& k : g_shared.markers) {
+                const float d2 = (k.x - g_shared.wx) * (k.x - g_shared.wx) + (k.z - g_shared.wz) * (k.z - g_shared.wz);
+                if (d2 > best) continue;
+                const std::string n = k.name.empty() ? std::string(kStyles[k.kind].label) : k.name;
+                if (n.empty()) continue;
+                best = d2;
+                m.text = n;
+            }
+            if (m.text.empty()) m.text = "Waypoint";
+            m.x = g_shared.wx;
+            m.y = g_shared.wy + 3.0;
+            m.z = g_shared.wz;
+            char k2[64];
+            snprintf(k2, sizeof k2, "%.1f %.1f %.1f ", m.x, m.y, m.z);
+            key = k2 + m.text;
+        }
+    }
+    if (key == shown) return;
+    if (key.empty()) {
+        fkmarks::remove("fk_waypoint");
+        shown.clear();
+        FK_LOG(fklog::kInfo, "waypoint: off the 3D view");
+        return;
+    }
+    m.id = "fk_waypoint";
+    m.rgba = 0x6ee2ffffu;
+    m.shape = fkmarks::kDiamond;
+    m.flags = fkmarks::kWorld | fkmarks::kDistance | fkmarks::kEdgeArrow;
+    m.max_distance = 0;  // any distance
+    if (fkmarks::set(m)) {
+        shown = key;
+        FK_LOG(fklog::kInfo, "waypoint: in the 3D view at %.0f %.0f %.0f, '%s'", m.x, m.y - 3.0, m.z, m.text.c_str());
     }
 }
 

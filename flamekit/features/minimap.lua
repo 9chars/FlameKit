@@ -18,6 +18,9 @@ local SWITCHES = {
   { "map_clock", "The clock", nil, "Shows the time of day under the minimap, and how many minutes are left until night or day." },
   { "map_altitude", "Your altitude in metres", nil, "Shows how high you are, at the end of the clock's line. Useful while gliding, climbing and digging." },
   { "map_where", "The region and the nearest place", nil, "Shows the region you are in and the nearest named place under the minimap." },
+  -- (0.15.632, owner 13:45 "add the currently selected way point to the 3d overlay maybe with a label with the waypoint
+  -- name and how many m away") drawn by FlameKit Native (its world markers)
+  { "map_wp_world", "Waypoint in the world (3D)", nil, "Shows your map waypoint in the 3D view: a light blue marker with the name of the place and how far it is, an arrow at the screen's edge when it is behind you." },
   { "map_big_text", "Minimaps larger than Large magnify (off: they show more of the world)", false,
     "Off: a minimap bigger than Large shows more of the world, with icons and text as big as on Large. On: it shows the same piece of the world, with everything bigger." },
   { "map_hide_in_menus", "Hide it while the big map, the bag or any menu is open", nil, "Hides the minimap while one of the game's menus is open, so it is not in the way." },

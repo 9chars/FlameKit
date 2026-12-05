@@ -50,9 +50,20 @@ local NAMES_CHANNEL = "mbnames"  -- (a channel name is a-z 0-9 _ . - only: "flam
 -- (0.15.610, owner 20:31 "the green HP label is a bit high on the dog and could be lowered closer to the monster
 -- companion") a companion's bar this much lower than the game's own bar place (the hound's: 1.8 m -> 1.3 m)
 local COMP_LOWER = 0.5
+-- (0.15.632, owner 13:45 "would you also be able to add HP bars for players (green like you did for companions) and allow
+-- players green diamond in the overlay be seen at unlimited distance? add options to make it configurable") the other
+-- players: within the nameplate's distance a green nameplate (name, level and health in the bar, as companions'), farther
+-- a green diamond with the name and the distance, out to the setting mb_player_range (0: no limit, the default); setting
+-- mb_players (on by default). Name, health and level from the party list the server sends (features/party.lua F.others,
+-- with the height since 0.15.632); the marker follows the player's body in this game (NetworkPlayerAttributes, the one
+-- nearest the server's place within MATCH_R m), else stands at the server's place (sent twice a second).
+local PLAYER_COLOUR = 0x46dc5aff
+local MATCH_R = 12
+local PLAYER_HEIGHT = 2.2  -- metres over a player's feet (players have no UiOffsets health bar place)
 local kit
 
-local C = { walk = nil, found = {}, near = {}, comp = {}, comp_names = {}, names_sent = nil, names_at = -100, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
+local C = { walk = nil, found = {}, near = {}, comp = {}, comp_names = {}, names_sent = nil, names_at = -100, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false,
+            bodies = {}, pmarks = {} }  -- (0.15.632) bodies: the other players' bodies in this game; pmarks: their markers by name
 
 local function get(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
@@ -114,6 +125,7 @@ local function walk_step(world, px, py, pz)
     local id = w.ids[i]
     -- (0.15.594, the probe of 17:31 in the owner's game) a living monster there: NetworkEnemy (a body keeps it, with
     -- 0 health), health above 0, not a player's (CustomPlayerString: pets and companions)
+    if id ~= w.me and get(world, "NetworkPlayerAttributes", id) then w.bodies[#w.bodies + 1] = id end  -- (0.15.632) a player
     local enemy = id ~= w.me and get(world, "NetworkEnemy", id)
     local mine = id ~= w.me and w.comps and get(world, "CustomPlayerString", id) and (enemy or get(world, "NetworkAnimal", id))
     if mine then  -- (0.15.608) a player's pet or companion (a skeleton hound: NetworkEnemy; a pet: NetworkAnimal)
@@ -154,6 +166,7 @@ local function walk_step(world, px, py, pz)
   if w.i > #w.ids then
     C.near = w.found
     C.comp = w.comp
+    C.bodies = w.bodies
     C.names = w.names
     C.heights = w.heights
     if not C.said then
@@ -220,7 +233,7 @@ function F.client_tick(world)
     if oke and type(ids) == "table" then
       local okc, sc = pcall(emf.setting, "mb_companions")
       C.walk = { ids = ids, i = 1, me = me, found = {}, comp = {}, comps = not (okc and sc == false), names = {}, heights = {},
-                 enemies = 0, named = 0, near = 0 }
+                 enemies = 0, named = 0, near = 0, bodies = {} }
       walk_step(world, px, py, pz)
     end
   end
@@ -290,12 +303,85 @@ function F.client_tick(world)
       end
     end
   end
+  F.players(world, px, py, pz, show_name, show_bar)
+end
+
+local function player_off(key)
+  pcall(emf.remove_marker, "mp" .. key)
+  C.pmarks[key] = nil
+end
+
+-- (0.15.632) The other players' markers (see PLAYER_COLOUR above): every UPDATE_S, from the party list and the bodies of
+-- the last walk. Markers are named by the player's name (one per name).
+function F.players(world, px, py, pz, show_name, show_bar)
+  local oks, on = pcall(emf.setting, "mb_players")
+  local okr, rv = pcall(emf.setting, "mb_player_range")
+  local range = math.max(0, tonumber(okr and rv) or 0)  -- 0: no limit
+  local okl, list = pcall(function() return require("features.party").others() end)
+  list = (oks and on == false or not okl or type(list) ~= "table") and {} or list
+  local used, want = {}, {}
+  for _, p in ipairs(list) do
+    if p.name and p.name ~= "" and p.x and p.z and not want[p.name] then
+      -- his body in this game: the nearest player body to the server's place
+      local body, bx, by, bz, best = nil, nil, nil, nil, MATCH_R * MATCH_R
+      for _, id in ipairs(C.bodies) do
+        if not used[id] then
+          local okq, x, y, z = pcall(world.position, world, id)
+          local d2 = okq and x and (x - p.x) ^ 2 + (z - p.z) ^ 2
+          if d2 and d2 <= best then body, bx, by, bz, best = id, x, y, z, d2 end
+        end
+      end
+      if body then used[body] = true end
+      local x, y, z = bx or p.x, by or p.y, bz or p.z
+      if y then
+        local d2 = (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2
+        local m = C.pmarks[p.name]
+        local lim = (m and m.kind ~= "far") and PLATE_OUT or PLATE_RANGE
+        local hp, hp_max = tonumber(p.hp) or -1, tonumber(p.hp_max) or -1
+        local level = math.max(0, math.floor(tonumber(p.level) or 0))
+        local kind = "far"
+        if body and d2 <= lim * lim and hp_max > 0 and hp >= 0 then
+          kind = show_bar and "bar" or show_name and "name" or "dot"
+        end
+        if range == 0 or d2 <= range * range then
+          want[p.name] = { kind = kind, body = body, x = x, y = y, z = z, hp = math.floor(hp + 0.5), hp_max = math.floor(hp_max + 0.5),
+                           level = level, range = range, name = p.name }
+        end
+      end
+    end
+  end
+  for key in pairs(C.pmarks) do
+    if not want[key] then player_off(key) end
+  end
+  for key, w in pairs(want) do
+    local m = C.pmarks[key]
+    local moved = not w.body and m and ((m.x - w.x) ^ 2 + (m.y - w.y) ^ 2 + (m.z - w.z) ^ 2 > 0.25)
+    if not m or m.kind ~= w.kind or m.body ~= w.body or m.range ~= w.range or moved
+        or (w.kind == "bar" and (m.hp ~= w.hp or m.hp_max ~= w.hp_max or m.level ~= w.level)) then
+      local spec = { colour = PLAYER_COLOUR, max_distance = w.range }
+      if w.body then spec.entity, spec.height = w.body, PLAYER_HEIGHT else spec.x, spec.y, spec.z = w.x, w.y + PLAYER_HEIGHT, w.z end
+      if w.kind == "far" then  -- a diamond with the name and the distance
+        spec.shape, spec.text, spec.distance = "diamond", w.name, true
+      else  -- the nameplate, as a companion's
+        spec.shape, spec.distance = "none", false
+        if w.kind == "dot" then spec.dot_only = true
+        elseif w.kind == "name" then spec.no_bar, spec.text = true, w.name
+        else
+          spec.health, spec.health_max, spec.level = w.hp, w.hp_max, w.level
+          if show_name then spec.text = w.name end
+        end
+      end
+      local ok = pcall(emf.marker, "mp" .. key, spec)
+      if ok then C.pmarks[key] = w end
+    end
+  end
 end
 
 -- Switched off: every nameplate off, the walk and the lists forgotten
 function F.switched_off()
   for id in pairs(C.marks) do take_off(id) end
-  C.walk, C.near, C.comp, C.marks, C.names, C.heights = nil, {}, {}, {}, {}, {}
+  for key in pairs(C.pmarks) do player_off(key) end
+  C.walk, C.near, C.comp, C.marks, C.names, C.heights, C.bodies = nil, {}, {}, {}, {}, {}, {}
 end
 
 F._state = C

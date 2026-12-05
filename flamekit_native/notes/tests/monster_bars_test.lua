@@ -125,6 +125,40 @@ check(said16 and said16:find("no bar"), "its health logged once: " .. tostring(s
 sets.mb_companions = false
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(not marks.mb15 and not marks.mb12 and marks.mb11 ~= nil, "(0.15.608) Pets and companions off: theirs go, the monsters' stay")
+-- (0.15.632, owner 13:45) the other players: green nameplate near, a green diamond with name and distance farther, any
+-- distance by default; from the party list (features/party.lua F.others) and their bodies in this game
+local party = {}
+package.loaded["features.party"] = { others = function() return party end }
+sets.mb_companions = true
+comps[20] = { NetworkPlayerAttributes = {} }  -- Anna's body in this game, 6 m away
+pos[20] = { 6, 0, 0 }
+party = { { name = "Anna", hp = 800, hp_max = 1000, level = 25, x = 6.5, y = 0, z = 0.5 },
+          { name = "Bob", hp = 500, hp_max = 500, level = 30, x = 3000, y = 40, z = 2000 },   -- far: no body here
+          { name = "Cid", hp = 100, hp_max = 100, level = 5, x = 50, z = 50 } }               -- no height (an older server)
+W.entities = function() return { 1, 10, 11, 12, 13, 14, 15, 16, 20 } end
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+local a, b = marks["mpAnna"], marks["mpBob"]
+check(a and a.entity == 20 and a.colour == 0x46dc5aff and a.health == 800 and a.health_max == 1000 and a.level == 25 and a.text == "Anna"
+  and a.max_distance == 0, "a player 6 m away: a green nameplate on his body (name, level 25, 800 / 1000), no distance limit")
+check(b and b.entity == nil and b.shape == "diamond" and b.text == "Bob" and b.distance == true and b.max_distance == 0
+  and b.x == 3000 and math.abs(b.y - 42.2) < 1e-6 and b.z == 2000, "a player 3.6 km away: a green diamond with his name and the distance, at the server's place")
+check(marks["mpCid"] == nil, "no height known (an older server): none")
+pos[20] = { 40, 0, 0 }
+party[1].x, party[1].z = 40.4, 0
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+a = marks["mpAnna"]
+check(a and a.entity == 20 and a.shape == "diamond" and a.text == "Anna" and a.distance == true and a.health == nil,
+  "40 m away: his diamond with name and distance, still on his body")
+sets.mb_player_range = "1000"
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks["mpAnna"] and marks["mpAnna"].max_distance == 1000 and marks["mpBob"] == nil, "a 1000 m limit: Anna kept (max 1000), Bob (3.6 km) taken off")
+sets.mb_player_range = nil
+sets.mb_players = false
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks["mpAnna"] == nil and marks["mpBob"] == nil, "Players off: none")
+sets.mb_players = nil
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks["mpAnna"] ~= nil and marks["mpBob"] ~= nil, "on again (the default): back")
 F.switched_off()
 check(next(marks) == nil, "switched off: every nameplate taken off")
 check(F.enabled_setting == "mb_enabled", "its switch is mb_enabled (the Settings tab's Features section)")

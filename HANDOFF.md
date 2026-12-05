@@ -6553,3 +6553,23 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   turned over at the edges; same DialGeom as the clicks. Every shape. Build OK + 5 TESTS OK, 77 warnings; DLL
   9030e73a in game and server (0.15.630's d1e6 never ran: to _to_delete; backups unchanged 158e/5434/5dfc and
   37d4/5434/5dfc); mod.json 0.15.631 + changes.txt everywhere. Needs a GAME restart (0.15.630 + 0.15.631 together).
+- 13:45 owner "could you also add the currently selected way point to the 3d overlay maybe with a label with the
+  waypoint name and how many m away. would you also be able to add HP bars for players (green like you did for
+  companions) and allow players green diamond in the overlay be seen at unlimited distance? add options to make it
+  configurable" -> 0.15.632 (native + Lua, server + game):
+  * Waypoint: flamekit_native.cpp waypoint_mark() (from the minimap's 100 ms update): fkmarks mark "fk_waypoint",
+    light blue 0x6ee2ffff diamond 3 m over PlayerWaypoint's place (g_shared.wy new), text = the nearest map marker's
+    name within 30 m (as the minimap names it; "Waypoint" on none), kDistance + kEdgeArrow, any distance; set again only
+    when place or name changed, off when cleared. Setting map_wp_world (on; Minimap tab Display switch).
+  * Players (monster_bars.lua F.players): from party.lua F.others() (NEW: the other players of the last server list,
+    with the height from NEW "w <y>" lines the server sends after each p line; kept out of ui_party.dat; the DLL skips
+    unknown lines anyway); each matched to the nearest player body in this game (NetworkPlayerAttributes, within
+    12 m; walk collects C.bodies): within the nameplate distance a green (0x46dc5aff) nameplate on the body (name, level,
+    health; mb_name/mb_bar apply), farther a green diamond with the name and distance (on the body, else the server's
+    place + 2.2 m); markers "mp<name>". Settings mb_players (on) and mb_player_range (select, "0" Unlimited default,
+    250/500/1000/2000). No height (older server): no marker. ASSUMPTION told to the owner: "players green diamond" =
+    the players' new diamonds (companions keep their range).
+  * Tests: monster_bars_test +7 (near plate, far diamond, no height, 40 m diamond on the body, 1000 m limit, off/on),
+    run.lua +2 (w lines sent, not in ui_party.dat); all 13 Lua tests + host + joined pass. Build OK + 5 TESTS OK, 77
+    warnings; DLL adb47e6e in game and server (631's 9030 never ran: _to_delete); monster_bars/party/minimap.lua,
+    mod.json 0.15.632, changes.txt in work folder, game, server. Needs SERVER + GAME restart. NOT on Development.
