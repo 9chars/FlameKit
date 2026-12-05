@@ -6546,3 +6546,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   a new scale: every picture exact against working all of it out. Build OK + 5 TESTS OK, 77 warnings; DLL d1e64cee
   in game (backups 158e/5434/5dfc) and server (37d4/5434/5dfc); mod.json 0.15.630 + changes.txt everywhere. Needs a
   GAME restart. NOT on Development.
+- 13:42 owner "add the map coordinate output based on where the mouse cursor is over the map ... a tool tip that hovers
+  along with the mouse cursor" -> 0.15.631 (native): MinimapLayer::draw_cursor_place: with the pointer out and over
+  the map's ground (round/square: inside the rim; windowed: the rectangle), "x, z" metres (x east, z north, as
+  FlameKit writes places elsewhere, e.g. "Node 3 at 4313, 7452") in a small box 16/18 px right/below the pointer,
+  turned over at the edges; same DialGeom as the clicks. Every shape. Build OK + 5 TESTS OK, 77 warnings; DLL
+  9030e73a in game and server (0.15.630's d1e6 never ran: to _to_delete; backups unchanged 158e/5434/5dfc and
+  37d4/5434/5dfc); mod.json 0.15.631 + changes.txt everywhere. Needs a GAME restart (0.15.630 + 0.15.631 together).

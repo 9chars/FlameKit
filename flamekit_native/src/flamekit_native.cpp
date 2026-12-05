@@ -3193,6 +3193,7 @@ struct MinimapLayer : Layer {
         draw_dial(canvas, map, last_x, last_z, me_x, me_z, last_range, g_heading.load(), over, s, text, icons);
         if (s.window) draw_window_frame(s);
         draw_hover_name();
+        draw_cursor_place();
         QueryPerformanceCounter(&t1);
         QueryPerformanceFrequency(&freq);
         const uint64_t us = static_cast<uint64_t>((t1.QuadPart - t0.QuadPart) * 1000000 / freq.QuadPart);
@@ -3533,6 +3534,43 @@ struct MinimapLayer : Layer {
                 else canvas.blend(x, y, 20, 22, 28, 0.92f);
             }
         tip.draw(canvas, x0 + 4, y0 + 2, name, 240, 232, 210);
+        canvas.ox = ox;
+        canvas.oy = oy;
+    }
+
+    // (0.15.631, owner 13:42 "add the map coordinate output based on where the mouse cursor is over the map ... into a
+    // like a tool tip that hovers along with the mouse cursor") With the pointer over the map's ground: the place under it
+    // ("4313, 7452": x east, z north, metres, as FlameKit writes places elsewhere) in a small box beside the pointer.
+    void draw_cursor_place() {
+        if (!g_pointer_mode || hover_x < 0 || dragging || wdrag != kNoDrag) return;
+        const int cx = hover_x - map_ox, cy = hover_y - map_oy;
+        if (cx < 0 || cy < 0 || cx >= map_w || cy >= map_h) return;
+        const DialGeom g = dial_geom(map_w, map_h, last_range, last_window);
+        const float dx = static_cast<float>(cx) + 0.5f - g.midx, dy = static_cast<float>(cy) + 0.5f - g.midy;
+        if (!g.rect) {  // the round or square dial: on its ground only, not on the rim or the corners outside it
+            const float d = last_square ? std::max(std::fabs(dx), std::fabs(dy)) : std::sqrt(dx * dx + dy * dy);
+            if (d > g.R - g.rim) return;
+        }
+        const float wx = last_x + dx * g.mpp, wz = last_z - dy * g.mpp;
+        wchar_t place_text[40];
+        swprintf(place_text, 40, L"%.0f, %.0f", wx, wz);
+        static TextPainter coords;
+        if (!coords.ready(nullptr, 13)) return;
+        const int ox = canvas.ox, oy = canvas.oy;
+        canvas.ox = canvas.oy = 0;
+        const int tw = coords.width(place_text), bw = tw + 10, bh = 13 + 8;
+        int x0 = hover_x + 16, y0 = hover_y + 18;  // below and to the right of the pointer; turned over at the edges
+        if (x0 + bw > canvas.w) x0 = hover_x - 8 - bw;
+        if (y0 + bh > canvas.h) y0 = hover_y - 8 - bh;
+        x0 = std::clamp(x0, 0, std::max(0, canvas.w - bw));
+        y0 = std::clamp(y0, 0, std::max(0, canvas.h - bh));
+        for (int y = y0; y < y0 + bh && y < canvas.h; ++y)
+            for (int x = x0; x < x0 + bw && x < canvas.w; ++x) {
+                const bool edge = y == y0 || y == y0 + bh - 1 || x == x0 || x == x0 + bw - 1;
+                if (edge) canvas.blend(x, y, 214, 176, 92, 1.0f);
+                else canvas.blend(x, y, 20, 22, 28, 0.92f);
+            }
+        coords.draw(canvas, x0 + 5, y0 + 3, place_text, 240, 232, 210);
         canvas.ox = ox;
         canvas.oy = oy;
     }
