@@ -6187,3 +6187,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (harmless). 20:54 owner "seems good" (companion names over green bars, minimap 50 %).
   STILL OPEN: stuck-monster pathfinding (no own path_find), bag-only blocks in the build menu (parked), the missing
   "bite at/lunge at" log line (08_heal_attack), releases (582-611 local only; G-Portal on 575).
+- 20:56 owner "Is there a way to add enemies to the mini map? fix the missing labels on the mini map such as "Placeholder
+  Watchtower 01"? Also bring back player custom markers?" -> 0.15.612 (local, game):
+  (1) ENEMIES: native scan (2 s) collects NetworkEnemy + NetworkHealth.health > 0 + no CustomPlayerString ids
+  (enemy_ids); every 100 ms their places -> g_shared.enemies -> Overlay.enemies; draw_dial: small red dots (dark
+  outline, only on the dial, under companions/players). Filter "en" in map_hide (Settings.enemies); Minimap tab group
+  "CREATURES" { en = "Enemies" }.
+  (2)+(3) PROBES only (no fix yet): each MapMarker type with no kStyles row logged once ("minimap probe: marker type N
+  (guid) not drawn: entity, state, game name, given name, at x z"; 60 max); MapMarkerRegistry once a minute when it
+  changes ("minimap probe: MapMarkerRegistry reg ... +0x40 -> ..., reg bytes, node bytes"). NOTE: the old line
+  "minimap: markers the game keeps in its own list" was never logged on 1313305 (empty / unreadable chain).
+  Build OK + 3 TESTS OK (helper 20:59, DLL 2bb7b1e8) in the owner's game (611 renamed .2ff5_before_612_2059; the
+  605 one to _to_delete); both mod.json 0.15.612; Lua in work folder, game, server. Needs a GAME restart.

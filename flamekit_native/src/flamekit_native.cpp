@@ -128,6 +128,7 @@ struct Settings {
     bool players = true;     // other players
     bool custom = true;      // the markers the player placed on the map
     bool hidden[64] = {};             // by style: its filter is switched off in the Minimap tab
+    bool enemies = true;              // (0.15.612) the monsters near: red dots (filter "en" in map_hide)
     bool undiscovered = false;        // also the places the player has not found yet, faded
     bool undiscovered_names = false;  // and their name on the line under the dial when one is nearest (same as above)
     bool clock = true;       // the time of day under the dial
@@ -252,6 +253,7 @@ struct Shared {
     std::vector<Marker> markers;
     std::vector<Other> players;
     std::vector<Other> companions;  // (0.15.278) companions: x, z and the owner's character name (FarPlayers)
+    std::vector<Other> enemies;     // (0.15.612) the living monsters this game knows of: x, z
     std::vector<Ping> pings;
     bool waypoint = false;
     float wx = 0, wz = 0;
@@ -361,6 +363,7 @@ void read_filters(Settings& s) {
     const std::string hide = "," + emf::setting_text(kKit, "map_hide", "") + ",";
     for (int i = 0; i < kStyleCount && i < 64; ++i)
         s.hidden[i] = hide.find(std::string(",") + kFilter[i] + ",") != std::string::npos;
+    s.enemies = hide.find(",en,") == std::string::npos;
 }
 
 // Other players at any distance. The game tells a player's game only about the players near it; FlameKit's half on the
@@ -804,12 +807,14 @@ void on_world_tick(emf::World w) {
 
     // markers and players: a look through every entity every two seconds (they seldom change)
     static std::vector<uint32_t> player_ids;
+    static std::vector<uint32_t> enemy_ids;  // (0.15.612) the monsters (their places are read ten times a second)
     static uint64_t scanned = 0, updated = 0;
     const uint64_t now = GetTickCount64();
     if (now - scanned > 2000) {
         scanned = now;
         std::vector<Marker> markers;
         player_ids.clear();
+        enemy_ids.clear();
         static std::unordered_map<uint64_t, std::string> names;
         if (s.markers) read_custom_names(w, names);
         const uint32_t me = emf::local_player();
@@ -907,6 +912,12 @@ void on_world_tick(emf::World w) {
                                       static_cast<float>(meters(at->transform.position.z)), &found->second});
             }
             if (id != me && w.get<gen::NetworkPlayerAttributes>(id)) player_ids.push_back(id);
+            // (0.15.612, owner 2026-12-04 20:56 "Is there a way to add enemies to the mini map?") a monster: NetworkEnemy
+            // with health left, not a player's companion (CustomPlayerString), as the Monster HP Bars take them
+            if (s.enemies && w.get<gen::NetworkEnemy>(id) && !w.get<gen::CustomPlayerString>(id)) {
+                const auto* hp = w.get<gen::NetworkHealth>(id);
+                if (hp && hp->health > 0) enemy_ids.push_back(id);
+            }
             if (!s.markers) return;
             const auto* m = w.get<gen::MapMarker>(id);
             if (!m) return;
@@ -918,7 +929,38 @@ void on_world_tick(emf::World w) {
                     kind = i;
                     break;
                 }
-            if (kind < 0) return;  // name labels, quest hints and other types this mod does not draw
+            if (kind < 0) {  // name labels, quest hints and other types this mod does not draw
+                // (0.15.612 probe, owner 20:56 "fix the missing labels on the mini map such as "Placeholder Watchtower
+                // 01"? Also bring back player custom markers?") each marker type this mod has no row for, once (60 at
+                // most): its number, type id, how many found states, its game name and any player-given name
+                static std::unordered_set<uint32_t> said_types;
+                if (said_types.size() < 60 && said_types.insert(type).second) {
+                    char gid[40];
+                    const uint8_t* b = m->markerType.bytes;
+                    std::snprintf(gid, sizeof gid, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[3], b[2], b[1], b[0],
+                                  b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+                    std::string game_name, given;
+                    const gen::LocaTagComponent* tag = w.get_template<gen::LocaTagComponent>(id);
+                    if (!tag) tag = w.get<gen::LocaTagComponent>(id);
+                    if (tag) {
+                        uint32_t tag_id = 0x811c9dc5u;
+                        for (uint8_t tb : tag->locaTag.bytes) tag_id = (tag_id ^ tb) * 0x01000193u;
+                        place_name(tag_id, game_name);
+                    }
+                    if (const auto* cps = w.get<gen::CustomPlayerString>(id)) {
+                        const auto found = names.find(cps->stringId.value);
+                        if (found != names.end()) given = found->second;
+                    }
+                    const auto* vis = w.get<gen::MapMarkerVisibilityState>(id);
+                    const auto* rt = w.get<gen::RenderTransform>(id);
+                    const auto* ct = rt ? nullptr : w.get<gen::CurrentTransform>(id);
+                    const auto* pp = rt ? &rt->transform.position : ct ? &ct->transform.position : nullptr;
+                    FK_LOG(fklog::kInfo, "minimap probe: marker type %u (%s) not drawn: entity %u, state %d, game name '%s', given name '%s', at %.0f %.0f",
+                           type, gid, id, vis ? static_cast<int>(vis->visibility) : -1, game_name.c_str(), given.c_str(),
+                           pp ? meters(pp->x) : -1.0, pp ? meters(pp->z) : -1.0);
+                }
+                return;
+            }
             bool quest = false;  // a quest points at this marker: drawn as the game's quest mark, like on its map
             if (!quests.empty() && kQuestStyle >= 0 && !s.hidden[kQuestStyle]) {
                 uint32_t marker = 0x811c9dc5u;
@@ -977,6 +1019,33 @@ void on_world_tick(emf::World w) {
         if (s.markers && s.custom) {
             const uint64_t reg = reinterpret_cast<uint64_t>(w.singleton("MapMarkerRegistry"));
             uint64_t node = 0;
+            {  // (0.15.612 probe, owner 20:56 "bring back player custom markers") what the registry holds now: once a
+               // minute while it changes, the singleton, the first node and its first 0xc0 bytes
+                static uint64_t probe_at = 0;
+                static std::string probe_said;
+                if (now - probe_at > 60000) {
+                    probe_at = now;
+                    uint64_t first = 0;
+                    const bool got = reg && peek(reg + 0x40, &first, 8);
+                    std::string line = "reg " + std::to_string(reg) + (got ? " +0x40 -> " + std::to_string(first) : std::string(" +0x40 not readable"));
+                    uint8_t head[0x60];
+                    if (reg && peek(reg, head, sizeof head)) {
+                        line += "; reg bytes:";
+                        char hx[4];
+                        for (int i = 0; i < 0x60; ++i) { std::snprintf(hx, sizeof hx, "%s%02x", i % 8 ? "" : " ", head[i]); line += hx; }
+                    }
+                    uint8_t nb[0xc0];
+                    if (got && first && peek(first, nb, sizeof nb)) {
+                        line += "; node bytes:";
+                        char hx[4];
+                        for (int i = 0; i < 0xc0; ++i) { std::snprintf(hx, sizeof hx, "%s%02x", i % 8 ? "" : " ", nb[i]); line += hx; }
+                    }
+                    if (line != probe_said) {
+                        probe_said = line;
+                        FK_LOG(fklog::kInfo, "minimap probe: MapMarkerRegistry %s", line.c_str());
+                    }
+                }
+            }
             if (reg && peek(reg + 0x40, &node, 8)) {
                 uint8_t n[0xc0];
                 std::string kinds;  // for the log: the kinds of marker the list holds (said when it changes)
@@ -1065,6 +1134,18 @@ void on_world_tick(emf::World w) {
         }
         std::vector<Other> companions;
         if (s.players) g_far_players.add_to(players, companions, now);
+        std::vector<Other> enemies;  // (0.15.612) where the monsters are now (a dead one drops out at once)
+        if (s.enemies) {
+            for (uint32_t id : enemy_ids) {
+                const auto* hp = w.get<gen::NetworkHealth>(id);
+                if (!hp || hp->health == 0) continue;
+                const auto* rt = w.get<gen::RenderTransform>(id);
+                const auto* ct = rt ? nullptr : w.get<gen::CurrentTransform>(id);
+                if (!rt && !ct) continue;
+                const auto& p = rt ? rt->transform.position : ct->transform.position;
+                enemies.push_back({static_cast<float>(meters(p.x)), static_cast<float>(meters(p.z)), std::string()});
+            }
+        }
         const auto* wp = w.get<gen::PlayerWaypoint>(emf::local_player());
         float hours, minutes;
         bool is_day = true;
@@ -1072,6 +1153,7 @@ void on_world_tick(emf::World w) {
         std::lock_guard<std::mutex> l(g_shared.lock);
         g_shared.players.swap(players);
         g_shared.companions.swap(companions);
+        g_shared.enemies.swap(enemies);
         g_shared.waypoint = wp && wp->enabled;
         if (g_shared.waypoint) {
             g_shared.wx = static_cast<float>(meters(wp->waypointPosition.x));
@@ -2020,6 +2102,7 @@ struct Overlay {
     std::vector<Marker> markers;
     std::vector<Other> players;
     std::vector<Other> companions;
+    std::vector<Other> enemies;  // (0.15.612)
     std::vector<Ping> pings;
     bool waypoint = false;
     float wx = 0, wz = 0;
@@ -2252,6 +2335,13 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     // (0.15.278, owner 2026-11-18) companions: a small dot in the owner's player colour, smaller than a player's mark,
     // with a dark outline; at the edge when far away. Under the players, so a player is never hidden. (0.15.279, owner)
     // the companion's own name above it, in the owner's colour, like a player's name.
+    // (0.15.612) the monsters: small red dots with a dark outline, only those on the dial (none at the edge), under the
+    // companions and players
+    for (const Other& k : ov.enemies) {
+        if (!place(k.x, k.z, u, false, sx, sy, outside) || outside) continue;
+        c.disc(sx, sy, u * 0.24f + 1.2f, 30, 8, 8, 0.9f);
+        c.disc(sx, sy, u * 0.24f, 226, 44, 44, 1.0f);
+    }
     for (const Other& k : ov.companions) {
         if (!place(k.x, k.z, u, true, sx, sy, outside)) continue;
         const PlayerStyle st = player_style(k.name);
@@ -2656,6 +2746,7 @@ struct MinimapLayer : Layer {
             over.markers = g_shared.markers;
             over.players = g_shared.players;
             over.companions = g_shared.companions;
+            over.enemies = g_shared.enemies;
             over.pings = pings;
             over.waypoint = g_shared.waypoint;
             over.wx = g_shared.wx;

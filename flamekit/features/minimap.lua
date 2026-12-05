@@ -37,6 +37,9 @@ local GROUPS = {
   { "PLACES", "#e6dcc0", {
     { "vi", "Villages" }, { "fa", "Farms" }, { "ca", "Caves" }, { "mi", "Mines" },
     { "cp", "Camps" }, { "ec", "Enemy Camps" }, { "ba", "Balefires" } } },
+  -- (0.15.612, owner 2026-12-04 20:56 "Is there a way to add enemies to the mini map?") the monsters near you: red dots
+  { "CREATURES", "#ff6a5a", {
+    { "en", "Enemies" } } },
   { "YOURS", "#9fd2ff", {
     { "qu", "Quests" }, { "gr", "Graves" }, { "wa", "Water sources" } } },
   { "YOUR CUSTOM MARKERS", "#9fe6a0", {
