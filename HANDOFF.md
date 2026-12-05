@@ -6582,3 +6582,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   the text under the shape and the distance to its right, level with its middle (WorldMarkLayer bounds + drawing);
   only the waypoint uses it. Build OK + 5 TESTS OK, 77 warnings; DLL 50bde4c5 in game and server (backups 5434/5dfc/
   adb4; 158e and 37d4 to _to_delete); mod.json 0.15.633 + changes.txt everywhere. Needs a GAME restart.
+- 14:22 owner "go ahead and restart": client restart, joined by itself 14:23:04 on 0.15.633. 14:26 owner "yeah its looks
+  correct": the position box and the waypoint layout CONFIRMED. Local 0.15.628-0.15.633 (windowed minimap, pan, solid
+  button, ground cache, position box, waypoint 3D, player plates) not on Development yet; player plates untested
+  live (need a second player).
