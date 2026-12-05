@@ -8,8 +8,8 @@
 -- entities, spread over steps within SCAN_BUDGET: the world has some 37,000 entities and EMF pauses FlameKit when one
 -- call runs over 250 ms). FIGHT_RANGE is also the radius he fights in (owner 2026-11-19 10:40 "the dog should stay
 -- centered on me within my radius and kill anything in it"; it replaced the 30 m leash). fight_watch clears old threats and
--- logs his health and defence data. His maximum health: Health.dataStorage[3] (2026-11-18 20:28/20:34: [1] goes down
--- when he is hurt, [3] and [8] stay at the maximum).
+-- logs his health and defence data. His health and maximum: hp_of (03_follow, 0.15.606: emf.attribute; on game build
+-- 1313305 Health.dataStorage[3] is no longer the maximum and a pet has no Health).
 FIGHT_RANGE = 20                -- (owner 2026-11-19 13:58: 20 m, was 15)
 SCAN_BUDGET, SCAN_MAX = 0.03, 6000
 threats = {}         -- companion entity -> { monster entity -> tick of its last hit }
@@ -45,7 +45,7 @@ function describe(world, id)
   local out = {}
   local okf, f = pcall(world.get, world, "Faction", id)
   out[#out + 1] = "faction " .. (okf and f and tostring(f.faction) or "-")
-  local okm, model = pcall(function() return world:template("ModelResource", id).model end)
+  local okm, model = pcall(function() local t = world:template("ModelResource", id) return t and t.model end)
   if okm and model ~= nil then
     if type(model) == "table" then
       local parts = {}
@@ -181,34 +181,32 @@ function fight_watch(world)
         if not mx or not monster_alive(world, m) or (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then th[m] = nil end
       end
     end
-    local hp, hmax
-    pcall(function() local d = world:get("Health", cid).dataStorage hp, hmax = tonumber(d[1]), tonumber(d[3]) end)
+    local hp, hmax = hp_of(world, cid)  -- (0.15.606)
     local hurt_now = hp and hmax and hp < hmax
     if not h.health_dumped or (hurt_now and not h.health_dumped_hurt) then
       h.health_dumped = true
       if hurt_now then h.health_dumped_hurt = true end
-      local parts = {}
-      pcall(function()
-        local d = world:get("Health", cid).dataStorage
-        for i = 1, 8 do parts[#parts + 1] = string.format("[%d]=%s", i, tostring(d[i])) end
-      end)
-      log(string.format("fight %s: his Health.dataStorage %s%s (mode %s)", tostring(name_of[cid] or cid), table.concat(parts, " "),
+      log(string.format("fight %s: his health %s / %s%s (mode %s)", tostring(name_of[cid] or cid), tostring(hp), tostring(hmax),
         hurt_now and " (hurt)" or "", fight_mode(cid)))
     end
     -- (owner 2026-11-19 19:21 "does that dog have any mana? can he do heals?") which mana / healing parts his body has,
     -- once per body, and the player's for comparison
     if not h.heal_dumped then
       h.heal_dumped = true
+      -- (0.15.606, game build 1313305: RecoverHealthSetup is gone, HealthRecharge and ManaRegeneration have no
+      -- dataStorage) which parts he has, mana and stamina through emf.attribute
       local function has(e)
         local out = {}
-        for _, c in ipairs({ "Mana", "ManaRegeneration", "HealthRecharge", "HealingMod", "RecoverHealthSetup", "Stamina" }) do
+        for _, c in ipairs({ "Mana", "ManaRegeneration", "HealthRecharge", "HealingMod", "Stamina" }) do
           local ok, v = pcall(world.get, world, c, e)
           if ok and v then
+            local a = (c == "Mana" and "mana") or (c == "Stamina" and "stamina") or nil
             local extra = ""
-            pcall(function()
-              local d = v.dataStorage
-              if d then extra = string.format(" [%s/%s]", tostring(d[1]), tostring(d[3])) end
-            end)
+            if a then
+              local okn, n = pcall(emf.attribute, world, e, a)
+              local okx, x = pcall(emf.attribute, world, e, "max_" .. a)
+              extra = string.format(" [%s/%s]", tostring(okn and n), tostring(okx and x))
+            end
             out[#out + 1] = c .. extra
           end
         end
@@ -221,8 +219,10 @@ function fight_watch(world)
     if not h.defence_dumped then
       h.defence_dumped = true
       local function arr(cname, n)
+        local okc, comp = pcall(world.get, world, cname, cid)  -- (0.15.606) a pet has no DamageMod: "none", no error
+        if not (okc and comp) then return "none" end
         local ok, v = pcall(function()
-          local d = world:get(cname, cid).dataStorage
+          local d = comp.dataStorage
           local p = {}
           for i = 1, n do p[#p + 1] = string.format("%s", tostring(d[i])) end
           return table.concat(p, " ")

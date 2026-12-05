@@ -72,8 +72,8 @@ function F.tick(world)
   if t % 15 == 0 then
     for name, id in pairs(ent_of) do
       if not dead_told[id] then
-        local okh, hp = pcall(function() return world:get("Health", id).dataStorage[1] end)
-        if okh and hp and hp <= 0 then
+        local hp = hp_of(world, id)  -- (0.15.606)
+        if hp and hp <= 0 then
           dead_told[id] = true
           local r = find(name)
           local p = r and player_of(world, r.owner)

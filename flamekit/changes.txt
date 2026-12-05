@@ -1,3 +1,6 @@
+0.15.606 Dec 4, 2026
+- Companions (skeleton hounds and pets): their health is read the way this game version keeps it (a hound's fighting, self-heal and the "Companion has died!" notice go by it); no more companion errors in the server log.
+
 0.15.605 Dec 4, 2026
 - Monster nameplates: the name, level and health text is light gray and a little see-through (was bright white).
 

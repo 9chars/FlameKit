@@ -154,11 +154,19 @@ function hold_at(a, x, y, z)
   a.movementTargetIsValid = true
 end
 
+-- (0.15.606, owner 2026-12-04 19:43 "they use both, lets make the changes to fix them all") his health and its maximum
+-- (nil when not readable), for a hound and a pet alike: emf.attribute (FlameKit's Lua host: the game's NetworkHealth,
+-- else the server's Health storage, slot 0 now and slot 7 the maximum). Game build 1313305 broke the old read
+-- (Health.dataStorage[1] / [3]): a pet has no Health at all, and the maximum moved to slot 7 ([3] is not it any more).
+function hp_of(world, id)
+  local okh, hp = pcall(emf.attribute, world, id, "health")
+  local okm, hmax = pcall(emf.attribute, world, id, "max_health")
+  return okh and tonumber(hp) or nil, okm and tonumber(hmax) or nil
+end
+
 -- his health for the logs (-1 when it cannot be read)
 function health(world, id)
-  local hp = -1
-  pcall(function() hp = world:get("Health", id).dataStorage[1] end)
-  return hp
+  return (hp_of(world, id)) or -1
 end
 
 -- the native edge stop off for this tick
@@ -296,7 +304,7 @@ function drive_waterlog(s)
         return string.format("faces %.0f", ang(fx, fz))
       end)
       local air = rd(function() local o = world:get("Oxygen", id).dataStorage return string.format("air %s/%s", tostring(o[1]), tostring(o[2])) end)
-      local hpv = rd(function() return world:get("Health", id).dataStorage[1] end)
+      local hpv = rd(function() return (hp_of(world, id)) end)
       local pair = rd(function()
         local o = world:get("Oxygen", h.player).dataStorage
         local acc = "?"
@@ -890,7 +898,8 @@ function drive_stuck(s)
     return true
   end
   local alive = true
-  pcall(function() alive = world:get("Health", id).dataStorage[1] > 0 end)
+  local hp_now = hp_of(world, id)  -- (0.15.606) unknown health counts as alive, as before
+  if hp_now then alive = hp_now > 0 end
   if c and alive then
     local dc = math.sqrt((c.x - nx) ^ 2 + (c.z - nz) ^ 2)
     -- (owner 15:55 "with multiple companions open they're seem to all be fighting to get to me and I'm getting lots of

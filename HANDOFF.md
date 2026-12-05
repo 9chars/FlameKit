@@ -6058,3 +6058,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 19:39 owner "I think we tested #4 once": yes - the server's commands.done.txt has an earlier "flamekit.fkplayers warn 1"
   (not noted here then). 19:40 re-test: "flamekit.fkplayers warn 1" (server emf\commands.txt) -> "player 1 told"; owner
   19:40 "yes I saw it, same as before". emf.tell WORKS on 1313305 (system chat line, one player). Off the broken list.
+- 19:41 owner "whats missing with #2?" -> the server-log companion errors were all from his pet (Poop Eater 234530: no
+  Health, only NetworkHealth; inspect 234530) and all in log-only reads; armor/level/follow/heal/travel worked (19:38).
+  Risk for skeleton hounds: 08_heal_attack/07_fight/10_tick used Health.dataStorage[1]/[3] for alive, fight, self-heal
+  and death; on 1313305 the maximum is slot 7 ([3] is not it: player [2605,0,1400,...,2605]) and a pet has no Health.
+- 19:43 owner "they use both, lets make the changes to fix them all" -> 0.15.606 (Lua, local): 03_follow NEW hp_of(world,
+  id) -> health, max via emf.attribute (FlameKit's host: NetworkHealth, else Health slot 0 / 7); health() uses it;
+  drive_stuck's alive check (unknown = alive, as before); 07_fight fight_watch hp/hmax + its log line, the mana/healing
+  dump (RecoverHealthSetup dropped: type gone; mana/stamina via emf.attribute, no dataStorage), arr() checks the part is
+  there (a pet has no DamageMod), describe()'s template read nil-safe; 08_heal_attack heal + fight hp/hmax; 10_tick death
+  notice. NEW notes/tests/companion_health_test.lua (4 checks) pass; run.lua host + joined ALL PASSED (fresh folders).
+  Copied into the work folder, game and server files (03_follow 3dc15951, mod.json ab92c0fe; native stays 0.15.605).
+  Needs a SERVER restart (companions run there; the helper's "server" restarts the game too). Untested in game.
