@@ -293,6 +293,7 @@ function spawn_body(world, r, x, y, z, player)
   r.out = true
   pending_life[id] = { r = r, player = player, at = world:tick() + 30 }  -- the rest half a second later
   ent_of[r.name], name_of[id] = id, r.name
+  seen_alive[id] = nil  -- (0.15.607) a new body (an id may be used again): not seen alive yet
   log(string.format("roster: %s spawned as %s at %.1f %.1f %.1f (%s)", r.name, tostring(id), x, y, z, r.mode))
   return id
 end

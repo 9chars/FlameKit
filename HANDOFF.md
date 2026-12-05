@@ -6081,3 +6081,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   as since 0.15.253); the server still sends op "dive" for that. changes.txt, Lua mod.json 0.15.607 (native 0.15.605).
   run.lua host + joined ALL PASSED. In the work folder, game and server files (experimental 4a367c6b, mod.json
   ed0b0de2). The notice is drawn by the player's game: needs a GAME restart (the server part is unchanged in effect).
+- 19:56 owner "Why it is saying "Companion has died!" when its just moving the companion closer to me?" -> MY 0.15.606
+  BUG: 10_tick's death check now read health through hp_of, and a pet's reads 0 (an animal: no damage) / a fresh body
+  0 for a moment: server 19:55:05.836 and 19:55:51.583 "died: Poop Eater" 0.1-0.2 s after each respawn beside the
+  player (glide / fall put-away). Before 606 the pet had no Health, so no reading, no notice. Fix (in 0.15.607):
+  03_follow is_down(world, id): down only when health is 0 AFTER it was seen above 0 (seen_alive[id]; unknown = not
+  down); 10_tick's death notice and drive_stuck's alive use it; 04_roster clears seen_alive[id] at each spawn (ids get
+  reused). companion_health_test +5 checks (pet 0, fresh 0, alive then 0, unreadable) pass; run.lua host + joined pass.
+  In the work folder, game and server files (03_follow 55e0e3c0, 10_tick 80ad9b29). Needs a SERVER restart (+ the game
+  for the Fast Dive change: the helper's "server" does both). Hound death notice untested in game.

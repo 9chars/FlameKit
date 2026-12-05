@@ -13,6 +13,16 @@ local h, m = env.hp_of({}, 5)
 check(h == 120 and m == 300, "a body's health and maximum: " .. tostring(h) .. " / " .. tostring(m))
 check(env.health({}, 5) == 120, "health() for the logs: 120")
 check(env.hp_of({}, 9) == nil and env.health({}, 9) == -1, "unreadable: nil, and -1 for the logs")
+-- (0.15.607) down only after it was seen above 0: a fresh body or a pet (health 0 all the time) is not
+vals[7] = { health = 0, max_health = 0 }
+check(env.is_down({}, 7) == false, "a pet (health 0, never above): not down")
+vals[8] = { health = 0, max_health = 300 }
+check(env.is_down({}, 8) == false, "a body just spawned (0 for a moment): not down")
+vals[8].health = 250
+check(env.is_down({}, 8) == false, "then alive (250): not down")
+vals[8].health = 0
+check(env.is_down({}, 8) == true, "then 0: down (died)")
+check(env.is_down({}, 9) == false, "unreadable: not down")
 env.emf.attribute = function() error("unknown attribute") end
 check(env.hp_of({}, 5) == nil, "an error from emf.attribute: nil (no error out)")
 print(fails == 0 and "ALL PASSED (companion health)" or (fails .. " FAILED"))

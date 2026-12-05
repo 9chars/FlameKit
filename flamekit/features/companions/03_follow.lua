@@ -164,6 +164,18 @@ function hp_of(world, id)
   return okh and tonumber(hp) or nil, okm and tonumber(hmax) or nil
 end
 
+-- (0.15.607, owner 19:56 "Why it is saying "Companion has died!" when its just moving the companion closer to me?")
+-- down: his health is 0 AFTER it was seen above 0. A body just spawned reads 0 for a moment, and a pet's health reads 0
+-- all the time (an animal takes no damage: 19:55:05 and 19:55:51 "died: Poop Eater" 0.1 s after each respawn beside
+-- the player); neither is a death. Unknown health is not down either.
+seen_alive = seen_alive or {}
+function is_down(world, id)
+  local hp = hp_of(world, id)
+  if not hp then return false end
+  if hp > 0 then seen_alive[id] = true return false end
+  return seen_alive[id] == true
+end
+
 -- his health for the logs (-1 when it cannot be read)
 function health(world, id)
   return (hp_of(world, id)) or -1
@@ -897,9 +909,7 @@ function drive_stuck(s)
     if t % 30 == 0 then fullrec_event(world, id, string.format("drive: can't follow, standing, player %.1f m", dp)) end
     return true
   end
-  local alive = true
-  local hp_now = hp_of(world, id)  -- (0.15.606) unknown health counts as alive, as before
-  if hp_now then alive = hp_now > 0 end
+  local alive = not is_down(world, id)  -- (0.15.607) a pet or a body just spawned is not down
   if c and alive then
     local dc = math.sqrt((c.x - nx) ^ 2 + (c.z - nz) ^ 2)
     -- (owner 15:55 "with multiple companions open they're seem to all be fighting to get to me and I'm getting lots of

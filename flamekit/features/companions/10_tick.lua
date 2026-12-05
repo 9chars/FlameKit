@@ -72,8 +72,7 @@ function F.tick(world)
   if t % 15 == 0 then
     for name, id in pairs(ent_of) do
       if not dead_told[id] then
-        local hp = hp_of(world, id)  -- (0.15.606)
-        if hp and hp <= 0 then
+        if is_down(world, id) then  -- (0.15.607: health 0 after it was above 0; not a pet, not a fresh body)
           dead_told[id] = true
           local r = find(name)
           local p = r and player_of(world, r.owner)

@@ -1,5 +1,6 @@
 0.15.607 Dec 4, 2026
 - Fast Dive: no more "Fast Dive in progress! Prepare for impact!" notice.
+- Companions: no false "Companion has died!" when a pet (or a hound) is brought back beside you; it shows only for a companion whose health ran out.
 
 0.15.606 Dec 4, 2026
 - Companions (skeleton hounds and pets): their health is read the way this game version keeps it (a hound's fighting, self-heal and the "Companion has died!" notice go by it); no more companion errors in the server log.
