@@ -2358,7 +2358,8 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     {
         // (0.15.619, owner 09:37 "the circle icons on the mini map for the chests could be smaller") 0.65 of a marker's
         // icon size (was 0.9); the chest icon fills more of its disc (0.95, was 0.8)
-        const int cpx = static_cast<int>(icon_px * 0.65f + 0.5f);
+        // (0.15.620, owner 10:13 "the map markers on the mini map for treasure chests are still too big") 0.45
+        const int cpx = std::max(6, static_cast<int>(icon_px * 0.45f + 0.5f));
         for (const ChestMark& k : ov.chests) {
             if (!place(k.x, k.z, icon_px * 0.45f, false, sx, sy, outside) || outside) continue;
             const float a = k.opened ? 0.4f : 1.0f;

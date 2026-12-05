@@ -6334,3 +6334,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   -> 0.15.620 (Lua, server): opened stays opened (a live "not empty" never undoes a known opened). chests_test +1
   pass; run.lua pass. One-off at the next restart: merge_chests.py (claude_staging) puts chests.json.v618's entries
   (minus the 4167 spawner) into chests.json while the server is stopped, opened if either says so.
+- 10:13 owner "yes, but the map markers on the mini map for treasure chests are still too big" -> 0.15.620 native:
+  minimap chest disc 0.45 x icon_px (min 6 px; was 0.65). Build OK + 3 TESTS OK (helper 10:15, DLL 37480f4f) in the
+  game (619 renamed .0f44_before_620_1016; 616's to _to_delete). Restart (helper "server") 10:16: while stopped
+  merge_chests.py put chests.json.v618 (minus the 4167 spawner) into chests.json (5 chests, 4135 opened; the file
+  before the merge kept in _to_delete/claude_staging_586/v620). Server up 10:16:53. The GAME started 10:17:00 but
+  did NOT join the world (at 10:21: no "connected", overlay hidden, 1.7 GB: the main menu?).
