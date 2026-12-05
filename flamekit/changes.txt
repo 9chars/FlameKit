@@ -1,3 +1,6 @@
+0.15.609 Dec 4, 2026
+- Monster HP Bars: a companion's name shows over its green bar.
+
 0.15.608 Dec 4, 2026
 - Monster HP Bars: pets and companions get a green bar with their level and health (Settings tab, "Pets and companions").
 - Monster HP Bars: the red diamonds show out to 75 m (was 50); Settings tab, "Red diamond distance" (20 to 150 m).

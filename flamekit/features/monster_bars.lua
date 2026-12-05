@@ -40,11 +40,16 @@ local UPDATE_S = 0.25   -- the bars' health and level
 local HEIGHT = 2.4      -- metres above the monster's feet when it has no UiOffsets (0.15.600)
 local COLOUR = 0xd23232ff
 -- (0.15.608, owner 20:03 "would you be able to put a green HP bar above pets and companions also in the over lay?") a
--- player's pet or companion (CustomPlayerString: the game's own name label over it, so FlameKit writes no name) gets a
--- green bar with its level and health; setting mb_companions ("Pets and companions", on by default)
+-- player's pet or companion (CustomPlayerString: the game's own name label) gets a green bar with its level and health
+-- (and its name over it since 0.15.609); setting mb_companions ("Pets and companions", on by default)
 local COMP_COLOUR = 0x32c850ff
+-- (0.15.609, owner 20:24 "Maybe put its Name label above the HP bar, otherwise it looks good") the companion's name over
+-- his green bar, as a monster's: the server sends each player's game the companions' bodies and names (channel
+-- flamekit/mbnames, "<entity>\t<name>" lines, from core/companions: when they change and every 10 s for late joiners)
+local NAMES_CHANNEL = "flamekit/mbnames"
+local kit
 
-local C = { walk = nil, found = {}, near = {}, comp = {}, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
+local C = { walk = nil, found = {}, near = {}, comp = {}, comp_names = {}, names_sent = nil, names_at = -100, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
 
 local function get(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
@@ -162,6 +167,40 @@ local function take_off(id)
   C.marks[id] = nil
 end
 
+-- The companions' names from the server's text ("<entity>\t<name>" lines).
+local function take_names(text)
+  local t = {}
+  for id, name in tostring(text):gmatch("(%d+)\t([^\n]*)") do t[tonumber(id)] = name end
+  C.comp_names = t
+end
+
+function F.setup(k)
+  kit = k
+  pcall(emf.net.channel, NAMES_CHANNEL, { version = 1, to = "players", max = 4096, per_10s = 30,
+    on_player = function(world, from, data) take_names(data) end })
+end
+
+-- The server: the companions' bodies and names to every player's game (and to the host's own game directly).
+function F.tick(world)
+  local now = os.clock()
+  if now - (C.names_check or -10) < 2 then return end
+  C.names_check = now
+  local lines = {}
+  for _, c in ipairs(require("core.companions").places()) do
+    if c.id and c.name then lines[#lines + 1] = tostring(c.id) .. "\t" .. tostring(c.name):gsub("[\t\n]", " ") end
+  end
+  table.sort(lines)
+  local text = table.concat(lines, "\n")
+  if text == C.names_sent and now - C.names_at < 10 then return end
+  C.names_sent, C.names_at = text, now
+  local me = kit and kit.is_host() and emf.local_player() or nil
+  if me then take_names(text) end  -- the host's own game is right here
+  local okp, ids = pcall(require("core.players").ids, world)
+  for _, pid in ipairs(okp and ids or {}) do
+    if pid ~= me then pcall(emf.net.send_to, world, pid, NAMES_CHANNEL, text) end
+  end
+end
+
 function F.client_tick(world)
   if not emf.marker then return end
   local me = emf.local_player()
@@ -209,7 +248,8 @@ function F.client_tick(world)
       -- above, the level in the bar
       local level = lv and lv > 0 and math.floor(lv) or 0
       local text = name
-      local comp = C.comp[id] == true  -- (0.15.608) a pet or companion: green, no name of FlameKit's (the game shows his)
+      local comp = C.comp[id] == true  -- (0.15.608) a pet or companion: green
+      if comp then text = C.comp_names[id] or "" end  -- (0.15.609) his name from the server
       if name == "" and not comp then  -- (0.15.603) each kind FlameKit has no name for, once (20 at most), for monster_names_extra.tsv
         local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
         local key = tostring(okg and g)

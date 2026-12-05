@@ -6133,3 +6133,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   0.15.608. Game: "companion 42774 (an animal): health 0 / 0: no bar" (PET: NetworkHealth 0/0 confirmed),
   "companion 42775 (a monster's body): health 3680 / 3680" (hound: green bar). Server: both spawned 20:19:45, no
   "died:" since; only Lua error loot_spots ForceSave (known, harmless).
+- 20:24 owner "Maybe put its Name label above the HP bar, otherwise it looks good" -> 0.15.609 (Lua): the companion's
+  name over his green bar. The player's game cannot name a body (CustomPlayerString is the game's text key), so the
+  server sends them: core/companions places carry id (10_tick); monster_bars F.setup registers channel
+  flamekit/mbnames (to players, 4096, 30/10 s); F.tick (server) every 2 s builds "<entity>\t<name>" lines, sends to
+  each player when changed and every 10 s (late joiners); the host's own game takes them directly. client_tick: a
+  companion's text = C.comp_names[id] (Show the name applies). mb_companions help updated (a pet: no health, no bar).
+  monster_bars_test +2 (name via the host path; not sent over the net to the host) pass; run.lua host + joined pass.
+  Work folder, game, server (monster_bars 4d1e8ad7, core/companions bb77a253, mod.json a897bbcf). Needs server + game
+  restart.

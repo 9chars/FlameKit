@@ -64,7 +64,7 @@ function F.tick(world)
       if x and r then
         local p = player_of(world, r.owner)
         local okn, cname = pcall(function() return p and require("core.players").name(world, p) end)  -- the dot's colour comes from the same name the far list uses
-        places[#places + 1] = { x = x, z = z, owner = (okn and cname) or "", name = name }  -- the dot shows the companion's name
+        places[#places + 1] = { x = x, z = z, owner = (okn and cname) or "", name = name, id = id }  -- the dot shows the companion's name (id: 0.15.609, the green bars' names)
       end
     end
     companions_core.set_places(places)

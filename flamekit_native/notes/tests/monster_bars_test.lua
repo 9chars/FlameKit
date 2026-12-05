@@ -107,6 +107,16 @@ W.entities = function() return { 1, 10, 11, 12, 13, 14, 15, 16 } end
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb15 and marks.mb15.colour == 0x32c850ff and marks.mb15.health == 2000 and marks.mb15.health_max == 3680 and marks.mb15.text == nil,
   "(0.15.608) a hound companion: green, 2000 / 3680, no name")
+-- (0.15.609) the server's names: the server half (F.tick, as the host) hands them to the game half directly
+package.loaded["core.companions"] = { places = function() return { { id = 15, name = "Skull Smasher" }, { name = "no body" } } end }
+package.loaded["core.players"] = { ids = function() return { 1 } end }
+local sent = {}
+emf.net = { send_to = function(w, pid, ch, text) sent[#sent + 1] = { pid, ch, text } return true end, channel = function() return true end }
+F.setup({ is_host = function() return true end })
+F.tick(W)
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks.mb15 and marks.mb15.text == "Skull Smasher" and marks.mb15.colour == 0x32c850ff, "(0.15.609) his name over his green bar: " .. tostring(marks.mb15 and marks.mb15.text))
+check(#sent == 0, "the host's own game is not sent it over the net")
 check(not marks.mb16, "(0.15.608) a pet with no health to show (0 / 0): none")
 local said16
 for _, l in ipairs(logs) do if l:find("companion 16") then said16 = l end end
