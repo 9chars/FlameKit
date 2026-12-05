@@ -1,5 +1,6 @@
 0.15.612 Dec 4, 2026
 - Minimap: the monsters near you show as small red dots (Minimap tab, marker filter "Enemies").
+- Minimap: places carry the names the game's map shows (a Balefire Stronghold showed "Placeholder Watchtower 01").
 
 0.15.611 Dec 4, 2026
 - Minimap: half see-through by default; its Opacity is set in the Minimap tab (10 to 100 %).

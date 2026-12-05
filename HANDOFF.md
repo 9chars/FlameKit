@@ -6199,3 +6199,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   "minimap: markers the game keeps in its own list" was never logged on 1313305 (empty / unreadable chain).
   Build OK + 3 TESTS OK (helper 20:59, DLL 2bb7b1e8) in the owner's game (611 renamed .2ff5_before_612_2059; the
   605 one to _to_delete); both mod.json 0.15.612; Lua in work folder, game, server. Needs a GAME restart.
+- 21:01 owner "Placeholder Watchtower 01 is named Balefire Stronghold "Iron Heart"" -> in 0.15.612: build 1313305's
+  keen::ecs::MapMarker.markerId is a LocaTagReference (/tmp/ctypes_1313305.json): the game's map names a marker by
+  it; FlameKit took the entity's LocaTagComponent (the builder's name). NEW lambda marker_name(id, out): the text of
+  MapMarker.markerId, else (no text) the LocaTagComponent's; used for the drawn labels and the "where" place (inside /
+  nearest); the region (spires) still by LocaTagComponent. Build OK + 3 TESTS OK (helper 21:03, DLL f0254852), copied
+  over the not-yet-loaded 612 in the owner's game (backups unchanged). Needs a GAME restart.

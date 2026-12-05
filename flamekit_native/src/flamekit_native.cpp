@@ -841,6 +841,20 @@ void on_world_tick(emf::World w) {
             for (uint8_t b : tag->locaTag.bytes) out = (out ^ b) * 0x01000193u;
             return true;
         };
+        // (0.15.612, owner 2026-12-04 21:01 "Placeholder Watchtower 01 is named Balefire Stronghold "Iron Heart"") a
+        // map marker's own name, the one the game's map shows: the text of its MapMarker.markerId (a loca tag on build
+        // 1313305: keen::ecs::MapMarker {LocaTagReference markerId, MapMarkerTypeReference markerType, ...}). The
+        // entity's LocaTagComponent is its builder's name ("Placeholder Watchtower 01"), used only when the marker's
+        // own tag has no text.
+        auto marker_name = [&](uint32_t id, std::string& out) {
+            if (const auto* mk = w.get<gen::MapMarker>(id)) {
+                uint32_t mid = 0x811c9dc5u;
+                for (uint8_t b : mk->markerId.bytes) mid = (mid ^ b) * 0x01000193u;
+                if (place_name(mid, out)) return true;
+            }
+            uint32_t tid;
+            return tag_id(id, tid) && place_name(tid, out);
+        };
         const std::vector<uint32_t> quests = quest_marks(w);
         w.for_each_entity([&](uint32_t id) {
             if (const auto* here = w.get<gen::Location>(id)) {
@@ -887,14 +901,14 @@ void on_world_tick(emf::World w) {
                         const auto* rt = w.get<gen::RenderTransform>(id);
                         const auto* ct = rt ? nullptr : w.get<gen::CurrentTransform>(id);
                         if (here->isInLocation) {
-                            if (place_name(tid, place)) nearest_place = -1.0;  // inside: nothing is nearer
+                            if (marker_name(id, place)) nearest_place = -1.0;  // inside: nothing is nearer
                         } else if (seen && (static_cast<int>(seen->visibility) >= 2 || (s.undiscovered && s.undiscovered_names)) && (rt || ct) &&
                                    nearest_place >= 0.0) {
                             const auto& at = (rt ? rt->transform : ct->transform).position;
                             const double dx = meters(at.x) - g_x.load(), dz = meters(at.z) - g_z.load();
                             const double dist2 = dx * dx + dz * dz;
                             std::string name;
-                            if (dist2 < nearest_place && place_name(tid, name)) {
+                            if (dist2 < nearest_place && marker_name(id, name)) {
                                 nearest_place = dist2;
                                 place = name;
                             }
@@ -983,15 +997,7 @@ void on_world_tick(emf::World w) {
                 const auto found = names.find(given->stringId.value);
                 if (found != names.end()) name = found->second;
             }
-            if (name.empty() && kStyles[kind].show == 0) {  // a place the player found: the game's own name for it
-                const gen::LocaTagComponent* tag = w.get_template<gen::LocaTagComponent>(id);
-                if (!tag) tag = w.get<gen::LocaTagComponent>(id);
-                if (tag) {
-                    uint32_t tag_id = 0x811c9dc5u;
-                    for (uint8_t b : tag->locaTag.bytes) tag_id = (tag_id ^ b) * 0x01000193u;
-                    place_name(tag_id, name);
-                }
-            }
+            if (name.empty() && kStyles[kind].show == 0) marker_name(id, name);  // a place the player found: the game's map name
             markers.push_back({static_cast<float>(meters(p.x)), static_cast<float>(meters(p.z)),
                                static_cast<uint8_t>(quest ? kQuestStyle : kind),
                                static_cast<uint8_t>(quest ? 2 : state < 0 ? 2 : state), std::move(name),
