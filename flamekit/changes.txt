@@ -1,3 +1,6 @@
+0.15.634 Dec 5, 2026
+- New block: Diamond Block (1 Diamond + 3 Stone). Clean-cut diamond pieces with flat, mirror-smooth facets that catch the light.
+
 0.15.633 Dec 5, 2026
 - Minimap: the position box sits a little farther right of the pointer, so the pointer no longer covers it.
 - Waypoint in the world: its name under the marker, the distance to its right.

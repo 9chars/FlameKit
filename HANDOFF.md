@@ -1,6 +1,6 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-05 13:15: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-05 14:45: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
@@ -5032,9 +5032,14 @@ owner 23:51 "it looks correct":
 ## ADDING A NEW FLAMEKIT MATERIAL (a block with its own textures) - checklist (owner 23:29: document it)
 1. Textures: tools/content/fk_textures/<name>.py writes <name>_{albedo,normal,roughness,height,ao[,emissive]}.png
    (2048 px, tileable). encode.py NEW: add (wished number, template, '<name>'): wished number = the next free one
-   counting DOWN from 254 (now 254 Amethyst, 253 Amethyst Obsidian, 252 Ice, 251 Jade Marble: next 250), never 255;
+   counting DOWN from 254 (now 254 Amethyst, 253 Amethyst Obsidian, 252 Ice, 251 Jade Marble, 250 Diamond Block: next
+   249), never 255;
    template 134 (plain) or 175 (glowing, has emissive). check.py: add the name to its list. Run encode.py and
-   check.py; fk_textures.bin to BOTH mod folders (over 25 MB: send in parts and join on the PC).
+   check.py; fk_textures.bin to the repo's flamekit_native\ (whole) and, in parts of 15 MB as make_dist.py cuts it
+   (fk_textures_1.bin, _2, ...), to BOTH mod folders (old parts to _to_delete). check.py needs /tmp/texcat/librectall.so
+   and bc7_encode.py (step 2) /tmp/kfc/libbcx.so: neither is kept, build both from flamekit_native/src/bcdec.h with gcc
+   -shared -fPIC: rect(kind, src, dst, w, h) decodes a whole w x h picture (kind 1 BC1, 4 BC4, 5 BC5, 7 BC7), and
+   dec7(block, dst, pitch_in_pixels) one BC7 block (2026-12-05).
 2. Icon: cube_icon.py <name>_albedo.png <name>_block_icon.png (game cube, front corner 140); bleed.py; bc7_encode.py
    ... 256; the bytes as k<Name>Icon256 in block_icons.h; a kIcons row; kShapeIconIndex + 1.
 3. Recipe items: find each item's GUID by its English name (loca_en.bin records 24 B from 0x20 {key, rel, len}; an
@@ -6586,3 +6591,20 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   correct": the position box and the waypoint layout CONFIRMED. Local 0.15.628-0.15.633 (windowed minimap, pan, solid
   button, ground cache, position box, waypoint 3D, player plates) not on Development yet; player plates untested
   live (need a second player).
+
+## 2026-12-05 DIAMOND BLOCK (0.15.634, local)
+- owner "it would be nice to add a new material type maybe"; asked: "I would like you to make a sparkling diamond
+  block. one that is clean cut shiney and showing flat cut pieces of diamond"; "1 diamond and 3 stone to make it?".
+- tools/content/fk_textures/diamond.py: 289 diamond pieces (periodic jittered Voronoi, 17 x 17) each cut like a
+  brilliant seen from above: a polygonal table and 6-9 crown facets sloping out, every facet a flat plane (normal map),
+  mirror-smooth (roughness ~0.03); mostly bright white facets, some pale grey, few steel grey (the first take with a
+  fifth dark read as grey granite at a distance in the 4x4 tiling); a faint rainbow "fire" on 10% of crown facets.
+- Material 250 (template 134, plain), "Block_T5_Diamond_FK" "Diamond Block", a Granite copy; recipe kDiamondBlockInputs
+  1 Material_T7_Diamond (bb539770) + 3 Stone (8870fa83), the same items as the Diamond Rock (a different block: the
+  ground material 113). Own material GUID 6f57a158-5e55-426d-8959-6ff35237c639 (PERMANENT), sound polished obsidian
+  (8c90138f), GI albedo 0.673/0.707/0.754. Icon kDiamondBlockIcon256 = kIcons 24, kShapeIconIndex 25. list_test.lua
+  lists it. fk_textures.bin 44735635 B (3bd1e684), 42 contents, 4 materials; check.py all ok.
+- Build OK 14:41 (warnings 77, all 5 test sets pass), DLL 1d673019 in the game and the local server (game's running
+  633 moved to _to_delete as .running_633, backups .50bd_before_634_2041; the oldest, 5434, to _to_delete); textures
+  as 3 parts in both; mod.json 0.15.634 + changes.txt + list_test.lua in both. Needs a restart of both (the server
+  must know the block for crafting and saving); the owner checks it in game.

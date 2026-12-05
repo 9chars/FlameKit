@@ -126,6 +126,8 @@ const Input kSilverInputs[] = {{"29cfa47f-d501-4aa9-8895-2bff58d3eee9", 1}, {"88
 const Input kGoldInputs[] = {{"68807927-26ec-4791-b6d5-6d09198159be", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T6_Gold_Ore, Stone
 const Input kAquamarineInputs[] = {{"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T6_Aquamarine, Stone
 const Input kDiamondInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
+// (owner 2026-12-05 "1 diamond and 3 stone to make it?") the Diamond Block: the same items as the Diamond Rock's
+const Input kDiamondBlockInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -262,6 +264,12 @@ Block kBlocks[] = {
     {"e72c11b2-098e-4e5e-9438-e62535125663", "84afa549-7493-4602-8452-15edb29360ca", "d6ab18fc-3510-4d5a-93dd-2e0ff69a748d",
      "Block_T5_Jade_Marble_FK", "Jade Marble Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 251, kJadeMarbleInputs, 2, 23, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-05 "a sparkling diamond block. one that is clean cut shiney and showing flat cut pieces of diamond")
+    // material 250: brilliant-cut diamond pieces with flat, mirror-smooth facets, FlameKit's own textures (diamond.py),
+    // drawn like the unused white material (134) as the Amethyst Block; a copy of the Granite block (its sounds and physics)
+    {"3cd3a335-b42e-4e06-a157-e70936a11cc0", "0046d546-60f5-4fea-a018-a507000eb27e", "fafdd7f5-d253-47be-aeab-dbfa2d46f57a",
+     "Block_T5_Diamond_FK", "Diamond Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 250, kDiamondBlockInputs, 2, 24, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -285,6 +293,8 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      {0.025f, 0.014f, 0.046f}, {0.035f, 0.015f, 0.070f}},
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
+    {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
+     {0.673f, 0.707f, 0.754f}, {0, 0, 0}},
 };
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
@@ -3548,6 +3558,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kAmethystBlockIcon256, 0, sizeof kAmethystBlockIcon256},  // 21: the Amethyst Block
                            {nullptr, kAmethystObsidianIcon256, 0, sizeof kAmethystObsidianIcon256},  // 22: the Amethyst Obsidian Block
                            {nullptr, kJadeMarbleIcon256, 0, sizeof kJadeMarbleIcon256},  // 23: the Jade Marble Block
+                           {nullptr, kDiamondBlockIcon256, 0, sizeof kDiamondBlockIcon256},  // 24: the Diamond Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3590,7 +3601,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 24;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 25;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -5137,7 +5148,7 @@ void find_building_table(const KMap& im) {
 }
 
 // ---- material numbers picked at start (2026-11-30 22:32, owner "do stage 2") ----
-// Nothing in the game reserves 251-254: they are only unused in this game version. FlameKit's own-number blocks are
+// Nothing in the game reserves 250-254: they are only unused in this game version. FlameKit's own-number blocks are
 // named in the world and in saves by their own material GUIDs (stage 1), so their numbers can be picked at each start:
 // each keeps the number it wishes for (kBlocks) while that one is free, otherwise it takes the highest free number above
 // the game's own (the game's voxel world table read from the data files: a zero GUID is free; never 255, the game's
