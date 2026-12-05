@@ -319,6 +319,27 @@ SKIP_TICKS = 600  -- (owner 17:31 "drop it down to like 10 seconds?": 10 s, was 
 F.SKIP_NEAR = 6
 
 -- The monsters companion `cid` may attack by his mode (those that hit him or his player, then the near ones), within FIGHT_RANGE, nearest first; skipped ones only once they come near.
+-- (0.15.608, owner 2026-12-04 20:06 "the plants might be real damage, but they only do damage to you if you run near
+-- them... the dog should avoid these types of monster targets") rooted monsters, by their animation graph (the kind):
+-- they never move, they hurt only who comes near, and his bites could not reach them (20:01-20:03: blue plants
+-- 59327-59333, "can't deliver attacks" over and over while they took 1700 of his health). Never a target, even when
+-- they hit him or the player.
+ROOTED_GRAPHS = {
+  ["d0bb91dd-e7bf-48b9-86bb-b6e489de690f"] = "blue ground plant (no name yet, level 35, 2026-12-04 20:01)",
+  ["fe353b32-c79a-4b51-812a-b993c1b76701"] = "Plant Spitter Fog (S, M, L)",
+  ["c4717d45-73cf-40c3-95ae-3a0bea224f76"] = "Plant Spitter Fog Elite Blossom",
+}
+rooted_of = rooted_of or {}  -- entity -> { kind words or false, tick }: looked up again after a minute (ids get reused)
+function rooted(world, m)
+  local now = world:tick()
+  local c = rooted_of[m]
+  if not c or now - c[2] > 3600 then
+    local ok, g = pcall(require("core.monster_print").part, world, m, "AnimationGraphResourceComponent2", "animationGraph")
+    c = { ok and g and ROOTED_GRAPHS[g] or false, now }
+    rooted_of[m] = c
+  end
+  return c[1]
+end
 function fight_candidates(world, cid, h, mode, px, py, pz, nx, ny, nz)
   local list, seen = {}, {}
   local skip = h.fight_skip or {}
@@ -339,6 +360,15 @@ function fight_candidates(world, cid, h, mode, px, py, pz, nx, ny, nz)
   -- Adds monster m (alive, in range, not skipped, once).
   local function add(m, why)
     if seen[m] or skip[m] then return end
+    local kind = rooted(world, m)
+    if kind then  -- (0.15.608) a rooted monster: never his target (said once per companion and monster)
+      h.rooted_said = h.rooted_said or {}
+      if not h.rooted_said[m] then
+        h.rooted_said[m] = true
+        log(string.format("fight %s: leaves %s alone (%s; %s): a rooted monster", tostring(name_of[cid] or cid), tostring(m), kind, why))
+      end
+      return
+    end
     local mx, my, mz = world:position(m)
     if not (mx and monster_alive(world, m)) then return end
     if (mx - px) ^ 2 + (my - py) ^ 2 + (mz - pz) ^ 2 > FIGHT_RANGE ^ 2 then return end

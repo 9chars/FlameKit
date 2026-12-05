@@ -30,8 +30,12 @@ local SCAN_BATCH = 1500 -- entities looked at a step
 local UPDATE_S = 0.25   -- the bars' health and level
 local HEIGHT = 2.4      -- metres above the monster's feet when it has no UiOffsets (0.15.600)
 local COLOUR = 0xd23232ff
+-- (0.15.608, owner 20:03 "would you be able to put a green HP bar above pets and companions also in the over lay?") a
+-- player's pet or companion (CustomPlayerString: the game's own name label over it, so FlameKit writes no name) gets a
+-- green bar with its level and health; setting mb_companions ("Pets and companions", on by default)
+local COMP_COLOUR = 0x32c850ff
 
-local C = { walk = nil, found = {}, near = {}, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
+local C = { walk = nil, found = {}, near = {}, comp = {}, marks = {}, scan_at = -10, upd_at = -10, names = {}, heights = {}, said = false }
 
 local function get(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
@@ -93,7 +97,27 @@ local function walk_step(world, px, py, pz)
     local id = w.ids[i]
     -- (0.15.594, the probe of 17:31 in the owner's game) a living monster there: NetworkEnemy (a body keeps it, with
     -- 0 health), health above 0, not a player's (CustomPlayerString: pets and companions)
-    if id ~= w.me and get(world, "NetworkEnemy", id) then
+    local enemy = id ~= w.me and get(world, "NetworkEnemy", id)
+    local mine = id ~= w.me and w.comps and get(world, "CustomPlayerString", id) and (enemy or get(world, "NetworkAnimal", id))
+    if mine then  -- (0.15.608) a player's pet or companion (a skeleton hound: NetworkEnemy; a pet: NetworkAnimal)
+      local hp = get(world, "NetworkHealth", id)
+      local cur, max = tonumber(field(hp, "health")), tonumber(field(hp, "healthMax"))
+      local okp, x, y, z = pcall(world.position, world, id)
+      if okp and x and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= RANGE * RANGE then
+        C.comp_said = C.comp_said or { n = 0 }
+        if not C.comp_said[id] and C.comp_said.n < 8 then  -- what a companion's health reads (a pet takes no damage)
+          C.comp_said[id] = true
+          C.comp_said.n = C.comp_said.n + 1
+          emf.log(string.format("monster bars: companion %s (%s): health %s / %s%s", tostring(id), enemy and "a monster's body" or "an animal",
+            tostring(cur), tostring(max), (cur and max and cur > 0 and max > 0) and "" or ": no bar (no health to show)"))
+        end
+        if cur and max and cur > 0 and max > 0 then
+          w.found[id] = ""
+          w.comp[id] = true
+          w.heights[id] = C.heights[id] or bar_height(world, id, "")
+        end
+      end
+    elseif enemy then
       w.enemies = w.enemies + 1
       local hp = get(world, "NetworkHealth", id)
       local cur = tonumber(field(hp, "health"))
@@ -112,6 +136,7 @@ local function walk_step(world, px, py, pz)
   w.i = stop + 1
   if w.i > #w.ids then
     C.near = w.found
+    C.comp = w.comp
     C.names = w.names
     C.heights = w.heights
     if not C.said then
@@ -141,7 +166,9 @@ function F.client_tick(world)
     C.scan_at = now
     local oke, ids = pcall(world.entities, world)
     if oke and type(ids) == "table" then
-      C.walk = { ids = ids, i = 1, me = me, found = {}, names = {}, heights = {}, enemies = 0, named = 0, near = 0 }
+      local okc, sc = pcall(emf.setting, "mb_companions")
+      C.walk = { ids = ids, i = 1, me = me, found = {}, comp = {}, comps = not (okc and sc == false), names = {}, heights = {},
+                 enemies = 0, named = 0, near = 0 }
       walk_step(world, px, py, pz)
     end
   end
@@ -172,7 +199,8 @@ function F.client_tick(world)
       -- above, the level in the bar
       local level = lv and lv > 0 and math.floor(lv) or 0
       local text = name
-      if name == "" then  -- (0.15.603) each kind FlameKit has no name for, once (20 at most), for monster_names_extra.tsv
+      local comp = C.comp[id] == true  -- (0.15.608) a pet or companion: green, no name of FlameKit's (the game shows his)
+      if name == "" and not comp then  -- (0.15.603) each kind FlameKit has no name for, once (20 at most), for monster_names_extra.tsv
         local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
         local key = tostring(okg and g)
         C.unnamed_said = C.unnamed_said or { n = 0 }
@@ -193,7 +221,8 @@ function F.client_tick(world)
       elseif d2 <= lim * lim and text ~= "" then kind = "name" end
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
       if not m or m.kind ~= kind or m.text ~= text or (kind == "bar" and (m.cur ~= cur or m.max ~= max or m.level ~= level)) then
-        local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", distance = false, max_distance = RANGE }
+        local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = comp and COMP_COLOUR or COLOUR, shape = "none",
+                       distance = false, max_distance = RANGE }
         if kind == "dot" then
           spec.dot_only = true
         elseif kind == "name" then  -- (0.15.604) the name and its diamond, no bar
@@ -212,7 +241,7 @@ end
 -- Switched off: every nameplate off, the walk and the lists forgotten
 function F.switched_off()
   for id in pairs(C.marks) do take_off(id) end
-  C.walk, C.near, C.marks, C.names, C.heights = nil, {}, {}, {}, {}
+  C.walk, C.near, C.comp, C.marks, C.names, C.heights = nil, {}, {}, {}, {}, {}
 end
 
 F._state = C

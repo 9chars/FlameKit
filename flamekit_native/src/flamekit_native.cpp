@@ -7296,7 +7296,9 @@ struct WorldMarkLayer : Layer {
                 box(canvas, x0 - fw, y0, x0, y1, 8, 8, 10, 0.55f * it.alpha);            // left
                 box(canvas, x1, y0, x1 + fw, y1, 8, 8, 10, 0.55f * it.alpha);            // right
                 const float xf = x0 + (x1 - x0) * share;
-                if (share < 1.0f) box(canvas, xf, y0, x1, y1, 46, 18, 18, 0.40f * it.alpha);
+                // (0.15.608) the empty part a dark shade of the bar's own colour (a monster's red: 46 18 18 as before; a
+                // pet's or companion's green: dark green)
+                if (share < 1.0f) box(canvas, xf, y0, x1, y1, cr * 0.22f, cg * 0.22f + 7, cb * 0.22f + 7, 0.40f * it.alpha);
                 if (share > 0.0f) {
                     // (0.15.598, owner 18:21 "red in the red bar needs to be more transparent") the health 45 % (was 70)
                     box(canvas, x0, y0, xf, y1, cr, cg, cb, ca * 0.45f);

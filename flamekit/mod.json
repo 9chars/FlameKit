@@ -1,7 +1,7 @@
 {
   "id": "flamekit",
   "name": "FlameKit",
-  "version": "0.15.607",
+  "version": "0.15.608",
   "description": "One toolkit, many features (F4 opens its window). Auto Junk List: junk is dropped or deleted when you loot it. Minimap: a round map of the ground around you. Experimental: each player's own switches (no shroud damage, no fall damage, invincible mode, unlimited stamina, enhanced glider), travel buttons, PvP and test monsters. Building: Free build and bigger flame altar areas. Spawn Nodes: raids of monsters from nodes you place. Settings: Auto Loot. On a dedicated server, install FlameKit and FlameKit Native on the server and in your game.",
   "authors": [
     "Ninechars"
@@ -452,6 +452,15 @@
       "live": true,
       "group": "Monster HP Bars",
       "help": "On: every monster within 15 m shows FlameKit's nameplate: its name over a red health bar with its level and health in it; from 15 to 50 m only a red diamond over it. The name and the bar can each be switched off below. To see only FlameKit's, switch the game's own Hostile Health Bars off (the game's Settings, Game tab). Off: no nameplates of FlameKit's."
+    },
+    {
+      "key": "mb_companions",
+      "type": "bool",
+      "default": true,
+      "label": "Pets and companions",
+      "live": true,
+      "group": "Monster HP Bars",
+      "help": "On: a green bar with the level and health over every player's pet and companion (their name is the game's own label). Off: none over them."
     },
     {
       "key": "mb_name",

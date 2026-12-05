@@ -1,3 +1,7 @@
+0.15.608 Dec 4, 2026
+- Monster HP Bars: pets and companions get a green bar with their level and health (Settings tab, "Pets and companions").
+- Companions: a skeleton hound leaves rooted monsters alone (the blue ground plants, the Spitter plants): they only hurt who comes near.
+
 0.15.607 Dec 4, 2026
 - Fast Dive: no more "Fast Dive in progress! Prepare for impact!" notice.
 - Fast Dive: the "Quickly double tap forward to initiate Fast Dive!" tip shows only until a player's first Fast Dive (remembered per player on the server).

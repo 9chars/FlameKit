@@ -6,7 +6,7 @@ local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not
 local marks, logs = {}, {}
 local t = 0
 os.clock = function() return t end
-local sets = { mb_name = true, mb_bar = true }
+local sets = { mb_name = true, mb_bar = true, mb_companions = true }
 emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end, setting = function(k) return sets[k] end,
   marker = function(id, spec) marks[id] = spec return true end, remove_marker = function(id) marks[id] = nil return true end }
 package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
@@ -30,7 +30,9 @@ check(marks.mb10 and marks.mb10.text == "Wolf" and marks.mb10.level == 12 and ma
 check(math.abs(marks.mb10.height - 3.2) < 1e-6, "the game's own bar place: 1.5 x scale 2 + 0.2 = 3.2 m: " .. tostring(marks.mb10.height))
 check(marks.mb11 and marks.mb11.height == 2.4, "no UiOffsets: 2.4 m")
 check(marks.mb11 and marks.mb11.text == "Shroud Soldier" and marks.mb11.level == 30 and marks.mb11.health == 300, "a soldier 12 m away")
-check(not marks.mb12, "a pet (a player's): none")
+check(marks.mb12 and marks.mb12.colour == 0x32c850ff and marks.mb12.text == nil and marks.mb12.health == 10 and marks.mb12.level == 5,
+  "(0.15.608) a pet (a player's): a green bar, its level and health, no name of FlameKit's")
+check(marks.mb10 and marks.mb10.colour == 0xd23232ff, "a monster's stays red")
 check(not marks.mb13, "200 m away: none")
 check(not marks.mb1 and not marks.mb14, "the player and a body (0 health): none")
 local walk_line
@@ -86,6 +88,22 @@ sets.mb_name = false
 t = t + 0.3
 F.client_tick(W)
 check(marks.mb11 and marks.mb11.dot_only == true and marks.mb11.text == nil and marks.mb11.health == nil, "both off: only the red diamond")
+-- (0.15.608) a hound companion (NetworkEnemy + CustomPlayerString), a pet whose health reads 0, and the switch
+sets.mb_name, sets.mb_bar = true, true
+comps[15] = { NetworkEnemy = {}, CustomPlayerString = {}, NetworkLevel = { level = 50 }, NetworkHealth = { health = 2000, healthMax = 3680 } }
+comps[16] = { NetworkAnimal = {}, CustomPlayerString = {}, NetworkHealth = { health = 0, healthMax = 0 } }
+pos[15], pos[16] = { 3, 0, 0 }, { 4, 0, 0 }
+W.entities = function() return { 1, 10, 11, 12, 13, 14, 15, 16 } end
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks.mb15 and marks.mb15.colour == 0x32c850ff and marks.mb15.health == 2000 and marks.mb15.health_max == 3680 and marks.mb15.text == nil,
+  "(0.15.608) a hound companion: green, 2000 / 3680, no name")
+check(not marks.mb16, "(0.15.608) a pet with no health to show (0 / 0): none")
+local said16
+for _, l in ipairs(logs) do if l:find("companion 16") then said16 = l end end
+check(said16 and said16:find("no bar"), "its health logged once: " .. tostring(said16))
+sets.mb_companions = false
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(not marks.mb15 and not marks.mb12 and marks.mb11 ~= nil, "(0.15.608) Pets and companions off: theirs go, the monsters' stay")
 F.switched_off()
 check(next(marks) == nil, "switched off: every nameplate taken off")
 check(F.enabled_setting == "mb_enabled", "its switch is mb_enabled (the Settings tab's Features section)")

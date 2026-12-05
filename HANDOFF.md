@@ -6096,3 +6096,26 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (save_all, kept across restarts; logged once "dived for the first time"); glider_tip shows the tip only while not
   dive_used (log "tip not shown (they have dived before)"). The owner has not dived since, so his first dive after the
   restart sets it. run.lua host + joined pass. In the work folder, game and server files (experimental a3680378).
+- 20:02 owner "the hound is trying to attack these blue plants on the ground": server log: the plants (59327-59333,
+  client "no name", graph d0bb91dd-e7bf-48b9-86bb-b6e489de690f, level 35, 480 health, faction 0 read) hit the hound
+  (3680 -> ~1900 by 20:03) and he targets what hits; BUT 0 "bite at"/"lunge at" lines since the 19:48 restart: he
+  never asks for an attack ("can't deliver attacks ... no hit on it", hop / left / right / give up, loop). Suspect:
+  DynamicEnemy01BehaviorState (2512 B on 1313305) combatData.selectedAttackIndex read != 255 -> "busy" forever, or
+  turn_toward / FACE_OK. NOT fixed yet: proposed logging the bite conditions (owner did not answer; asked for bars).
+  Before 606 his hp read failed ("he is down") so he did not fight at all: broken since the game update.
+- 20:03 owner "would you be able to put a green HP bar above pets and companions also in the over lay?" -> 0.15.608:
+  monster_bars: a player's pet/companion (CustomPlayerString + NetworkEnemy (hound) or NetworkAnimal (pet)) with
+  NetworkHealth health > 0 and healthMax > 0 gets the nameplate in green 0x32c850ff, NO name (the game's own label
+  shows it), level + health, same 15 m / 50 m rules; each companion's health logged once (8 at most: "monster bars:
+  companion N (...): health c / m"; a pet may read 0 / 0 -> no bar: to be seen). Setting mb_companions "Pets and
+  companions" (bool, on) in the Monster HP Bars group; run.lua settings. Native: the bar's empty part is a dark shade
+  of the marker colour (cr*.22, cg*.22+7, cb*.22+7 = 46 18 18 for the red, as before). monster_bars_test +6 checks.
+  Build OK + 3 TESTS OK (helper 20:06, DLL e12e3e11) in the owner's game (605 renamed .75ba_before_608_2006; the 602 one
+  to _to_delete); both mod.json 0.15.608.
+- 20:06 owner "the plants might be real damage, but they only do damage to you if you run near them... the dog should
+  avoid these types of monster targets" -> 0.15.608: 07_fight ROOTED_GRAPHS (d0bb91dd blue ground plant; fe353b32 Plant
+  Spitter Fog S/M/L; c4717d45 Elite Blossom) + rooted(world, m) (graph via core.monster_print.part, cached 60 s);
+  fight_candidates' add() never takes one, threat or not; logged once per body ("leaves N alone ... a rooted monster").
+  NEW notes/tests/companion_rooted_test.lua (4) pass; run.lua host + joined pass. Lua in work folder, game, server
+  (07_fight 01fb0b03). Needs the SERVER restart (+ game). Loads 607 (dive notice gone, dive tip once, no false died)
+  and 608 together.
