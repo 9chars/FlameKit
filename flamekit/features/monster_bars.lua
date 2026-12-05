@@ -10,7 +10,7 @@
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
 --    with "Lvl <level>  health/max" written in it (0.15.596) within PLATE_RANGE m, farther only the red diamond (0.15.603);
---    or only the red diamond at every distance (setting mb_style "dot", 0.15.602);
+--    the name and the bar each have their own switch (mb_name, mb_bar; 0.15.604): both off, only the red diamond;
 --    a dead (0 health) or far one is taken off.
 -- Logged: the first walk ("monster bars: the first walk: ..."), the first monster without a name (its graph).
 
@@ -147,10 +147,12 @@ function F.client_tick(world)
   end
   if now - C.upd_at < UPDATE_S then return end
   C.upd_at = now
-  -- (0.15.602, owner 18:59 "an option to show the red dot on monster targets, but hide the HP bar and the name") the
-  -- setting mb_style: "plate" (name, level and health bar) or "dot" (only the red diamond)
-  local okst, st = pcall(emf.setting, "mb_style")
-  local dot_style = okst and st == "dot"
+  -- (0.15.602, owner 18:59 "an option to show the red dot on monster targets, but hide the HP bar and the name")
+  -- (0.15.604, owner 19:21 "split the Name and Level and Health bar into two separate options") the switches mb_name (the
+  -- name) and mb_bar (the bar with the level and health in it), both on by default; both off: only the red diamond
+  local okn, sn = pcall(emf.setting, "mb_name")
+  local okb, sb = pcall(emf.setting, "mb_bar")
+  local show_name, show_bar = not (okn and sn == false), not (okb and sb == false)
   for id in pairs(C.marks) do  -- gone from the near list: off
     if not C.near[id] then take_off(id) end
   end
@@ -183,20 +185,25 @@ function F.client_tick(world)
         end
       end
       -- (0.15.595, owner 17:42 "a small red bar"; his pick "Bar with HP numbers") a nameplate: the bar with "87 / 120" in it
-      -- (0.15.603) the whole nameplate only within PLATE_RANGE m; one shown keeps it out to PLATE_OUT m
-      local lim = (m and not m.dot) and PLATE_OUT or PLATE_RANGE
-      local dot = dot_style or d2 > lim * lim
+      -- (0.15.603) the nameplate only within PLATE_RANGE m; one shown keeps it out to PLATE_OUT m
+      local lim = (m and m.kind ~= "dot") and PLATE_OUT or PLATE_RANGE
+      if not show_name then text = "" end
+      local kind = "dot"
+      if d2 <= lim * lim and show_bar then kind = "bar"
+      elseif d2 <= lim * lim and text ~= "" then kind = "name" end
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
-      if not m or m.dot ~= dot or (not dot and (m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level)) then
+      if not m or m.kind ~= kind or m.text ~= text or (kind == "bar" and (m.cur ~= cur or m.max ~= max or m.level ~= level)) then
         local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", distance = false, max_distance = RANGE }
-        if dot then
+        if kind == "dot" then
           spec.dot_only = true
+        elseif kind == "name" then  -- (0.15.604) the name and its diamond, no bar
+          spec.no_bar, spec.text = true, text
         else
           spec.health, spec.health_max, spec.level = cur, max, level
           if text ~= "" then spec.text = text end
         end
         local ok = pcall(emf.marker, "mb" .. id, spec)
-        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level, dot = dot } end
+        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level, kind = kind } end
       end
     end
   end

@@ -6024,3 +6024,13 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   "dot" (mb_style): the diamond at every distance out to 50 m. mod.json help texts and changes.txt say so. Test: +6
   checks (30 m diamond, 10 m plate, 15.5 m both ways, 17 m diamond, 60 m none), all pass. Copied into the work folder,
   game and server files (monster_bars 217de22d, mod.json 60d49ae5). Needs a game restart.
+- 19:21 owner "maybe split the Name and Level and Health bar into two separate options also?" -> 0.15.604 (local, game):
+  mod.json: mb_style (select) REPLACED (Rule 0n) by two switches in the Monster HP Bars group: mb_name "Show the name"
+  and mb_bar "Show the level and health bar" (both on by default). monster_bars: within 15 m the bar (with the name when
+  on), or the name alone (NEW marker spec key no_bar: plate flag, the name where the bar's bottom is, the red diamond
+  over it; native fk_lua_host/fk_lua_space/core_lua/core_markers/flamekit_native.cpp), or both off / beyond 15 m /
+  unnamed with the bar off: the diamond (dot_only). Tests: monster_bars +4 (name off, bar off, bar off at 30 m, both
+  off), run.lua settings mb_name/mb_bar; host ALL PASSED; joined fails at run.lua:491 (Twigs junk list) - the same on
+  HEAD without these changes, pre-existing. Build OK + 3 TESTS OK (helper build 19:24, DLL bcc6088c), copied into the
+  owner's game (loaded 602 renamed .57ee_before_604_1925; the 599 one moved to _to_delete: 3 kept); native mod.json
+  0.15.604; Lua 604 in the work folder, game and server files. Needs a game restart. (Not on Development.)

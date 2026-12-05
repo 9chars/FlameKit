@@ -6,8 +6,8 @@ local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not
 local marks, logs = {}, {}
 local t = 0
 os.clock = function() return t end
-local style = "plate"
-emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end, setting = function(k) return k == "mb_style" and style or nil end,
+local sets = { mb_name = true, mb_bar = true }
+emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end, setting = function(k) return sets[k] end,
   marker = function(id, spec) marks[id] = spec return true end, remove_marker = function(id) marks[id] = nil return true end }
 package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
 local comps = {
@@ -69,10 +69,23 @@ check(not marks.mb13, "(0.15.603) 60 m: nothing")
 pos[11] = { 0, 0, 12 }
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb11 ~= nil and not marks.mb11.dot_only, "back near: on again")
-style = "dot"
+sets.mb_name = false
 t = t + 0.3
 F.client_tick(W)
-check(marks.mb11 and marks.mb11.dot_only == true and marks.mb11.text == nil and marks.mb11.health == nil, "only the red diamond: no name, no bar")
+check(marks.mb11 and not marks.mb11.dot_only and marks.mb11.text == nil and marks.mb11.health == 300 and marks.mb11.level == 30, "(0.15.604) name off: the bar alone")
+sets.mb_name, sets.mb_bar = true, false
+t = t + 0.3
+F.client_tick(W)
+check(marks.mb11 and marks.mb11.no_bar == true and marks.mb11.text == "Shroud Soldier" and marks.mb11.health == nil and marks.mb11.level == nil, "(0.15.604) bar off: the name alone")
+pos[11] = { 0, 0, 30 }
+t = t + 0.3
+F.client_tick(W)
+check(marks.mb11 and marks.mb11.dot_only == true and marks.mb11.text == nil, "(0.15.604) bar off, 30 m: the diamond")
+pos[11] = { 0, 0, 12 }
+sets.mb_name = false
+t = t + 0.3
+F.client_tick(W)
+check(marks.mb11 and marks.mb11.dot_only == true and marks.mb11.text == nil and marks.mb11.health == nil, "both off: only the red diamond")
 F.switched_off()
 check(next(marks) == nil, "switched off: every nameplate taken off")
 check(F.enabled_setting == "mb_enabled", "its switch is mb_enabled (the Settings tab's Features section)")

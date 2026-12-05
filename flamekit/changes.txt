@@ -1,3 +1,6 @@
+0.15.604 Dec 4, 2026
+- Settings tab, Monster HP Bars: the name and the level-and-health bar each have their own switch (they replace "What monsters show"); with both off, only the red diamond.
+
 0.15.603 Dec 4, 2026
 - Monster nameplates: wolves have their name.
 - Monster nameplates: the name and health bar show within 15 m; from 15 to 50 m only the red diamond.

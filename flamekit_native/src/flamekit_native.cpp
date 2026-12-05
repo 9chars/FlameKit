@@ -7183,6 +7183,16 @@ struct WorldMarkLayer : Layer {
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
             if (it.plate && it.v->dot_only) {  // (0.15.602) only the diamond, where the bar would be
                 l = it.x - gem - 4, r = it.x + gem + 4, t = it.y - gem - 4, b = it.y + gem + 4;
+            } else if (it.plate && it.v->no_bar) {  // (0.15.604) the name where the bar would be, its diamond over it
+                if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
+                const float lh = it.label ? static_cast<float>(it.label->h) : 0.0f;
+                l = it.x - gem - 4, r = it.x + gem + 4;
+                t = it.y + plate_h - lh - 2 * s - 2 * gem - 4;
+                b = it.y + plate_h + 3;
+                if (it.label) {
+                    l = std::min(l, it.x - it.label->w * 0.5f - 2);
+                    r = std::max(r, it.x + it.label->w * 0.5f + 2);
+                }
             } else if (it.plate) {
                 if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
                 // (0.15.596, owner 17:53 "put the Level inside the HP bar to save space? like Lvl 45 [2000/2000]")
@@ -7256,6 +7266,15 @@ struct WorldMarkLayer : Layer {
             if (it.plate && it.v->dot_only) {  // (0.15.602, owner 18:59 "just want to see the red dot") the diamond alone
                 canvas.diamond(x, y, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
                 canvas.diamond(x, y, gem, cr, cg, cb, ca);
+                continue;
+            }
+            if (it.plate && it.v->no_bar) {  // (0.15.604, owner 19:21 "split the Name and Level and Health bar into two
+                // separate options") the name alone, its bottom where the bar's is, the red diamond over it
+                const float label_top = y + plate_h - (it.label ? it.label->h : 0);
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), 255, 255, 255, it.alpha);
+                const float gy = label_top - 2 * s - gem;
+                canvas.diamond(x, gy, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
+                canvas.diamond(x, gy, gem, cr, cg, cb, ca);
                 continue;
             }
             if (it.plate) {  // frame, the empty part, the health in red with a lighter top, its numbers, the name above

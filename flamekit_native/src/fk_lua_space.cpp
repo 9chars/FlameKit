@@ -118,6 +118,9 @@ void marker_spec(lua_State* L, int idx, bool local, Marker* m, const char* what)
         } else if (!std::strcmp(k, "dot_only")) {  // (0.15.602) a nameplate of only its diamond
             m->dot_only = opt_bool(L, what, k);
             m->flags |= 0x40u;
+        } else if (!std::strcmp(k, "no_bar")) {  // (0.15.604) a nameplate of its name and diamond, no bar
+            m->no_bar = opt_bool(L, what, k);
+            m->flags |= 0x40u;
         } else if (!std::strcmp(k, "level")) {  // (0.15.596) a nameplate's level, written in its bar
             m->level = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
             m->flags |= 0x40u;

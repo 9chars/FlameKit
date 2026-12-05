@@ -129,6 +129,7 @@ struct Marker {  // EMF's EmfMarker
     uint32_t health = 0, health_max = 0;  // (0.15.595) a nameplate (flag 64): the health written in its bar
     uint32_t level = 0;                   // (0.15.596) and the level in front of it ("Lvl 45  2000/2000"; 0: none)
     bool dot_only = false;                // (0.15.602) a nameplate of only its diamond (no name, no bar)
+    bool no_bar = false;                  // (0.15.604) a nameplate of its name and diamond, no bar
     uint8_t shape = 0;  // 0 diamond, 1 circle, 2 square, 3 none
 };
 struct BlockInfo {  // EMF's EmfBlockInfo
