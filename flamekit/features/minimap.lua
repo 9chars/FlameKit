@@ -36,7 +36,10 @@ local GROUPS = {
     { "hh", "Hollow Halls" }, { "va", "Vaults" }, { "to", "Tombs" } } },
   { "PLACES", "#e6dcc0", {
     { "vi", "Villages" }, { "fa", "Farms" }, { "ca", "Caves" }, { "mi", "Mines" },
-    { "cp", "Camps" }, { "ec", "Enemy Camps" }, { "ba", "Balefires" } } },
+    { "cp", "Camps" }, { "ec", "Enemy Camps" }, { "ba", "Balefires" },
+    -- (0.15.617, owner 2026-12-05 08:49) marker types new with game build 1313305: notes (the game's investigation
+    -- icon: "Vorgoth Notes") and landmarks (the game shows only their name: "Oasis", "Twin Peaks")
+    { "nt", "Notes" }, { "lm", "Landmark names" } } },
   -- (0.15.612, owner 2026-12-04 20:56 "Is there a way to add enemies to the mini map?") the monsters near you: red dots
   { "CREATURES", "#ff6a5a", {
     { "en", "Enemies" } } },

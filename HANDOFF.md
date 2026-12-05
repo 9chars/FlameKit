@@ -6273,3 +6273,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   08:39 owner "it looks like they're there". CUSTOM MARKERS FIXED.
   Still open on the minimap: the 7 marker types with no kStyles row (Oasis, Twin Peaks, ... see 21:06), colours of
   custom markers (+0x18, 0-7) not drawn.
+- 08:49 owner "yes add the new ones, but make sure they have the icon associated with them as well" -> 0.15.617:
+  The game's own marker type list read from enshrouded.kfc (resource 40690, keen::MapMarkerType 80 B: typeName 0,
+  markerId 16, flags 20-25, icon UiTexture (texture guid) 28, mutedIcon 44, iconDisplaySize 60, showAboveFog 64,
+  showLabel 65, showRange 66): NEW tools/gamedata/map_marker_types.py. Findings: Vorgoth Notes (2949516383) uses
+  mapmarker_investigation (content 16384/738820097/3855358667/3914151525, still present on 1313305; size 70; a 2nd
+  type 2343026978 the same icon at 40); Oasis 3507827154, Twin Peaks 2542184947, the event hall 2072506214, Plains
+  for First Base 1162749170 have NO icon, showLabel 1 (the game writes only their name); 3517974793 and the zero type
+  are hidden ones (no icon, no label) - left out.
+  Native: Shape kLabel (the name alone, centred, in the style's colour; with the labels setting); 6 kStyles rows
+  (notes x2 "nt", landmarks x4 "lm"), 6 kFilter names, 6 kIcons rows (investigation x2, 4 empty). Lua minimap
+  PLACES group + { nt = "Notes" }, { lm = "Landmark names" }. run.lua host + joined pass. Build OK + 3 TESTS OK
+  (helper 08:54, DLL e3400ea0) in the owner's game (616 renamed .88de_before_617_0855; 614's to _to_delete); both
+  mod.json 0.15.617; Lua in work folder, game, server. Needs a GAME restart.

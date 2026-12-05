@@ -1,3 +1,6 @@
+0.15.617 Dec 5, 2026
+- Minimap: the places new with the game update show: notes (the game's notes icon, such as Vorgoth Notes) and landmark names (Oasis, Twin Peaks and others, written as the game's map writes them); two new filters in the Minimap tab.
+
 0.15.616 Dec 5, 2026
 - Minimap: your own custom map markers show again.
 

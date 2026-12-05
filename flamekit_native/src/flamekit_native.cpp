@@ -296,7 +296,9 @@ bool place_name(uint32_t id, std::string& out);
 // The game's marker types (its map marker registry, read with a probe on 2026-11-11, game build 1287369). `label` is this mod's own short name for it; the shapes and colours are this
 // mod's own, grouped like the game's map filter: flame things gold and orange, dungeons purple and red, places
 // cream, green and brown.
-enum Shape : uint8_t { kAltar, kDrop, kDiamond, kSquare, kDisc, kTriangle, kTower, kHouse, kRing };
+enum Shape : uint8_t { kAltar, kDrop, kDiamond, kSquare, kDisc, kTriangle, kTower, kHouse, kRing, kLabel };
+// kLabel (0.15.617): no symbol, only the place's name, as the game's own map shows such places (their marker type has
+// no icon and showLabel set)
 struct Style {
     uint32_t id;         // the game's number for the type: FNV-1a of the 16 bytes of the type id its markers carry
     const char* label;
@@ -346,6 +348,15 @@ constexpr Style kStyles[] = {
     {4264546349u, "", kRing, 226, 216, 186, 40, 44, 52, 0.8f, 1, true},  // icon_fish
     {4004551358u, "", kRing, 226, 216, 186, 40, 44, 52, 0.8f, 1, true},  // icon_ore
     {241522943u, "", kRing, 226, 216, 186, 40, 44, 52, 0.8f, 1, true},  // icon_combat
+    // (0.15.617, owner 2026-12-05 08:49 "yes add the new ones, but make sure they have the icon associated with them as
+    // well") marker types of game build 1313305 that had no row; their icons and look are the game's own (its marker
+    // type list, keen::MapMarkerType, resource 40690 of enshrouded.kfc: tools/gamedata/map_marker_types.py)
+    {2949516383u, "Notes", kDiamond, 236, 240, 246, 70, 80, 96, 0.72f, 0, false},  // fffa09d9-623a-4daa-b202-c7b35bfb178b, icon mapmarker_investigation ("Vorgoth Notes")
+    {2343026978u, "Notes", kDiamond, 236, 240, 246, 70, 80, 96, 0.5f, 0, false},  // mapmarker_investigation, drawn at 40 (not 70)
+    {3507827154u, "", kLabel, 240, 232, 210, 0, 0, 0, 1.0f, 0, false},  // no icon, its name only ("Oasis")
+    {2542184947u, "", kLabel, 240, 232, 210, 0, 0, 0, 1.0f, 0, false},  // no icon, its name only ("Twin Peaks")
+    {2072506214u, "", kLabel, 240, 232, 210, 0, 0, 0, 1.0f, 0, false},  // no icon, its name only (an event hall)
+    {1162749170u, "", kLabel, 240, 232, 210, 0, 0, 0, 1.0f, 0, false},  // no icon, its name only ("Plains for First Base")
 };
 constexpr int kStyleCount = static_cast<int>(sizeof(kStyles) / sizeof(kStyles[0]));
 constexpr int kWaterStyle = 2;
@@ -357,6 +368,7 @@ static_assert(kStyles[kQuestStyle].id == 3308163813u, "kQuestStyle is the quest 
 constexpr const char* kFilter[] = {
     "al", "al", "wa", "sp", "sp", "tp", "fs", "sa", "sf", "ob", "sr", "ew", "hh", "sn", "va", "to", "vi", "fa", "ca", "mi",
     "cp", "ec", "ba", "gr", "al", "hb", "qu", "qu", "m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9",
+    "nt", "nt", "lm", "lm", "lm", "lm",  // (0.15.617) notes; landmarks (names only)
 };
 static_assert(sizeof(kFilter) / sizeof(kFilter[0]) == sizeof(kStyles) / sizeof(kStyles[0]), "one filter name per style");
 
@@ -1535,6 +1547,12 @@ constexpr IconRef kIcons[] = {  // the first kStyleCount rows belong to kStyles,
     {65536u, 943916620u, 2233448268u, 1217996695u, 128, 128, 1.00f},  // icon_fish
     {65536u, 2748578648u, 1204496229u, 2484649697u, 128, 128, 1.00f},  // icon_ore
     {65536u, 910080561u, 1182354097u, 2641106818u, 128, 128, 1.00f},  // icon_combat
+    {16384u, 738820097u, 3855358667u, 3914151525u, 64, 64, 1.00f},  // mapmarker_investigation (0.15.617: Vorgoth Notes)
+    {16384u, 738820097u, 3855358667u, 3914151525u, 64, 64, 0.57f},  // mapmarker_investigation, the game's 40 against 70
+    {0u, 0u, 0u, 0u, 0, 0, 1.00f},  // the four kLabel rows: the game has no icon for them
+    {0u, 0u, 0u, 0u, 0, 0, 1.00f},
+    {0u, 0u, 0u, 0u, 0, 0, 1.00f},
+    {0u, 0u, 0u, 0u, 0, 0, 1.00f},
     {4096u, 3381602357u, 2296465782u, 7809476u, 32, 32, 1.00f},  // mapmarker_completed
     {16384u, 1611239519u, 3682802717u, 3276021245u, 64, 64, 1.00f},  // mapmarker_waypoint
     {65536u, 2648233764u, 3042888061u, 746622285u, 128, 128, 1.00f},  // mapmarker_playerPing
@@ -2300,6 +2318,12 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
                 c.disc(sx, sy, q, fr, fg, fb, a);
                 c.disc(sx, sy, q * 0.5f, mr, mg, mb, a);
                 break;
+            case kLabel:  // (0.15.617) the name alone, centred on the place, as the game's map writes it
+                if (labels && !k.name.empty()) {
+                    const std::wstring name = widen(k.name);
+                    names.draw(c, static_cast<int>(sx) - names.width(name) / 2, static_cast<int>(sy) - name_px / 2, name, fr, fg, fb, a);
+                }
+                continue;
             }
             if (labels && (!k.name.empty() || st.label[0])) {
                 const std::wstring name = widen(k.name.empty() ? std::string(st.label) : k.name);
