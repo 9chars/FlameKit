@@ -6633,3 +6633,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   icon redone, changes.txt line says it sparkles. fk_textures.bin 44593213 B (515d1661). Build OK 15:15 (77
   warnings, 5 test sets pass), DLL b65efa3a in both (c6ba to _to_delete as .c6ba_634_slab; old texture parts to
   _to_delete/old_textures_634c). Needs a restart of both.
+- 15:28 owner (after the glitter slab, live): "break away from this approach and try something different, like a
+  surface of small cut diamonds randomly in all directions all with small surfaces to reflect light from. include the
+  specs of gold if possible". diamond.py REWRITTEN (third look): a bed of 36000 small round brilliants (radius 9-26 px)
+  as real convex 3D gems (planes: table, 8 bezel, 8 star, 16 upper girdle, 16 girdle, 16 lower girdle, 8 pavilion),
+  each at a uniformly random 3D rotation and its own depth, drawn from above with a depth buffer (per pixel: the top
+  facet; its normal = that facet's plane); 1400 gold chips (thin convex plates tilted <= 60 degrees) near the top;
+  gaps dark grey-blue (#3b3f47) with gold dust. Per facet a shade (mostly white, some steel, a few dark), a soft hint
+  of fire on ~5%, a light line on facet edges. Roughness: gems 0.09 (0.03 caught one light on only ~60 facets of the
+  texture; 0.09 ~450-500, a different set per light angle), gold 0.16, gaps 0.6. Height kept 0.3-0.7 (the tilt is in
+  the normal map). check.py: albedo / normal 37.8 / 37.9 dB (sharp facet detail in BC7/BC5), the rest 45+.
+  fk_textures.bin 51655134 B (3212a358) = FOUR parts now (the loader reads up to 16; kTexFileMax 128 MB). GI
+  0.605/0.624/0.659, icon redone, changes.txt line. Build OK 15:40 (77 warnings, 5 test sets pass), DLL 9319942a in
+  both (b65e to _to_delete as .b65e_634_glitter; old texture parts to _to_delete/old_textures_634d). Needs a restart.
