@@ -6205,3 +6205,11 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   MapMarker.markerId, else (no text) the LocaTagComponent's; used for the drawn labels and the "where" place (inside /
   nearest); the region (spires) still by LocaTagComponent. Build OK + 3 TESTS OK (helper 21:03, DLL f0254852), copied
   over the not-yet-loaded 612 in the owner's game (backups unchanged). Needs a GAME restart.
+- 21:06 owner "ok": game restarted 21:06:50, 0.15.612. NOTE: FK_LOG lines go to emf\mods\flamekit\logs\flamekit_<time>.log,
+  NOT emf_core.log. Probe results (logs/flamekit_2026-12-04_21-06-52.log):
+  * MapMarkerRegistry: w.singleton gives 3299859296328 but NEITHER reg nor reg+0x40 is readable (peek fails): the
+    custom markers' list is not where 1287369 kept it. The update gave custom markers colour schemes
+    (keen::FbUiCustomMarkerColorScheme / CustomMapMarkerColorScheme new); the list itself is not reflected. Needs RE.
+  * marker types with no kStyles row (7, LocaTag names): 0d43c5d0-... "Oasis" (state 2), 61342e2e-... "Twin Peaks" (2),
+    58c32c26-... "Placeholder: Event Honor Hall" (2), 526637e1-... "Plains for First Base" (0), fffa09d9-...
+    "Vorgoth Notes" (0), 77997dbc-... (no name, no state), 00000000-... (0).
