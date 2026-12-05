@@ -1,3 +1,6 @@
+0.15.613 Dec 4, 2026
+- Minimap: place names come from the game's own text lookup, the same names the game's map shows.
+
 0.15.612 Dec 4, 2026
 - Minimap: the monsters near you show as small red dots (Minimap tab, marker filter "Enemies").
 - Minimap: places carry the names the game's map shows (a Balefire Stronghold showed "Placeholder Watchtower 01").

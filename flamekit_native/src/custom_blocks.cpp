@@ -3497,6 +3497,23 @@ bool fk_item_name(uint32_t id, bool game, std::string* out) {
     }
     return false;
 }
+// (0.15.613, owner 2026-12-04 21:13: the minimap still named a Balefire Stronghold "Placeholder Watchtower 01") the text
+// of any loca tag as the game shows it to the player: the game's own lookup with the pool it asks it with (as
+// fk_item_name), or false (a server, the lookup not hooked, no pool yet, no text). Any thread; reads only.
+bool fk_loca_text(uint32_t tag, std::string* out) {
+    if (g_loca == nullptr || !tag) return false;
+    for (int i = 0; i < kPools; ++i) {
+        void* pool = g_pools[0][i].load(std::memory_order_relaxed);
+        if (!pool) break;
+        const char* t = nullptr;
+        uint64_t n = 0;
+        if (pool_text(0, pool, tag, &t, &n)) {
+            out->assign(t, static_cast<size_t>(n));
+            return true;
+        }
+    }
+    return false;
+}
 namespace {
 
 // ---- icons (the player's game) ----

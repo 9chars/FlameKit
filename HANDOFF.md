@@ -6213,3 +6213,18 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   * marker types with no kStyles row (7, LocaTag names): 0d43c5d0-... "Oasis" (state 2), 61342e2e-... "Twin Peaks" (2),
     58c32c26-... "Placeholder: Event Honor Hall" (2), 526637e1-... "Plains for First Base" (0), fffa09d9-...
     "Vorgoth Notes" (0), 77997dbc-... (no name, no state), 00000000-... (0).
+- 21:10 owner placed a custom marker "Test Marker Color Gray As a Flag"; 21:13 "no it still shows as "Placeholder
+  Watchtower 01"" -> 0.15.613 (local, game):
+  * WHY the names were wrong: the minimap's place names come from g_loca, a text list read from the game's data files
+    "found by its content" since the update (17567 texts): NOT the list the game shows (dev texts such as "Placeholder
+    Watchtower 01", "Plains for First Base"). And raw memory reads (peek) are OFF on 1313305 (g_layouts_ok: EMF does
+    not know the build), which is why the custom markers' registry read nothing ("not readable").
+  * place_name now asks the game's own text lookup first: NEW custom_blocks.cpp fk_loca_text(tag, out) (pool_text via
+    the hooked loca lookup with the pool the game uses, like fk_item_name); g_loca only before that lookup has a pool.
+    Logged once "minimap: names: from the game's own text lookup".
+  * NEW probe marker_probe_scan (flamekit_native.cpp): a file emf\mods\flamekit\marker_probe.txt (a marker's name)
+    starts one scan of the game's private readable memory (RPM, own thread): places of the name (6 max, 0x100 bytes
+    before / 0x60 after) and pointers into the 0x200 bytes before each (40 max), with the MapMarkerRegistry singleton
+    address. marker_probe.txt written with "Test Marker Color Gray As a Flag" for the next start.
+  Build OK + 3 TESTS OK (helper 21:18, DLL 3e0023b4) in the owner's game (612 renamed .f025_before_613_2118; the 608
+  one to _to_delete); both mod.json 0.15.613. Needs a GAME restart.
