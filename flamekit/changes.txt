@@ -1,5 +1,6 @@
 0.15.603 Dec 4, 2026
 - Monster nameplates: wolves have their name.
+- Monster nameplates show within 25 m (was 50).
 
 0.15.602 Dec 4, 2026
 - Monster nameplates: the level and health text sits centred in the bar (it was a little low).

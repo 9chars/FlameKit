@@ -6015,3 +6015,6 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   "species"; monster_bars logs EACH unnamed graph once (20 at most) with level, health, place (was only the first).
   Copied into the work folder, the game and the server's files (flamekit/mod.json 0.15.603; native stays 602).
   Needs a game restart. The tsv is in the repo only (tools/gamedata).
+- 19:08 owner "maybe make the HP bars only appear after like 25m ?" -> read as: within 25 m (was 50). monster_bars
+  RANGE 25 (the fade over its last 15 %: from ~21 m); mod.json help texts say 25 m; test: +1 check (30 m: none).
+  Copied with 603's Lua into the work folder, game and server files. Needs a game restart.

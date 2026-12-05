@@ -6,7 +6,7 @@
 --
 -- In the player's own game (client_tick), from the player's world (what the game shows him):
 --  - every SCAN_S seconds a walk over the world's entities, SCAN_BATCH a step (no hitch): a monster is an entity with
---    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m; its name from its animation
+--    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m (25; 50 before 0.15.603); its name from its animation
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
 --    with "Lvl <level>  health/max" written in it (0.15.596), or only the red diamond (setting mb_style "dot", 0.15.602);
@@ -20,7 +20,7 @@ local print_ = require("core.monster_print")
 -- nameplate of FlameKit's is taken off (switched_off) and none is made
 local F = { id = "monster_bars", title = "Monster HP Bars", enabled_setting = "mb_enabled" }
 
-local RANGE = 50        -- metres: a monster farther away has no bar
+local RANGE = 25        -- metres: a monster farther away has no bar (0.15.603, owner 19:08 "only appear after like 25m": was 50)
 local SCAN_S = 1.0      -- a new walk over the entities every second
 local SCAN_BATCH = 1500 -- entities looked at a step
 local UPDATE_S = 0.25   -- the bars' health and level
