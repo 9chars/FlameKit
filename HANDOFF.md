@@ -6228,3 +6228,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
     address. marker_probe.txt written with "Test Marker Color Gray As a Flag" for the next start.
   Build OK + 3 TESTS OK (helper 21:18, DLL 3e0023b4) in the owner's game (612 renamed .f025_before_613_2118; the 608
   one to _to_delete); both mod.json 0.15.613. Needs a GAME restart.
+- 21:20 owner "no I'm playing on production server" (G-Portal, server 575): NO restart. His game runs 612 since 21:06;
+  613 is installed and loads at his next game start (any server). marker_probe.txt waits in emf\mods\flamekit\: the
+  one-time memory search runs at that start (his test marker is in the LOCAL world: on G-Portal it finds nothing,
+  and the file is used up). Re-write marker_probe.txt before a local test if needed.
