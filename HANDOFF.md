@@ -6129,3 +6129,7 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   monster_bars_test: 75 m default, 60 m diamond, 40 m setting (60 m none, max_distance 40), 80 m none: pass; run.lua
   host + joined pass (NOTE: use mktemp -d folders; a re-made /tmp/re1 failed at 491 again). Work folder, game, server
   (monster_bars fb7069d2, mod.json 48c60168). Still waiting for the server + game restart (607 + 608).
+- 20:17 owner "go ahead and restart": helper "server" 20:17:52 (world saved) -> server 20:18:44, game 20:18:51, both
+  0.15.608. Game: "companion 42774 (an animal): health 0 / 0: no bar" (PET: NetworkHealth 0/0 confirmed),
+  "companion 42775 (a monster's body): health 3680 / 3680" (hound: green bar). Server: both spawned 20:19:45, no
+  "died:" since; only Lua error loot_spots ForceSave (known, harmless).
