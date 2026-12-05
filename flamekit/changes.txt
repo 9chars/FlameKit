@@ -1,3 +1,7 @@
+0.15.628 Dec 5, 2026
+- Minimap: a new shape, Windowed (Minimap tab, Shape). A window with a title bar that you move by its title bar and size at its lower right corner while the pointer is out, with the clock, altitude and where you are under the map. Full screen and back: the square button in its title bar, a double click on the title bar, the Minimap tab's button, or a key of your choice (Minimap tab, Keys). Needs a game update.
+- Minimap: the name shown when you point at a marker sits right over that marker again (it stood off to the right when the clock line was on).
+
 0.15.627 Dec 5, 2026
 - Development release of 0.15.588 to 0.15.626 (below), with a tidy-up inside FlameKit that changes nothing you see.
 

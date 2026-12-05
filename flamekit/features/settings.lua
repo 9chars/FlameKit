@@ -218,7 +218,7 @@ end
 
 -- (0.15.112, owner) Keys that act in the game even while the player types in its chat: only F1-F12 or a numpad key, so
 -- typing never sets them off. Checked here when the key is chosen and where each one is used (F.key_allowed).
-local GAME_KEYS = { lf_dump_key = true, map_zoom_in_key = true, map_zoom_out_key = true }
+local GAME_KEYS = { lf_dump_key = true, map_zoom_in_key = true, map_zoom_out_key = true, map_full_key = true }  -- (0.15.628) map_full_key
 -- Whether key `name` may be a FlameKit key (F1-F12 and the numpad keys).
 function F.key_allowed(name)
   if type(name) ~= "string" then return false end

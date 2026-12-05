@@ -1,7 +1,7 @@
 {
   "id": "flamekit",
   "name": "FlameKit",
-  "version": "0.15.627",
+  "version": "0.15.628",
   "description": "One toolkit, many features (F4 opens its window). Auto Junk List: junk is dropped or deleted when you loot it. Minimap: a round map of the ground around you. Experimental: each player's own switches (no shroud damage, no fall damage, invincible mode, unlimited stamina, enhanced glider), travel buttons, PvP and test monsters. Building: Free build and bigger flame altar areas. Spawn Nodes: raids of monsters from nodes you place. Settings: Auto Loot. On a dedicated server, install FlameKit and FlameKit Native on the server and in your game.",
   "authors": [
     "Ninechars"
@@ -110,6 +110,24 @@
       "type": "keybind",
       "default": "F10",
       "label": "Key that shows and hides the minimap",
+      "live": true,
+      "group": "Minimap"
+    },
+    {
+      "key": "map_full_key",
+      "type": "keybind",
+      "default": "",
+      "label": "Key for full screen (windowed minimap)",
+      "help": "Switches the windowed minimap between full screen and its window. Only F1-F12 or a numpad key (other keys would also fire while you type in chat). No key by default: the button in the minimap's title bar, or a double click on its title bar, does the same.",
+      "live": true,
+      "group": "Minimap"
+    },
+    {
+      "key": "map_full",
+      "type": "bool",
+      "default": false,
+      "label": "Full screen (windowed minimap)",
+      "help": "The windowed minimap fills the game window. Its title bar's button, a double click on its title bar or the full screen key switches it.",
       "live": true,
       "group": "Minimap"
     },
@@ -323,7 +341,7 @@
       "type": "select",
       "default": "circle",
       "label": "Shape",
-      "help": "The minimap's shape: a circle or a square.",
+      "help": "The minimap's shape: a circle, a square, or a window you can move, resize and make full screen (with the pointer out: drag its title bar, size it at its lower right corner, double-click the title bar or use its button for full screen).",
       "live": true,
       "group": "Minimap",
       "options": [
@@ -334,6 +352,10 @@
         {
           "value": "square",
           "label": "Square"
+        },
+        {
+          "value": "window",
+          "label": "Windowed"
         }
       ]
     },

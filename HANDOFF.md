@@ -6501,3 +6501,24 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 13:04 owner "go ahead": helper "server" 13:04-13:05:32; the server's native part 0.15.627 loaded ("only the companion
   part runs"), blocks safety ok; the game joined 13:05:56 on v0.15.627, no ERROR (one WARN: debug level), quest tables
   found 13:06:45 (14 marked), 3D markers 0.40 ms a picture. -> pushed to Development (dist-test 0.15.627).
+
+## 2026-12-05 13:15-13:40 0.15.628 (LOCAL): WINDOWED MINIMAP (owner 13:15 "for the mini map shape settings, can we add another option called windowed and allow this window to be resized or made full screen easily? it still needs to contain the display settings for clock. altitude, location, etc")
+- map_shape "window" (Windowed). flamekit_native.cpp: DialGeom/dial_geom (one geometry for draw_dial, the clicks and
+  the hover names: round/square dial w x w with a rim, or windowed a w x h rectangle, ground to the edges, mpp =
+  range to the nearer edge); Canvas.dial_h and Canvas.oy (the map under the title bar); draw_dial: rectangle ground,
+  rectangle clamp of markers at the edge, N/E/S/W marks at the middle of each side, the window body under the clock /
+  altitude and location lines. MinimapLayer: window_rect (layout entry "minimap" in ui_layout.txt: x, y, w, h;
+  default 420 x 470 in the lower right corner; min 240 x 220; map_full: the whole game window), draw_window_frame
+  (title "Minimap [F10]", full screen button: one square / two squares, x = map_show off; lit frame + resize grip
+  while the pointer is out), window_mouse (title bar drag = move, corner = size, double click on the title bar = full
+  screen and back, a click on a marker = waypoint), end_window_drag saves. The Layout structs moved above the minimap.
+  New settings map_full (bool) and map_full_key (keybind, none by default; F1-F12 / numpad only, GAME_KEYS and the
+  DLL's game_key). Minimap tab: windowed shows Full screen / Back to window and how to move and size it instead of the
+  size buttons; Keys has the full screen key. Windows tab's Reset place / Reset all also reset "minimap" and map_full.
+  Range and letters grow with the shorter side of the map (as the round dial with its size).
+- Fixed on the way: the hover name box on the round/square minimap was drawn `pad` (size / 4) to the right of its
+  marker (the offset added twice); now drawn with the picture's offsets off.
+- run.lua +4 (Windowed tab rows, full button) host + joined pass. Helper build BUILD OK + 4 TESTS OK, 77 warnings (no
+  new), DLL d68f4359 in the game (backups 158e/5434/e4bb) and the local server (37d4/5434/6da1); minimap.lua,
+  settings.lua, mod.json 0.15.628, changes.txt in work folder, game, server. Needs a GAME restart (the server's DLL
+  waits for its next restart: the minimap is the game's only). NOT on Development.

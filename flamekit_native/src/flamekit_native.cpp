@@ -113,6 +113,14 @@ struct Settings {
     int size = 300;          // the dial's width and height in pixels
     int map_opacity = 50;    // (0.15.611) map_opacity: how solid the minimap is, 10-100 % (owner 20:41: 50 %)
     bool square = false;     // map_shape: the dial is a square instead of a circle (0.15.75)
+    // (0.15.628, owner 2026-12-05 13:15 "add another option called windowed and allow this window to be resized or made
+    // full screen easily? it still needs to contain the display settings for clock. altitude, location, etc") map_shape
+    // "window": a window with a title bar, moved and resized like the pinned windows (its place and size: ui_layout.txt,
+    // "minimap"), the map a rectangle filling it, the clock and location lines under it; map_full: it fills the game
+    // window (its title bar's button, a double click on the title bar, or the key map_full_key)
+    bool window = false;
+    bool full = false;
+    uint32_t full_vk = 0;
     uint32_t toggle_vk = VK_F10;
     uint32_t window_vk = VK_F4;   // opens and closes FlameKit's window (setting window_key)
     uint32_t exp_vk = VK_F6;      // shows and hides the Experimental window (setting exp_window_key, 0.15.74)
@@ -171,7 +179,12 @@ void read_settings() {
     s.size = static_cast<int>(emf::setting_float(kKit, "map_size", 300.0));
     s.size = std::clamp(s.size, 100, 600);
     s.map_opacity = std::clamp(static_cast<int>(emf::setting_float(kKit, "map_opacity", 50.0) + 0.5), 10, 100);
-    s.square = emf::setting_text(kKit, "map_shape", "circle") == "square";
+    const std::string shape = emf::setting_text(kKit, "map_shape", "circle");
+    s.square = shape == "square";
+    s.window = shape == "window";
+    s.full = emf::setting_bool(kKit, "map_full", false);
+    const std::string fkey = emf::setting_text(kKit, "map_full_key", "");
+    s.full_vk = fkey.empty() ? 0 : emf::keys::parse_key(std::wstring(fkey.begin(), fkey.end()));
     const std::string key = emf::setting_text(kKit, "map_toggle_key", "F10");
     s.toggle_vk = key.empty() ? 0 : emf::keys::parse_key(std::wstring(key.begin(), key.end()));
     const std::string zin = emf::setting_text(kKit, "map_zoom_in_key", "NumpadAdd");
@@ -183,6 +196,7 @@ void read_settings() {
     auto game_key = [](uint32_t vk) { return (vk >= VK_F1 && vk <= VK_F12) || (vk >= VK_NUMPAD0 && vk <= VK_DIVIDE) ? vk : 0u; };
     s.zoom_in_vk = game_key(s.zoom_in_vk);
     s.zoom_out_vk = game_key(s.zoom_out_vk);
+    s.full_vk = game_key(s.full_vk);  // (0.15.628) the windowed minimap's full screen key, likewise
     s.zoom = std::clamp(static_cast<int>(emf::setting_float(kKit, "map_zoom", 2.0) + 0.5), 0, kRangeCount - 1);
     const std::string wkey = emf::setting_text(kKit, "window_key", "F4");
     s.window_vk = wkey.empty() ? 0 : emf::keys::parse_key(std::wstring(wkey.begin(), wkey.end()));
@@ -761,6 +775,8 @@ void on_world_tick(emf::World w) {
     const Settings s = settings();
     static emf::keys::Edge toggle;
     if (toggle.pressed(emf::keys::down(s.toggle_vk))) emf::set_setting(kKit, "map_show", s.show ? "0" : "1");
+    static emf::keys::Edge full_key;  // (0.15.628) the windowed minimap: full screen and back
+    if (s.full_vk && full_key.pressed(emf::keys::down(s.full_vk)) && s.window) emf::set_setting(kKit, "map_full", s.full ? "0" : "1");
     static emf::keys::Edge zoom_in, zoom_out;
     if (s.zoom_in_vk && zoom_in.pressed(emf::keys::down(s.zoom_in_vk)) && s.zoom > 0)
         emf::set_setting(kKit, "map_zoom", std::to_string(s.zoom - 1).c_str());
@@ -1898,12 +1914,15 @@ bool place_name(uint32_t id, std::string& out) {
 struct Canvas {
     int w = 0, h = 0;
     int dial = 0;  // the dial's width: the picture is wider by `ox` on each side, so a long line of text under it fits
+    int dial_h = 0;  // (0.15.628) the windowed minimap's map height (0: as high as it is wide)
     int ox = 0;    // added to every x: drawing is written as if the dial began at x = 0
+    int oy = 0;    // (0.15.628) added to every y: the windowed minimap's map begins under its title bar
     uint32_t* px = nullptr;
 
     // Paints colour (r, g, b: 0..255) with coverage a (0..1) over pixel (x, y).
     void blend(int x, int y, float r, float g, float b, float a) {
         x += ox;
+        y += oy;
         if (x < 0 || y < 0 || x >= w || y >= h || a <= 0.0f) return;
         a = std::min(a, 1.0f);
         uint32_t& p = px[y * w + x];
@@ -2242,52 +2261,89 @@ struct Overlay {
 // The dial: the map of the ground around (x east, z north; metres) out to `range` metres at the rim, a gold rim, a
 // red mark for north, small marks for east, south and west, and the player's arrow in the middle turned to `heading`
 // (radians, clockwise from north). Without map data: a dark see-through disc instead of the ground.
+// Where the world is on the minimap's map: the round or square dial (w x w, a rim around the ground) or, windowed
+// (0.15.628), a rectangle that is ground to its edges. One place for it: draw_dial, the clicks and the hover names.
+struct DialGeom {
+    int w = 0, h = 0;          // the map's size in pixels
+    float midx = 0, midy = 0;  // its middle: the player
+    float R = 0, rim = 0;      // the dial's outer edge and its rim (windowed: the shorter half, no rim)
+    float mpp = 1;             // metres a pixel: `range` from the middle to the rim (windowed: to the nearer edge)
+    bool rect = false;         // windowed
+};
+DialGeom dial_geom(int w, int h, float range, bool windowed) {
+    DialGeom g;
+    g.w = w;
+    g.h = windowed ? h : w;
+    g.rect = windowed;
+    g.midx = static_cast<float>(g.w) * 0.5f;
+    g.midy = static_cast<float>(g.h) * 0.5f;
+    g.R = std::min(g.midx, g.midy) - 2.0f;
+    g.rim = windowed ? 0.0f : std::max(3.0f, static_cast<float>(w) * 0.022f);
+    g.mpp = range / std::max(1.0f, g.R - g.rim);
+    return g;
+}
+
 void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range, float heading, const Overlay& ov,
                const Settings& s, TextPainter& text, Icons& icons) {
-    const int n = c.dial;  // the dial is the square at the top of the picture, in its middle
+    // the dial is the square at the top of the picture, in its middle; windowed (0.15.628) the map is c.dial x c.dial_h
+    const DialGeom gm = dial_geom(c.dial, c.dial_h, range, s.window);
+    const int n = gm.w, nh = gm.h;
+    const int nsym = std::min(n, nh);  // what letters and symbols are sized by
     std::fill(c.px, c.px + static_cast<size_t>(c.w) * c.h, 0u);
-    const float mid = static_cast<float>(n) * 0.5f;
-    const float R = mid - 2.0f;         // outer edge of the rim
-    const float rim = std::max(3.0f, static_cast<float>(n) * 0.022f);
-    const float mpp = range / (R - rim);                 // metres a pixel
+    if (gm.rect) {  // windowed: the window's body around the map (under the clock and location lines); its title bar and
+                    // frame come after (MinimapLayer::draw_window_frame)
+        for (int y = 0; y < c.h; ++y)
+            for (int x = 0; x < c.w; ++x) {
+                const int mx = x - c.ox, my = y - c.oy;
+                if (mx >= 0 && my >= 0 && mx < n && my < nh) continue;
+                c.blend(mx, my, 14, 15, 19, 0.78f);
+            }
+    }
+    const float mid = gm.midx, midy = gm.midy;  // across, down (the same on the round and square dial)
+    const float R = gm.R;               // outer edge of the rim
+    const float rim = gm.rim;
+    const float mpp = gm.mpp;           // metres a pixel
     const bool fine = mpp < 5.0f;                        // far out, the base map alone is enough
     const float step = kLineStep * (mpp < 1.3f ? 1.0f : mpp < 3.0f ? 2.0f : 4.0f);  // farther out: fewer lines
     const float px0 = x_east, py0 = static_cast<float>(MapData::kWorld) - z_north;
     static std::vector<float> heights;
+    const size_t row = static_cast<size_t>(n) + 1;
     if (map.ok) {
         map.forget_far(px0, py0);
-        heights.assign(static_cast<size_t>(n + 1) * (n + 1), 0.0f);
-        for (int y = 0; y <= n; ++y) {
+        heights.assign(row * (static_cast<size_t>(nh) + 1), 0.0f);
+        for (int y = 0; y <= nh; ++y) {
             for (int x = 0; x <= n; ++x) {
-                const float dx = static_cast<float>(x) + 0.5f - mid, dy = static_cast<float>(y) + 0.5f - mid;
-                if (s.square ? std::max(std::fabs(dx), std::fabs(dy)) > R + 2.0f : dx * dx + dy * dy > (R + 2.0f) * (R + 2.0f)) continue;
-                heights[static_cast<size_t>(y) * (n + 1) + x] = map.height(px0 + dx * mpp, py0 + dy * mpp, fine);
+                const float dx = static_cast<float>(x) + 0.5f - mid, dy = static_cast<float>(y) + 0.5f - midy;
+                if (!gm.rect && (s.square ? std::max(std::fabs(dx), std::fabs(dy)) > R + 2.0f : dx * dx + dy * dy > (R + 2.0f) * (R + 2.0f))) continue;
+                heights[static_cast<size_t>(y) * row + x] = map.height(px0 + dx * mpp, py0 + dy * mpp, fine);
             }
         }
     }
-    for (int y = 0; y < n; ++y) {
+    for (int y = 0; y < nh; ++y) {
         for (int x = 0; x < n; ++x) {
-            const float dx = static_cast<float>(x) + 0.5f - mid, dy = static_cast<float>(y) + 0.5f - mid;
+            const float dx = static_cast<float>(x) + 0.5f - mid, dy = static_cast<float>(y) + 0.5f - midy;
             // the distance from the middle: round for the circle, the larger of the two for the square (0.15.75), so the
-            // ground, its soft edge and the rim follow the dial's shape
-            const float d = s.square ? std::max(std::fabs(dx), std::fabs(dy)) : std::sqrt(dx * dx + dy * dy);
-            if (d > R + 1.0f) continue;
+            // ground, its soft edge and the rim follow the dial's shape; windowed: ground to the edges, no rim
+            const float d = gm.rect ? 0.0f : s.square ? std::max(std::fabs(dx), std::fabs(dy)) : std::sqrt(dx * dx + dy * dy);
+            if (!gm.rect && d > R + 1.0f) continue;
+            const float cover = gm.rect ? 1.0f : std::clamp(R - d, 0.0f, 1.0f);
             if (map.ok) {
-                const float h = heights[static_cast<size_t>(y) * (n + 1) + x];
+                const float h = heights[static_cast<size_t>(y) * row + x];
                 float r, g, b;
                 ground_colour(h, r, g, b);
                 const float band = std::floor((h + kLineShift) / step);
-                const float hr = heights[static_cast<size_t>(y) * (n + 1) + x + 1];
-                const float hb = heights[static_cast<size_t>(y + 1) * (n + 1) + x];
+                const float hr = heights[static_cast<size_t>(y) * row + x + 1];
+                const float hb = heights[static_cast<size_t>(y + 1) * row + x];
                 if (std::floor((hr + kLineShift) / step) != band || std::floor((hb + kLineShift) / step) != band) {
                     r *= 0.78f;  // a contour line
                     g *= 0.78f;
                     b *= 0.78f;
                 }
-                c.blend(x, y, r, g, b, std::clamp(R - d, 0.0f, 1.0f));
+                c.blend(x, y, r, g, b, cover);
             } else {
-                c.blend(x, y, 16, 20, 26, 0.62f * std::clamp(R - d, 0.0f, 1.0f));
+                c.blend(x, y, 16, 20, 26, 0.62f * cover);
             }
+            if (gm.rect) continue;
             const float in_rim = std::min(R - d, d - (R - rim));
             c.blend(x, y, 214, 176, 92, std::clamp(in_rim + 0.5f, 0.0f, 1.0f));                     // the rim
         }
@@ -2295,20 +2351,31 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     // ---- on top of the ground: markers, players, the waypoint, pings ----
     const float inner = R - rim;                       // the ground's radius in pixels
     // symbols and icons grow with the dial up to the Large size (300), like the letters, unless asked to keep growing
-    const float sym_n = static_cast<float>(s.big_text ? n : std::min(n, 300));
+    const float sym_n = static_cast<float>(s.big_text ? nsym : std::min(nsym, 300));
     const float u = sym_n * 0.045f;    // the size all symbols are measured in
     // Where a place in the world is on the dial; false when it is outside. clamp: put it at the edge instead.
     auto place = [&](float wx, float wz, float margin, bool clamp, float& sx, float& sy, bool& outside) {
         float dx = (wx - x_east) / mpp, dy = -(wz - z_north) / mpp;
-        const float d = s.square ? std::max(std::fabs(dx), std::fabs(dy)) : std::sqrt(dx * dx + dy * dy), limit = inner - margin;
-        outside = d > limit;
-        if (outside) {
-            if (!clamp) return false;
-            dx *= limit / d;
-            dy *= limit / d;
+        if (gm.rect) {  // (0.15.628) windowed: inside the rectangle, a margin from its edges
+            const float lx = std::max(1.0f, mid - 2.0f - margin), ly = std::max(1.0f, midy - 2.0f - margin);
+            outside = std::fabs(dx) > lx || std::fabs(dy) > ly;
+            if (outside) {
+                if (!clamp) return false;
+                const float t = std::min(std::fabs(dx) > lx ? lx / std::fabs(dx) : 1.0f, std::fabs(dy) > ly ? ly / std::fabs(dy) : 1.0f);
+                dx *= t;
+                dy *= t;
+            }
+        } else {
+            const float d = s.square ? std::max(std::fabs(dx), std::fabs(dy)) : std::sqrt(dx * dx + dy * dy), limit = inner - margin;
+            outside = d > limit;
+            if (outside) {
+                if (!clamp) return false;
+                dx *= limit / d;
+                dy *= limit / d;
+            }
         }
         sx = mid + dx;
-        sy = mid + dy;
+        sy = midy + dy;
         return true;
     };
     float sx, sy;
@@ -2318,7 +2385,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     // the names on the map (markers, other players) are smaller than the lines under the dial, so more of them fit;
     // their own painter, so the two letter sizes are not made anew every frame
     static TextPainter names;
-    const int name_px = std::max(11, letter_px(s, n) * 7 / 10);
+    const int name_px = std::max(11, letter_px(s, nsym) * 7 / 10);
     const bool labels = s.labels && mpp < 2.5f && names.ready(nullptr, name_px);
     // three passes: other markers, then flame altars, then graves (owner, 0.15.209: your grave is never hidden under
     // another marker)
@@ -2523,12 +2590,14 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
 
     const float m = sym_n * 0.055f;  // size of the marks
     const float nm = sym_n * 0.055f;                  // north's: narrower and shorter than it was, and a purer red
-    c.triangle(mid, mid - R + rim + nm * 1.5f, mid - nm * 0.62f, mid - R + rim + 1.0f, mid + nm * 0.62f, mid - R + rim + 1.0f,
-               238, 24, 24, 1.0f);                                                                   // north
-    const float t = std::max(1.5f, m * 0.28f), len = m * 1.1f, e = R - rim - 1.0f;
-    c.triangle(mid + e, mid - t, mid + e, mid + t, mid + e - len, mid, 222, 214, 190, 0.9f);        // east
-    c.triangle(mid - e, mid - t, mid - e, mid + t, mid - e + len, mid, 222, 214, 190, 0.9f);        // west
-    c.triangle(mid - t, mid + e, mid + t, mid + e, mid, mid + e - len, 222, 214, 190, 0.9f);        // south
+    // the four marks at the edge (windowed: at the middle of each side of the rectangle)
+    const float top = gm.rect ? 2.0f : midy - R + rim;
+    c.triangle(mid, top + nm * 1.5f, mid - nm * 0.62f, top + 1.0f, mid + nm * 0.62f, top + 1.0f, 238, 24, 24, 1.0f);  // north
+    const float t = std::max(1.5f, m * 0.28f), len = m * 1.1f;
+    const float ex = gm.rect ? mid - 3.0f : R - rim - 1.0f, ey = gm.rect ? midy - 3.0f : R - rim - 1.0f;
+    c.triangle(mid + ex, midy - t, mid + ex, midy + t, mid + ex - len, midy, 222, 214, 190, 0.9f);  // east
+    c.triangle(mid - ex, midy - t, mid - ex, midy + t, mid - ex + len, midy, 222, 214, 190, 0.9f);  // west
+    c.triangle(mid - t, midy + ey, mid + t, midy + ey, mid, midy + ey - len, 222, 214, 190, 0.9f);  // south
 
     // the player's arrow, like the one on the game's map: an orange-red arrowhead with a notch, a smaller piece
     // behind it, and a dark outline
@@ -2536,7 +2605,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     const float cs = std::cos(heading), sn = std::sin(heading);
     auto turn = [&](float px_, float py_, float& ox, float& oy) {
         ox = mid + px_ * cs - py_ * sn;
-        oy = mid + px_ * sn + py_ * cs;
+        oy = midy + px_ * sn + py_ * cs;
     };
     // a shape of four corners: tip, left, notch, right (notch between the back corners), as two triangles
     auto quad = [&](float tx_, float ty_, float lx_, float ly_, float nx_, float ny_, float rx_, float ry_, float r, float g,
@@ -2556,7 +2625,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     quad(0, -L, -W, L * 0.62f, 0, L * 0.20f, W, L * 0.62f, 240, 98, 64, 222, 82, 54);
     quad(0, L * 0.42f, -W * 0.55f, L * 0.95f, 0, L * 0.78f, W * 0.55f, L * 0.95f, 240, 98, 64, 222, 82, 54);
 
-    if (s.move) {  // the pointer is out: it can be dragged (and its markers clicked)
+    if (s.move && !gm.rect) {  // the pointer is out: it can be dragged (and its markers clicked); windowed: its frame is lit
         if (s.square) {
             const float t2 = std::max(3.0f, rim), a0 = mid - R - 1.0f, a1 = mid + R + 1.0f;
             for (int yy = static_cast<int>(a0); yy < static_cast<int>(a1); ++yy)
@@ -2571,7 +2640,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
 
     // ---- under the dial: one line with the clock and, at its end, how high the player is ----
     const bool show_clock = s.clock && ov.time_of_day >= 0;
-    if ((show_clock || s.altitude) && c.h > n && text.ready(nullptr, letter_px(s, n))) {
+    if ((show_clock || s.altitude) && c.h > nh + c.oy && text.ready(nullptr, letter_px(s, nsym))) {
         // Always in the usual letters. The line may reach past the dial on both sides (the picture is wider than the
         // dial for that); only when even that is not enough is the shorter wording used.
         const int alt_m = static_cast<int>(std::lround(g_y.load()));
@@ -2604,7 +2673,7 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
         }
         const int tw = tp->width(t), th = text.font_px + text.font_px / 3;  // the pill keeps the line's usual height
         const float full = static_cast<float>(tw) + lead;
-        const float x0 = mid - full * 0.5f, y0 = static_cast<float>(n) + 3.0f;
+        const float x0 = mid - full * 0.5f, y0 = static_cast<float>(nh) + 3.0f;
         c.pill(x0 - 10.0f, y0, x0 + full + 10.0f, y0 + static_cast<float>(th) + 4.0f, 14, 17, 22, 0.72f);
         if (show_clock) {
             const float ix = x0 + icon, iy = y0 + (static_cast<float>(th) + 4.0f) * 0.5f;
@@ -2619,9 +2688,9 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
     }
 
     // ---- under that: where the player is, on one line (0.15.101, owner): "Blackmire / Flame Altar" ----
-    if (s.where && text.ready(nullptr, letter_px(s, n)) && (!ov.region.empty() || !ov.place.empty())) {
+    if (s.where && text.ready(nullptr, letter_px(s, nsym)) && (!ov.region.empty() || !ov.place.empty())) {
         const int line = text.font_px * 4 / 3 + 8;
-        const float y0 = static_cast<float>(n) + 3.0f + ((s.clock || s.altitude) ? static_cast<float>(line) : 0.0f);
+        const float y0 = static_cast<float>(nh) + 3.0f + ((s.clock || s.altitude) ? static_cast<float>(line) : 0.0f);
         std::wstring region = widen(ov.region), place = widen(ov.place);
         const std::wstring sep = (!region.empty() && !place.empty()) ? L" / " : L"";
         const int room = c.w - 24;  // the line may reach past the dial (the picture is wider for that)
@@ -2853,6 +2922,55 @@ struct ChestFile {
 // minimap's waypoint clicks).
 std::function<void(const std::string&, const std::string&)> g_act;
 
+// The places and sizes of FlameKit's windows (ui_layout.txt; the format: at the pinned windows below). Here, before
+// the minimap, which keeps its windowed place in it too (0.15.628).
+struct LayoutEntry {
+    int x = -1, y = -1, w = 0;
+    bool collapsed = false, hidden = false;
+    int h = 0;  // the height the player gave it (0: as tall as its content); a pinned window is at most this tall
+};
+struct Layout {
+    std::unordered_map<std::string, LayoutEntry> entries;
+    bool loaded = false;
+    // Reads the windows' places and sizes from ui_layout.txt.
+    void load() {
+        loaded = true;
+        if (FILE* fp = _wfsopen((g_flamekit_dir + L"ui_layout.txt").c_str(), L"rb", _SH_DENYNO)) {
+            char line[256], id[64];
+            while (fgets(line, sizeof line, fp)) {
+                int x, y, w, c, hid, h = 0;  // the height came in 0.15.28: older lines have 6 fields
+                if (sscanf_s(line, "%63s %d %d %d %d %d %d", id, static_cast<unsigned>(sizeof id), &x, &y, &w, &c, &hid, &h) >= 6)
+                    entries[id] = {x, y, w, c != 0, hid != 0, h};
+            }
+            fclose(fp);
+        }
+        FK_LOG(fklog::kInfo, "pinned: layout read: %d window(s)", static_cast<int>(entries.size()));
+    }
+    // Writes the windows' places and sizes to ui_layout.txt.
+    void save() {
+        std::string text;
+        for (const auto& [id, e] : entries) {
+            char line[160];
+            snprintf(line, sizeof line, "%s %d %d %d %d %d %d\n", id.c_str(), e.x, e.y, e.w, e.collapsed ? 1 : 0, e.hidden ? 1 : 0, e.h);
+            text += line;
+        }
+        const std::wstring file = g_flamekit_dir + L"ui_layout.txt", tmp = file + L".tmp";
+        bool ok = false;
+        if (FILE* fp = _wfsopen(tmp.c_str(), L"wb", _SH_DENYNO)) {
+            ok = fwrite(text.data(), 1, text.size(), fp) == text.size();
+            ok = fclose(fp) == 0 && ok;
+        }
+        ok = ok && MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        if (!ok) FK_LOG(fklog::kError, "pinned: ui_layout.txt could not be written (error %lu)", GetLastError());
+    }
+    // The layout entry of window `id` (read from the file the first time).
+    LayoutEntry& get(const std::string& id) {
+        if (!loaded) load();
+        return entries[id];
+    }
+};
+Layout g_layout;
+
 struct MinimapLayer : Layer {
     const char* name() const override { return "minimap"; }
     TextPainter text;
@@ -2873,6 +2991,20 @@ struct MinimapLayer : Layer {
     POINT down_at{};
     bool pressed = false;
     int hover_x = -1, hover_y = -1;  // the pointer over the dial (picture coordinates), for the marker's name (0.15.77)
+    // where the map is in the picture and its size (round and square: the dial at `pad` across; windowed: under the
+    // title bar), for the clicks and the hover names
+    int map_ox = 0, map_oy = 0, map_w = 0, map_h = 0;
+    // ---- (0.15.628) windowed (map_shape "window"): a title bar with full screen and hide buttons, moved by the title
+    // bar and sized at the lower right corner while the pointer is out, like the pinned windows; its place and size in
+    // ui_layout.txt as "minimap" (x, y, width, height); full screen: the setting map_full
+    static constexpr int kHead = 28, kGrip = 14, kMinW = 240, kMinH = 220, kDefW = 420, kDefH = 470;
+    bool last_window = false, last_full = false;
+    enum WinDrag { kNoDrag, kWinMove, kWinSize } wdrag = kNoDrag;
+    POINT wgrab{};
+    RECT full_r{}, hide_r{};
+    uint64_t title_down_at = 0;  // the last press on the title bar: a second within the double-click time = full screen
+    TextPainter title_text;
+    bool title_fonts = false;
     // timing, for the log at full
     uint64_t draws = 0, draw_us = 0, draw_max_us = 0, timing_at = 0;
 
@@ -2924,13 +3056,37 @@ struct MinimapLayer : Layer {
         if (f.now - drawn_at < 33 && !dragging) return;  // about 30 pictures a second
         drawn_at = f.now;
 
-        const int line = letter_px(s, s.size) * 4 / 3 + 8;  // one line of text under the dial
-        dial_w = s.size;
-        dial_h = s.size + 4 + ((s.clock || s.altitude) ? line : 0) + (s.where ? line : 0);
-        pad = (s.clock || s.altitude) ? s.size / 4 : 0;  // room on each side for the clock's line
-        resize(dial_w + 2 * pad, dial_h);
-        canvas.dial = dial_w;
-        canvas.ox = pad;
+        // (0.15.628) windowed: the window's place and size (or the whole game window), the map under the title bar
+        int win_x = 0, win_y = 0;
+        if (s.window) {
+            if (wdrag != kNoDrag && (!g_pointer_mode || s.full)) end_window_drag();  // the pointer put away mid-drag: kept there
+            window_rect(f, s, win_x, win_y, dial_w, dial_h);
+            const int line = letter_px(s, std::min(dial_w, dial_h)) * 4 / 3 + 8;  // one line of text under the map
+            const int info = ((s.clock || s.altitude) ? line : 0) + (s.where ? line : 0);
+            pad = 0;
+            map_ox = 1;
+            map_oy = kHead;
+            map_w = dial_w - 2;
+            map_h = std::max(40, dial_h - kHead - info - 6);
+            resize(dial_w, dial_h);
+            canvas.dial = map_w;
+            canvas.dial_h = map_h;
+            canvas.ox = map_ox;
+            canvas.oy = map_oy;
+        } else {
+            const int line = letter_px(s, s.size) * 4 / 3 + 8;  // one line of text under the dial
+            dial_w = s.size;
+            dial_h = s.size + 4 + ((s.clock || s.altitude) ? line : 0) + (s.where ? line : 0);
+            pad = (s.clock || s.altitude) ? s.size / 4 : 0;  // room on each side for the clock's line
+            map_ox = pad;
+            map_oy = 0;
+            map_w = map_h = dial_w;
+            resize(dial_w + 2 * pad, dial_h);
+            canvas.dial = dial_w;
+            canvas.dial_h = 0;
+            canvas.ox = pad;
+            canvas.oy = 0;
+        }
         Overlay over;
         over.now = f.now;
         {
@@ -2956,14 +3112,18 @@ struct MinimapLayer : Layer {
             if (k.gold ? s.chests_gold : s.chests_blue) over.chests.push_back(k);
         LARGE_INTEGER t0, t1, freq;
         QueryPerformanceCounter(&t0);
-        text.ready(g_screen, letter_px(s, s.size));
-        const float more = s.big_text ? 1.0f : std::max(1.0f, static_cast<float>(s.size) / 300.0f);
+        const int sized_by = s.window ? std::min(map_w, map_h) : s.size;  // letters and the range grow with the map
+        text.ready(g_screen, letter_px(s, sized_by));
+        const float more = s.big_text ? 1.0f : std::max(1.0f, static_cast<float>(sized_by) / 300.0f);
         last_x = g_x.load();
         last_z = g_z.load();
         last_range = kRanges[s.zoom] * more;
         last_square = s.square;
+        last_window = s.window;
+        last_full = s.full;
         last_markers = over.markers;
         draw_dial(canvas, map, last_x, last_z, last_range, g_heading.load(), over, s, text, icons);
+        if (s.window) draw_window_frame(s);
         draw_hover_name();
         QueryPerformanceCounter(&t1);
         QueryPerformanceFrequency(&freq);
@@ -2981,6 +3141,15 @@ struct MinimapLayer : Layer {
         }
         changed = true;
 
+        if (s.window) {
+            place(win_x, win_y);
+            if (!said_shown) {
+                said_shown = true;
+                FK_LOG(fklog::kInfo, "minimap: first shown windowed at %d,%d, %dx%d%s (game %dx%d)", win_x, win_y, dial_w, dial_h,
+                       s.full ? ", full screen" : "", f.gw, f.gh);
+            }
+            return;
+        }
         // where: the lower right corner, 24 px in (0.15.101, owner: no Corner or distance settings), or where the player put
         // it, or where it is being dragged (the dial's corner, then the pad)
         constexpr int kMargin = 24;
@@ -3022,6 +3191,10 @@ struct MinimapLayer : Layer {
     void mouse_left() override { hover_x = hover_y = -1; }
     // Pressed and let go on the same spot: a click (a marker's waypoint). Moved more than a few pixels: a drag.
     void mouse(UINT msg, int x, int y) override {
+        if (last_window) {
+            window_mouse(msg, x, y);
+            return;
+        }
         if (msg == WM_LBUTTONDOWN) {
             grab = {x, y};
             down_at = {x, y};
@@ -3043,20 +3216,165 @@ struct MinimapLayer : Layer {
                 dragging = false;
                 dropped = true;
             } else {
-                click(x - pad, y);
+                click(x - map_ox, y - map_oy);
             }
         }
     }
+
+    // (0.15.628) The windowed minimap's place and size: the whole game window at full screen, else the player's (its
+    // layout entry "minimap"), first in the lower right corner; always inside the game window.
+    void window_rect(const Frame& f, const Settings& s, int& x, int& y, int& w, int& h) {
+        if (s.full) {
+            x = y = 0;
+            w = f.gw;
+            h = f.gh;
+            return;
+        }
+        const LayoutEntry& e = g_layout.get("minimap");
+        w = std::clamp(e.w > 0 ? e.w : kDefW, std::min(kMinW, f.gw), std::max(kMinW, f.gw));
+        h = std::clamp(e.h > 0 ? e.h : kDefH, std::min(kMinH, f.gh), std::max(kMinH, f.gh));
+        x = std::clamp(e.x >= 0 ? e.x : f.gw - w - 24, 0, std::max(0, f.gw - w));
+        y = std::clamp(e.y >= 0 ? e.y : f.gh - h - 24, 0, std::max(0, f.gh - h));
+    }
+
+    // (0.15.628) The windowed minimap's title bar, frame, buttons and resize grip, over what draw_dial drew (the map and,
+    // under it, the clock and location lines on the window's body).
+    void draw_window_frame(const Settings& s) {
+        const int ox = canvas.ox, oy = canvas.oy;
+        canvas.ox = canvas.oy = 0;
+        const int w = canvas.w, h = canvas.h;
+        auto box = [&](int x0, int y0, int x1, int y1, float r, float g, float b, float a) {
+            for (int yy = std::max(0, y0); yy < std::min(h, y1); ++yy)
+                for (int xx = std::max(0, x0); xx < std::min(w, x1); ++xx) canvas.blend(xx, yy, r, g, b, a);
+        };
+        if (!title_fonts) {
+            title_fonts = true;
+            title_text.ready(g_screen, 16);
+        }
+        box(0, 0, w, kHead, 30, 34, 44, 0.92f);  // the title bar
+        const std::wstring k = key_label(s.toggle_vk);
+        const std::wstring t = k.empty() ? std::wstring(L"Minimap") : L"Minimap [" + k + L"]";
+        title_text.draw(canvas, 8, 5, t, 235, 225, 205);
+        // the buttons at the right: full screen (a square; at full screen two, back to the window) and hide
+        hide_r = {w - 26, 3, w - 4, kHead - 3};
+        full_r = {w - 52, 3, w - 30, kHead - 3};
+        auto over = [&](const RECT& r) { return g_pointer_mode && hover_x >= r.left && hover_y >= r.top && hover_x < r.right && hover_y < r.bottom; };
+        for (const RECT* r : {&full_r, &hide_r}) {
+            const bool lit = over(*r);
+            box(r->left, r->top, r->right, r->bottom, lit ? 80.0f : 50.0f, lit ? 84.0f : 54.0f, lit ? 96.0f : 64.0f, 1.0f);
+        }
+        title_text.draw(canvas, hide_r.left + (hide_r.right - hide_r.left - title_text.width(L"\u00D7")) / 2, hide_r.top + 1, L"\u00D7", 230, 230, 235);
+        auto outline = [&](int x0, int y0, int x1, int y1) {
+            box(x0, y0, x1, y0 + 1, 230, 230, 235, 1.0f);
+            box(x0, y1 - 1, x1, y1, 230, 230, 235, 1.0f);
+            box(x0, y0, x0 + 1, y1, 230, 230, 235, 1.0f);
+            box(x1 - 1, y0, x1, y1, 230, 230, 235, 1.0f);
+        };
+        const int cx = (full_r.left + full_r.right) / 2, cy = (full_r.top + full_r.bottom) / 2;
+        if (s.full) {  // back to the window: two small squares
+            outline(cx - 5, cy - 2, cx + 3, cy + 6);
+            outline(cx - 2, cy - 5, cx + 6, cy + 3);
+        } else {  // full screen: one big square
+            outline(cx - 6, cy - 6, cx + 7, cy + 7);
+            box(cx - 6, cy - 6, cx + 7, cy - 4, 230, 230, 235, 1.0f);
+        }
+        if (g_pointer_mode) {  // movable now: a lit frame, and the resize grip (not at full screen)
+            box(0, 0, w, 1, 120, 160, 220, 1.0f);
+            box(0, h - 1, w, h, 120, 160, 220, 1.0f);
+            box(0, 0, 1, h, 120, 160, 220, 1.0f);
+            box(w - 1, 0, w, h, 120, 160, 220, 1.0f);
+            if (!s.full)
+                for (int k2 = 0; k2 < kGrip; k2 += 3) box(w - kGrip + k2, h - 2 - k2 / 3, w - 2, h - 1 - k2 / 3, 140, 170, 220, 0.9f);
+        }
+        canvas.ox = ox;
+        canvas.oy = oy;
+    }
+
+    // (0.15.628) A setting of the minimap from the UI thread (the world thread writes it).
+    static void set_map(const char* key, bool on) {
+        emf::run_on_world(EMF_WORLD_CLIENT, [key, on](emf::World) { emf::set_setting(kKit, key, on ? "1" : "0"); });
+    }
+
+    // (0.15.628) The windowed minimap and the mouse (only while the pointer is out): the title bar's buttons, a double
+    // click on the title bar (full screen and back), moving by the title bar and sizing at the lower right corner (not
+    // at full screen), a click on a marker (its waypoint, as on the round minimap).
+    void window_mouse(UINT msg, int x, int y) {
+        auto in = [&](const RECT& r) { return x >= r.left && y >= r.top && x < r.right && y < r.bottom; };
+        LayoutEntry& e = g_layout.get("minimap");
+        if (msg == WM_MOUSEMOVE) {
+            hover_x = x;
+            hover_y = y;
+            if (wdrag == kWinMove) {
+                e.x = rect.left + x - wgrab.x;
+                e.y = rect.top + y - wgrab.y;
+                drawn_at = 0;
+            } else if (wdrag == kWinSize) {
+                e.w = std::max(kMinW, x + static_cast<int>(wgrab.x));
+                e.h = std::max(kMinH, y + static_cast<int>(wgrab.y));
+                drawn_at = 0;
+            }
+            return;
+        }
+        if (msg == WM_LBUTTONUP) {
+            if (wdrag != kNoDrag) {
+                end_window_drag();
+            } else if (pressed) {
+                pressed = false;
+                if (y >= map_oy && y < map_oy + map_h) click(x - map_ox, y - map_oy);
+            }
+            return;
+        }
+        if (msg != WM_LBUTTONDOWN) return;
+        const uint64_t now = GetTickCount64();
+        if (in(hide_r)) {
+            FK_LOG(fklog::kInfo, "minimap: hidden with its x button (the minimap key shows it again)");
+            set_map("map_show", false);
+        } else if (in(full_r)) {
+            FK_LOG(fklog::kInfo, "minimap: %s with its title bar button", last_full ? "back to its window" : "full screen");
+            set_map("map_full", !last_full);
+        } else if (y < kHead) {
+            if (now - title_down_at <= GetDoubleClickTime()) {
+                title_down_at = 0;
+                FK_LOG(fklog::kInfo, "minimap: %s with a double click on its title bar", last_full ? "back to its window" : "full screen");
+                set_map("map_full", !last_full);
+            } else {
+                title_down_at = now;
+                if (!last_full) {
+                    wdrag = kWinMove;
+                    wgrab = {x, y};
+                    e.x = rect.left;
+                    e.y = rect.top;
+                }
+            }
+        } else if (!last_full && x >= canvas.w - kGrip && y >= canvas.h - kGrip) {
+            wdrag = kWinSize;
+            wgrab = {canvas.w - x, canvas.h - y};
+            e.w = canvas.w;
+            e.h = canvas.h;
+        } else {
+            pressed = true;
+        }
+    }
+
+    // (0.15.628) A move or resize of the windowed minimap ended: its place and size are kept.
+    void end_window_drag() {
+        wdrag = kNoDrag;
+        LayoutEntry& e = g_layout.get("minimap");
+        e.x = rect.left;
+        e.y = rect.top;
+        e.w = canvas.w;
+        e.h = canvas.h;
+        g_layout.save();
+        FK_LOG(fklog::kInfo, "minimap: windowed at %d,%d, %dx%d", e.x, e.y, e.w, e.h);
+    }
     // The marker nearest (cx, cy) on the dial within 14 pixels, or none (what the last picture showed).
     const Marker* nearest(int cx, int cy) const {
-        const int n = dial_w;
-        if (cx < 0 || cy < 0 || cx >= n || cy >= n) return nullptr;
-        const float mid = static_cast<float>(n) * 0.5f, R = mid - 2.0f, rim = std::max(3.0f, static_cast<float>(n) * 0.022f);
-        const float mpp = last_range / (R - rim);
+        if (cx < 0 || cy < 0 || cx >= map_w || cy >= map_h) return nullptr;
+        const DialGeom g = dial_geom(map_w, map_h, last_range, last_window);
         const Marker* best = nullptr;
         float best_d = 14.0f;
         for (const Marker& k : last_markers) {
-            const float sx = mid + (k.x - last_x) / mpp, sy = mid - (k.z - last_z) / mpp;
+            const float sx = g.midx + (k.x - last_x) / g.mpp, sy = g.midy - (k.z - last_z) / g.mpp;
             const float d = std::hypot(sx - static_cast<float>(cx), sy - static_cast<float>(cy));
             if (d < best_d) {
                 best_d = d;
@@ -3068,8 +3386,8 @@ struct MinimapLayer : Layer {
     // (0.15.77, owner) With the pointer out, the name of the marker under it, in a small dark box beside it: the name
     // a player gave it, else the game's name for that kind of marker (the same text as the labels under the markers).
     void draw_hover_name() {
-        if (!g_pointer_mode || hover_x < 0 || dragging) return;
-        const Marker* k = nearest(hover_x - pad, hover_y);
+        if (!g_pointer_mode || hover_x < 0 || dragging || wdrag != kNoDrag) return;
+        const Marker* k = nearest(hover_x - map_ox, hover_y - map_oy);
         if (!k) return;
         const Style& st = kStyles[k->kind];
         const std::wstring name = widen(k->name.empty() ? std::string(st.label) : k->name);
@@ -3078,16 +3396,18 @@ struct MinimapLayer : Layer {
         // markers, right above the marker itself (below it at the dial's top), always inside the picture
         static TextPainter tip;
         const Settings s = settings();
-        const int px = std::max(11, letter_px(s, dial_w) * 7 / 10);
+        const int px = std::max(11, letter_px(s, std::min(map_w, map_h)) * 7 / 10);
         if (!tip.ready(nullptr, px)) return;
-        const int n = dial_w;
-        const float mid = static_cast<float>(n) * 0.5f, R = mid - 2.0f, rim = std::max(3.0f, static_cast<float>(n) * 0.022f);
-        const float mpp = last_range / (R - rim);
-        const int mx = pad + static_cast<int>(mid + (k->x - last_x) / mpp), my = static_cast<int>(mid - (k->z - last_z) / mpp);
+        const DialGeom g = dial_geom(map_w, map_h, last_range, last_window);
+        // in picture coordinates: the box is drawn with the picture's offsets off (0.15.628: before, the round
+        // minimap's offset was added twice, the box stood `pad` to the right of its marker)
+        const int mx = map_ox + static_cast<int>(g.midx + (k->x - last_x) / g.mpp), my = map_oy + static_cast<int>(g.midy - (k->z - last_z) / g.mpp);
+        const int ox = canvas.ox, oy = canvas.oy;
+        canvas.ox = canvas.oy = 0;
         const int tw = tip.width(name), bw = tw + 8, bh = px + 6;
         int x0 = std::clamp(mx - bw / 2, 0, std::max(0, canvas.w - bw));
         int y0 = my - 12 - bh;
-        if (y0 < 0) y0 = my + 12;
+        if (y0 < map_oy) y0 = my + 12;
         y0 = std::clamp(y0, 0, std::max(0, canvas.h - bh));
         for (int y = y0; y < y0 + bh && y < canvas.h; ++y)
             for (int x = x0; x < x0 + bw && x < canvas.w; ++x) {
@@ -3096,6 +3416,8 @@ struct MinimapLayer : Layer {
                 else canvas.blend(x, y, 20, 22, 28, 0.92f);
             }
         tip.draw(canvas, x0 + 4, y0 + 2, name, 240, 232, 210);
+        canvas.ox = ox;
+        canvas.oy = oy;
     }
 
     // The marker nearest the click within 14 pixels: its place goes to the Lua part as the waypoint ("wp x z", metres),
@@ -3142,52 +3464,6 @@ struct MinimapLayer : Layer {
 //   default; height: 0 as tall as the content, else at most this tall, the content then scrolls). "window" is FlameKit's
 //   own window (F4), which can be moved and resized the same way.
 
-struct LayoutEntry {
-    int x = -1, y = -1, w = 0;
-    bool collapsed = false, hidden = false;
-    int h = 0;  // the height the player gave it (0: as tall as its content); a pinned window is at most this tall
-};
-struct Layout {
-    std::unordered_map<std::string, LayoutEntry> entries;
-    bool loaded = false;
-    // Reads the windows' places and sizes from ui_layout.txt.
-    void load() {
-        loaded = true;
-        if (FILE* fp = _wfsopen((g_flamekit_dir + L"ui_layout.txt").c_str(), L"rb", _SH_DENYNO)) {
-            char line[256], id[64];
-            while (fgets(line, sizeof line, fp)) {
-                int x, y, w, c, hid, h = 0;  // the height came in 0.15.28: older lines have 6 fields
-                if (sscanf_s(line, "%63s %d %d %d %d %d %d", id, static_cast<unsigned>(sizeof id), &x, &y, &w, &c, &hid, &h) >= 6)
-                    entries[id] = {x, y, w, c != 0, hid != 0, h};
-            }
-            fclose(fp);
-        }
-        FK_LOG(fklog::kInfo, "pinned: layout read: %d window(s)", static_cast<int>(entries.size()));
-    }
-    // Writes the windows' places and sizes to ui_layout.txt.
-    void save() {
-        std::string text;
-        for (const auto& [id, e] : entries) {
-            char line[160];
-            snprintf(line, sizeof line, "%s %d %d %d %d %d %d\n", id.c_str(), e.x, e.y, e.w, e.collapsed ? 1 : 0, e.hidden ? 1 : 0, e.h);
-            text += line;
-        }
-        const std::wstring file = g_flamekit_dir + L"ui_layout.txt", tmp = file + L".tmp";
-        bool ok = false;
-        if (FILE* fp = _wfsopen(tmp.c_str(), L"wb", _SH_DENYNO)) {
-            ok = fwrite(text.data(), 1, text.size(), fp) == text.size();
-            ok = fclose(fp) == 0 && ok;
-        }
-        ok = ok && MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-        if (!ok) FK_LOG(fklog::kError, "pinned: ui_layout.txt could not be written (error %lu)", GetLastError());
-    }
-    // The layout entry of window `id` (read from the file the first time).
-    LayoutEntry& get(const std::string& id) {
-        if (!loaded) load();
-        return entries[id];
-    }
-};
-Layout g_layout;
 
 // The game's data files (item_icons.hpp): item icons for FlameKit's window, buff icons for the party window. One copy
 // of the 9 MB index, used on FlameKit's UI thread only.
@@ -5965,6 +6241,9 @@ struct WindowLayer : Layer {
             case kMapReset:
                 emf::set_setting(kKit, "map_x", "-1");
                 emf::set_setting(kKit, "map_y", "-1");
+                g_layout.get("minimap") = LayoutEntry{};  // (0.15.628) the windowed minimap's place and size too
+                g_layout.save();
+                emf::set_setting(kKit, "map_full", "0");
                 FK_LOG(fklog::kInfo, "window: the minimap back to its default place");
                 break;
             case kResetAll:  // (0.15.139, owner) every pinned window, the minimap and this menu
@@ -5975,9 +6254,11 @@ struct WindowLayer : Layer {
                     p->dirty = true;
                 }
                 g_layout.get("window") = LayoutEntry{};
+                g_layout.get("minimap") = LayoutEntry{};  // (0.15.628) the windowed minimap
                 g_layout.save();
                 emf::set_setting(kKit, "map_x", "-1");
                 emf::set_setting(kKit, "map_y", "-1");
+                emf::set_setting(kKit, "map_full", "0");
                 FK_LOG(fklog::kInfo, "window: every window back to its default place");
                 break;
             case kClose:
