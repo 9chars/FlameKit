@@ -6268,3 +6268,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   checked (place in the world, name fits; stop at the first that fails, logged as a WARN). Build OK + 3 TESTS OK
   (helper 08:32, DLL 88dea641) in the owner's game (615 renamed .4d85_before_616_0835; 613's to _to_delete); both
   mod.json 0.15.616. Needs a GAME restart.
+- 08:36 owner "ok": game restarted 08:36:59 on 616. 08:37:56 "minimap: the player's custom markers (type x count):
+  4004551358 x16 (ore)  3652295404 x1  1589260420 x9 (goal/flag)  4264546349 x1 (fish)" = all 27, no warning.
+  08:39 owner "it looks like they're there". CUSTOM MARKERS FIXED.
+  Still open on the minimap: the 7 marker types with no kStyles row (Oasis, Twin Peaks, ... see 21:06), colours of
+  custom markers (+0x18, 0-7) not drawn.
