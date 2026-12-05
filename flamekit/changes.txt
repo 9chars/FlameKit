@@ -1,3 +1,6 @@
+0.15.605 Dec 4, 2026
+- Monster nameplates: the name, level and health text is light gray and a little see-through (was bright white).
+
 0.15.604 Dec 4, 2026
 - Settings tab, Monster HP Bars: the name and the level-and-health bar each have their own switch (they replace "What monsters show"); with both off, only the red diamond.
 

@@ -6034,3 +6034,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   HEAD without these changes, pre-existing. Build OK + 3 TESTS OK (helper build 19:24, DLL bcc6088c), copied into the
   owner's game (loaded 602 renamed .57ee_before_604_1925; the 599 one moved to _to_delete: 3 kept); native mod.json
   0.15.604; Lua 604 in the work folder, game and server files. Needs a game restart. (Not on Development.)
+- 19:25 owner "yes" (restart): game 19:25:40 runs 604 (log: v0.15.604 connected; wolves logged as "Wolf", 1.5 m).
+- 19:31 owner "Make the white text gray color so it doesn't stand out so much? maybe that a bit translucent as well,
+  otherwise it looks good" -> 0.15.605 (local, game): the nameplates' letters (name, "Lvl N cur/max", the name-only
+  name) light gray 200 at 75 % (were white 255, solid); rim and shadow scale with it. Other markers' text unchanged.
+  Build OK + 3 TESTS OK (helper build 19:32, DLL 75baa840), copied into the owner's game (604 renamed
+  .bcc6_before_605_1933; the 601 one to _to_delete: 3 kept); both mod.json 0.15.605; Lua mod.json/changes.txt also in
+  the work folder and the server's files. Needs a game restart. (Not on Development.)

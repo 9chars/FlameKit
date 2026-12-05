@@ -7178,6 +7178,10 @@ struct WorldMarkLayer : Layer {
         const float plate_w = 160.0f * s, plate_h = 16.0f * s;
         const int hp_px = std::max(11, static_cast<int>(15.0f * s + 0.5f));
         const float gem = 6.0f * s;  // the diamond's half size
+        // (0.15.605, owner 19:31 "Make the white text gray color so it doesn't stand out so much? maybe that a bit
+        // translucent as well") the nameplates' letters (name, level and health) light gray at 75 % (were white, solid);
+        // their dark rim and shadow go with them
+        const float txt = 200.0f, txt_a = 0.75f;
         for (auto& it : items) {
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
@@ -7271,7 +7275,7 @@ struct WorldMarkLayer : Layer {
             if (it.plate && it.v->no_bar) {  // (0.15.604, owner 19:21 "split the Name and Level and Health bar into two
                 // separate options") the name alone, its bottom where the bar's is, the red diamond over it
                 const float label_top = y + plate_h - (it.label ? it.label->h : 0);
-                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), 255, 255, 255, it.alpha);
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), txt, txt, txt, txt_a * it.alpha);
                 const float gy = label_top - 2 * s - gem;
                 canvas.diamond(x, gy, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
                 canvas.diamond(x, gy, gem, cr, cg, cb, ca);
@@ -7281,7 +7285,7 @@ struct WorldMarkLayer : Layer {
                 const float x0 = x - plate_w * 0.5f, x1 = x + plate_w * 0.5f, y0 = y, y1 = y + plate_h;
                 const float share = it.v->health_max ? std::clamp(static_cast<float>(it.v->health) / it.v->health_max, 0.0f, 1.0f) : 0.0f;
                 // (0.15.597, owner 18:12 "make the HP bar translucent a bit so it blends in with the game more") the bar's
-                // parts see-through (the frame 55 %, the empty part 40 %, the health 45 %); its letters stay solid
+                // parts see-through (the frame 55 %, the empty part 40 %, the health 45 %); its letters stay solid (0.15.605: light gray at 75 %, below)
                 // (0.15.599, owner 18:26 "the red fill of the HP bar doesn't look translucent") the parts were drawn over each
                 // other (the frame's box under the whole bar, the empty part under the health too: 85 % in all where the
                 // health is). Now each pixel gets one of them: the frame only round the edge, the empty part only right of the
@@ -7301,9 +7305,9 @@ struct WorldMarkLayer : Layer {
                 // the letters' ink is about hp_px tall from the top of their picture (Segoe UI: a little lower): centred on that
                 // (0.15.602, owner 18:56 "move the HP bar text label up at least a pixel or so") 2 px higher (at 1080 lines)
                 glyphs(&canvas, static_cast<int>(x - it.hp_w * 0.5f), static_cast<int>(y0 + (plate_h - hp_px) * 0.5f - 1.0f - 2.0f * s), it.hp_text, hp_px,
-                       f.now, 255, 255, 255, it.alpha, true);
+                       f.now, txt, txt, txt, txt_a * it.alpha, true);
                 const float label_top = y0 - 3 * s - (it.label ? it.label->h : 0);
-                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), 255, 255, 255, it.alpha);
+                if (it.label) blit(canvas, *it.label, static_cast<int>(x - it.label->w * 0.5f), static_cast<int>(label_top), txt, txt, txt, txt_a * it.alpha);
                 const float gy = label_top - 2 * s - gem;  // the red diamond over the name
                 canvas.diamond(x, gy, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
                 canvas.diamond(x, gy, gem, cr, cg, cb, ca);
