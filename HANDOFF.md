@@ -6646,3 +6646,15 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   fk_textures.bin 51655134 B (3212a358) = FOUR parts now (the loader reads up to 16; kTexFileMax 128 MB). GI
   0.605/0.624/0.659, icon redone, changes.txt line. Build OK 15:40 (77 warnings, 5 test sets pass), DLL 9319942a in
   both (b65e to _to_delete as .b65e_634_glitter; old texture parts to _to_delete/old_textures_634d). Needs a restart.
+- 15:44 owner (small diamonds live): "that did not turn out very well at all. can we just have clean clear diamond like
+  crystals?", "no gold flake or other dark artifacts". diamond.py REWRITTEN (fourth look; preview shown first, 15:49
+  "go ahead"): large crystals in diamond's habit (octahedra, 40% with cube-cut corners), radius 70-190 px, 741 placed
+  (700 random, then on bare spots until none), random 3D angles, two depth layers (front face + the one behind).
+  Colour all bright (clipped >= 0.66): faces lit from an even upper-left sky, those turned away icy blue (#c4dcf5),
+  a soft gradient per face, a soft reflection band on ~35% of faces, crisp white face edges, the OUTLINES of the
+  crystals behind faintly through (all their facets was busy), a faint fire on some edges. Normal = face planes
+  softened 55% toward the block face; height 0.4-0.6; roughness 0.05; ao 1. check.py 50.8 / 58.0 dB.
+  fk_textures.bin 43399605 B (34363ac7) = 3 parts again (all old parts moved out first: a stale 4th part would be read
+  with them). GI 0.734/0.784/0.838, icon redone, changes.txt "Clean, clear diamond crystals." Build OK 15:52 (77
+  warnings, 5 test sets pass), DLL 92fb67a0 in both (9319 to _to_delete as .9319_634_smallgems). Needs a restart.
+  NOTE for next time: show a preview image BEFORE building a new look (the owner liked being shown it).
