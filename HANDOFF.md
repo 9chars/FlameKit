@@ -6167,3 +6167,5 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   threat_taunt_test rewritten (9 checks: player 200 -> hound stays 150, decay back to 150, 300 from his hits kept) pass;
   run.lua host + joined pass. Work folder, game, server (threat 1b73de77, 07_fight cf95d666). Needs server + game
   restart (609 + 610). 150 is a guess on the game's scale: watch whether a player's hits pull monsters back.
+- 20:35 owner "yes": helper "server" 20:35:47 (world saved) -> both up 20:36:47, 0.15.610 on server and game; hound
+  42765 (3680/3680, green bar), pet 42766 (0/0, none); no Lua errors, no "died:", no taunt line yet (no fight yet).
