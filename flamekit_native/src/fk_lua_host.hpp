@@ -128,6 +128,7 @@ struct Marker {  // EMF's EmfMarker
     uint32_t rgba = 0, icon = 0, flags = 0, game_icon = 0;  // flags: 1 world, 2 game map, 4 edge arrow, 8 distance, 16 minimap, 32 bar, 64 plate
     uint32_t health = 0, health_max = 0;  // (0.15.595) a nameplate (flag 64): the health written in its bar
     uint32_t level = 0;                   // (0.15.596) and the level in front of it ("Lvl 45  2000/2000"; 0: none)
+    bool dot_only = false;                // (0.15.602) a nameplate of only its diamond (no name, no bar)
     uint8_t shape = 0;  // 0 diamond, 1 circle, 2 square, 3 none
 };
 struct BlockInfo {  // EMF's EmfBlockInfo

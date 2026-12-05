@@ -7181,7 +7181,9 @@ struct WorldMarkLayer : Layer {
         for (auto& it : items) {
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
-            if (it.plate) {
+            if (it.plate && it.v->dot_only) {  // (0.15.602) only the diamond, where the bar would be
+                l = it.x - gem - 4, r = it.x + gem + 4, t = it.y - gem - 4, b = it.y + gem + 4;
+            } else if (it.plate) {
                 if (!it.v->text.empty()) it.label = sprite(widen(it.v->text), px, f.now);
                 // (0.15.596, owner 17:53 "put the Level inside the HP bar to save space? like Lvl 45 [2000/2000]")
                 if (it.v->level) swprintf(it.hp_text, 48, L"Lvl %u  %u/%u", it.v->level, it.v->health, it.v->health_max);
@@ -7249,6 +7251,11 @@ struct WorldMarkLayer : Layer {
                 const float px_ = -it.ay, py_ = it.ax;
                 canvas.triangle(tx + it.ax * 2, ty + it.ay * 2, bx + px_ * (bw + 2), by + py_ * (bw + 2), bx - px_ * (bw + 2), by - py_ * (bw + 2), 10, 12, 16, ca * 0.8f);
                 canvas.triangle(tx, ty, bx + px_ * bw, by + py_ * bw, bx - px_ * bw, by - py_ * bw, cr, cg, cb, ca);
+                continue;
+            }
+            if (it.plate && it.v->dot_only) {  // (0.15.602, owner 18:59 "just want to see the red dot") the diamond alone
+                canvas.diamond(x, y, gem + 2.0f, 8, 8, 10, 0.9f * it.alpha);
+                canvas.diamond(x, y, gem, cr, cg, cb, ca);
                 continue;
             }
             if (it.plate) {  // frame, the empty part, the health in red with a lighter top, its numbers, the name above

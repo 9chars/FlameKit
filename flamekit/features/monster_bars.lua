@@ -9,7 +9,8 @@
 --    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m; its name from its animation
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
---    with "Lvl <level>  health/max" written in it (0.15.596); a dead (0 health) or far one is taken off.
+--    with "Lvl <level>  health/max" written in it (0.15.596), or only the red diamond (setting mb_style "dot", 0.15.602);
+--    a dead (0 health) or far one is taken off.
 -- Logged: the first walk ("monster bars: the first walk: ..."), the first monster without a name (its graph).
 
 local print_ = require("core.monster_print")
@@ -142,6 +143,10 @@ function F.client_tick(world)
   end
   if now - C.upd_at < UPDATE_S then return end
   C.upd_at = now
+  -- (0.15.602, owner 18:59 "an option to show the red dot on monster targets, but hide the HP bar and the name") the
+  -- setting mb_style: "plate" (name, level and health bar) or "dot" (only the red diamond)
+  local okst, st = pcall(emf.setting, "mb_style")
+  local dot = okst and st == "dot"
   for id in pairs(C.marks) do  -- gone from the near list: off
     if not C.near[id] then take_off(id) end
   end
@@ -167,12 +172,16 @@ function F.client_tick(world)
       -- (0.15.595, owner 17:42 "a small red bar"; his pick "Bar with HP numbers") a nameplate: the bar with "87 / 120" in it
       local m = C.marks[id]
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
-      if not m or m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level then
-        local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", health = cur, health_max = max, level = level,
-          distance = false, max_distance = RANGE }
-        if text ~= "" then spec.text = text end
+      if not m or m.dot ~= dot or (not dot and (m.cur ~= cur or m.max ~= max or m.text ~= text or m.level ~= level)) then
+        local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = COLOUR, shape = "none", distance = false, max_distance = RANGE }
+        if dot then
+          spec.dot_only = true
+        else
+          spec.health, spec.health_max, spec.level = cur, max, level
+          if text ~= "" then spec.text = text end
+        end
         local ok = pcall(emf.marker, "mb" .. id, spec)
-        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level } end
+        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level, dot = dot } end
       end
     end
   end

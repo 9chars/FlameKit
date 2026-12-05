@@ -6,7 +6,8 @@ local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not
 local marks, logs = {}, {}
 local t = 0
 os.clock = function() return t end
-emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end,
+local style = "plate"
+emf = { log = function(s) logs[#logs + 1] = s end, local_player = function() return 1 end, setting = function(k) return k == "mb_style" and style or nil end,
   marker = function(id, spec) marks[id] = spec return true end, remove_marker = function(id) marks[id] = nil return true end }
 package.loaded["core.monster_print"] = { name = function(w, id) return ({ [10] = "Wolf", [11] = "Shroud Soldier", [12] = "Wolf", [13] = "Boar" })[id] end }
 local comps = {
@@ -47,6 +48,10 @@ t = 2.0
 pos[11] = { 0, 0, 30 }
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb11 ~= nil, "back near: on again")
+style = "dot"
+t = t + 0.3
+F.client_tick(W)
+check(marks.mb11 and marks.mb11.dot_only == true and marks.mb11.text == nil and marks.mb11.health == nil, "only the red diamond: no name, no bar")
 F.switched_off()
 check(next(marks) == nil, "switched off: every nameplate taken off")
 check(F.enabled_setting == "mb_enabled", "its switch is mb_enabled (the Settings tab's Features section)")

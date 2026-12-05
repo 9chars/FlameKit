@@ -6001,3 +6001,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   graph 57a2f080-1f1e-4d18-8170-2d80b756fe56)", not in monster_prints.txt; asked the owner what it is). 18:56 owner "move
   the HP bar text label up at least a pixel or so" -> 0.15.602 (local, game): the bar text 2 px higher (x scale). Build
   OK (DLL 69bbd33f), copied into the owner's game (loaded 601 renamed). Needs a game restart.
+- 18:59 owner "yes" (restart) + "an option to show the red dot on monster targets, but hide the HP bar and the name?"
+  -> 0.15.602 (local): mod.json mb_style (select: plate "Name, level and health bar" / dot "Only a red diamond");
+  settings.lua OWN_GROUPS + "Monster HP Bars" (its own Settings-tab section: the switch mb_enabled and mb_style);
+  marker spec dot_only (plate flag, the diamond alone at the bar's place; a raid marker over it is still hidden);
+  monster_bars re-sets every marker when the style changes. Tests: monster_bars +1, run.lua settings mb_style. Build OK +
+  3 TESTS OK (DLL 57ee48e9). Game 19:02 runs 602 (text 2 px up + the style). Lua 602 also in the server's files (it
+  still runs 594 until a restart).

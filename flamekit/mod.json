@@ -452,6 +452,16 @@
       "live": true,
       "group": "Monster HP Bars",
       "help": "On: every monster within 50 m shows FlameKit's nameplate: its name over a red health bar with its level and health in it. To see only FlameKit's, switch the game's own Hostile Health Bars off (the game's Settings, Game tab). Off: no nameplates of FlameKit's."
+    },
+    {
+      "key": "mb_style",
+      "type": "select",
+      "default": "plate",
+      "label": "What monsters show",
+      "live": true,
+      "group": "Monster HP Bars",
+      "options": [{"value": "plate", "label": "Name, level and health bar"}, {"value": "dot", "label": "Only a red diamond"}],
+      "help": "Name, level and health bar: the nameplate over every monster within 50 m. Only a red diamond: just the red diamond over each monster, no name and no bar."
     }
   ]
 }

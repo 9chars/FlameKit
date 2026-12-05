@@ -1,5 +1,6 @@
 0.15.602 Dec 4, 2026
 - Monster nameplates: the level and health text sits centred in the bar (it was a little low).
+- Settings tab: a Monster HP Bars section with its switch and "What monsters show": the full nameplate, or only a red diamond over each monster (no name, no bar).
 
 0.15.601 Dec 4, 2026
 - A raid monster with a nameplate over it no longer also shows the "Raid monster" marker; farther away (no nameplate) and off screen (the arrow at the screen's edge) the raid marker stays.
