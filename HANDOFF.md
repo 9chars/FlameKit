@@ -6232,3 +6232,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   613 is installed and loads at his next game start (any server). marker_probe.txt waits in emf\mods\flamekit\: the
   one-time memory search runs at that start (his test marker is in the LOCAL world: on G-Portal it finds nothing,
   and the file is used up). Re-write marker_probe.txt before a local test if needed.
+- 22:23 owner "search markers and restart my game": game restarted 22:23:28 on 0.15.613 (local server). 22:26:03
+  "minimap: names: from the game's own text lookup". MARKER PROBE round 1 (logs/flamekit_2026-12-04_22-23-29.log):
+  6 hits (1 = FlameKit's own log text, 2 = live records at 0x10019152930 / 0x1001a66aea0, 3 = a serialized stream).
+  The live record shows the custom markers are an ARRAY of 0xa8-byte entries, same field places as 1287369's node
+  minus +0xa8..+0xbf: x i64 +0x00, y +0x08, z +0x10 (1 m = 2^32), u32 +0x18 (7 for "Color Gray", 4 for Amber: the
+  colour?), u32 type +0x1c (0x5eba3084 = 1589260420 icon_goal "Flag"; Amber 0xeeb09abe = icon_ore), name +0x20,
+  length u64 +0xa0. Test marker at 7818.7 / 6715.4; previous entry "Amber" (ore) at 2611.0 / 2869.4; one more before
+  it with a 4-letter name. No pointer to the array start found (round 1 searched the 0x200 bytes before each name).
+  The registry singleton (3299859296328) was "not readable" only because peek() is gated off on this build.
+  -> 0.15.614 probe round 2: walks each live entry back (stride 0xa8, validated) to the array's first entry, logs every
+  entry, logs the singleton's first 0x100 bytes with a raw read, and searches pointers to the first entry. Build OK
+  (DLL 9358a81c) in the owner's game (613 renamed .3e00_before_614_2233; 611's to _to_delete). NOTE: the running 613
+  polls marker_probe.txt and took the one I wrote at 22:30 (round 1 again): write it again right before the restart.

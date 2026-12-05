@@ -570,13 +570,66 @@ void marker_probe_scan(std::string text) {
     }
     FK_LOG(fklog::kInfo, "marker probe: %zu place(s) with the name (%llu MB looked through, %llu ms)", hits.size(),
            static_cast<unsigned long long>(scanned >> 20), static_cast<unsigned long long>(GetTickCount64() - t0));
+    // (0.15.614, round 2: round 1 showed the markers as an ARRAY of 0xa8-byte entries: x, y, z as i64 at +0x00/+0x08/
+    // +0x10, a u32 at +0x18 (the colour?), the type's number at +0x1c, the name at +0x20, its length at +0xa0 - the
+    // 1287369 node without its +0xa8..+0xbf and next pointer) every hit that is such an entry is walked back to the
+    // array's first entry; the pointers to that first entry are what is looked for, and the registry singleton's
+    // first 0x100 bytes are logged (read straight, not through peek: its gate is off on this build)
+    std::vector<uint64_t> firsts;
+    auto entry_ok = [&](uint64_t e) {
+        uint8_t n[0xa8];
+        if (!rpm(e, n, sizeof n)) return false;
+        int64_t x, z;
+        uint64_t len;
+        std::memcpy(&x, n, 8);
+        std::memcpy(&z, n + 0x10, 8);
+        std::memcpy(&len, n + 0xa0, 8);
+        const double mx = static_cast<double>(x) / 4294967296.0, mz = static_cast<double>(z) / 4294967296.0;
+        if (len > 127 || mx < 0 || mx > 10240 || mz < 0 || mz > 10240) return false;
+        for (uint64_t i = 0; i < len; ++i)
+            if (n[0x20 + i] == 0) return false;
+        return len == 0 || n[0x20 + len] == 0;
+    };
+    for (uint64_t h : hits) {
+        const uint64_t e = h - 0x20;
+        if (!entry_ok(e)) continue;
+        uint64_t f = e;
+        int back = 0;
+        while (back < 4096 && entry_ok(f - 0xa8)) f -= 0xa8, ++back;
+        int fwd = 0;
+        while (fwd < 4096 && entry_ok(e + 0xa8 * (fwd + 1))) ++fwd;
+        FK_LOG(fklog::kInfo, "marker probe: an entry at %llu: the array's first at %llu (%d before it, %d after it)",
+               static_cast<unsigned long long>(e), static_cast<unsigned long long>(f), back, fwd);
+        for (int i = 0; i <= back + fwd && i < 40; ++i) {
+            uint8_t n[0xa8];
+            if (!rpm(f + 0xa8 * i, n, sizeof n)) break;
+            int64_t x, y, z;
+            uint32_t c, t;
+            uint64_t len;
+            std::memcpy(&x, n, 8);
+            std::memcpy(&y, n + 8, 8);
+            std::memcpy(&z, n + 0x10, 8);
+            std::memcpy(&c, n + 0x18, 4);
+            std::memcpy(&t, n + 0x1c, 4);
+            std::memcpy(&len, n + 0xa0, 8);
+            FK_LOG(fklog::kInfo, "marker probe:   [%d] at %.1f %.1f %.1f, +0x18 %u, type %u, name '%s'", i, x / 4294967296.0,
+                   y / 4294967296.0, z / 4294967296.0, c, t, std::string(reinterpret_cast<const char*>(n + 0x20), static_cast<size_t>(std::min<uint64_t>(len, 127))).c_str());
+        }
+        if (std::find(firsts.begin(), firsts.end(), f) == firsts.end()) firsts.push_back(f);
+    }
+    {
+        uint8_t reg[0x100];
+        const uint64_t ra = g_probe_reg.load();
+        if (ra && rpm(ra, reg, sizeof reg)) FK_LOG(fklog::kInfo, "marker probe: the registry singleton's first 0x100 bytes:%s", hex(reg, sizeof reg).c_str());
+        else FK_LOG(fklog::kInfo, "marker probe: the registry singleton at %llu is not readable", static_cast<unsigned long long>(ra));
+    }
     std::unordered_set<uint64_t> wanted;
+    for (uint64_t f : firsts) wanted.insert(f);
     for (uint64_t h : hits) {
         uint8_t around[0x160];
         if (rpm(h - 0x100, around, sizeof around))
             FK_LOG(fklog::kInfo, "marker probe: the name at %llu; 0x100 before:%s | from it:%s", static_cast<unsigned long long>(h),
                    hex(around, 0x100).c_str(), hex(around + 0x100, 0x60).c_str());
-        for (uint64_t a = (h & ~7ull) - 0x200; a <= h; a += 8) wanted.insert(a);
     }
     int found = 0;
     std::vector<uint64_t> words((1 << 20) / 8);
