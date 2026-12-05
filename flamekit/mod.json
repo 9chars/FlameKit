@@ -451,7 +451,19 @@
       "label": "Monster HP Bars",
       "live": true,
       "group": "Monster HP Bars",
-      "help": "On: every monster within 15 m shows FlameKit's nameplate: its name over a red health bar with its level and health in it; from 15 to 50 m only a red diamond over it. The name and the bar can each be switched off below. To see only FlameKit's, switch the game's own Hostile Health Bars off (the game's Settings, Game tab). Off: no nameplates of FlameKit's."
+      "help": "On: every monster within 15 m shows FlameKit's nameplate: its name over a red health bar with its level and health in it; from 15 m out to the Red diamond distance (75 m unless changed) only a red diamond over it. The name and the bar can each be switched off below. To see only FlameKit's, switch the game's own Hostile Health Bars off (the game's Settings, Game tab). Off: no nameplates of FlameKit's."
+    },
+    {
+      "key": "mb_dot_range",
+      "type": "slider",
+      "min": 20,
+      "max": 150,
+      "step": 5,
+      "default": 75,
+      "label": "Red diamond distance (metres)",
+      "live": true,
+      "group": "Monster HP Bars",
+      "help": "How far away a monster still shows its red diamond (it fades out over the last few metres). Within 15 m the whole nameplate shows instead."
     },
     {
       "key": "mb_companions",

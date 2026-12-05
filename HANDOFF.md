@@ -6119,3 +6119,13 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   NEW notes/tests/companion_rooted_test.lua (4) pass; run.lua host + joined pass. Lua in work folder, game, server
   (07_fight 01fb0b03). Needs the SERVER restart (+ game). Loads 607 (dive notice gone, dive tip once, no false died)
   and 608 together.
+- 20:12 owner asked whether a hound could be put into monsters' threat tables (monsters attack it first): answered yes
+  (core/threat.lua's slot write, aggro above the player's, refreshed each second; hounds only, Defensive/Aggressive;
+  fix the bite first). Waiting for his yes. 20:13 confirmed the green bars cover hounds too (CustomPlayerString label:
+  0 "name label was refused" since the server start).
+- 20:16 owner "could you make that option configurable and default it to 75?" (the red diamond's 50 m) -> in 0.15.608:
+  monster_bars RANGE from setting mb_dot_range (slider "Red diamond distance (metres)", 20-150 step 5, default 75; read
+  every UPDATE_S, nil -> 75); markers re-sent when it changes (m.range); mod.json help texts; run.lua settings.
+  monster_bars_test: 75 m default, 60 m diamond, 40 m setting (60 m none, max_distance 40), 80 m none: pass; run.lua
+  host + joined pass (NOTE: use mktemp -d folders; a re-made /tmp/re1 failed at 491 again). Work folder, game, server
+  (monster_bars fb7069d2, mod.json 48c60168). Still waiting for the server + game restart (607 + 608).

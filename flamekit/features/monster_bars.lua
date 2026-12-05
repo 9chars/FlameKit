@@ -6,7 +6,7 @@
 --
 -- In the player's own game (client_tick), from the player's world (what the game shows him):
 --  - every SCAN_S seconds a walk over the world's entities, SCAN_BATCH a step (no hitch): a monster is an entity with
---    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m (50); its name from its animation
+--    NetworkEnemy and health above 0, not a player's (CustomPlayerString), within RANGE m (setting mb_dot_range, 75 by default); its name from its animation
 --    graph (core/monster_print + monster_names: the player's game knows no arsenal), else only its level;
 --  - every UPDATE_S seconds each such monster's marker: a nameplate (0.15.595): its name over a red bar of its health
 --    with "Lvl <level>  health/max" written in it (0.15.596) within PLATE_RANGE m, farther only the red diamond (0.15.603);
@@ -22,7 +22,16 @@ local print_ = require("core.monster_print")
 local F = { id = "monster_bars", title = "Monster HP Bars", enabled_setting = "mb_enabled" }
 
 -- (0.15.603, owner 19:10 "the red dot can stay up to 50m, but the hp bar and name can appear closer like maybe 15 m?")
-local RANGE = 50        -- metres: a monster farther away has nothing (its red diamond fades out over the last 15 %)
+-- metres: a monster farther away has nothing (its red diamond fades out over the last 15 %)
+-- (0.15.608, owner 20:16 "could you make that option configurable and default it to 75?") the setting mb_dot_range
+-- ("Red diamond distance", 20-150 m, 75 by default; was 50 fixed), read every UPDATE_S
+local RANGE = 75
+local RANGE_MIN, RANGE_MAX = 20, 150
+local function read_range()
+  local ok, v = pcall(emf.setting, "mb_dot_range")
+  v = ok and tonumber(v) or 75  -- (mod.json's default)
+  RANGE = math.max(RANGE_MIN, math.min(RANGE_MAX, v))
+end
 local PLATE_RANGE = 15  -- metres: nearer, the whole nameplate; farther, only the red diamond
 local PLATE_OUT = 16    -- metres: a nameplate goes back to the diamond only beyond this (no flicker at 15 m)
 local SCAN_S = 1.0      -- a new walk over the entities every second
@@ -174,6 +183,7 @@ function F.client_tick(world)
   end
   if now - C.upd_at < UPDATE_S then return end
   C.upd_at = now
+  read_range()
   -- (0.15.602, owner 18:59 "an option to show the red dot on monster targets, but hide the HP bar and the name")
   -- (0.15.604, owner 19:21 "split the Name and Level and Health bar into two separate options") the switches mb_name (the
   -- name) and mb_bar (the bar with the level and health in it), both on by default; both off: only the red diamond
@@ -220,7 +230,7 @@ function F.client_tick(world)
       if d2 <= lim * lim and show_bar then kind = "bar"
       elseif d2 <= lim * lim and text ~= "" then kind = "name" end
       cur, max = math.floor(cur + 0.5), math.floor(max + 0.5)
-      if not m or m.kind ~= kind or m.text ~= text or (kind == "bar" and (m.cur ~= cur or m.max ~= max or m.level ~= level)) then
+      if not m or m.kind ~= kind or m.text ~= text or m.range ~= RANGE or (kind == "bar" and (m.cur ~= cur or m.max ~= max or m.level ~= level)) then
         local spec = { entity = id, height = C.heights[id] or HEIGHT, colour = comp and COMP_COLOUR or COLOUR, shape = "none",
                        distance = false, max_distance = RANGE }
         if kind == "dot" then
@@ -232,7 +242,7 @@ function F.client_tick(world)
           if text ~= "" then spec.text = text end
         end
         local ok = pcall(emf.marker, "mb" .. id, spec)
-        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level, kind = kind } end
+        if ok then C.marks[id] = { cur = cur, max = max, text = text, level = level, kind = kind, range = RANGE } end
       end
     end
   end

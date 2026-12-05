@@ -37,7 +37,7 @@ check(not marks.mb13, "200 m away: none")
 check(not marks.mb1 and not marks.mb14, "the player and a body (0 health): none")
 local walk_line
 for _, l in ipairs(logs) do if l:find("the first walk") then walk_line = l end end
-check(walk_line and walk_line:find("6 entities, 4 monsters %(NetworkEnemy%), 2 living within 50 m, 2 of them named"), "the first walk logged: " .. tostring(walk_line))
+check(walk_line and walk_line:find("6 entities, 4 monsters %(NetworkEnemy%), 2 living within 75 m, 2 of them named"), "the first walk logged: " .. tostring(walk_line))
 comps[10].NetworkHealth.health = 0
 t = 0.3
 F.client_tick(W)
@@ -51,8 +51,8 @@ t = 0.9
 F.client_tick(W)
 check(not marks.mb13, "(0.15.603) 30 m away, not yet walked: none")
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
-check(marks.mb13 and marks.mb13.dot_only == true and marks.mb13.text == nil and marks.mb13.health == nil and marks.mb13.max_distance == 50,
-  "(0.15.603) 30 m away: only the red diamond, out to 50 m")
+check(marks.mb13 and marks.mb13.dot_only == true and marks.mb13.text == nil and marks.mb13.health == nil and marks.mb13.max_distance == 75,
+  "(0.15.603) 30 m away: only the red diamond, out to 75 m (0.15.608: was 50)")
 pos[13] = { 10, 0, 0 }
 t = t + 0.3 F.client_tick(W)
 check(marks.mb13 and not marks.mb13.dot_only and marks.mb13.text == "Boar" and marks.mb13.health == 70, "(0.15.603) 10 m: the whole nameplate")
@@ -67,7 +67,17 @@ t = t + 0.3 F.client_tick(W)
 check(marks.mb13 and marks.mb13.dot_only == true, "(0.15.603) 15.5 m coming in: still the diamond")
 pos[13] = { 60, 0, 0 }
 t = t + 0.3 F.client_tick(W)
-check(not marks.mb13, "(0.15.603) 60 m: nothing")
+check(marks.mb13 and marks.mb13.dot_only == true, "(0.15.608) 60 m: the diamond (75 m by default)")
+sets.mb_dot_range = 40
+t = t + 0.3 F.client_tick(W)
+check(not marks.mb13, "(0.15.608) Red diamond distance 40: 60 m away: nothing")
+pos[13] = { 30, 0, 0 }
+for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
+check(marks.mb13 and marks.mb13.max_distance == 40, "(0.15.608) 30 m with the distance at 40: the diamond, fading out to 40 m")
+sets.mb_dot_range = nil
+pos[13] = { 80, 0, 0 }
+t = t + 0.3 F.client_tick(W)
+check(not marks.mb13, "(0.15.608) 80 m: nothing")
 pos[11] = { 0, 0, 12 }
 for _ = 1, 3 do t = t + 1.1 F.client_tick(W) end
 check(marks.mb11 ~= nil and not marks.mb11.dot_only, "back near: on again")
