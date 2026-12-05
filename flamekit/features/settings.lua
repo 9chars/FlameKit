@@ -68,7 +68,8 @@ end
 -- later the Messages section
 -- (0.15.602, owner 18:48 "a setting under the Settings tab" for FlameKit's Monster HP Bars, 18:59 "an option to show the
 -- red dot ... but hide the HP bar and the name") the Monster HP Bars section: its switch and what monsters show
-local OWN_GROUPS = { ["FlameKit"] = true, ["FlameKit label"] = true, ["Auto Loot"] = true, ["Messages"] = true, ["Monster HP Bars"] = true }
+local OWN_GROUPS = { ["FlameKit"] = true, ["FlameKit label"] = true, ["Auto Loot"] = true, ["Messages"] = true, ["Monster HP Bars"] = true,
+  ["Chest Finder"] = true }  -- (0.15.618)
 -- Whether setting `s` is shown in the Settings tab itself (FlameKit's own groups and the features' on/off switches).
 local function own(s)
   if OWN_GROUPS[s.group] then return true end

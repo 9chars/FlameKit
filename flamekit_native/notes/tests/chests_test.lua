@@ -1,0 +1,100 @@
+-- (0.15.618) features/chests.lua: the server finds gold and blue chests near a player, keeps them, sends his list; his
+-- game writes chests.dat and puts chest markers in the overlay for the unopened ones in range.
+-- texlua flamekit_native/notes/tests/chests_test.lua   (from the repo's top folder)
+package.path = "flamekit/?.lua;" .. package.path
+local fails = 0
+local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not ok then fails = fails + 1 end end
+local dir = os.tmpname() .. "_d"
+os.execute('mkdir "' .. dir .. '"')
+local t = 0
+os.clock = function() return t end
+local graphs = { [20] = "05238882-e436-41cc-8706-772c9761b620", [21] = "fe4774fd-6135-4396-8580-1cf6bf13f6d6",
+  [22] = "d7664e2d-aa7a-415d-ab89-5488e1f446b0", [23] = "05238882-e436-41cc-8706-772c9761b620" }
+package.loaded["core.monster_print"] = { part = function(w, id) return graphs[id] end }
+package.loaded["core.players"] = { ids = function() return { 1 } end }
+local comps = {
+  [20] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 10 m
+  [21] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = true } },   -- blue, opened, 20 m
+  [22] = { RandomLoot = {} },                                             -- wood: left out
+  [23] = { RandomLoot = {}, InventoryEmptyState = { isEmpty = false } },  -- gold, 300 m: not near
+  [24] = { Inventory = {} },                                              -- not a loot chest
+}
+local pos = { [1] = { 100, 50, 100 }, [20] = { 110, 50, 100 }, [21] = { 100, 50, 120 }, [22] = { 105, 50, 100 }, [23] = { 400, 50, 100 }, [24] = { 101, 50, 100 } }
+local W = {
+  entities = function() return { 1, 20, 21, 22, 23, 24 } end,
+  get = function(self, c, id) return comps[id] and comps[id][c] or nil end,
+  position = function(self, id) local p = pos[id] if p then return p[1], p[2], p[3] end end,
+  account = function(self, id) return id == 1 and "acc1" or nil end,
+}
+local store, sent, marks, logs, sets = {}, {}, {}, {}, { chests_overlay = true, chests_range = 150 }
+emf = {
+  dir = dir, log = function(s) logs[#logs + 1] = s end,
+  setting = function(k) return sets[k] end,
+  local_player = function() return 1 end,
+  net = { channel = function() return true end, send_to = function(w, pid, ch, m) sent[#sent + 1] = m return true end },
+  marker = function(n, s) marks[n] = s return true end, remove_marker = function(n) marks[n] = nil end,
+}
+local kit = { is_host = function() return false end, enabled = function() return true end, guard = function(f, fn) return fn end,
+  store = { load = function(n, d) return store[n] or d end, save = function(n, v) store[n] = v return true end } }
+local F = dofile("flamekit/features/chests.lua")
+F.setup(kit)
+F.tick(W)
+check(#sent == 1, "one message to the player: " .. #sent)
+local body = sent[1] or ""
+check(body:find("^%d+ 1 1\n"), "the message's head: seq 1 of 1")
+check(body:find("110.0 50.0 100.0 g 0", 1, true) ~= nil, "the gold chest 10 m away, not opened")
+check(body:find("100.0 50.0 120.0 b 1", 1, true) ~= nil, "the blue chest 20 m away, opened")
+check(not body:find(" 105.0 50.0 100.0", 1, true) and not body:find("400.0", 1, true), "no wood chest, none 300 m away")
+local said
+for _, l in ipairs(logs) do if l:find("another kind") then said = l end end
+check(said and said:find("d7664e2d"), "the wood chest's graph logged once")
+-- the player's game
+F._take(body)
+local f = io.open(dir .. "\\chests.dat", "r")
+local dat = f and f:read("a") or ""
+if f then f:close() end
+check(dat:find("110.0 50.0 100.0 g 0", 1, true) and dat:find("100.0 50.0 120.0 b 1", 1, true), "chests.dat written: " .. dat:gsub("\n", " | "))
+t = 1
+F.client_tick(W)
+local n = 0
+for name, s in pairs(marks) do n = n + 1 check(s.shape == "chest" and s.colour == 0xd6a028ff and s.max_distance == 150, "a gold chest marker: " .. name) end
+check(n == 1, "one marker: the opened blue chest has none: " .. n)
+-- it moves away; the list is kept; it comes back near the far one
+pos[1] = { 400, 50, 110 }
+t = 10
+F.tick(W)
+check(store.chests == nil, "not saved yet: at most every 30 s")
+local list
+t = 40
+F.tick(W)
+list = store.chests and store.chests.acc1
+local count = 0
+for _ in pairs(list or {}) do count = count + 1 end
+check(count == 3, "saved: the two from before and the far gold one (3): " .. count)
+-- opened in the world: the next walk updates it, wherever the player is
+comps[20].InventoryEmptyState.isEmpty = true
+t = 80
+F.tick(W)
+local last = sent[#sent]
+check(last:find("110.0 50.0 100.0 g 1", 1, true) ~= nil, "the gold chest opened: sent as opened")
+F._take(last)
+t = 81
+pos[1] = { 100, 50, 100 }
+F.client_tick(W)
+check(next(marks) == nil, "no markers now (both near ones opened; the far one is 300 m away)")
+sets.chests_range = 400
+t = 82
+F.client_tick(W)
+n = 0
+for _ in pairs(marks) do n = n + 1 end
+check(n == 1, "with a 400 m distance the far gold chest shows: " .. n)
+sets.chests_overlay = false
+t = 83
+F.client_tick(W)
+check(next(marks) == nil, "Chest icons in the world off: none")
+F.switched_off()
+f = io.open(dir .. "\\chests.dat", "r")
+dat = f and f:read("a") or "x"
+if f then f:close() end
+check(dat == "\n", "switched off: chests.dat emptied")
+print(fails == 0 and "ALL PASSED (chests)" or (fails .. " FAILED"))

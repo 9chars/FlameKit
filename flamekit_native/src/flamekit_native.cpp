@@ -131,6 +131,7 @@ struct Settings {
     bool custom = true;      // the markers the player placed on the map
     bool hidden[64] = {};             // by style: its filter is switched off in the Minimap tab
     bool enemies = true;              // (0.15.612) the monsters near: red dots (filter "en" in map_hide)
+    bool chests_gold = true, chests_blue = true;  // (0.15.618) the chests the player has been near (filters "cg", "cb")
     bool undiscovered = false;        // also the places the player has not found yet, faded
     bool undiscovered_names = false;  // and their name on the line under the dial when one is nearest (same as above)
     bool clock = true;       // the time of day under the dial
@@ -378,6 +379,8 @@ void read_filters(Settings& s) {
     for (int i = 0; i < kStyleCount && i < 64; ++i)
         s.hidden[i] = hide.find(std::string(",") + kFilter[i] + ",") != std::string::npos;
     s.enemies = hide.find(",en,") == std::string::npos;
+    s.chests_gold = hide.find(",cg,") == std::string::npos;
+    s.chests_blue = hide.find(",cb,") == std::string::npos;
 }
 
 // Other players at any distance. The game tells a player's game only about the players near it; FlameKit's half on the
@@ -1558,6 +1561,14 @@ constexpr IconRef kIcons[] = {  // the first kStyleCount rows belong to kStyles,
     {65536u, 2648233764u, 3042888061u, 746622285u, 128, 128, 1.00f},  // mapmarker_playerPing
 };
 constexpr int kIconCompleted = kStyleCount, kIconWaypoint = kStyleCount + 1, kIconPing = kStyleCount + 2;
+// (0.15.618) the game's chest icon (the custom marker "Chest", icon_chest): its row
+constexpr int style_row(uint32_t id) {
+    for (int i = 0; i < kStyleCount; ++i)
+        if (kStyles[i].id == id) return i;
+    return -1;
+}
+constexpr int kIconChest = style_row(980816720u);
+static_assert(kIconChest >= 0, "icon_chest has a row");
 constexpr int kIconCount = kStyleCount + 3;
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kIconCount);
 
@@ -1622,8 +1633,10 @@ struct Icons {
     }
 
     // Icon k, shrunk to px x px (4 bytes a pixel, colour not yet times opacity); nullptr when it was not found.
-    const uint8_t* sized(int k, int px) {
-        Icon& ic = icon[k];
+    const uint8_t* sized(int k, int px) { return icon_sized(icon[k], px); }
+
+    // (0.15.618) any icon, shrunk to px x px (kept in the icon: one size at a time)
+    static const uint8_t* icon_sized(Icon& ic, int px) {
         if (ic.rgba.empty() || px < 2) return nullptr;
         if (ic.scaled_px != px) {
             ic.scaled.assign(static_cast<size_t>(px) * px * 4, 0);
@@ -2120,11 +2133,21 @@ void draw_player_mark(Canvas& c, float cx, float cy, float size, const PlayerSty
 }
 
 // What draw_dial lays over the ground: a copy of g_shared taken once a frame.
+// (0.15.618, owner 2026-12-05 09:01 "start with the chests you've been near first feature.. is it possible to add these to
+// the 3d over lay as well") a gold or blue loot chest the player has been near: written by FlameKit's Lua
+// (features/chests.lua: the server's list for this player) to emf\mods\flamekit\chests.dat, a line "x y z kind opened"
+// each (kind g or b, opened 0 or 1)
+struct ChestMark {
+    float x = 0, y = 0, z = 0;
+    bool gold = true, opened = false;
+};
+
 struct Overlay {
     std::vector<Marker> markers;
     std::vector<Other> players;
     std::vector<Other> companions;
     std::vector<Other> enemies;  // (0.15.612)
+    std::vector<ChestMark> chests;  // (0.15.618)
     std::vector<Ping> pings;
     bool waypoint = false;
     float wx = 0, wz = 0;
@@ -2329,6 +2352,19 @@ void draw_dial(Canvas& c, MapData& map, float x_east, float z_north, float range
                 const std::wstring name = widen(k.name.empty() ? std::string(st.label) : k.name);
                 names.draw(c, static_cast<int>(sx) - names.width(name) / 2, static_cast<int>(sy + q) + 1, name, 240, 232, 210, a);
             }
+        }
+    }
+    // (0.15.618) the chests the player has been near: the game's chest icon on a gold or blue disc, an opened one faint
+    {
+        const int cpx = static_cast<int>(icon_px * 0.9f + 0.5f);
+        for (const ChestMark& k : ov.chests) {
+            if (!place(k.x, k.z, icon_px * 0.45f, false, sx, sy, outside) || outside) continue;
+            const float a = k.opened ? 0.4f : 1.0f;
+            const float rr = static_cast<float>(cpx) * 0.5f;
+            c.disc(sx, sy, rr + 1.4f, 14, 12, 10, 0.9f * a);
+            if (k.gold) c.disc(sx, sy, rr, 214, 160, 40, a);
+            else c.disc(sx, sy, rr, 52, 112, 214, a);
+            if (const uint8_t* pic = icons.sized(kIconChest, static_cast<int>(cpx * 0.8f))) c.picture(pic, static_cast<int>(cpx * 0.8f), sx, sy, a);
         }
     }
     for (const Ping& k : ov.pings) {  // a ping: bright green, with two rings that keep growing, for eight seconds
@@ -2685,6 +2721,50 @@ bool g_pointer_hold = false;  // Right Alt is held while the game's process is i
 // covers the game. The one list of them is in ui_thread_body (set once a round, before the layers' update).
 bool g_ui_modal = false;
 
+// (0.15.618) the minimap's icons once loaded (the 3D overlay draws the game's chest icon from them); the overlay thread
+Icons* g_map_icons = nullptr;
+
+// (0.15.618) the chests the player has been near, from chests.dat (FlameKit's Lua writes it), read every 2 s
+struct ChestFile {
+    std::wstring path;
+    std::string said;
+    uint64_t looked = 0;
+    std::vector<ChestMark> list;
+    void read(uint64_t now) {
+        if (now - looked < 2000) return;
+        looked = now;
+        if (path.empty()) path = g_flamekit_dir + L"chests.dat";
+        FILE* f = _wfsopen(path.c_str(), L"rb", _SH_DENYNO);
+        if (!f) {
+            list.clear();
+            return;
+        }
+        std::string text;
+        char buf[16384];
+        size_t got;
+        while ((got = fread(buf, 1, sizeof buf, f)) > 0 && text.size() < (4u << 20)) text.append(buf, got);
+        fclose(f);
+        if (text == said) return;
+        said = text;
+        list.clear();
+        size_t at = 0;
+        while (at < text.size()) {
+            size_t eol = text.find('\n', at);
+            if (eol == std::string::npos) eol = text.size();
+            const std::string line = text.substr(at, eol - at);
+            at = eol + 1;
+            ChestMark m;
+            char kind = 0;
+            int opened = 0;
+            if (std::sscanf(line.c_str(), "%f %f %f %c %d", &m.x, &m.y, &m.z, &kind, &opened) == 5 && (kind == 'g' || kind == 'b')) {
+                m.gold = kind == 'g';
+                m.opened = opened != 0;
+                list.push_back(m);
+            }
+        }
+    }
+};
+
 // A click for the Lua part, through FlameKit's window's ui_actions.txt (set when the window exists; 0.15.75, for the
 // minimap's waypoint clicks).
 std::function<void(const std::string&, const std::string&)> g_act;
@@ -2693,6 +2773,7 @@ struct MinimapLayer : Layer {
     const char* name() const override { return "minimap"; }
     TextPainter text;
     Icons icons;
+    ChestFile chests;  // (0.15.618)
     MapData map;
     bool loaded = false;
     uint64_t drawn_at = 0, said_at = 0;
@@ -2717,6 +2798,7 @@ struct MinimapLayer : Layer {
         const uint64_t began = GetTickCount64();
         map.open(g_game_dir);
         icons.load(g_game_dir);
+        g_map_icons = &icons;  // (0.15.618) the 3D overlay's chest icon comes from here
         FK_LOG(fklog::kInfo, "minimap: icons: %d of %d of the game's marker icons found in its data files", icons.found, kIconCount);
         std::string loca_note;
         g_loca.load(g_game_dir, loca_note);
@@ -2785,6 +2867,9 @@ struct MinimapLayer : Layer {
             over.region = g_shared.region;
             over.place = g_shared.place;
         }
+        chests.read(f.now);  // (0.15.618) the chests the player has been near, by the Minimap tab's two filters
+        for (const ChestMark& k : chests.list)
+            if (k.gold ? s.chests_gold : s.chests_blue) over.chests.push_back(k);
         LARGE_INTEGER t0, t1, freq;
         QueryPerformanceCounter(&t0);
         text.ready(g_screen, letter_px(s, s.size));
@@ -7125,6 +7210,7 @@ struct WorldMarkLayer : Layer {
     uint64_t drawn_at = 0, said_at = 0;
     bool said_first = false;
     std::vector<fkmarks::View> vs;
+    Icon chest_icon;  // (0.15.618) the game's chest icon (a copy of the minimap's: its own size cache)
 
     // (0.15.595) the cache holds every size (the key is the size and the text): nameplates use two
     const Sprite* sprite(const std::wstring& t, int px, uint64_t now) {
@@ -7297,7 +7383,7 @@ struct WorldMarkLayer : Layer {
         std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });  // the near ones on top
         // what each needs, and the box of it all
         RECT all{f.gw, f.gh, 0, 0};
-        const float rad = 6.5f * s;
+        const float rad0 = 6.5f * s;  // a marker's symbol (0.15.618: a chest's disc 1.5 times that, chest_rad)
         // (0.15.595, owner 17:42 "it doesn't look very good, its a small red bar"; his pick "Bar with HP numbers") the
         // nameplate: the bar 120 x 14 px (at 1080 lines), its health "87 / 120" in it, the name and level above it
         // (0.15.597, owner 18:06 "make the font bigger. put a red diamond above the monster's name") the bar's letters 15 px
@@ -7312,6 +7398,7 @@ struct WorldMarkLayer : Layer {
         // their dark rim and shadow go with them
         const float txt = 200.0f, txt_a = 0.75f;
         for (auto& it : items) {
+            const float rad = (!it.arrow && it.v->shape == fkmarks::kChest) ? rad0 * 1.5f : rad0;
             float l = it.x - rad - 3, r = it.x + rad + 3, t = it.y - rad - 3, b = it.y + rad + 3;
             it.plate = !it.arrow && (it.v->flags & fkmarks::kPlate);
             if (it.plate && it.v->dot_only) {  // (0.15.602) only the diamond, where the bar would be
@@ -7382,6 +7469,7 @@ struct WorldMarkLayer : Layer {
         canvas.ox = 0;
         const float ox = static_cast<float>(all.left), oy = static_cast<float>(all.top);
         for (const auto& it : items) {
+            const float rad = (!it.arrow && it.v->shape == fkmarks::kChest) ? rad0 * 1.5f : rad0;  // (0.15.618)
             const uint32_t rgba = it.v->rgba ? it.v->rgba : 0xff9632ffu;
             const float cr = static_cast<float>((rgba >> 24) & 0xff), cg = static_cast<float>((rgba >> 16) & 0xff), cb = static_cast<float>((rgba >> 8) & 0xff);
             const float ca = ((rgba & 0xff) / 255.0f) * it.alpha;
@@ -7457,6 +7545,18 @@ struct WorldMarkLayer : Layer {
                     break;
                 case fkmarks::kNone:
                     break;
+                case fkmarks::kChest: {  // (0.15.618) the game's chest icon on a disc of the marker's colour (rad: 1.5x)
+                    canvas.disc(x, y, rad + 1.5f, 10, 12, 16, ca * 0.85f);
+                    canvas.disc(x, y, rad, cr, cg, cb, ca);
+                    if (g_map_icons && chest_icon.rgba.empty() && !g_map_icons->icon[kIconChest].rgba.empty()) {
+                        chest_icon.w = g_map_icons->icon[kIconChest].w;
+                        chest_icon.h = g_map_icons->icon[kIconChest].h;
+                        chest_icon.rgba = g_map_icons->icon[kIconChest].rgba;  // its own copy: its own size cache
+                    }
+                    const int ipx = static_cast<int>(rad * 1.6f);
+                    if (const uint8_t* pic = Icons::icon_sized(chest_icon, ipx)) canvas.picture(pic, ipx, x, y, it.alpha);
+                    break;
+                }
                 default:
                     canvas.diamond(x, y, rad + 2.0f, 10, 12, 16, ca * 0.8f);
                     canvas.diamond(x, y, rad, cr, cg, cb, ca);

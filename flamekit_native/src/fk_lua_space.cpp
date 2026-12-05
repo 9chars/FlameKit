@@ -91,13 +91,14 @@ void marker_spec(lua_State* L, int idx, bool local, Marker* m, const char* what)
             m->text.assign(t, n > 64 ? 64 : n);
         } else if (!std::strcmp(k, "colour") || !std::strcmp(k, "color")) m->rgba = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));
         else if (!std::strcmp(k, "shape")) {
-            if (lua_type(L, -1) != LUA_TSTRING) luaL_error(L, "%s: shape must be \"diamond\", \"circle\", \"square\" or \"none\"", what);
+            if (lua_type(L, -1) != LUA_TSTRING) luaL_error(L, "%s: shape must be \"diamond\", \"circle\", \"square\", \"none\" or \"chest\"", what);
             const char* s = lua_tostring(L, -1);
             if (!std::strcmp(s, "diamond")) m->shape = 0;
             else if (!std::strcmp(s, "circle")) m->shape = 1;
             else if (!std::strcmp(s, "square")) m->shape = 2;
             else if (!std::strcmp(s, "none")) m->shape = 3;
-            else luaL_error(L, "%s: shape must be \"diamond\", \"circle\", \"square\" or \"none\"", what);
+            else if (!std::strcmp(s, "chest")) m->shape = 4;  // (0.15.618) the game's chest icon on a disc of the colour
+            else luaL_error(L, "%s: shape must be \"diamond\", \"circle\", \"square\", \"none\" or \"chest\"", what);
         } else if (!std::strcmp(k, "icon")) {
             if (!local) luaL_error(L, "%s: icon is only for emf.marker (a picture of this game)", what);
             m->icon = static_cast<uint32_t>(opt_whole(L, what, k, 0, 0xffffffffll));

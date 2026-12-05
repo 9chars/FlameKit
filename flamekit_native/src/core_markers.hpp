@@ -26,7 +26,7 @@
 namespace fkmarks {
 
 enum : uint32_t { kWorld = 1, kGameMap = 2, kEdgeArrow = 4, kDistance = 8, kMinimap = 16, kBar = 32, kPlate = 64 };
-enum : uint8_t { kDiamond = 0, kCircle = 1, kSquare = 2, kNone = 3 };
+enum : uint8_t { kDiamond = 0, kCircle = 1, kSquare = 2, kNone = 3, kChest = 4 };  // kChest (0.15.618): the game's chest icon on a disc
 
 struct Mark {
     std::string id, text;

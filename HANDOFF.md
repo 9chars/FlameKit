@@ -6286,3 +6286,22 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   PLACES group + { nt = "Notes" }, { lm = "Landmark names" }. run.lua host + joined pass. Build OK + 3 TESTS OK
   (helper 08:54, DLL e3400ea0) in the owner's game (616 renamed .88de_before_617_0855; 614's to _to_delete); both
   mod.json 0.15.617; Lua in work folder, game, server. Needs a GAME restart.
+- 08:59 owner "what are the odds that you could extract all the chest locations ..."; 09:01 "start with the chests you've
+  been near first feature.. is it possible to add these to the 3d over lay as well ... little treasure chest icon";
+  09:07 "I'm standing next to a gold one.. I really only care about the gold and blue chests". lootnear 1 6: the gold
+  chest 3380872931 = Inventory InventorySetup DefaultInventory StaticCollider + RandomLoot (+RandomLootContainer,
+  RandomLootSlotCount, InventoryEmptyState{toggleVFX,isEmpty}, LootNodeId ...). Kinds from the game data: NEW
+  tools/gamedata/chest_tpl.py (every LootChest* template's graph): GOLD graphs 05238882 / fd466cd5 / a880a239 /
+  80b95944, SILVER (= the game's blue chests, unconfirmed) fe4774fd / b3196dcc / 988503e6 / 248eeb19, wood d7664e2d
+  (shared with a player storage chest).
+  -> 0.15.618 Chest Finder: NEW features/chests.lua (main.lua) - server: walk (2000/step, every 3 s) RandomLoot +
+  graph -> g/b; a chest within 60 m of a player into his account's list (chests.json, key "x,y,z"), opened =
+  InventoryEmptyState.isEmpty; channel "chests" (to players) "<seq> <part> <parts>\n" + lines "x y z k o" (parts
+  <= 14000 B; on change and every 20 s); host's own game directly. Player: chests.dat (minimap) + emf.marker
+  "ch<key>" shape "chest" for unopened within chests_range (nearest 40). Settings group "Chest Finder":
+  chests_enabled, chests_overlay, chests_range (25-500, 150). Native: marker shape "chest" (4, fk_lua_space,
+  fkmarks::kChest): disc of the colour + the game's icon_chest (kIconChest = its kStyles row; g_map_icons, own copy in
+  WorldMarkLayer; Icons::icon_sized static); minimap ChestFile reads chests.dat every 2 s, Overlay.chests, drawn
+  icon on a gold/blue disc (opened 40 %), filters "cg"/"cb" (Settings.chests_gold/blue; Minimap tab group CHESTS).
+  NEW notes/tests/chests_test.lua (16) pass; run.lua host + joined pass. Build OK + 3 TESTS OK (helper 09:14, DLL in
+  the game over the unloaded 617; backups unchanged). Lua in work folder, game, server. Needs SERVER + GAME restart.

@@ -77,7 +77,7 @@ end
 local SW, CW = make_world(true), make_world(false)
 local side = "client"  -- whose code runs now (joined mode)
 
-local settings = { ui_hide_build = true, lf_show_all = false, open_on_start = false, window_key = "F4", pointer_key = "right_alt", map_clock = true, map_size = 300, map_opacity = 50, map_toggle_key = "F10", map_show = true, sn_enabled = true, mb_enabled = true, mb_name = true, mb_bar = true, mb_companions = true, mb_dot_range = 75, show_label = true, lf_enabled = true, lf_auto = true,
+local settings = { ui_hide_build = true, lf_show_all = false, open_on_start = false, window_key = "F4", pointer_key = "right_alt", map_clock = true, map_size = 300, map_opacity = 50, map_toggle_key = "F10", map_show = true, sn_enabled = true, mb_enabled = true, mb_name = true, mb_bar = true, mb_companions = true, mb_dot_range = 75, chests_enabled = true, chests_overlay = true, chests_range = 150, show_label = true, lf_enabled = true, lf_auto = true,
   lf_action = "delete", lf_dump_key = "", lf_keep_hotbar = true, map_hide = "-", auto_loot = "game" }
 local ticks, events, keys, commands, notes, replies, pending, tells = {}, {}, {}, {}, {}, {}, {}, {}
 local to_server, to_client, channel, pdata, sender = {}, {}, nil, {}, nil
@@ -238,6 +238,7 @@ emf = {
       -- (0.15.610) EMF's rule: 1-32 of a-z 0-9 _ . - (a "flamekit/mbnames" was refused in the game, 20:36)
       assert(#name >= 1 and #name <= 32 and not name:find("[^a-z0-9_%.%-]"), "a channel name EMF refuses: " .. name)
       if name == "mbnames" then assert(def.to == "players") channels[name] = def return true end
+      if name == "chests" then assert(def.to == "players") channels[name] = def return true end
       if name == "map" or name == "party" or name == "chat" or name == "board" or name == "travel" or name == "feed" then assert(def.to == "players") elseif name == "party_test" or name == "prefs" or name == "overflow" then assert(def.to == "server") elseif name == "ver" or name == "npcwheel" or name == "roster" or name == "build" or name == "nodes" then assert(def.to == "both"); assert(not channels[name], "a channel registered twice: " .. name) else assert((name == "lf" or name == "exp" or name == "upd" or name == "srv") and def.to == "both") end
       channels[name] = def
       if name == "lf" then channel = def end

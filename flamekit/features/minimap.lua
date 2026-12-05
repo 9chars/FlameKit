@@ -43,6 +43,9 @@ local GROUPS = {
   -- (0.15.612, owner 2026-12-04 20:56 "Is there a way to add enemies to the mini map?") the monsters near you: red dots
   { "CREATURES", "#ff6a5a", {
     { "en", "Enemies" } } },
+  -- (0.15.618, owner 2026-12-05 09:01) Chest Finder: the gold and blue chests you have been near (features/chests.lua)
+  { "CHESTS", "#e0b040", {
+    { "cg", "Gold chests" }, { "cb", "Blue chests" } } },
   { "YOURS", "#9fd2ff", {
     { "qu", "Quests" }, { "gr", "Graves" }, { "wa", "Water sources" } } },
   { "YOUR CUSTOM MARKERS", "#9fe6a0", {
