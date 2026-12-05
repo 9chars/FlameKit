@@ -6245,3 +6245,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   entry, logs the singleton's first 0x100 bytes with a raw read, and searches pointers to the first entry. Build OK
   (DLL 9358a81c) in the owner's game (613 renamed .3e00_before_614_2233; 611's to _to_delete). NOTE: the running 613
   polls marker_probe.txt and took the one I wrote at 22:30 (round 1 again): write it again right before the restart.
+- 22:33 owner "ok": game restarted 22:33:44 on 614; 22:36 owner "I see Balefire Stronghold "Iron Heart"" (the names fix
+  of 613 WORKS). PROBE round 2 (logs/flamekit_2026-12-04_22-33-46.log): the array of 27 custom markers (0xa8 each, two
+  copies: 0x10019151800 and 0x1001a669d70); entries 0-5 have no name; types icon_ore / icon_goal / icon_fish /
+  icon_plants; +0x18 colour 0-7. A list {entries 0x1001a669d70, count 0x1b, capacity 0x400} at 0x10007342f28. The
+  registry singleton is at 0x3004ef0f048 (readable raw: its bytes hold 0x1b and 0x400 at +0x90/+0xa0 and pointers).
+  -> 0.15.615: the old chain walk REPLACED (Rule 0n) by the array reader: the list {entries, count, capacity} is FOUND
+  from the singleton (at reg+0..0x400, or through each pointer there at +0..0x800), every entry checked (coords in
+  the world, name length <= 127 and ends there), kept while it checks out, looked for again every 30 s when not;
+  raw ReadProcessMemory (not peek/g_layouts_ok). Logged: "minimap: the player's custom markers: the list ..." and the
+  type tally. The memory probe (marker_probe_scan, g_probe_reg, the request file) REMOVED (it is in git, 613/614).
+  Build OK + 3 TESTS OK (helper 22:39, DLL 4d8522ab) in the owner's game (614 renamed .9358_before_615_2245; 612's
+  to _to_delete); both mod.json 0.15.615. Needs a GAME restart. Untested: whether the list is reachable within
+  depth 2 of the singleton (if "not found" is logged: search deeper / from the container 0x10007342f28's owner).

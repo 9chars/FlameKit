@@ -1,3 +1,6 @@
+0.15.615 Dec 4, 2026
+- Minimap: your own custom map markers show again (the game update moved where it keeps them).
+
 0.15.613 Dec 4, 2026
 - Minimap: place names come from the game's own text lookup, the same names the game's map shows.
 

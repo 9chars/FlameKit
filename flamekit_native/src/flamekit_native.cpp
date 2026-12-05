@@ -512,154 +512,7 @@ bool peek(uint64_t at, void* into, size_t bytes) {
     return at > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at), into, bytes, &got) && got == bytes;
 }
 
-// (0.15.613 probe, owner 2026-12-04 20:56 "bring back player custom markers"; 21:10 he placed one named "Test Marker Color
-// Gray As a Flag") where build 1313305 keeps a player's custom markers: the game's MapMarkerRegistry singleton is not
-// where 1287369 had it. A request file emf\mods\flamekit\marker_probe.txt (one line: a marker's name) starts one
-// look through the game's own memory (its private, readable pages, by ReadProcessMemory, on its own thread): every
-// place the name is (at most 6: the 0x100 bytes before it and 0x60 after), then every pointer to the 0x200 bytes
-// before each place (at most 40: where, to what, and the 0x40 bytes around it). The registry singleton's address is
-// logged with it. Logs only; reads nothing else.
-std::atomic<uint64_t> g_probe_reg{0};
-extern std::wstring g_flamekit_dir;  // ...\emf\mods\flamekit\ (defined with the UI below)
-void marker_probe_scan(std::string text) {
-    auto hex = [](const uint8_t* b, size_t n) {
-        std::string out;
-        char hx[4];
-        for (size_t i = 0; i < n; ++i) {
-            std::snprintf(hx, sizeof hx, "%s%02x", i % 8 ? "" : " ", b[i]);
-            out += hx;
-        }
-        return out;
-    };
-    auto readable = [](const MEMORY_BASIC_INFORMATION& mi) {
-        const DWORD p = mi.Protect & 0xff;
-        return mi.State == MEM_COMMIT && mi.Type == MEM_PRIVATE && !(mi.Protect & PAGE_GUARD) &&
-               (p == PAGE_READWRITE || p == PAGE_READONLY || p == PAGE_WRITECOPY || p == PAGE_EXECUTE_READWRITE);
-    };
-    auto rpm = [](uint64_t at, void* into, size_t n) {
-        SIZE_T got = 0;
-        return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at), into, n, &got) && got == n;
-    };
-    const uint64_t t0 = GetTickCount64();
-    FK_LOG(fklog::kInfo, "marker probe: looking for '%s' (the registry singleton at %llu)", text.c_str(),
-           static_cast<unsigned long long>(g_probe_reg.load()));
-    std::vector<uint64_t> hits;
-    std::vector<uint8_t> buf(1 << 20);
-    const size_t tl = text.size();
-    uint64_t scanned = 0;
-    for (uint64_t at = 0x10000; at < 0x7fffffff0000ull && hits.size() < 6;) {
-        MEMORY_BASIC_INFORMATION mi{};
-        if (!VirtualQuery(reinterpret_cast<LPCVOID>(at), &mi, sizeof mi)) break;
-        const uint64_t base = reinterpret_cast<uint64_t>(mi.BaseAddress), end = base + mi.RegionSize;
-        if (readable(mi)) {
-            for (uint64_t a = base; a < end && hits.size() < 6; a += buf.size() - tl) {
-                const size_t n = static_cast<size_t>(std::min<uint64_t>(buf.size(), end - a));
-                if (n < tl || !rpm(a, buf.data(), n)) break;
-                scanned += n;
-                for (auto it = buf.begin(); hits.size() < 6;) {
-                    it = std::search(it, buf.begin() + n, text.begin(), text.end());
-                    if (it == buf.begin() + n) break;
-                    const uint64_t h = a + static_cast<uint64_t>(it - buf.begin());
-                    if (std::find(hits.begin(), hits.end(), h) == hits.end()) hits.push_back(h);
-                    ++it;
-                }
-                if (n < buf.size()) break;
-            }
-        }
-        at = end;
-    }
-    FK_LOG(fklog::kInfo, "marker probe: %zu place(s) with the name (%llu MB looked through, %llu ms)", hits.size(),
-           static_cast<unsigned long long>(scanned >> 20), static_cast<unsigned long long>(GetTickCount64() - t0));
-    // (0.15.614, round 2: round 1 showed the markers as an ARRAY of 0xa8-byte entries: x, y, z as i64 at +0x00/+0x08/
-    // +0x10, a u32 at +0x18 (the colour?), the type's number at +0x1c, the name at +0x20, its length at +0xa0 - the
-    // 1287369 node without its +0xa8..+0xbf and next pointer) every hit that is such an entry is walked back to the
-    // array's first entry; the pointers to that first entry are what is looked for, and the registry singleton's
-    // first 0x100 bytes are logged (read straight, not through peek: its gate is off on this build)
-    std::vector<uint64_t> firsts;
-    auto entry_ok = [&](uint64_t e) {
-        uint8_t n[0xa8];
-        if (!rpm(e, n, sizeof n)) return false;
-        int64_t x, z;
-        uint64_t len;
-        std::memcpy(&x, n, 8);
-        std::memcpy(&z, n + 0x10, 8);
-        std::memcpy(&len, n + 0xa0, 8);
-        const double mx = static_cast<double>(x) / 4294967296.0, mz = static_cast<double>(z) / 4294967296.0;
-        if (len > 127 || mx < 0 || mx > 10240 || mz < 0 || mz > 10240) return false;
-        for (uint64_t i = 0; i < len; ++i)
-            if (n[0x20 + i] == 0) return false;
-        return len == 0 || n[0x20 + len] == 0;
-    };
-    for (uint64_t h : hits) {
-        const uint64_t e = h - 0x20;
-        if (!entry_ok(e)) continue;
-        uint64_t f = e;
-        int back = 0;
-        while (back < 4096 && entry_ok(f - 0xa8)) f -= 0xa8, ++back;
-        int fwd = 0;
-        while (fwd < 4096 && entry_ok(e + 0xa8 * (fwd + 1))) ++fwd;
-        FK_LOG(fklog::kInfo, "marker probe: an entry at %llu: the array's first at %llu (%d before it, %d after it)",
-               static_cast<unsigned long long>(e), static_cast<unsigned long long>(f), back, fwd);
-        for (int i = 0; i <= back + fwd && i < 40; ++i) {
-            uint8_t n[0xa8];
-            if (!rpm(f + 0xa8 * i, n, sizeof n)) break;
-            int64_t x, y, z;
-            uint32_t c, t;
-            uint64_t len;
-            std::memcpy(&x, n, 8);
-            std::memcpy(&y, n + 8, 8);
-            std::memcpy(&z, n + 0x10, 8);
-            std::memcpy(&c, n + 0x18, 4);
-            std::memcpy(&t, n + 0x1c, 4);
-            std::memcpy(&len, n + 0xa0, 8);
-            FK_LOG(fklog::kInfo, "marker probe:   [%d] at %.1f %.1f %.1f, +0x18 %u, type %u, name '%s'", i, x / 4294967296.0,
-                   y / 4294967296.0, z / 4294967296.0, c, t, std::string(reinterpret_cast<const char*>(n + 0x20), static_cast<size_t>(std::min<uint64_t>(len, 127))).c_str());
-        }
-        if (std::find(firsts.begin(), firsts.end(), f) == firsts.end()) firsts.push_back(f);
-    }
-    {
-        uint8_t reg[0x100];
-        const uint64_t ra = g_probe_reg.load();
-        if (ra && rpm(ra, reg, sizeof reg)) FK_LOG(fklog::kInfo, "marker probe: the registry singleton's first 0x100 bytes:%s", hex(reg, sizeof reg).c_str());
-        else FK_LOG(fklog::kInfo, "marker probe: the registry singleton at %llu is not readable", static_cast<unsigned long long>(ra));
-    }
-    std::unordered_set<uint64_t> wanted;
-    for (uint64_t f : firsts) wanted.insert(f);
-    for (uint64_t h : hits) {
-        uint8_t around[0x160];
-        if (rpm(h - 0x100, around, sizeof around))
-            FK_LOG(fklog::kInfo, "marker probe: the name at %llu; 0x100 before:%s | from it:%s", static_cast<unsigned long long>(h),
-                   hex(around, 0x100).c_str(), hex(around + 0x100, 0x60).c_str());
-    }
-    int found = 0;
-    std::vector<uint64_t> words((1 << 20) / 8);
-    for (uint64_t at = 0x10000; at < 0x7fffffff0000ull && found < 40 && !wanted.empty();) {
-        MEMORY_BASIC_INFORMATION mi{};
-        if (!VirtualQuery(reinterpret_cast<LPCVOID>(at), &mi, sizeof mi)) break;
-        const uint64_t base = reinterpret_cast<uint64_t>(mi.BaseAddress), end = base + mi.RegionSize;
-        if (readable(mi)) {
-            for (uint64_t a = base; a < end && found < 40; a += words.size() * 8) {
-                const size_t n = static_cast<size_t>(std::min<uint64_t>(words.size() * 8, end - a));
-                if (!rpm(a, words.data(), n)) break;
-                for (size_t i = 0; i < n / 8 && found < 40; ++i) {
-                    if (!wanted.count(words[i])) continue;
-                    const uint64_t where = a + i * 8;
-                    uint64_t nearest = 0;
-                    for (uint64_t h : hits)
-                        if (words[i] <= h && (!nearest || h - words[i] < nearest)) nearest = h - words[i];
-                    uint8_t ctx[0x40];
-                    const bool ok = rpm(where - 0x20, ctx, sizeof ctx);
-                    FK_LOG(fklog::kInfo, "marker probe: pointer at %llu -> %llu (the name %llu bytes on); 0x20 around it:%s",
-                           static_cast<unsigned long long>(where), static_cast<unsigned long long>(words[i]),
-                           static_cast<unsigned long long>(nearest), ok ? hex(ctx, sizeof ctx).c_str() : " -");
-                    ++found;
-                }
-            }
-        }
-        at = end;
-    }
-    FK_LOG(fklog::kInfo, "marker probe: done, %d pointer(s), %llu ms", found, static_cast<unsigned long long>(GetTickCount64() - t0));
-}
+// (0.15.613-0.15.614 the memory probe that found the custom markers' new layout, marker_probe_scan, is in git.)
 
 // The names players gave to flame altars, chests and so on: "CustomPlayerStringsSystem" has a pool of entries of
 // 0x140 bytes (key at +0x10, a pointer to the text at +0x18 that points at the entry's own +0x38, length at +0x20);
@@ -1170,89 +1023,103 @@ void on_world_tick(emf::World w) {
                 place = k.name.empty() ? std::string(kStyles[k.kind].label) : k.name;
             }
         }
-        // the player's own markers: "MapMarkerRegistry" has a chain of them: the first at the pointer at +0x40, each
-        // 0xc0 bytes: the place at +0x00 (x) and +0x10 (z), the type's number at +0x1c, the name at +0x20 with its
-        // length at +0xa0, the next one at +0xb8
-        {  // (0.15.613 probe) a marker_probe.txt asks for one look through memory (marker_probe_scan)
-            g_probe_reg = reinterpret_cast<uint64_t>(w.singleton("MapMarkerRegistry"));
-            const std::wstring req = g_flamekit_dir + L"marker_probe.txt";
-            if (FILE* pf = _wfopen(req.c_str(), L"rb")) {
-                char line[256] = {};
-                const size_t got = std::fread(line, 1, sizeof line - 1, pf);
-                std::fclose(pf);
-                std::string want(line, got);
-                while (!want.empty() && (want.back() == '\n' || want.back() == '\r' || want.back() == ' ')) want.pop_back();
-                _wremove((req + L".taken").c_str());
-                if (_wrename(req.c_str(), (req + L".taken").c_str()) != 0) _wremove(req.c_str());  // once only
-                if (want.size() >= 6) std::thread(marker_probe_scan, want).detach();
-            }
-        }
+        // the player's own markers (custom markers). (0.15.614, owner 2026-12-04 20:56 "bring back player custom
+        // markers"; the probe rounds of 22:26 / 22:35, game build 1313305) they are an ARRAY of 0xa8-byte entries: x, y,
+        // z as i64 at +0x00/+0x08/+0x10 (1 m = 2^32), the colour (0-7, the game's custom marker colour schemes) at
+        // +0x18, the type's number at +0x1c, the name at +0x20, its length (u64) at +0xa0; the array is held by a
+        // {entries, count, capacity} list reached from the "MapMarkerRegistry" singleton (1287369 chained 0xc0-byte
+        // nodes from the singleton's +0x40). The list's place is FOUND, not assumed: the singleton's pointers (and the
+        // objects they point at) are searched for a list whose every entry checks out (custom_list), kept while it
+        // keeps checking out and looked for again (at most every 30 s) when it does not. Reads go through
+        // ReadProcessMemory, which fails instead of crashing; this does not wait for g_layouts_ok (off on this build).
         if (s.markers && s.custom) {
             const uint64_t reg = reinterpret_cast<uint64_t>(w.singleton("MapMarkerRegistry"));
-            uint64_t node = 0;
-            {  // (0.15.612 probe, owner 20:56 "bring back player custom markers") what the registry holds now: once a
-               // minute while it changes, the singleton, the first node and its first 0xc0 bytes
-                static uint64_t probe_at = 0;
-                static std::string probe_said;
-                if (now - probe_at > 60000) {
-                    probe_at = now;
-                    uint64_t first = 0;
-                    const bool got = reg && peek(reg + 0x40, &first, 8);
-                    std::string line = "reg " + std::to_string(reg) + (got ? " +0x40 -> " + std::to_string(first) : std::string(" +0x40 not readable"));
-                    uint8_t head[0x60];
-                    if (reg && peek(reg, head, sizeof head)) {
-                        line += "; reg bytes:";
-                        char hx[4];
-                        for (int i = 0; i < 0x60; ++i) { std::snprintf(hx, sizeof hx, "%s%02x", i % 8 ? "" : " ", head[i]); line += hx; }
+            auto rpm = [](uint64_t at_, void* into, size_t n) {
+                SIZE_T got = 0;
+                return at_ > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at_), into, n, &got) && got == n;
+            };
+            // a list {entries, count, capacity} at `c` whose entries all check out; count 0 only once it is known
+            auto list_ok = [&](uint64_t c, bool known, uint64_t* ents, uint64_t* count) {
+                uint64_t h[3];
+                if (!rpm(c, h, sizeof h)) return false;
+                if (h[1] > h[2] || h[2] > 65536 || (!known && (h[1] == 0 || h[2] == 0)) || (h[1] && (h[0] & 7))) return false;
+                for (uint64_t i = 0; i < h[1]; ++i) {
+                    uint8_t e[0xa8];
+                    if (!rpm(h[0] + i * 0xa8, e, sizeof e)) return false;
+                    int64_t x, z;
+                    uint64_t len;
+                    std::memcpy(&x, e, 8);
+                    std::memcpy(&z, e + 0x10, 8);
+                    std::memcpy(&len, e + 0xa0, 8);
+                    const double mx = meters(x), mz = meters(z);
+                    if (len > 127 || mx <= 0 || mx > 10240 || mz <= 0 || mz > 10240 || (len < 127 && e[0x20 + len] != 0)) return false;
+                }
+                *ents = h[0];
+                *count = h[1];
+                return true;
+            };
+            static int64_t via = -1, off = -1;  // the list: at reg+off (via -1) or at (*(reg+via))+off; off -1: not found
+            static uint64_t looked_at = 0;
+            static std::string said;
+            uint64_t ents = 0, count = 0;
+            bool have = false;
+            if (reg && off >= 0) {
+                uint64_t base = reg;
+                have = (via < 0 || rpm(reg + via, &base, 8)) && list_ok(base + off, true, &ents, &count);
+            }
+            if (reg && !have && now - looked_at > 30000) {
+                looked_at = now;
+                via = off = -1;
+                for (int64_t b2 = 0; b2 < 0x400 && off < 0; b2 += 8)
+                    if (list_ok(reg + b2, false, &ents, &count)) off = b2;
+                uint64_t ptrs[0x400 / 8];
+                if (off < 0 && rpm(reg, ptrs, sizeof ptrs))
+                    for (int64_t a2 = 0; a2 < 0x400 && off < 0; a2 += 8) {
+                        const uint64_t obj = ptrs[a2 / 8];
+                        if (obj < 0x10000 || (obj & 7)) continue;
+                        for (int64_t b2 = 0; b2 < 0x800 && off < 0; b2 += 8)
+                            if (list_ok(obj + b2, false, &ents, &count)) via = a2, off = b2;
                     }
-                    uint8_t nb[0xc0];
-                    if (got && first && peek(first, nb, sizeof nb)) {
-                        line += "; node bytes:";
-                        char hx[4];
-                        for (int i = 0; i < 0xc0; ++i) { std::snprintf(hx, sizeof hx, "%s%02x", i % 8 ? "" : " ", nb[i]); line += hx; }
-                    }
-                    if (line != probe_said) {
-                        probe_said = line;
-                        FK_LOG(fklog::kInfo, "minimap probe: MapMarkerRegistry %s", line.c_str());
-                    }
+                have = off >= 0;
+                const std::string now_said = have ? (via < 0 ? "at the registry's +" + std::to_string(off)
+                                                             : "through the registry's +" + std::to_string(via) + ", at +" + std::to_string(off))
+                                                  : std::string("not found (no custom markers yet, or the game keeps them elsewhere)");
+                if (now_said != said) {
+                    said = now_said;
+                    FK_LOG(have ? fklog::kInfo : fklog::kWarn, "minimap: the player's custom markers: the list %s", now_said.c_str());
                 }
             }
-            if (reg && peek(reg + 0x40, &node, 8)) {
-                uint8_t n[0xc0];
-                std::string kinds;  // for the log: the kinds of marker the list holds (said when it changes)
+            if (have) {
                 std::unordered_map<uint32_t, int> tally;
-                for (int count = 0; node && count < 512 && peek(node, n, sizeof n); ++count) {
-                    int64_t x, y, z;  // (0.15.125) the height between them, at +0x08 (checked below: else not known)
+                for (uint64_t i = 0; i < count && i < 4096; ++i) {
+                    uint8_t e[0xa8];
+                    if (!rpm(ents + i * 0xa8, e, sizeof e)) break;
+                    int64_t x, y, z;
                     uint32_t type;
-                    uint64_t length, next;
-                    std::memcpy(&x, n + 0x00, 8);
-                    std::memcpy(&y, n + 0x08, 8);
-                    std::memcpy(&z, n + 0x10, 8);
-                    std::memcpy(&type, n + 0x1c, 4);
-                    std::memcpy(&length, n + 0xa0, 8);
-                    std::memcpy(&next, n + 0xb8, 8);
-                    const double mx = meters(x), mz = meters(z);
-                    if (length > 127 || mx < 0 || mx > 10240 || mz < 0 || mz > 10240) break;  // not what was expected
+                    uint64_t length;
+                    std::memcpy(&x, e + 0x00, 8);
+                    std::memcpy(&y, e + 0x08, 8);
+                    std::memcpy(&z, e + 0x10, 8);
+                    std::memcpy(&type, e + 0x1c, 4);
+                    std::memcpy(&length, e + 0xa0, 8);
                     ++tally[type];
-                    // the list holds the player's own markers and, it seems, the game's quest markers: any kind this
-                    // mod has a picture for is drawn (only the player's own carry a name the player typed)
-                    for (int i = 0; i < kStyleCount; ++i)
-                        if (kStyles[i].id == type) {
-                            if (s.hidden[i]) break;
+                    for (int k = 0; k < kStyleCount; ++k)
+                        if (kStyles[k].id == type) {
+                            if (s.hidden[k]) break;
                             const double my = meters(y);
-                            markers.push_back({static_cast<float>(mx), static_cast<float>(mz), static_cast<uint8_t>(i), 2,
-                                               kStyles[i].custom ? std::string(reinterpret_cast<const char*>(n + 0x20), static_cast<size_t>(length))
+                            markers.push_back({static_cast<float>(meters(x)), static_cast<float>(meters(z)), static_cast<uint8_t>(k), 2,
+                                               kStyles[k].custom ? std::string(reinterpret_cast<const char*>(e + 0x20), static_cast<size_t>(std::min<uint64_t>(length, 127)))
                                                                  : std::string(),
                                                my > -1000 && my < 5000 && my != 0 ? static_cast<float>(my) : kNoHeight});
                             break;
                         }
-                    node = next;
                 }
+                std::string kinds;
                 for (const auto& [kind, howmany] : tally) kinds += std::to_string(kind) + " x" + std::to_string(howmany) + "  ";
                 static std::string said_kinds;
                 if (kinds != said_kinds) {
                     said_kinds = kinds;
-                    FK_LOG(fklog::kInfo, "minimap: markers the game keeps in its own list (type x count): %s", kinds.empty() ? "none" : kinds.c_str());
+                    FK_LOG(fklog::kInfo, "minimap: the player's custom markers (type x count): %s", kinds.empty() ? "none" : kinds.c_str());
                 }
             }
         }
