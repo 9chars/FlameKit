@@ -1023,104 +1023,64 @@ void on_world_tick(emf::World w) {
                 place = k.name.empty() ? std::string(kStyles[k.kind].label) : k.name;
             }
         }
-        // the player's own markers (custom markers). (0.15.614, owner 2026-12-04 20:56 "bring back player custom
-        // markers"; the probe rounds of 22:26 / 22:35, game build 1313305) they are an ARRAY of 0xa8-byte entries: x, y,
-        // z as i64 at +0x00/+0x08/+0x10 (1 m = 2^32), the colour (0-7, the game's custom marker colour schemes) at
-        // +0x18, the type's number at +0x1c, the name at +0x20, its length (u64) at +0xa0; the array is held by a
-        // {entries, count, capacity} list reached from the "MapMarkerRegistry" singleton (1287369 chained 0xc0-byte
-        // nodes from the singleton's +0x40). The list's place is FOUND, not assumed: the singleton's pointers (and the
-        // objects they point at) are searched for a list whose every entry checks out (custom_list), kept while it
-        // keeps checking out and looked for again (at most every 30 s) when it does not. Reads go through
-        // ReadProcessMemory, which fails instead of crashing; this does not wait for g_layouts_ok (off on this build).
+        // the player's own markers (custom markers): "MapMarkerRegistry" keeps them in a pool of 0xc0-byte nodes (its
+        // +0x68: capacity 0x400 and node size 0xc0; +0x90 the count) chained from the pointer at +0x40: each node has the
+        // place at +0x00 (x), +0x08 (y) and +0x10 (z) (1 m = 2^32), the colour (0-7) at +0x18, the type's number at
+        // +0x1c, the name at +0x20 with its length at +0xa0, the next node at +0xb8. (0.15.615, owner 2026-12-04 20:56
+        // "bring back player custom markers"; checked on game build 1313305 by the probes of 12-04 22:26 / 22:35: the
+        // layout is 1287369's; the markers had vanished only because FlameKit's memory reads (peek) are gated off on a
+        // build EMF does not know.) The reads here go through ReadProcessMemory (it fails instead of crashing) and every
+        // node proves itself (a place in the world, a name that fits); the walk stops at the first that does not.
         if (s.markers && s.custom) {
             const uint64_t reg = reinterpret_cast<uint64_t>(w.singleton("MapMarkerRegistry"));
             auto rpm = [](uint64_t at_, void* into, size_t n) {
                 SIZE_T got = 0;
                 return at_ > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at_), into, n, &got) && got == n;
             };
-            // a list {entries, count, capacity} at `c` whose entries all check out; count 0 only once it is known
-            auto list_ok = [&](uint64_t c, bool known, uint64_t* ents, uint64_t* count) {
-                uint64_t h[3];
-                if (!rpm(c, h, sizeof h)) return false;
-                if (h[1] > h[2] || h[2] > 65536 || (!known && (h[1] == 0 || h[2] == 0)) || (h[1] && (h[0] & 7))) return false;
-                for (uint64_t i = 0; i < h[1]; ++i) {
-                    uint8_t e[0xa8];
-                    if (!rpm(h[0] + i * 0xa8, e, sizeof e)) return false;
-                    int64_t x, z;
-                    uint64_t len;
-                    std::memcpy(&x, e, 8);
-                    std::memcpy(&z, e + 0x10, 8);
-                    std::memcpy(&len, e + 0xa0, 8);
-                    const double mx = meters(x), mz = meters(z);
-                    if (len > 127 || mx <= 0 || mx > 10240 || mz <= 0 || mz > 10240 || (len < 127 && e[0x20 + len] != 0)) return false;
-                }
-                *ents = h[0];
-                *count = h[1];
-                return true;
-            };
-            static int64_t via = -1, off = -1;  // the list: at reg+off (via -1) or at (*(reg+via))+off; off -1: not found
-            static uint64_t looked_at = 0;
-            static std::string said;
-            uint64_t ents = 0, count = 0;
-            bool have = false;
-            if (reg && off >= 0) {
-                uint64_t base = reg;
-                have = (via < 0 || rpm(reg + via, &base, 8)) && list_ok(base + off, true, &ents, &count);
-            }
-            if (reg && !have && now - looked_at > 30000) {
-                looked_at = now;
-                via = off = -1;
-                for (int64_t b2 = 0; b2 < 0x400 && off < 0; b2 += 8)
-                    if (list_ok(reg + b2, false, &ents, &count)) off = b2;
-                uint64_t ptrs[0x400 / 8];
-                if (off < 0 && rpm(reg, ptrs, sizeof ptrs))
-                    for (int64_t a2 = 0; a2 < 0x400 && off < 0; a2 += 8) {
-                        const uint64_t obj = ptrs[a2 / 8];
-                        if (obj < 0x10000 || (obj & 7)) continue;
-                        for (int64_t b2 = 0; b2 < 0x800 && off < 0; b2 += 8)
-                            if (list_ok(obj + b2, false, &ents, &count)) via = a2, off = b2;
-                    }
-                have = off >= 0;
-                const std::string now_said = have ? (via < 0 ? "at the registry's +" + std::to_string(off)
-                                                             : "through the registry's +" + std::to_string(via) + ", at +" + std::to_string(off))
-                                                  : std::string("not found (no custom markers yet, or the game keeps them elsewhere)");
-                if (now_said != said) {
-                    said = now_said;
-                    FK_LOG(have ? fklog::kInfo : fklog::kWarn, "minimap: the player's custom markers: the list %s", now_said.c_str());
-                }
-            }
-            if (have) {
-                std::unordered_map<uint32_t, int> tally;
-                for (uint64_t i = 0; i < count && i < 4096; ++i) {
-                    uint8_t e[0xa8];
-                    if (!rpm(ents + i * 0xa8, e, sizeof e)) break;
+            uint64_t node = 0;
+            std::unordered_map<uint32_t, int> tally;
+            int walked = 0;
+            bool broke = false;
+            if (reg && rpm(reg + 0x40, &node, 8)) {
+                for (; node && walked < 4096; ++walked) {
+                    uint8_t e[0xc0];
+                    if (!rpm(node, e, sizeof e)) { broke = true; break; }
                     int64_t x, y, z;
                     uint32_t type;
-                    uint64_t length;
+                    uint64_t length, next;
                     std::memcpy(&x, e + 0x00, 8);
                     std::memcpy(&y, e + 0x08, 8);
                     std::memcpy(&z, e + 0x10, 8);
                     std::memcpy(&type, e + 0x1c, 4);
                     std::memcpy(&length, e + 0xa0, 8);
+                    std::memcpy(&next, e + 0xb8, 8);
+                    const double mx = meters(x), mz = meters(z);
+                    if (length > 127 || mx <= 0 || mx > 10240 || mz <= 0 || mz > 10240 || (length < 127 && e[0x20 + length] != 0)) {
+                        broke = true;
+                        break;
+                    }
                     ++tally[type];
                     for (int k = 0; k < kStyleCount; ++k)
                         if (kStyles[k].id == type) {
                             if (s.hidden[k]) break;
                             const double my = meters(y);
-                            markers.push_back({static_cast<float>(meters(x)), static_cast<float>(meters(z)), static_cast<uint8_t>(k), 2,
-                                               kStyles[k].custom ? std::string(reinterpret_cast<const char*>(e + 0x20), static_cast<size_t>(std::min<uint64_t>(length, 127)))
+                            markers.push_back({static_cast<float>(mx), static_cast<float>(mz), static_cast<uint8_t>(k), 2,
+                                               kStyles[k].custom ? std::string(reinterpret_cast<const char*>(e + 0x20), static_cast<size_t>(length))
                                                                  : std::string(),
                                                my > -1000 && my < 5000 && my != 0 ? static_cast<float>(my) : kNoHeight});
                             break;
                         }
+                    node = next;
                 }
-                std::string kinds;
-                for (const auto& [kind, howmany] : tally) kinds += std::to_string(kind) + " x" + std::to_string(howmany) + "  ";
-                static std::string said_kinds;
-                if (kinds != said_kinds) {
-                    said_kinds = kinds;
-                    FK_LOG(fklog::kInfo, "minimap: the player's custom markers (type x count): %s", kinds.empty() ? "none" : kinds.c_str());
-                }
+            }
+            std::string kinds;
+            for (const auto& [kind, howmany] : tally) kinds += std::to_string(kind) + " x" + std::to_string(howmany) + "  ";
+            if (broke) kinds += "(the walk stopped at a node that did not check out)";
+            static std::string said_kinds = "-";
+            if (kinds != said_kinds) {
+                said_kinds = kinds;
+                FK_LOG(broke ? fklog::kWarn : fklog::kInfo, "minimap: the player's custom markers (type x count): %s",
+                       kinds.empty() ? "none" : kinds.c_str());
             }
         }
         {

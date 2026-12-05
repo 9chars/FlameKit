@@ -6258,3 +6258,13 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Build OK + 3 TESTS OK (helper 22:39, DLL 4d8522ab) in the owner's game (614 renamed .9358_before_615_2245; 612's
   to _to_delete); both mod.json 0.15.615. Needs a GAME restart. Untested: whether the list is reachable within
   depth 2 of the singleton (if "not found" is logged: search deeper / from the container 0x10007342f28's owner).
+- 12-05 08:26 owner "go ahead": game restarted 08:27:08 on 615 (local server still 611). Result: "minimap: the
+  player's custom markers: the list not found" - the array finder (depth 2 from the singleton) did NOT reach it.
+  Re-reading round 2's dump of the singleton (0x3004ef0f048): +0x40 -> reg+0x178 (the chain head, as on 1287369),
+  +0x68 = 0xc0_00000400 (node size 0xc0, capacity 0x400), +0x58/+0x60/+0x70/+0x90 = 0x1b (27, the count),
+  +0x80/+0x88 = reg+0x178 / reg+0x14f8 (the pool inside the singleton). So the REGISTRY still has 1287369's chain of
+  0xc0 nodes; the 0xa8 arrays on the heap are other copies (UI?). The markers vanished only because peek() is gated.
+  -> 0.15.616: the array finder REPLACED by the chain walk from reg+0x40 with raw ReadProcessMemory, every node
+  checked (place in the world, name fits; stop at the first that fails, logged as a WARN). Build OK + 3 TESTS OK
+  (helper 08:32, DLL 88dea641) in the owner's game (615 renamed .4d85_before_616_0835; 613's to _to_delete); both
+  mod.json 0.15.616. Needs a GAME restart.
