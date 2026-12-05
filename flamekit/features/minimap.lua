@@ -180,6 +180,9 @@ function F.panel(world)
   rows[#rows + 1] = { text = string.format("Zoom level %d of %d", ZOOM_STEPS - zoom, ZOOM_STEPS), same_line = true }
   rows[#rows + 1] = { separator = true }
   rows[#rows + 1] = { heading = "Display" }  -- (0.15.195, owner) was "What it shows"
+  -- (0.15.611, owner 2026-12-04 20:41 "make the mini map 50% transparent and add an option for this in the mini map
+  -- settings tab") how solid the minimap is (map_opacity, 10-100 %, 50 by default)
+  for _, r in ipairs(require("features.settings").rows({ "map_opacity" })) do rows[#rows + 1] = r end
   for _, s in ipairs(SWITCHES) do
     local is_on = on(s[1])
     rows[#rows + 1] = { button = "sw:" .. s[1], text = (is_on and "On    " or "Off   ") .. s[2], selected = is_on, tooltip = s[4] }

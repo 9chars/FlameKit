@@ -108,6 +108,7 @@ struct Settings {
     bool hide_build = true;  // ui_hide_build: all of FlameKit's UI hides in build mode (switched in the Windows tab)
     bool emf_update = true;  // (0.15.455) emf_update: FlameKit's updater keeps EMF up to date (switched in the About tab)
     int size = 300;          // the dial's width and height in pixels
+    int map_opacity = 50;    // (0.15.611) map_opacity: how solid the minimap is, 10-100 % (owner 20:41: 50 %)
     bool square = false;     // map_shape: the dial is a square instead of a circle (0.15.75)
     uint32_t toggle_vk = VK_F10;
     uint32_t window_vk = VK_F4;   // opens and closes FlameKit's window (setting window_key)
@@ -164,6 +165,7 @@ void read_settings() {
     s.show = emf::setting_bool(kKit, "map_show", true);
     s.size = static_cast<int>(emf::setting_float(kKit, "map_size", 300.0));
     s.size = std::clamp(s.size, 100, 600);
+    s.map_opacity = std::clamp(static_cast<int>(emf::setting_float(kKit, "map_opacity", 50.0) + 0.5), 10, 100);
     s.square = emf::setting_text(kKit, "map_shape", "circle") == "square";
     const std::string key = emf::setting_text(kKit, "map_toggle_key", "F10");
     s.toggle_vk = key.empty() ? 0 : emf::keys::parse_key(std::wstring(key.begin(), key.end()));
@@ -2492,6 +2494,7 @@ struct Layer {
 
     bool visible = false;
     bool changed = true;
+    uint32_t opacity = 255;  // (0.15.611) the whole layer's opacity when it is put on the screen (255: as drawn)
     RECT rect{};
     Canvas canvas;
     std::vector<uint32_t> pixels;
@@ -2608,6 +2611,13 @@ struct MinimapLayer : Layer {
     void update(const Frame& f) override {
         if (!loaded) load();
         Settings s = settings();
+        // (0.15.611, owner 2026-12-04 20:41 "can you also make the mini map 50% transparent and add an option for this in
+        // the mini map settings tab?") the whole minimap (its dial, markers and names) at map_opacity %
+        const uint32_t op = static_cast<uint32_t>(s.map_opacity * 255 / 100);
+        if (op != opacity) {
+            opacity = op;
+            changed = true;
+        }
         // While the pointer is out (FlameKit's window open, or the pointer key held) the minimap can be dragged, like the
         // pinned windows; let go, its place is kept (map_x, map_y). "Reset place" in the Windows tab undoes it (0.15.139).
         s.move = g_pointer_mode;
@@ -7409,11 +7419,17 @@ struct Compositor {
             if (!l->shown() || !l->canvas.px) continue;
             RECT part;
             if (!IntersectRect(&part, &l->rect, &dirty)) continue;
+            const uint32_t op = l->opacity;
             for (int y = part.top; y < part.bottom; ++y) {
                 const uint32_t* src = l->canvas.px + static_cast<size_t>(y - l->rect.top) * l->canvas.w + (part.left - l->rect.left);
                 uint32_t* dst = surface + static_cast<size_t>(y) * w + part.left;
                 for (int x = part.left; x < part.right; ++x, ++src, ++dst) {
-                    const uint32_t s = *src, a = s >> 24;
+                    uint32_t s = *src;
+                    if (op < 255 && s) {  // (0.15.611) the layer's opacity: premultiplied, so every channel scales
+                        auto sc = [&](int shift) { return ((((s >> shift) & 0xFF) * op + 127) / 255) << shift; };
+                        s = sc(24) | sc(16) | sc(8) | sc(0);
+                    }
+                    const uint32_t a = s >> 24;
                     if (a == 255 || *dst == 0) {
                         *dst = s;
                     } else if (a) {  // premultiplied "over"

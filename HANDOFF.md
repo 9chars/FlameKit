@@ -6175,3 +6175,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   adds the mod id), registered without pcall, a refusal logged, the player handler through kit.guard. run.lua's
   channel mock now checks EMF's name rule (would have caught it) and knows mbnames (to players). Tests pass. In the
   work folder, game, server (monster_bars 70940ac3). Needs server + game restart.
+- 20:41 owner "can you also make the mini map 50% transparent and add an option for this in the mini map settings tab?"
+  -> 0.15.611: NEW setting map_opacity (slider "Opacity (%)", 10-100 step 5, default 50, group Minimap) shown in the
+  Minimap tab under Display (settings.rows). Native: Settings.map_opacity (read_settings, live); Layer::opacity
+  (255 = as drawn) applied by the compositor (premultiplied: every channel x op/255); MinimapLayer sets it each
+  update from map_opacity (changed when it moves). run.lua settings; host + joined pass. Build OK + 3 TESTS OK
+  (helper 20:43, DLL 2ff5d484) in the owner's game (608 renamed .e12e_before_611_2043; the 604 one to _to_delete);
+  both mod.json 0.15.611; Lua in work folder, game, server. Needs server + game restart (610 fixes + 611).
