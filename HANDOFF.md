@@ -6961,7 +6961,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - A (one layout) as far as it can go: the client's 64-slot record (0x1403cca80 in 1313305; 0x610 B records in 8+ places,
   a 64-slot stack buffer) cannot be made bigger without patching every user: NOT done (no hacks). Done instead:
   * Server: no FlameKit building list at all (ensure_pools skips add_fk_pool for building when g_dedicated): every
-    FlameKit building block is in the game's BuildingDefaultMaterials only (69).
+    FlameKit building block is in the game's BuildingDefaultMaterials only (the server logs 70).
   * Game: pick_building_material moves the picked block: the game's list loses the old pick, FlameKit's list is
     written as "all but the new pick" (a second array in the same allocation, fk_pool_but_at), the game's list gets
     the new pick. Each block is in exactly one list of its category at all times. onhand_repeat (0.15.636) and its
@@ -6986,3 +6986,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   on both. NEXT: restart (owner's yes); check the start lines "category 18 ...: as it must be", "FlameKit's building
   materials list ... added" (game only), "build menu (server): the game's building list now has 69"; pick a FlameKit
   block -> "building material picked: <name>" and the rebuilt line with the bag's amount once; run "items 1".
+- 10:11 owner "ok go ahead" (restart): 10:11:38 - 10:12:33. LIVE: game "FlameKit's building materials list ... (slot 18)
+  added with 8 blocks", "category 18: the game finds its own building list first ...: as it must be"; server "the game's
+  building list now has 70 blocks" and NO FlameKit building list. Picks logged ("building material picked: Cannabis
+  Wallpaper"); the rebuilt lines follow the bag while placing (Diamond 10288 -> 10224 -> 10168, "in the list" = the
+  bag, no doubling). Owner 10:14 "it seems to be working?".
+- The census command is "flamekit.items <player entity>" (FlameKit's commands get the "flamekit." prefix; plain
+  "items" is EMF's own item list). 0.15.637's changes.txt line says "items <player>": correct it with the next version.
+  Live 10:15: server "Block_T5_Diamond_FK: bag 10288 (3 stack(s)), magic chests 0", "Block_T5_Marijuana_Wallpaper_FK:
+  bag 9981 (2 stack(s))", 20 magic chests within 120 m; the game's "item census (this game)": Diamond 10288, Cannabis
+  9981 in the build menu: server and game agree.
