@@ -1,3 +1,7 @@
+0.15.639 Dec 6, 2026
+- Bigger altar areas: fixed your game going back to the normal altar area size after you switched servers without restarting the game (for example from a test server to the main one). Pieces in the outer part of a base then looked missing and could not be removed, although they were still there on the server.
+- Bigger altar areas: the status no longer says "not found" when the bigger areas are working.
+
 0.15.638 Dec 6, 2026
 - Chest Finder: fixed it stopping by itself after about an hour and a half on busy servers (new chests then stopped showing). A chest that appears where a monster or other thing had been is now always found.
 - Cannabis Wallpaper: polished gold pot leaves scattered through the green leaves, metallic and shiny, with a soft gold glow so they stay bright in dark rooms.

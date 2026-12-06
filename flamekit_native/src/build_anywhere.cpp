@@ -328,6 +328,10 @@ void start_altar_table_search() {
             }
             Sleep(100);
         }
+        // (0.15.639, owner 2026-12-06 12:11 "why does it stay bigger alter areas not available in this game???") the search
+        // also ends when the size function found the list (altar_size_detour sets g_tab_found): then nothing is missing.
+        // 12:01:28 found and x1.50 applied, 12:03:56 this line said NOT found and the tab said "not available".
+        if (g_tab_found.load()) return;
         fkstat::set("Bigger altar areas", false, fkstat::kNotFound);
         EMF_LOG(kMod, "bigger altar areas: the game's altar sizes were NOT found in 180 s: altar areas stay the game's size");
     }).detach();
@@ -335,11 +339,10 @@ void start_altar_table_search() {
 
 // (0.15.566) The game's altar size function getBuildzoneSize(out, ctx, level) (client 0x140eac420, server 0x140944e80 in
 // 1313305) reads the list from its balancing data: ctx+0x20 -> +0x1c8 (int32 offset to the float3 entries) and +0x1cc
-// (count). On each call the list's place is checked; a new one (the original sizes) is enlarged at once, before the
+// (count). On each call the list is checked; one holding the original sizes (new, or loaded again) is enlarged at once, before the
 // function reads it. The same list on every PC, without searching the memory.
 using AltarSizeFn = void* (*)(void* out, void* ctx, uint64_t level, void* a4);
 AltarSizeFn g_altar_size = nullptr;
-std::atomic<const void*> g_tab_seen{nullptr};
 static float* altar_list_of(void* ctx) {
     __try {
         const uint8_t* bal = *reinterpret_cast<uint8_t* const*>(static_cast<uint8_t*>(ctx) + 0x20);
@@ -353,17 +356,28 @@ static float* altar_list_of(void* ctx) {
         return nullptr;
     }
 }
+// (0.15.639, owner 2026-12-06 12:11-12:16: "you screwed up our map", "some missing pieces by Super Bs base", "my mod
+// loaded with extended base sizes off ... I restarted the game and it seems to be loading normally again") In a player's
+// game the list stays at ONE place for the whole run (0000020008363B9C in both runs of 12-06), and the game puts its
+// own sizes back there when another world loads (local server -> G-Portal in one run, 11:16 and 12:11). Until 0.15.638
+// only a list at a NEW place was taken, and apply_altar_table skipped it as "already x1.5": the game then drew the
+// altar areas at their normal size on a server whose areas are 1.5x - pieces in the outer band looked gone and could
+// not be removed (11:27 the 8m piece 14 m from a level-1 altar, reaching past its normal 20 m). Now whenever the list
+// holds the game's own sizes again (a new place or the same one), it is taken and made bigger again.
 void* altar_size_detour(void* out, void* ctx, uint64_t level, void* a4) {
     if (ctx && g_tab_mode.load()) {
         float* t = altar_list_of(ctx);
-        if (t && t != g_tab_seen.load()) {
-            g_tab_seen = t;
-            if (std::memcmp(t, kAltarSizes, sizeof kAltarSizes) == 0) {  // the game's own sizes: take this list
-                std::lock_guard<std::mutex> lk(g_tab_mx);
+        if (t && std::memcmp(t, kAltarSizes, sizeof kAltarSizes) == 0) {  // the game's own sizes: take this list
+            std::lock_guard<std::mutex> lk(g_tab_mx);
+            if (g_tabs.size() != 1 || g_tabs[0] != t || g_tab_now != 1.0f) {
+                const bool again = g_tabs.size() == 1 && g_tabs[0] == t && g_tab_now != 1.0f;
                 g_tabs = {t};
                 g_tab_now = 1.0f;
                 g_tab_found = true;
-                EMF_LOG(kMod, "bigger altar areas: the game's altar sizes found through its size function at %p", t);
+                if (again)
+                    EMF_LOG(kMod, "bigger altar areas: the game put its own altar sizes back at %p (another world loaded): made bigger again", t);
+                else
+                    EMF_LOG(kMod, "bigger altar areas: the game's altar sizes found through its size function at %p", t);
             }
         }
         if (g_tab_found.load()) apply_altar_table(g_altar_on.load() ? g_factor.load() : 1.0f);

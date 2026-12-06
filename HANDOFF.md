@@ -1,14 +1,16 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 12:00: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 12:30: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
 ## 2026-12-06 09:35 STATE NOW (read first)
-- 0.15.638 (see "2026-12-06 12:00" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
-  the owner's game and the local server (DLL b0e896e2), NOT running until a restart (they run 0.15.637 since 10:12).
-  OPEN, the owner's priority: 8m pieces cannot be removed (see that section). Stable and G-Portal stay on 0.15.634 until the owner says so (09:49 "not yet, theres other
+- 0.15.639 (see "2026-12-06 12:30" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
+  the owner's game and the local server (DLL d52ebfeb), running from their next start (they run 0.15.638).
+- G-Portal runs 0.15.638 (owner 12:04 "go ahead and update G-portal"; upload 12:07, 90 files at release size; started
+  12:09, bigger altar areas x1.50 at 12:10:10 before "world loaded" 12:10:26). Stable stays 0.15.634.
+- SOLVED 12:18: "8m pieces cannot be removed" = the player's game lost the bigger altar areas after switching worlds. Stable and G-Portal stay on 0.15.634 until the owner says so (09:49 "not yet, theres other
   updates to do on the mod first").
 - Channels before 0.15.635: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
   to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
@@ -7025,3 +7027,27 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - fk_textures.bin 83315279 B (blob 215 MB), check.py all 80 ok; both mod.json 0.15.638; changes.txt (also the
   "flamekit.items" line of 0.15.637 corrected); tests all pass; DLL b0e896e2 (version only); dist-test signed (good);
   install check exact on both; the work folder's flamekit_native/fk_textures.bin = the repo's (fcfee758).
+
+## 2026-12-06 12:30 0.15.639: bigger altar areas kept across a world switch (owner 12:11-12:18)
+- 12:11 owner "why does it stay bigger alter areas not available in this game???", 12:12 "you screwed up our map",
+  12:13 "some missing pieces by Super Bs base", 12:16 "my mod loaded with extended base sizes off ... I restarted the
+  game and it seems to be loading normally again", 12:18 "looks like I can remove pieces now".
+- CAUSE (build_anywhere.cpp altar_size_detour): in a player's game the altar size list stays at ONE place for the whole
+  run (0000020008363B9C in every run of 12-06), and the game puts its own sizes back there when another world loads
+  (local server -> G-Portal in one game run: ~11:16 and 12:11). Only a list at a NEW place was taken, and
+  apply_altar_table skipped it ("already x1.5"): the game drew G-Portal's altar areas at their normal size (server
+  1.5x): pieces in the outer band looked gone and could not be removed. SuperB's altar at 5882 900 5384 is level 1
+  (60 m with x1.5, 40 m without); the 8m piece from ~14 m reached past the normal 20 m: no Remove (11:27-11:47). A fresh
+  game run that went straight to G-Portal (12:14) applied x1.5 at 12:15:38 and everything was there and removable.
+- FIX: the list is checked on every call; holding the game's own sizes again (new place or the same one) -> taken,
+  g_tab_now 1.0, enlarged again; logged "the game put its own altar sizes back at ... (another world loaded): made
+  bigger again". g_tab_seen removed. Also the memory search's "NOT found in 180 s" (and the status "not found in this
+  game build") no longer follows a search that ended because the size function had found the list (12:03:56 said NOT
+  found after 12:01:28 found + applied).
+- The map was NOT damaged: G-Portal applied x1.5 before "world loaded" at every start of 12-05/12-06 (04:11, 07:13,
+  08:54, 08:55, 08:56, 12:09; the 08:50 start's FlameKit log is empty); no dropped chunks. G-Portal's save backups
+  (savegame/backup, server time): 0-1 12:04 14.83 MB, 2 12:01, 3 11:37 14.75, 4 11:05 15.49, 5 06:03 14.43, 6 Dec 5
+  13:01 21.15 MB (a 6.7 MB drop Dec 5 13:01 -> Dec 6 06:03 under 0.15.575: not looked into; SuperB's altar was
+  re-made 3 times 11:01-11:19 with new base ids, the 0.74 MB drop 11:05 -> 11:37). No restore was done.
+- Build OK (DLL d52ebfeb; the C4996 warnings at lines 131-174 are old), dist-test 0.15.639 signed (good), install check
+  exact on both. Client-only effect (the server loads one world); G-Portal does not need it.
