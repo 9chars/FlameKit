@@ -185,5 +185,17 @@ do
   check(all:find("Block_T4_Wood_Roof (0000009b): bag 0 (0 stack(s)), magic chests 7 (1 stack(s)) = 7", 1, true) ~= nil, "census: a block only in a chest")
   check(not all:find("Prop_Chair", 1, true), "census: not-blocks left out")
   check(sent[#sent] == "1:census", "census: his game is asked for its build menu amounts")
+  -- (0.15.638) the voxel survey: blocks around the player by kind, the world's own or a player's, and material
+  emf.block_at = function(w, x, y, z)
+    if y < 50 then return { kind = "terrain", material = 3, world = true, health = 10 } end
+    if x > 100 and y < 52 then return { kind = "building", material = 200, world = (x > 102), health = 30 } end
+    return { kind = "empty" }
+  end
+  local v = B._voxels(W3, 1, 3)
+  local vall = table.concat(v, "\n")
+  check(v[1]:find("within 3 m", 1, true) ~= nil, "voxels: the head line: " .. v[1])
+  check(vall:find("building WORLD'S OWN material 200: ", 1, true) ~= nil and vall:find("building a player's material 200: ", 1, true) ~= nil,
+    "voxels: the world's own and a player's blocks of one material told apart")
+  check(vall:find("terrain WORLD'S OWN material 3: ", 1, true) ~= nil and vall:find("health 10", 1, true) ~= nil, "voxels: terrain, with its health")
 end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

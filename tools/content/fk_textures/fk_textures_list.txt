@@ -27,6 +27,7 @@ mjw_wall roughness
 mjw_wall normal
 mjw_wall height
 mjw_wall ao
+mjw_wall metallic
 mjw_floor albedo
 mjw_floor roughness
 mjw_floor normal

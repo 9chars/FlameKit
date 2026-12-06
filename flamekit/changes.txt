@@ -1,7 +1,13 @@
+0.15.638 Dec 6, 2026
+- Chest Finder: fixed it stopping by itself after about an hour and a half on busy servers (new chests then stopped showing). A chest that appears where a monster or other thing had been is now always found.
+- Cannabis Wallpaper: polished gold pot leaves scattered through the green leaves, metallic and shiny, with a soft gold glow so they stay bright in dark rooms.
+- Diamond Block: bigger diamonds, and some whole round diamonds sitting on top of the pile so their full cut shape shows.
+- Admins: the server console command "flamekit.voxels <player> [radius]" lists the blocks around a player: building or terrain, placed by a player or part of the world, and their material.
+
 0.15.637 Dec 6, 2026
 - Build menu: a FlameKit block you pick now sits in only one of the game's block lists at a time, so nothing in the game can count it twice (the cause of several wrong amounts before).
 - Servers: FlameKit's blocks are in the game's building list only, not in a second list as well.
-- Admins: the server console command "items <player>" lists what that player has of every block: in the bag, in the magic chests near them, and what their build menu shows (in their game's log).
+- Admins: the server console command "flamekit.items <player>" lists what that player has of every block: in the bag, in the magic chests near them, and what their build menu shows (in their game's log).
 - Logs: FlameKit's own item puts and takes are summed up every minute, and any that did less than asked is logged at once (before, only the first 40 of a session were logged).
 - Logs: a check at every start that the game still finds its own building list first; if a game update ever changes that, the log says so plainly.
 

@@ -73,7 +73,7 @@ end
 
 local S = {
   walk = nil, walk_at = -100, live = {},   -- live: entity -> { key, x, y, z, k, o } from the last walk
-  kinds = {},                               -- entity -> "g" / "b" / false (its graph is looked at once)
+  kinds = {},                               -- loot chest entity -> "g" / "b" / false (its graph is looked at once; 0.15.638: loot chests of the last walk only)
   known = nil,                              -- account -> { key -> { x, y, z, k, o } } (chests.json)
   dirty = false, saved_at = 0,
   sent = {}, sent_at = {}, seq = 0,         -- account -> the text last sent, when
@@ -101,18 +101,25 @@ end
 -- (0.15.619, owner 09:34 "im standing next to a marker where there is no chest?": the chest templates' *_trigger
 -- variants are the chests' spawners, with RandomLoot and the chest's graph but no inventory - a chest only once the
 -- game spawns it; lootnear found nothing with an inventory there) a chest has its inventory (InventorySetup).
+-- (0.15.638) Asked afresh every walk whether it is a loot chest (RandomLoot and InventorySetup: two lookups); only a
+-- loot chest's kind (its graph, the costly part) is kept, in S.kinds (see walk_step). Before, every entity's answer was
+-- kept by its id, and an id the game gave to a new entity (a chest where a monster had been) kept the old answer.
 local function kind_of(world, id)
-  local k = S.kinds[id]
-  if k ~= nil then return k end
-  k = false
-  if get(world, "RandomLoot", id) and not get(world, "InventorySetup", id) and S.spawner_n < 10 then  -- said, 10 at most
-    S.spawner_n = S.spawner_n + 1
-    local okp, x, y, z = pcall(world.position, world, id)
-    local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
-    emf.log(string.format("chests: a chest spawner, no inventory (not a chest yet): entity %s at %s, graph %s", tostring(id),
-      okp and x and string.format("%.0f %.0f %.0f", x, y, z) or "?", tostring(okg and g)))
+  if not get(world, "RandomLoot", id) then return false end
+  if not get(world, "InventorySetup", id) then
+    if S.spawner_n < 10 then  -- said, 10 at most
+      S.spawner_n = S.spawner_n + 1
+      local okp, x, y, z = pcall(world.position, world, id)
+      local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
+      emf.log(string.format("chests: a chest spawner, no inventory (not a chest yet): entity %s at %s, graph %s", tostring(id),
+        okp and x and string.format("%.0f %.0f %.0f", x, y, z) or "?", tostring(okg and g)))
+    end
+    return false
   end
-  if get(world, "RandomLoot", id) and get(world, "InventorySetup", id) then
+  local k = S.kinds[id]
+  if k ~= nil then return k, true end
+  k = false
+  do
     local okg, g = pcall(print_.part, world, id, "AnimationGraphResourceComponent2", "animationGraph")
     g = okg and g or nil
     if g and GOLD[g] then k = "g"
@@ -124,7 +131,7 @@ local function kind_of(world, id)
     end
   end
   S.kinds[id] = k
-  return k
+  return k, true
 end
 
 local function key_of(x, y, z)
@@ -132,19 +139,27 @@ local function key_of(x, y, z)
 end
 
 -- One step of the walk; at its end the chests found replace the last walk's.
+-- (0.15.638, owner 2026-12-06 11:03 "a chest in the production server that doesn't show up on my chest finder":
+-- G-Portal 10:39:12 "feature chests stopped in tick: chests.lua:160: the script ran longer than 250 ms") S.kinds kept
+-- every entity ever looked at (a non-chest's false was never taken out), and the end of every walk went through all of
+-- it: on production, where monsters, drops and shots come and go all the time, it grew until a walk's end took 140 ms
+-- and then over 250 ms, ~100 min after the start, and the Lua host stopped the Chest Finder until a restart. Now each
+-- walk keeps the kinds of the loot chests IT saw (w.kinds) and they replace the old ones at its end: never more than the
+-- world's loot chests, and no loop over the old ones.
 local function walk_step(world, now)
   if not S.walk then
     if now - S.walk_at < WALK_S then return false end
     local ok, ids = pcall(world.entities, world)
     if not (ok and type(ids) == "table") then return false end
-    S.walk = { ids = ids, i = 1, found = {} }
+    S.walk = { ids = ids, i = 1, found = {}, kinds = {} }
     S.walk_at = now
   end
   local w = S.walk
   local stop = math.min(#w.ids, w.i + WALK_BATCH - 1)
   for i = w.i, stop do
     local id = w.ids[i]
-    local k = kind_of(world, id)
+    local k, chest = kind_of(world, id)  -- chest: a loot chest of any kind (its kind kept for the next walk)
+    if chest then w.kinds[id] = k end
     if k then
       local okp, x, y, z = pcall(world.position, world, id)
       if okp and x then
@@ -155,9 +170,7 @@ local function walk_step(world, now)
   end
   w.i = stop + 1
   if w.i <= #w.ids then return false end
-  local seen = {}
-  for id in pairs(w.found) do seen[id] = true end
-  for id in pairs(S.kinds) do if not seen[id] and S.kinds[id] ~= false then S.kinds[id] = nil end end
+  S.kinds = w.kinds  -- the kinds of the loot chests this walk saw (nothing else is kept)
   S.live = w.found
   S.walk = nil
   return true

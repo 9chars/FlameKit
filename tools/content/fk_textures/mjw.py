@@ -8,7 +8,8 @@
 #   mjw_wall    the walls (and the variation set): pot leaves in four greens on dark green, printed on paper
 #   mjw_floor   the floors: chevron parquet, warm brown wood
 #   mjw_ceiling the ceilings: beaded wood planks
-# Each: _albedo, _normal, _roughness, _height, _ao. Also /tmp/mjw_preview_*.png (the looks) and /tmp/mjw_tiled.png.
+# Each: _albedo, _normal, _roughness, _height, _ao; the wall also _emissive and _metallic (the gold leaves). Also
+# /tmp/mjw_preview_*.png (the looks), /tmp/mjw_tiled.png and /tmp/mjw_gold_lit.png (the wall lit, to see the gold).
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
@@ -118,8 +119,10 @@ def leaflet(L, W):
     return np.array(up + dn[1:])
 
 
-def leaf(cx, cy, size, rot, colr):
-    vein = tuple(min(255, int(c * 1.35)) for c in colr)
+def leaf(cx, cy, size, rot, colr, vein=None, also=()):
+    """One pot leaf at cx, cy (wrapped round the tile). also: further (draw, fill) pairs the leaf is drawn into too (the
+    gold leaves' own mask)."""
+    vein = vein or tuple(min(255, int(c * 1.35)) for c in colr)
     spread = [0, 0.52, -0.52, 1.05, -1.05, 1.85, -1.85]  # a long centre leaflet, pairs falling off, the last pair down
     lens = [1.0, 0.84, 0.84, 0.6, 0.6, 0.3, 0.3]
     for a, l in sorted(zip(spread, lens), key=lambda z: z[1]):
@@ -136,6 +139,8 @@ def leaf(cx, cy, size, rot, colr):
                     continue
                 d.polygon(pts, fill=colr)
                 dm.polygon(pts, fill=255)
+                for dd, ff in also:
+                    dd.polygon(pts, fill=ff)
                 e = (cx + ox + np.cos(ang) * size * l * 0.85, cy + oy + np.sin(ang) * size * l * 0.85)
                 d.line([(cx + ox, cy + oy), e], fill=vein, width=max(2, int(size * 0.008)))
     for ox in (-S, 0, S):
@@ -144,6 +149,8 @@ def leaf(cx, cy, size, rot, colr):
             ex, ey = sx + np.cos(rot + np.pi / 2) * size * 0.28, sy + np.sin(rot + np.pi / 2) * size * 0.28
             d.line([(sx, sy), (ex, ey)], fill=vein, width=max(3, int(size * 0.02)))
             dm.line([(sx, sy), (ex, ey)], fill=255, width=max(3, int(size * 0.02)))
+            for dd, ff in also:
+                dd.line([(sx, sy), (ex, ey)], fill=ff, width=max(3, int(size * 0.02)))
 
 
 lr = np.random.default_rng(7)
@@ -157,8 +164,29 @@ for G, lo, hi, sz in ((18, 0.45, 0.7, 330), (15, 0.7, 1.0, 360)):
         colr = tuple(int(c * (lo + (hi - lo) * n / len(cells))) for c in colr)
         leaf((i + 0.5 + 0.8 * (lr.random() - 0.5)) * S / G, (j + 0.5 + 0.8 * (lr.random() - 0.5)) * S / G, sz + 170 * lr.random(),
              lr.random() * 2 * np.pi, colr)
+# (2026-12-06, owner 10:21 "the players would like to add a metallic gold metal colored pot leaf randomly added into the
+# collage of leaves ... it should look like a gold flake shaped as a pot leaf") GOLD_N gold-leaf pot leaves on top, at
+# random places and turns (their own random numbers: the green leaves stay as they were), the size of the top layer's:
+# metallic (mjw_wall_metallic) and glossy; the weave does not show through the gold. (10:38 owner "can you make it more of
+# a solid gold shiny metallic color?") Solid polished gold: one rich gold, a gentle wave in its surface (the normal map)
+# for the highlights to roll over, its veins a little darker; no crumpled mottling (10:2x's first look). Each gold leaf is
+# domed like a stamped metal leaf (its leaflets rounded across): the light runs along their middles and falls off at
+# their edges - the bright-and-deep contrast that reads as polished metal (a flat one read as yellow paint).
+# Spread: one in each cell of a GOLD_GRID x GOLD_GRID grid over the tile, anywhere in its cell (random, never clumped).
+GOLD_GRID = 3
+gmsk = Image.new('L', (S, S), 0)
+dg = ImageDraw.Draw(gmsk)
+gr = np.random.default_rng(2491)
+for gi in range(GOLD_GRID):
+    for gj in range(GOLD_GRID):
+        leaf((gi + 0.15 + 0.7 * gr.random()) * S / GOLD_GRID, (gj + 0.15 + 0.7 * gr.random()) * S / GOLD_GRID, 380 + 150 * gr.random(),
+             gr.random() * 2 * np.pi, (190, 140, 46), vein=(120, 78, 22), also=((dg, 255),))
 wall = np.asarray(img.resize((N, N), Image.LANCZOS), np.float32) / 255
 leafm = np.asarray(msk.resize((N, N), Image.LANCZOS), np.float32) / 255
+goldm = np.asarray(gmsk.resize((N, N), Image.LANCZOS), np.float32) / 255
+# the gold's surface: a gentle, wide wave (0..1), no crumples
+wave = blur(rng.normal(size=(N, N)).astype(np.float32), 22)
+wave = (wave - wave.min()) / (wave.max() - wave.min())
 paper = blur(rng.normal(size=(N, N)).astype(np.float32), 0.8)
 paper = (paper - paper.min()) / (paper.max() - paper.min())
 # (19:09 owner "Give it a bit of texture as well so it looks more like wallpaper or cloth") a fine linen weave: threads
@@ -173,10 +201,19 @@ slub_y = (slub_y - slub_y.mean()) / (slub_y.std() + 1e-6)
 over = np.sign(np.sin(np.pi * (np.floor(xx / TP) + np.floor(yy / TP))))  # plain weave: which thread is on top
 weave = 0.5 + 0.25 * (wy_ * (1 + 0.25 * slub_x)) * (over > 0) + 0.25 * (wx_ * (1 + 0.25 * slub_y)) * (over <= 0)
 weave = blur(weave.astype(np.float32), 0.7)
-wall = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None])
-h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
-rough = 0.8 - 0.12 * leafm  # matte cloth, the printed leaves a little smoother
+cloth = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None])
+# solid gold (a metal's albedo is its reflection colour: rich yellow gold), the veins (drawn darker) a little darker
+GOLD = col('#ffd04a')  # (10:44 owner "could you make it a brighter gold?": was #e8b33c)
+vein_dark = np.clip(wall.sum(2) / (190 + 140 + 46) * 255, 0, 1)[..., None]  # 1 on the leaf's gold, less on its veins
+foil = GOLD * (0.94 + 0.06 * wave[..., None]) * (0.72 + 0.28 * vein_dark)
+G = goldm[..., None]
+wall = cloth * (1 - G) + np.clip(foil, 0, 1) * G
+h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) * (1 - goldm) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
+dome = blur(goldm, 5)  # 0 at a leaf's edge rising to 1 in its leaflets' middles
+h = h + goldm * (0.03 + 0.05 * (wave - 0.5)) + 0.35 * dome * goldm  # the gold raised, domed, gently waved
+rough = (0.8 - 0.12 * leafm) * (1 - goldm) + 0.12 * goldm  # matte cloth; the gold polished
 save('mjw_wall', wall, h, 6.0, rough, np.ones((N, N), np.float32), flat=True)
+Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('mjw_wall_metallic.png')
 # (19:11 owner "maybe give it a light gentle green backlit glow to it?") a glow map: soft green light from behind the
 # paper, strongest in the gaps between the leaves and round their edges, fainter through the leaves (as light shines
 # through a leaf); the weave dims it a little between the threads. FlameKit adds the glow slot (kOwnGlow, strength 1).
@@ -184,6 +221,10 @@ back = blur(1 - leafm, 5)
 # the leaves pass their own colour (brightened) so the pattern still reads in the dark: not black cut-outs
 emis = col('#5cff8a')[None, None, :] * (0.38 * back)[..., None] + np.clip(wall * 1.25, 0, 1) * (0.32 * leafm)[..., None]
 emis = emis * (0.88 + 0.12 * weave[..., None])
+# no green light through the gold; (10:38 "solid gold shiny") its own warm gold glow: polished metal mirrors the room and
+# goes dark bronze in a dim one, so the gold glows a little itself and stays bright gold in any light; the metal's own
+# highlights and reflections come on top
+emis = emis * (1 - G) + np.clip(foil, 0, 1) * 0.6 * G  # (10:44 brighter: was 0.42)
 Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('mjw_wall_emissive.png')
 
 # ================= the floor: chevron parquet =================
@@ -262,4 +303,20 @@ for i, p in enumerate(('mjw_wall', 'mjw_floor', 'mjw_ceiling')):
         for b in range(2):
             t.paste(im, ((i % 2) * 512 + a * 256, (i // 2) * 512 + b * 256))
 t.save('/tmp/mjw_tiled.png')
+# the wall lit (a light from the upper left, a dim room): to see the gold's metal shine, not only its colour
+nm = np.asarray(Image.open('mjw_wall_normal.png'), np.float32) / 127.5 - 1
+nm /= np.linalg.norm(nm, axis=2, keepdims=True) + 1e-6
+L = np.array([-0.45, 0.45, 0.77]); L /= np.linalg.norm(L)
+Hv = L + np.array([0, 0, 1.0]); Hv /= np.linalg.norm(Hv)
+nl = np.clip((nm * L).sum(2), 0, 1)
+nh = np.clip((nm * Hv).sum(2), 0, 1)
+wrough = np.asarray(Image.open('mjw_wall_roughness.png'), np.float32) / 255  # the wall's (rough is the ceiling's by now)
+gloss = 2 / np.clip(wrough, 0.05, 1) ** 2
+spec = nh ** gloss * (gloss + 2) / 8
+alb = np.asarray(Image.open('mjw_wall_albedo.png'), np.float32) / 255
+met = goldm[..., None]
+env = (0.3 + 0.7 * np.clip((nm * L).sum(2), 0, 1) ** 2)[..., None]  # what the metal mirrors: brighter toward the light
+lit = alb * (1 - met) * (0.25 + 0.75 * nl[..., None]) + (alb * met) * (0.85 * env + 0.6 * spec[..., None]) \
+    + (1 - met) * 0.04 * spec[..., None] + emis * 0.6
+Image.fromarray(np.clip(lit[:1024, :1024] * 255, 0, 255).astype(np.uint8)).resize((768, 768), Image.LANCZOS).save('/tmp/mjw_gold_lit.png')
 print('ok')

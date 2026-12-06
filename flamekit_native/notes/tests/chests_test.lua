@@ -172,4 +172,30 @@ f = io.open(dir .. "\\chests.dat", "r")
 dat = f and f:read("a") or "x"
 if f then f:close() end
 check(dat == "\n", "switched off: chests.dat emptied")
+-- (0.15.638) the kinds kept: only the last walk's loot chests (production's ever-growing table stopped the Chest Finder),
+-- and an entity id the game gives to a new entity is looked at afresh (a chest where a monster had been)
+do
+  local S = F._server
+  local n, other = 0, 0
+  for id in pairs(S.kinds) do
+    n = n + 1
+    if not (comps[id] and comps[id].RandomLoot and comps[id].InventorySetup) then other = other + 1 end
+  end
+  check(n > 0 and other == 0, "only loot chests' kinds kept: " .. n .. " kept, " .. other .. " of them not a loot chest")
+  for id = 1000, 1999 do comps[id] = { Health = {} } end  -- 1000 monsters come ...
+  local many = { 1 }
+  for id = 1000, 1999 do many[#many + 1] = id end
+  W.entities = function() return many end
+  S.walk, S.walk_at = nil, -1e9
+  for _ = 1, 3 do F.tick(W) t = t + 10 end
+  n = 0
+  for _ in pairs(S.kinds) do n = n + 1 end
+  check(n == 0, "1000 monsters walked: none of them kept: " .. n)
+  comps[1500] = { RandomLoot = {}, InventorySetup = {}, InventoryEmptyState = { isEmpty = false } }  -- ... one id a gold chest now
+  graphs[1500] = "05238882-e436-41cc-8706-772c9761b620"
+  pos[1500] = { 103, 50, 103 }
+  S.walk, S.walk_at = nil, -1e9
+  for _ = 1, 3 do F.tick(W) t = t + 10 end
+  check(S.kinds[1500] == "g" and S.live[1500] ~= nil, "an id that was a monster's and is a gold chest now: found")
+end
 print(fails == 0 and "ALL PASSED (chests)" or (fails .. " FAILED"))

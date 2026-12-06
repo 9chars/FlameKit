@@ -278,6 +278,52 @@ local function census(world, player)
   return out
 end
 
+-- (0.15.638, owner 2026-12-06 11:27 "I placed a 8m block down and its not giving me the option to remove it"; 11:47 a 4m
+-- shape cannot remove any of it either, while a 4m piece of the same material beside it can be removed) THE VOXEL
+-- SURVEY: the server's console command "voxels <player entity> [radius m]" samples the blocks around the player (every
+-- VOX_STEP m up to the radius, at most VOX_R) and counts them by kind (building / terrain), by whether the game holds
+-- them as the world's own (players cannot remove those) or a player's, and by material; a few places of each group are
+-- given, so the 8m piece's blocks can be told from the 4m piece's beside it.
+local VOX_STEP, VOX_R = 1, 10
+local function voxels(world, player, r)
+  local x, y, z = world:position(player)
+  if not x then return { string.format("voxels: player %s: no position", tostring(player)) } end
+  if not emf.block_at then return { "voxels: emf.block_at is not there" } end
+  r = math.min(math.max(tonumber(r) or 6, 1), VOX_R)
+  local groups, order, n = {}, {}, 0
+  for dx = -r, r, VOX_STEP do
+    for dy = -r, r, VOX_STEP do
+      for dz = -r, r, VOX_STEP do
+        local ok, b = pcall(emf.block_at, world, x + dx, y + dy, z + dz)
+        if ok and type(b) == "table" and b.kind and b.kind ~= "empty" and b.kind ~= 0 then
+          n = n + 1
+          local key = string.format("%s %s material %s", tostring(b.kind), b.world == true and "WORLD'S OWN" or b.world == false
+            and "a player's" or "owner unknown", tostring(b.material))
+          local g = groups[key]
+          if not g then
+            g = { n = 0, at = {} }
+            groups[key] = g
+            order[#order + 1] = key
+          end
+          g.n = g.n + 1
+          local hp = tonumber(b.health)
+          if hp then g.hmin, g.hmax = math.min(g.hmin or hp, hp), math.max(g.hmax or hp, hp) end
+          if #g.at < 3 then g.at[#g.at + 1] = string.format("%.1f %.1f %.1f", x + dx, y + dy, z + dz) end
+        end
+      end
+    end
+  end
+  table.sort(order, function(a, b) return groups[a].n > groups[b].n end)
+  local out = { string.format("voxels: player %s at %.1f %.1f %.1f, every %d m within %d m: %d blocks", tostring(player), x, y, z,
+    VOX_STEP, r, n) }
+  for _, k in ipairs(order) do
+    local g = groups[k]
+    out[#out + 1] = string.format("voxels: %s: %d, health %s (at %s)", k, g.n, g.hmin and (g.hmin == g.hmax and tostring(g.hmin)
+      or (g.hmin .. "-" .. g.hmax)) or "?", table.concat(g.at, "; "))
+  end
+  return out
+end
+
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).
 local function is_admin(account, from)
   account = tostring(account)
@@ -775,6 +821,14 @@ function F.setup(k)
     for _, l in ipairs(lines) do emf.log(l) end
     emf.reply(table.concat(lines, "\n"))
   end, "the items command"))
+  pcall(emf.command, "voxels", "<player entity> [radius m]: the blocks around the player by kind, the world's own or a player's, "
+    .. "and material (why a piece cannot be removed)", kit.guard(F, function(world, args)
+    local player = tonumber(args and args[1])
+    if not player then emf.reply("voxels: give a player's entity id (1 is the first player)") return end
+    local lines = voxels(world, player, args[2])
+    for _, l in ipairs(lines) do emf.log(l) end
+    emf.reply(table.concat(lines, "\n"))
+  end, "the voxels command"))
   local okr = require("core.game_events").on("BuildingPlaceEvent", function(world, e) pcall(on_place, world, e) end)
   if not okr then emf.log("building: BuildingPlaceEvent cannot be heard: no remembered spots") end
   pcall(spots_write, false)
@@ -785,6 +839,7 @@ F._state = function(world, account, entity, from) return state(world, account, e
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
 F._census = function(world, player) return census(world, player) end
+F._voxels = function(world, player, r) return voxels(world, player, r) end
 F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
 
 return F

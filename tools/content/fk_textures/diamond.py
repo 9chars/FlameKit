@@ -116,7 +116,8 @@ def draw(oid, ns, ds, cx, cy, cz, s):
 
 
 bn, bd = brilliant()
-GEM = 58 * SC  # every stone the same size (girdle radius; 17:13 owner "slightly larger so they stand out": was 46)
+GEM = 84 * SC  # every stone the same size (girdle radius; 17:13 owner "slightly larger so they stand out": was 46;
+# 2026-12-06 10:47 the players "could they have the diamonds bigger so they stand out more": was 58)
 oid = 0
 
 
@@ -127,13 +128,28 @@ def one(x, y):
     oid += 1
 
 
-for i in range(700):
+for i in range(330):  # (fewer as they are bigger: 700 at 58; the bare places are filled below either way)
     one(rng.random() * N, rng.random() * N)
 while (O1 < 0).any() and oid < 20000:  # then on whatever is still bare until nothing is
     ys, xs = np.nonzero(O1 < 0)
     j = rng.integers(len(ys))
     one(xs[j] + rng.normal() * 8 * SC, ys[j] + rng.normal() * 8 * SC)
-print('gems', oid)
+# (2026-12-06 10:50 owner "make some of the diamonds stand out more so more of the diamond shape is exposed") Featured
+# stones on top of the finished pile: higher than any other (their whole outline, crown and table show, the hollow round
+# them deeper), face up (tilted 15 degrees at most), 12% larger; about one in each cell of a 4 x 4 grid over the tile
+# (spread, never clumped; 3 cells in 4 get one).
+FEAT_GRID, FEAT_SIZE = 4, 1.12
+feat, FEAT0 = 0, oid  # FEAT0: the first featured stone's id
+for gi in range(FEAT_GRID):
+    for gj in range(FEAT_GRID):
+        if rng.random() < 0.25:
+            continue
+        x = (gi + 0.2 + 0.6 * rng.random()) * N / FEAT_GRID
+        y = (gj + 0.2 + 0.6 * rng.random()) * N / FEAT_GRID
+        draw(oid, bn @ tilt_rot(rng, 15).T, bd, x, y, (55 + 10 * rng.random()) * SC, GEM * FEAT_SIZE)
+        oid += 1
+        feat += 1
+print('gems', oid, 'featured', feat)
 
 # ---- colour: the facet on top mixed with the pavilion facet seen through it ----
 nrm = N1 / np.linalg.norm(N1, axis=2, keepdims=True)
@@ -189,6 +205,12 @@ del key, fire, hue, spec
 lo, hi = np.percentile(Z1, 1), np.percentile(Z1, 99.5)
 hn = np.clip((Z1 - lo) / (hi - lo), 0, 1).astype(np.float32)
 c = c * (1 - 0.28 * (1 - hn[..., None])) + col('#b2c7df') * 0.28 * (1 - hn[..., None])  # deeper stones cooler
+# (10:50) the featured stones' shadow on the pile below them, away from the light (down and right): their whole round
+# outline stands out; icy blue-grey like the outlines, never dark (15:44)
+featm = (O1 >= FEAT0).astype(np.float32)
+cast = np.roll(featm, (int(7 * SC), int(6 * SC)), axis=(0, 1))  # the stone's shape moved away from the light
+shadow = (np.clip(soften(cast > 0.5, 6 * int(SC * SC)) * 1.3, 0, 1) * (1 - featm)).astype(np.float32)  # soft-edged
+c = c * (1 - 0.5 * shadow[..., None]) + col('#9fb3cc') * 0.5 * shadow[..., None]
 c = np.clip(c, 0.5, 1)  # (15:44 "no ... dark artifacts": the lowest is pale blue-grey)
 
 
@@ -209,6 +231,7 @@ rough = np.full((N, N), 0.02, np.float32)  # (17:18: was 0.05)
 lum = c.mean(2)
 glow = np.clip((lum - 0.5) / 0.5, 0, 1) ** 1.2 * (0.45 + 0.55 * hn)  # the brighter facets glow, the deeper stones less
 glow = np.clip(glow + 0.08 * fs * hn, 0, 1)  # the crown's facet edges a little brighter (was 0.35 on a hard line)
+glow = glow * (1 - 0.4 * shadow)  # (10:50) dimmer in the featured stones' shadow
 emis = (glow[..., None] * (col('#dcebff') * 0.75 + c * 0.25)).astype(np.float32)
 del lum, glow
 

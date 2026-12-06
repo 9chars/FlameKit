@@ -1,14 +1,14 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 10:35: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 12:00: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
 ## 2026-12-06 09:35 STATE NOW (read first)
-- 0.15.637 (see "2026-12-06 10:05 REVIEW" and "10:35" at the end): Development (dist-test/) signed, install-checked,
-  PUSHED; installed in the owner's game and the local server (DLL fec02b71), NOT running until a restart (they run
-  0.15.636 since 09:43). Stable and G-Portal stay on 0.15.634 until the owner says so (09:49 "not yet, theres other
+- 0.15.638 (see "2026-12-06 12:00" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
+  the owner's game and the local server (DLL b0e896e2), NOT running until a restart (they run 0.15.637 since 10:12).
+  OPEN, the owner's priority: 8m pieces cannot be removed (see that section). Stable and G-Portal stay on 0.15.634 until the owner says so (09:49 "not yet, theres other
   updates to do on the mod first").
 - Channels before 0.15.635: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
   to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
@@ -6996,3 +6996,32 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Live 10:15: server "Block_T5_Diamond_FK: bag 10288 (3 stack(s)), magic chests 0", "Block_T5_Marijuana_Wallpaper_FK:
   bag 9981 (2 stack(s))", 20 magic chests within 120 m; the game's "item census (this game)": Diamond 10288, Cannabis
   9981 in the build menu: server and game agree.
+
+## 2026-12-06 12:00 0.15.638: Chest Finder fix, voxel survey, gold wallpaper, bigger diamonds (owner 11:49 "go ahead.. I need to fix this")
+- CHEST FINDER (owner 11:03 a chest on production not on his finder): G-Portal 10:39:12 "feature chests stopped in tick:
+  chests.lua:160: the script ran longer than 250 ms": S.kinds kept every entity id ever walked (false never removed)
+  and every walk's end looped over all of it (140-160 ms every 3 s on production, growing; stopped ~100 min after the
+  08:56 start). Also a stale "not a chest" for a reused entity id. Fix: kind_of checks RandomLoot + InventorySetup every
+  walk and caches only loot chests' kinds (the graph lookup); each walk's w.kinds replaces S.kinds; the loop is gone.
+  Test (chests_test.lua): 1000 monsters walked -> none kept; only loot chests kept; a monster's id now a gold chest ->
+  found. Since 0.15.618 (G-Portal 634 has it: a G-Portal restart revives the finder until it grows again).
+- 8m PIECES CANNOT BE REMOVED (owner 11:27; G-Portal 634, his game 637, Ancient Moonstone at ~5875 895 5396, Unlimited
+  refills of 960-1024): a 4m piece of the same material beside it CAN be removed (11:38); with Unlimited off and room in
+  the bag still no Remove (11:44: not bag space); the 4m shape cannot remove any part of the 8m piece (11:47): the 8m
+  piece's VOXELS are not removable, not the 8m tool. Placement AABB, snapping AABB and placement colliders are scaled
+  for the big pieces (custom_blocks.cpp ~1341-1402). Type data (exe_types.py, Dec 3 exe): EquipmentSetup +0x340
+  voxelData ChangeVoxelData {isBuildingVoxel, placeVoxelMaterial, placeVoxelMaterialId}, CursorConfig
+  secondaryActionConfig snapPositionToRemovableVoxel; BuildingPickUpEvent / BuildingTearDownEvent {volumeMin/Max,
+  material, ownerId}. Lead: block_at's "world" flag (1 the world's own, players cannot remove). NEW console command
+  "flamekit.voxels <player entity> [radius]" (building.lua, VOX_STEP 1 m, VOX_R 10): counts by kind, world's own / a
+  player's, material, health range, 3 places each. NEXT: run it next to the 8m piece and next to a 4m piece (local
+  server after the restart, or G-Portal after an upload on the owner's word); the owner was asked (11:48) to test 8m
+  removal on the local server.
+- Gold-leaf Cannabis Wallpaper (owner 10:21 - 10:44, mjw.py): 9 gold pot leaves per tile (3x3 cells), solid polished
+  gold #ffd04a, domed (blur(goldm,5) height), roughness 0.12, mjw_wall_metallic.png (template 176 has baseSide_metallic
+  at +0x10), own warm glow 0.6 x gold. Owner 10:47 "I'll have to see in the game".
+- Bigger diamonds (owner 10:47, 10:50; diamond.py): GEM 58 -> 84, first pass 700 -> 330; 12 featured stones (4x4 cells,
+  3 in 4) higher (55-65 x SC), tilted <= 15 deg, x1.12, a soft icy shadow down-right (never dark), glow dimmer there.
+- fk_textures.bin 83315279 B (blob 215 MB), check.py all 80 ok; both mod.json 0.15.638; changes.txt (also the
+  "flamekit.items" line of 0.15.637 corrected); tests all pass; DLL b0e896e2 (version only); dist-test signed (good);
+  install check exact on both; the work folder's flamekit_native/fk_textures.bin = the repo's (fcfee758).
