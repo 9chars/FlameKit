@@ -1,5 +1,6 @@
 0.15.634 Dec 5, 2026
 - New block: Diamond Block (1 Diamond + 3 Stone). A pile of brilliant-cut diamonds that glow from within, in high resolution.
+- New block: Marijuana Wallpaper (2 Plant Fibre + 3 Wood Logs). Pot-leaf wallpaper walls, chevron parquet floors, wood plank ceilings and a carved wood trim along the edges.
 
 0.15.633 Dec 5, 2026
 - Minimap: the position box sits a little farther right of the pointer, so the pointer no longer covers it.

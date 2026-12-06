@@ -128,6 +128,9 @@ const Input kAquamarineInputs[] = {{"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}, 
 const Input kDiamondInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
 // (owner 2026-12-05 "1 diamond and 3 stone to make it?") the Diamond Block: the same items as the Diamond Rock's
 const Input kDiamondBlockInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Diamond, Stone
+// (owner 2026-12-05 18:11 "x2 plant fiber and x3 wood") the Marijuana Wallpaper
+const Input kMarijuanaWallpaperInputs[] = {{"ff00a9f6-fd7e-4933-9c6b-33c36223cd2b", 2},   // Plant Fibre (Material_T1_Plant_Fibre)
+                                           {"3f4093ae-75ed-4e5d-bd0b-784ba83b88f5", 3}};  // Wood Logs (Material_T1_Wood_Logs)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -275,6 +278,13 @@ Block kBlocks[] = {
     {"3cd3a335-b42e-4e06-a157-e70936a11cc0", "0046d546-60f5-4fea-a018-a507000eb27e", "fafdd7f5-d253-47be-aeab-dbfa2d46f57a",
      "Block_T5_Diamond_FK", "Diamond Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 250, kDiamondBlockInputs, 2, 24, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-05 17:50 "a new block styled after the Ornamental Wallpaper ... called Marijuana Wallpaper", 18:11
+    // "x2 plant fiber and x3 wood") material 249: its walls pot-leaf wallpaper, its floors chevron parquet, its ceilings
+    // beaded planks, a carved wood trim along its outer edges (FlameKit's own textures per set: mjw.py), drawn like the
+    // Deepforest Hardwood (176, the settings the game's own wallpaper has); a copy of the Granite block
+    {"17177772-5311-4dc7-88a2-ade7ebaa9300", "84e485ea-7d62-45a2-afcd-06ab7e8ce9db", "6514e69d-2b3c-462b-b8d9-53027f2df630",
+     "Block_T5_Marijuana_Wallpaper_FK", "Marijuana Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 249, kMarijuanaWallpaperInputs, 2, 25, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -298,6 +308,8 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      {0.025f, 0.014f, 0.046f}, {0.035f, 0.015f, 0.070f}},
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
+    {"Block_T5_Marijuana_Wallpaper_FK", "6d9bfea9-8253-4c66-b216-a967a2c6b516", "772ed27f-78a2-4744-a20a-ebe0a3d486eb",  // deepforest hardwood (176)
+     {0.037f, 0.088f, 0.029f}, {0, 0, 0}},
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
 };
@@ -3567,6 +3579,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kAmethystObsidianIcon256, 0, sizeof kAmethystObsidianIcon256},  // 22: the Amethyst Obsidian Block
                            {nullptr, kJadeMarbleIcon256, 0, sizeof kJadeMarbleIcon256},  // 23: the Jade Marble Block
                            {nullptr, kDiamondBlockIcon256, 0, sizeof kDiamondBlockIcon256},  // 24: the Diamond Block
+                           {nullptr, kMarijuanaWallpaperIcon256, 0, sizeof kMarijuanaWallpaperIcon256},  // 25: the Marijuana Wallpaper
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3609,7 +3622,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 25;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 26;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -5212,7 +5225,7 @@ void find_building_table(const KMap& im) {
 }
 
 // ---- material numbers picked at start (2026-11-30 22:32, owner "do stage 2") ----
-// Nothing in the game reserves 250-254: they are only unused in this game version. FlameKit's own-number blocks are
+// Nothing in the game reserves 249-254: they are only unused in this game version. FlameKit's own-number blocks are
 // named in the world and in saves by their own material GUIDs (stage 1), so their numbers can be picked at each start:
 // each keeps the number it wishes for (kBlocks) while that one is free, otherwise it takes the highest free number above
 // the game's own (the game's voxel world table read from the data files: a zero GUID is free; never 255, the game's

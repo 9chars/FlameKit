@@ -6755,5 +6755,12 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   mjw_trim (carved moulding with small carved leaves); noise = wall, edgeTop = trim. Material 249, template 176.
   fk_textures.bin 93365047 B (89 MB of 128), blob 219 MB of 256: ROOM IS NEARLY GONE (one more 2048 material at most;
   raise kTexBlobMax / FILE_MAX together, or 1024 px maps, before the next).
-- Still to do: the block (kBlocks row, kOwnMaterialGuids row with a new permanent GUID, sound 772ed27f hardwood),
-  recipe (asked), icon, build, test.
+- 18:11 owner recipe "x2 plant fiber and x3 wood": Material_T1_Plant_Fibre ff00a9f6-fd7e-4933-9c6b-33c36223cd2b x2,
+  Material_T1_Wood_Logs 3f4093ae-75ed-4e5d-bd0b-784ba83b88f5 x3 (found with tools/gamedata/bm_itemguid.py: an item's id
+  in item_names_*.txt is the FNV-1a 32 of its GUID's 16 bytes). Block_T5_Marijuana_Wallpaper_FK "Marijuana Wallpaper",
+  material 249, a Granite copy; own material GUID 6d9bfea9-8253-4c66-b216-a967a2c6b516 (PERMANENT), sound deepforest
+  hardwood (772ed27f), GI 0.037/0.088/0.029 (the wall's mean); icon kMarijuanaWallpaperIcon256 = kIcons 25 (the wall
+  with a trim frame on each face), kShapeIconIndex 26; list_test.lua; changes.txt line. fk_textures.bin 6 parts
+  (dadeb8f0). Build OK 18:20 (77 warnings, 5 test sets pass), DLL dcbd56c6 in both (6745 to _to_delete as
+  .6745_634_glossy). Needs a restart; check "material 249: 20 textures of its own in 6 of its 6 sets" and no
+  "has not the textures expected".
