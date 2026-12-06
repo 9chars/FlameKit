@@ -6821,3 +6821,19 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   {block, template} blocks get their template's entry: the Marijuana Wallpaper the Hardwood's (176). Others empty (as
   before). game_layout: bmp_materials, bmp_rules, bmp_size (kRender). Log "edge objects: ...". Build OK 19:10 (77
   warnings, 5 test sets pass), DLL 9b5b68e8 in both. Needs a restart.
+- 19:05 restart: "edge objects: Block_T5_Marijuana_Wallpaper_FK (material 249) grows material 176's (7 rules)", "the
+  game gets FlameKit's table (127 materials, was 86)": no crash. 19:09 owner (screenshot: carved posts and cornice
+  GROW) "it looks much better, but it still contains the wood fade over the leaves. that wood fade can just be
+  completely remove ... make the leaves more dense ... a bit of texture ... like wallpaper or cloth"; 19:11 "a light
+  gentle green backlit glow"; 19:17 "the icon tile ... can just be the leaves texture".
+  - encode.py: the wallpaper's edge / edgeTop = mjw_wall (as the game's wallpaper); mjw_trim no longer encoded.
+  - mjw.py: two leaf layers (18x18 darker under 15x15 brighter); a plain linen weave (8 px threads, slubs) in colour and
+    normal; mjw_wall_emissive.png: green light behind the paper (gaps / leaf edges) plus the leaves' own colour faintly.
+  - FlameKit ADDS A GLOW SLOT where the template set has none (the Hardwood): OwnPlan.add_em / set_fb; a patch point
+    {type 0, set*60+0x00, size 4, the record} per set; the record copied from the table's first BC1 glow record; the
+    glow map FIRST in that set's copied feedback list (7 -> 8, as the Red Glow's lists: emissive first); +0x04 strength
+    (kOwnGlow: the wallpaper 1.0; the glow blocks have 2 / 4) and +0x08 exposure 1. Log "a glow slot added in N of its
+    sets". Layout seen with tools/gamedata/bm_pp.py (175: 8 per list, emissive at +0x00; 176: 7, none).
+  - GI emissive 0.012/0.028/0.010, albedo 0.069/0.168/0.051; icon = the leaves only; changes.txt line.
+  fk_textures.bin 87823492 B (8673b3dc), 6 parts. Build OK 19:24 (77 warnings, 5 test sets pass), DLL 07387744 in both.
+  Needs a restart.

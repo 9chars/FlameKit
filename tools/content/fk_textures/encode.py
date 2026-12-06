@@ -94,7 +94,7 @@ VBASE=0xC0000000; vnext=VBASE
 # bright glow": drawn like 175, with its glow map; 2026-12-05 the Marijuana Wallpaper 249, drawn like the Deepforest
 # Hardwood 176: its walls, floor, ceiling and edge band each their own)
 NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond'),
-     (249,176,{'side':'mjw_wall','top':'mjw_floor','bottom':'mjw_ceiling','edge':'mjw_trim','edgeTop':'mjw_trim','noise':'mjw_wall'})]
+     (249,176,{'side':'mjw_wall','top':'mjw_floor','bottom':'mjw_ceiling','edge':'mjw_wall','edgeTop':'mjw_wall','noise':'mjw_wall'})]  # (19:09 owner: no wood fade over the leaves: the edge band the wallpaper itself, as the game's wallpaper; the wood trim is grown, kOwnDeco)
 # the order of the materials section (custom_blocks.cpp OwnMaterial: per set, per map; metallic and reflectance since
 # 2026-12-05, owner 17:18 "a high glossy glass like finish"; each optional, none keeps the template's)
 SETS=['side','top','bottom','edge','edgeTop','noise']

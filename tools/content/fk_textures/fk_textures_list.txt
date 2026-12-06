@@ -21,6 +21,7 @@ diamond normal
 diamond height
 diamond ao
 diamond reflectance
+mjw_wall emissive
 mjw_wall albedo
 mjw_wall roughness
 mjw_wall normal
@@ -36,8 +37,3 @@ mjw_ceiling roughness
 mjw_ceiling normal
 mjw_ceiling height
 mjw_ceiling ao
-mjw_trim albedo
-mjw_trim roughness
-mjw_trim normal
-mjw_trim height
-mjw_trim ao

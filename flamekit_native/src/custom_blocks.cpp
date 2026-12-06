@@ -309,7 +309,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Jade_Marble_FK", "e2b6f094-7a3d-4c81-95e7-3f0a8d2c6b14", "9c68004a-c199-44fe-980b-0b229dd2e0dc",  // marble (179)
      {0.018f, 0.128f, 0.062f}, {0, 0, 0}},
     {"Block_T5_Marijuana_Wallpaper_FK", "6d9bfea9-8253-4c66-b216-a967a2c6b516", "772ed27f-78a2-4744-a20a-ebe0a3d486eb",  // deepforest hardwood (176)
-     {0.037f, 0.088f, 0.029f}, {0, 0, 0}},
+     {0.069f, 0.168f, 0.051f}, {0.012f, 0.028f, 0.010f}},  // (19:11 "a light gentle green backlit glow": its glow map's mean)
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
 };
@@ -326,6 +326,13 @@ struct OwnSetBlend {
 };
 const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f, 0.f}},
                                     {"Block_T5_Marijuana_Wallpaper_FK", 5, {0.f, 0.f}}};
+// (2026-12-05, owner 19:11 on the Marijuana Wallpaper "give it a light gentle green backlit glow") the strength of a glow
+// FlameKit adds to a material whose template has none (its glow map in fk_textures.bin; the glowing game blocks: 2 / 4)
+struct OwnGlow {
+    const char* debug_name;
+    float intensity;
+};
+const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f}};
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -5023,7 +5030,22 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         std::vector<uint32_t> fb_src;                         // the template's lists it uses
         std::vector<std::pair<uint32_t, uint32_t>> remap;     // template texture -> FlameKit's record
         uint32_t fb_first;                                    // the index of its first copied list
+        // (2026-12-05, owner 19:11 "give it a light gentle green backlit glow") a glow map in a set whose template set has
+        // none (the Hardwood has no glow slot): FlameKit adds the slot (a patch point at the set's +0x00), puts the map
+        // first in that set's feedback list (7 -> 8, as the glowing materials'), and sets its strength (+0x04, +0x08)
+        bool add_em[kOwnSets];
+        uint32_t set_fb[kOwnSets];  // the template's feedback list of each set (0xffffffff: none)
     };
+    // a glow map's record to copy (its format, BC1 like FlameKit's): the first one in the game's table
+    uint32_t emis_src = 0xffffffffu;
+    for (uint32_t i = 0; i < pn && emis_src == 0xffffffffu; ++i) {
+        uint32_t typ, off, idx;
+        std::memcpy(&typ, b + pp + i * 16, 4);
+        std::memcpy(&off, b + pp + i * 16 + 4, 4);
+        std::memcpy(&idx, b + pp + i * 16 + 12, 4);
+        if (typ == 0 && off % 392 < 60 * kOwnSets && off % 392 % 60 == 0 && idx < tn && b[tp + static_cast<size_t>(idx) * LY.tex_size + 5] == 132)
+            emis_src = idx;
+    }
     std::vector<OwnPlan> plan;
     size_t own_points = 0, own_tex = 0, own_fb = 0, own_fb_entries = 0;
     for (const OwnMaterial* m : own) {
@@ -5049,11 +5071,14 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         for (int s = 0; s < kOwnSets && all; ++s)
             for (int k = 0; k < kOwnFields && all; ++k) {
                 const bool mine = m->content[s][k][0] != 0xffffffffu;
-                op.use[s][k] = mine && found[s][k];
+                // (a set the template has, its glow slot empty: FlameKit adds it; a set it has not stays out)
+                const bool add = k == 0 && mine && !found[s][k] && found[s][1] && emis_src != 0xffffffffu;
+                op.use[s][k] = mine && (found[s][k] || add);
+                op.add_em[s] = op.add_em[s] || add;
                 placed += op.use[s][k];
-                left += mine && !found[s][k];
+                left += mine && !found[s][k] && !add;
                 all = !found[s][k] || op.tex[s][k] < tn;
-                if (!found[s][k]) op.tex[s][k] = 0xffffffffu;
+                if (!found[s][k]) op.tex[s][k] = add ? emis_src : 0xffffffffu;
             }
         if (!all || !placed) {
             say(fklog::kWarn, "material %u: its template %u has not the textures expected: not drawn", m->material, m->tmpl);
@@ -5098,6 +5123,7 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
                     return nullptr;
                 }
                 if (std::find(op.fb_src.begin(), op.fb_src.end(), idx) == op.fb_src.end()) op.fb_src.push_back(idx);
+                if (fo < 60 * kOwnSets && fo % 60 == 0x28) op.set_fb[fo / 60] = idx + 1;  // (+1: 0 is none)
                 continue;
             }
             const int k = field_of(fo);
@@ -5109,16 +5135,24 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         }
         op.fb_first = static_cast<uint32_t>(fn + 1 + own_fb);
         own_fb += op.fb_src.size();
+        int added = 0;
+        for (int s = 0; s < kOwnSets; ++s) {
+            op.set_fb[s] = op.set_fb[s] ? op.set_fb[s] - 1 : 0xffffffffu;
+            added += op.add_em[s];
+        }
         for (uint32_t f : op.fb_src) {
             uint32_t c = 0;
             rel_at(b, n, fp + static_cast<size_t>(f) * 8, &c);
-            if (c > 8) {  // (the game's own limit: no list of the game's has more)
-                say(fklog::kWarn, "material %u: its template's feedback list %u has %u textures: not drawn", m->material, f, c);
+            bool glow = false;  // this list gets the added glow map first
+            for (int s = 0; s < kOwnSets; ++s) glow = glow || (op.add_em[s] && op.set_fb[s] == f);
+            if (c + glow > 8) {  // (the game's own limit: no list of the game's has more)
+                say(fklog::kWarn, "material %u: its template's feedback list %u has %u textures (+%d): not drawn", m->material, f, c, glow);
                 return nullptr;
             }
-            own_fb_entries += c;
+            own_fb_entries += c + glow;
         }
-        own_points += op.pts.size();
+        if (added) say(fklog::kInfo, "material %u: a glow slot added in %d of its sets (its template %u has none there)", m->material, added, m->tmpl);
+        own_points += op.pts.size() + added;
         say(fklog::kInfo, "material %u: %zu textures of its own in %d of its %d sets%s", m->material, op.chains.size(), sets_own, kOwnSets,
             left ? " (some maps in sets its template has not: left out)" : "");
         plan.push_back(std::move(op));
@@ -5179,6 +5213,13 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
                 }
             }
             std::memcpy(e + 12, &idx, 4);
+        }
+        for (int st = 0; st < kOwnSets; ++st) {  // the added glow slots: {type 0 texture, offset, size 4, the record}
+            if (!op.add_em[st]) continue;
+            const uint32_t c = own[mi]->content[st][0][0];
+            const uint32_t pt[4] = {0, layer * 392 + static_cast<uint32_t>(st) * 60, 4,
+                                    op.first + static_cast<uint32_t>(std::find(op.chains.begin(), op.chains.end(), c) - op.chains.begin())};
+            std::memcpy(nb + at_p + (pk++) * 16, pt, 16);
         }
     }
     set_rel_at(nb, LY.blend_block + LY.rdb_patches, at_p, static_cast<uint32_t>(pk));
@@ -5271,23 +5312,42 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     size_t at = at_l + 7 * 4;
     for (size_t mi = 0; mi < own.size(); ++mi)
         for (size_t j = 0; j < plan[mi].fb_src.size(); ++j) {
+            const OwnPlan& op = plan[mi];
             uint32_t c = 0;
-            const int64_t src = rel_at(b, n, fp + static_cast<size_t>(plan[mi].fb_src[j]) * 8, &c);
+            const int64_t src = rel_at(b, n, fp + static_cast<size_t>(op.fb_src[j]) * 8, &c);
+            if (src < 0) c = 0;
+            uint32_t w = 0;
+            for (int st = 0; st < kOwnSets && w == 0; ++st)  // the added glow map first (as the glowing materials' lists)
+                if (op.add_em[st] && op.set_fb[st] == op.fb_src[j]) {
+                    const uint32_t g = op.first + static_cast<uint32_t>(std::find(op.chains.begin(), op.chains.end(), own[mi]->content[st][0][0]) - op.chains.begin());
+                    std::memcpy(nb + at, &g, 4);
+                    w = 1;
+                }
             for (uint32_t q = 0; q < c; ++q) {
                 uint32_t t = 0;
-                if (src >= 0) std::memcpy(&t, b + src + q * 4, 4);
-                for (const auto& r : plan[mi].remap)
+                std::memcpy(&t, b + src + q * 4, 4);
+                for (const auto& r : op.remap)
                     if (r.first == t) t = r.second;
-                std::memcpy(nb + at + q * 4, &t, 4);
+                std::memcpy(nb + at + (w + q) * 4, &t, 4);
             }
-            set_rel_at(nb, at_f + (plan[mi].fb_first + j) * 8, at, src >= 0 ? c : 0);
-            at += c * 4;
+            set_rel_at(nb, at_f + (op.fb_first + j) * 8, at, c + w);
+            at += (c + w) * 4;
         }
     set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own_fb));
     // material 213: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
-    for (const OwnMaterial* m : own) {
+    for (size_t mi = 0; mi < own.size(); ++mi) {
+        const OwnMaterial* m = own[mi];
         std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
+        for (int st = 0; st < kOwnSets; ++st)
+            if (plan[mi].add_em[st]) {  // the added glow's strength (emissiveMapIntensity +0x04, emissiveExposureCorrectionFactor +0x08)
+                float v[2] = {1.f, 1.f};
+                for (const Block& bl : kBlocks)
+                    if (bl.has_omg && bl.material == m->material)
+                        for (const OwnGlow& og : kOwnGlow)
+                            if (std::strcmp(og.debug_name, bl.debug_name) == 0) v[0] = og.intensity;
+                std::memcpy(nb + dp + (m->material - 128) * 392 + st * 60 + 4, v, 8);
+            }
         // its own blend settings where it has them (kOwnSetBlend)
         for (const Block& bl : kBlocks)
             if (bl.has_omg && bl.material == m->material)

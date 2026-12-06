@@ -147,22 +147,44 @@ def leaf(cx, cy, size, rot, colr):
 
 
 lr = np.random.default_rng(7)
-G = 12  # evenly spread (a jittered grid, shuffled so the layering is random): no clumps or bare patches
-cells = [(i, j) for i in range(G) for j in range(G)]
-lr.shuffle(cells)
-for n, (i, j) in enumerate(cells):
-    colr = greens[min(3, int(lr.random() * 4))]
-    colr = tuple(int(c * (0.55 + 0.45 * n / len(cells))) for c in colr)
-    leaf((i + 0.5 + 0.7 * (lr.random() - 0.5)) * S / G, (j + 0.5 + 0.7 * (lr.random() - 0.5)) * S / G, 270 + 190 * lr.random(),
-         lr.random() * 2 * np.pi, colr)
+# (19:09 owner "make the leaves more dense together? so there is less dead space on the pattern") two layers on
+# jittered grids: 18 x 18 underneath (darker), 15 x 15 on top (brighter), shuffled; was one 12 x 12
+for G, lo, hi, sz in ((18, 0.45, 0.7, 330), (15, 0.7, 1.0, 360)):
+    cells = [(i, j) for i in range(G) for j in range(G)]
+    lr.shuffle(cells)
+    for n, (i, j) in enumerate(cells):
+        colr = greens[min(3, int(lr.random() * 4))]
+        colr = tuple(int(c * (lo + (hi - lo) * n / len(cells))) for c in colr)
+        leaf((i + 0.5 + 0.8 * (lr.random() - 0.5)) * S / G, (j + 0.5 + 0.8 * (lr.random() - 0.5)) * S / G, sz + 170 * lr.random(),
+             lr.random() * 2 * np.pi, colr)
 wall = np.asarray(img.resize((N, N), Image.LANCZOS), np.float32) / 255
 leafm = np.asarray(msk.resize((N, N), Image.LANCZOS), np.float32) / 255
 paper = blur(rng.normal(size=(N, N)).astype(np.float32), 0.8)
 paper = (paper - paper.min()) / (paper.max() - paper.min())
-wall = wall * (0.96 + 0.06 * paper[..., None])
-h = 0.5 + 0.08 * blur(leafm, 1.2) + 0.03 * (paper - 0.5)  # the print a little raised, the paper's fine grain
-rough = 0.78 - 0.16 * leafm  # matte paper, the printed leaves a little smoother
-save('mjw_wall', wall, h, 3.0, rough, np.ones((N, N), np.float32), flat=True)
+# (19:09 owner "Give it a bit of texture as well so it looks more like wallpaper or cloth") a fine linen weave: threads
+# across and down (8 px apart, 256 per tile: it tiles), each thread's thickness wandering, over and under
+TP = 8.0
+wx_ = np.sin(2 * np.pi * xx / TP)
+wy_ = np.sin(2 * np.pi * yy / TP)
+slub_x = blur(rng.normal(size=(N, N)).astype(np.float32), 3)[:, :1] * np.ones((1, N), np.float32)  # per row (weft)
+slub_y = blur(rng.normal(size=(N, N)).astype(np.float32), 3)[:1, :] * np.ones((N, 1), np.float32)  # per column (warp)
+slub_x = (slub_x - slub_x.mean()) / (slub_x.std() + 1e-6)
+slub_y = (slub_y - slub_y.mean()) / (slub_y.std() + 1e-6)
+over = np.sign(np.sin(np.pi * (np.floor(xx / TP) + np.floor(yy / TP))))  # plain weave: which thread is on top
+weave = 0.5 + 0.25 * (wy_ * (1 + 0.25 * slub_x)) * (over > 0) + 0.25 * (wx_ * (1 + 0.25 * slub_y)) * (over <= 0)
+weave = blur(weave.astype(np.float32), 0.7)
+wall = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None])
+h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
+rough = 0.8 - 0.12 * leafm  # matte cloth, the printed leaves a little smoother
+save('mjw_wall', wall, h, 6.0, rough, np.ones((N, N), np.float32), flat=True)
+# (19:11 owner "maybe give it a light gentle green backlit glow to it?") a glow map: soft green light from behind the
+# paper, strongest in the gaps between the leaves and round their edges, fainter through the leaves (as light shines
+# through a leaf); the weave dims it a little between the threads. FlameKit adds the glow slot (kOwnGlow, strength 1).
+back = blur(1 - leafm, 5)
+# the leaves pass their own colour (brightened) so the pattern still reads in the dark: not black cut-outs
+emis = col('#5cff8a')[None, None, :] * (0.38 * back)[..., None] + np.clip(wall * 1.25, 0, 1) * (0.32 * leafm)[..., None]
+emis = emis * (0.88 + 0.12 * weave[..., None])
+Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('mjw_wall_emissive.png')
 
 # ================= the floor: chevron parquet =================
 C = N / 8  # column width: 8 columns (4 chevron pairs) across
