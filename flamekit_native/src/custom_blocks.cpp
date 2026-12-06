@@ -283,7 +283,8 @@ Block kBlocks[] = {
     // beaded planks, a carved wood trim along its outer edges (FlameKit's own textures per set: mjw.py), drawn like the
     // Deepforest Hardwood (176, the settings the game's own wallpaper has); a copy of the Granite block
     {"17177772-5311-4dc7-88a2-ade7ebaa9300", "84e485ea-7d62-45a2-afcd-06ab7e8ce9db", "6514e69d-2b3c-462b-b8d9-53027f2df630",
-     "Block_T5_Marijuana_Wallpaper_FK", "Marijuana Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     // (19:31 owner "can you call it "Cannabis Wallpaper"": the name players see; the debug name and GUIDs stay)
+     "Block_T5_Marijuana_Wallpaper_FK", "Cannabis Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 249, kMarijuanaWallpaperInputs, 2, 25, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);

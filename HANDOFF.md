@@ -6837,3 +6837,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   - GI emissive 0.012/0.028/0.010, albedo 0.069/0.168/0.051; icon = the leaves only; changes.txt line.
   fk_textures.bin 87823492 B (8673b3dc), 6 parts. Build OK 19:24 (77 warnings, 5 test sets pass), DLL 07387744 in both.
   Needs a restart.
+- 19:28 restart: "a glow slot added in 4 of its sets", 16 textures, edge objects grown, no crash. 19:31 owner "looks
+  good. can you call it "Cannabis Wallpaper"": the display name "Cannabis Wallpaper" (debug name
+  Block_T5_Marijuana_Wallpaper_FK, item / material GUIDs and the mjw_* file names unchanged: placed blocks keep it);
+  changes.txt. Build OK 19:33 (77 warnings, 5 test sets pass), DLL d33624ce in both. THE BLOCK IS DONE (owner: "looks
+  good"); the rename needs a restart. Local 0.15.628-0.15.634 still not on Development.
