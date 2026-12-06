@@ -1,12 +1,15 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:10: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:35: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
-## 2026-12-06 09:10 STATE NOW (read first)
-- Channels: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
+## 2026-12-06 09:35 STATE NOW (read first)
+- 0.15.635 (diagnostics only, see "2026-12-06 09:20" at the end): Development (dist-test/) signed, install-checked, PUSHED;
+  installed in the owner's game and the local server (DLL c5b183f1), NOT running until a restart (asked). Stable and
+  G-Portal stay on 0.15.634 until the owner says so.
+- Channels before 0.15.635: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
   to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
   server (both exactly the release), PUSHED. G-Portal (production) 0.15.634 too (owner 12-06 07:04 "push it to stable
   and to G-portal"): see "2026-12-06 07:05 RELEASE 0.15.634 TO G-PORTAL" at the end.
@@ -6866,3 +6869,40 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Wallpaper in the voxel world, item lists, recipes, build menu and shape entries; players "same mods".
 - Known, NOT from this release: travel_hide.lua:54-56 "attempt to index a nil value" inside pcall (logged once per
   kind; read() returns nil, handled) on G-Portal since 12-04 under 0.15.575 and on the local server too. Not fixed.
+
+## 2026-12-06 09:20 0.15.635: logging for the cold deaths and the build menu (owner 09:07 + 09:20)
+- 09:07 owner: "it let me die from cold weather"; another player (her): the Experimental tab does not load and the mod
+  lets her die, only the first time she runs the game, a restart fixes it. Findings (logs of the game, G-Portal 07:13 and
+  08:56 runs): no crash; on G-Portal (first run of 634 at 07:13, the owner joined 07:16) the cold started 07:40:24 and
+  Invincible Mode gave back the first 8 losses (44 each, health 2561 -> 2605; only 8 lines are logged: g_env_said);
+  he left 07:41:05 and came back 09:00:31 with 1081 of 2605: ~1500 lost in those 40 s with no line saying why.
+  Mechanism that fits her: a player's Experimental rules exist on a dedicated server only while their game speaks
+  (op "get" every ASK_STEPS = 5 s; GONE_AFTER = 20 s), the same talk that fills the tab: no talk -> no tab AND no
+  protection 20 s after the join. Why only the first run (her): unproven guess = the updater (the run that downloads
+  still runs the old version against the new server; the new one runs from the next start). Needs her emf_core.log
+  and newest flamekit log.
+- 09:20 owner: on G-Portal in another player's base, his Diamond Block in his bag is not in the build menu, the base's
+  chest blocks are; that player's own Diamond Block in his bag is (= the parked "bag-only blocks missing", 2026-12-04).
+  RE (Dec 3 exe): the materials on hand rebuild 0x1404138b0 (this = 7 category lists, 0xa20 apart, 24-B entries
+  {id, info, amount +0x10}; state byte +0xa10; ctx from the UI function 0x1402bb320 at rbp+0x870) adds through
+  0x1404112f0 from: (1) the last picked lists (ctx+0x58, a5=1, amount 0, only items in the category's game list);
+  (2) the player's inventories: 0x140ea8e20 gathers ctx+0x28's 16 entity refs (+0x40 kinds; kind 5 = nested, followed),
+  only kind 4 counted, slots via 0x1409b95c0, 8 slots of 12 B {id, count, single-flag}, amount by 0x140eb3f80 (flag ->
+  1, else count); item type +0xcc 6 = block: every block list of ctx+0x68's map containing it (0x140ec5490) -> its
+  category; (3) a totals map (ctx+0x70 object +0x1610: open-addressing id -> {u16 amount, +3, +4}) looked up for every
+  item of every block list. 0x1404112f0 sums an existing entry except in list states 1/4 (not blocks). 0x1404132c0
+  only restores the selection. So FlameKit's "keep the larger" (mat_add_detour) is not the cause on its own; the
+  bag source (2) or the totals (3) must differ in another base. Not found statically: added diagnostics.
+- 0.15.635 (both mod.json; changes.txt): core_hits.cpp: every player 1-64 is watched in the four programs (not only
+  ruled ones); once a minute per kind and player: "hits (cold), the last minute: entity N: X time(s) under a rule: T
+  taken, B given back; Y time(s) with NO rule: U taken; Z give-back(s) FAILED; lowest health L"; a failed give-back at
+  once (5/min). experimental.lua (no new top-level locals: 182): rule on/off lines with key, entity, account and why
+  (switched off / held off by PvP), "no word from the game of player N ... for S s: off now: <keys>", entity changes,
+  and every death: "<name> (entity, account) died; killer; switched on; rules on the server; last word from their
+  game S s ago". custom_blocks.cpp: new sig kOnHandRebuild (game_sigs.inc, prologue with the stack size and the 0xa10
+  as ??; unique in the Dec 3 exe) wraps the rebuild; mat_add_detour tallies FlameKit blocks by source (a5 -> last
+  picked; item on the rebuild's stack -> totals list; else inventories) and after the rebuild one line, only when it
+  changed: "build menu: materials on hand rebuilt: Diamond Block 1cbd5d8d: inventories N, totals list M; in the list:
+  K" (or NOT THERE). Lua tests all passed; build OK (no warnings in the changed files); dist-test signed (good),
+  install check exact on both. NEXT: restart (owner's yes), then the owner goes to the other player's base, opens the
+  build menu; read the "materials on hand rebuilt" lines; for the cold: the minute lines and the rule lines.

@@ -2513,7 +2513,75 @@ uint8_t* fk_block_entry(uint8_t* list, uint32_t id) {
     return nullptr;
 }
 std::atomic<uint32_t> g_mat_dup_said{0};
+
+// ---- (0.15.635) diagnostics: what the materials on hand got for FlameKit's blocks ----
+// (owner 2026-12-06 09:20: in another player's base his Diamond Block in his bag was not in the build menu, while that
+// player's own Diamond Block in his bag was; "I've seen this strange bug appear before". The "bag-only blocks missing"
+// of 2026-12-04 was parked because no log line showed anything.) The game's rebuild of the materials on hand
+// (enshrouded.exe 0x1404138b0 in the Dec 3 build) adds every item through the add above, from three places, told apart
+// by the add's own arguments: the materials last picked (fifth argument 1, amount 0), the player's own inventories slot
+// by slot (the item is the inventory's slot itself), and a list of item totals (the item is a copy on the rebuild's
+// stack). After each rebuild one line lists, for every FlameKit block that got anything, what each place added (the
+// game's own count: the slot check 0x140eb3f80) and the amount the list then holds; only when the line differs from the
+// last one, so an unchanged menu writes nothing.
+struct OnHandTally {
+    uint32_t id;
+    int64_t recent, inventories, totals;
+    uint8_t* list;
+};
+thread_local bool t_onhand = false;
+thread_local uintptr_t t_onhand_mark = 0;  // an address in the rebuild's caller's frame (the rebuild's own frame is below)
+thread_local std::vector<OnHandTally> t_onhand_tally;
+std::mutex g_onhand_mx;
+std::string g_onhand_last;  // the last line written (under g_onhand_mx)
+const Block* fk_block_of(uint32_t id) {
+    for (const Block& b : kBlocks)
+        if (b.id == id) return &b;
+    return nullptr;
+}
+void onhand_note(uint8_t* list, const uint32_t* item, uint8_t a5) {
+    if (!t_onhand || !list || !item || !*item || !fk_block_of(*item)) return;
+    const int64_t amount = item[2] ? 1 : static_cast<int64_t>(item[1]);  // the game's slot check: a single item, or the count
+    OnHandTally* t = nullptr;
+    for (OnHandTally& x : t_onhand_tally)
+        if (x.id == *item && x.list == list) { t = &x; break; }
+    if (!t) {
+        t_onhand_tally.push_back({*item, 0, 0, 0, list});
+        t = &t_onhand_tally.back();
+    }
+    const uintptr_t at = reinterpret_cast<uintptr_t>(item);
+    if (a5) t->recent += amount;
+    else if (at < t_onhand_mark && at + 0x10000 > t_onhand_mark) t->totals += amount;
+    else t->inventories += amount;
+}
+using OnHandRebuild = void (*)(uint8_t* self, void* ctx, uint8_t only_current);
+OnHandRebuild g_onhand_rebuild = nullptr;
+void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
+    volatile uint8_t mark = 0;
+    t_onhand_mark = reinterpret_cast<uintptr_t>(&mark);
+    t_onhand_tally.clear();
+    t_onhand = true;
+    g_onhand_rebuild(self, ctx, only_current);
+    t_onhand = false;
+    std::string line;
+    for (const OnHandTally& t : t_onhand_tally) {
+        const uint8_t* e = fk_block_entry(t.list, t.id);
+        const Block* b = fk_block_of(t.id);
+        char part[256];
+        snprintf(part, sizeof part, "%s%s %08x: inventories %lld, totals list %lld%s; in the list: %s%lld", line.empty() ? "" : "; ",
+                 b && b->name ? b->name : "?", t.id, static_cast<long long>(t.inventories), static_cast<long long>(t.totals),
+                 t.recent ? ", last picked" : "", e ? "" : "NOT THERE ", e ? static_cast<long long>(*reinterpret_cast<const int64_t*>(e + 0x10)) : 0LL);
+        line += part;
+    }
+    if (line.empty()) line = "no FlameKit block in the player's inventories, the totals list or the last picked";
+    std::lock_guard<std::mutex> l(g_onhand_mx);
+    if (line == g_onhand_last) return;
+    g_onhand_last = line;
+    say(fklog::kInfo, "build menu: materials on hand rebuilt%s: %s", only_current ? " (the tool's category)" : "", line.c_str());
+}
+
 void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5) {
+    onhand_note(list, item, a5);
     if (list && item) {
         if (uint8_t* e = fk_block_entry(list, *item)) {
             const int64_t before = *reinterpret_cast<const int64_t*>(e + 0x10);
@@ -6086,6 +6154,10 @@ bool fk_custom_blocks_load(bool dedicated) {
         const bool onhand = sig::hook(sig::kMatAdd,
             reinterpret_cast<void*>(&mat_add_detour), reinterpret_cast<void**>(&g_mat_add));
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
+        const bool rebuilt = sig::hook(sig::kOnHandRebuild,
+            reinterpret_cast<void*>(&onhand_rebuild_detour), reinterpret_cast<void**>(&g_onhand_rebuild));
+        say(rebuilt ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials on hand rebuild watched (\"build menu: materials on hand rebuilt\" lines) %s",
+            rebuilt ? "on" : "OFF");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand)", grows);
         const bool recent = sig::hook(sig::kRecentInsert,

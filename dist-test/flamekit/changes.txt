@@ -1,3 +1,8 @@
+0.15.635 Dec 6, 2026
+- Server log: once a minute, how much health each player lost to the cold, the shroud, falling and drowning, how much FlameKit gave back, and how much was lost with no protection at all.
+- Server log: when a player's Invincible Mode and the other Experimental protections are switched on or taken away, and why; and every player death, with what protected them at that moment.
+- Your game's log: what the build menu counts of each FlameKit block from your own inventories and from the item totals it also reads, to find why a block in the bag can be missing from the menu.
+
 0.15.634 Dec 5, 2026
 - New block: Diamond Block (1 Diamond + 3 Stone). A pile of brilliant-cut diamonds that glow from within, in high resolution.
 - New block: Cannabis Wallpaper (2 Plant Fibre + 3 Wood Logs). Dense pot-leaf cloth wallpaper with a gentle green backlit glow, chevron parquet floors, wood plank ceilings, and carved wood posts and cornices that grow along its edges.

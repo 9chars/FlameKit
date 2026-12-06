@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -216,6 +217,10 @@ int field(const char* name) { return gt::field("keen::ecs::HitCandidate", name);
 // (a player: entity ids 1-64 with PlayerState; or the rule's entity); after, what the program took is ruled as a hit
 // would be (cancel: all given back; scale / add; min_health) and given back with the game's own attribute add
 // (core_attrs.cpp), inside the program's run (it has Health to write). First 8 logged: "hits (fall): ...".
+// (0.15.635, owner 2026-12-06 09:07 "it let me die from cold weather": the first 8 lines were all there was, so nothing
+// showed what happened after them) Every player is watched, with or without a rule, and once a minute each player who
+// lost health this way gets one line per kind: how often, how much was taken and given back, how much with no rule, and
+// the lowest health seen. A give-back that fails is logged at once (at most 5 a minute).
 struct EnvProg { const char* name; uint32_t bit; const char* kind; };
 const EnvProg kEnv[] = {{"fall_damage_infliction", 1u << 1, "fall"}, {"fog_resistance_update", 1u << 2, "shroud"},
                         {"bodyheat_depletion", 1u << 3, "cold"}, {"oxygen_update", 1u << 4, "drowning"}};
@@ -223,6 +228,15 @@ std::atomic<bool> g_env_ok{false};
 uint32_t g_hash_player = 0;
 std::atomic<int> g_env_said{0};
 struct EnvSnap { uint32_t e; int64_t health; };
+// (0.15.635) the minute's numbers for one kind and one player
+struct EnvStat {
+    uint32_t times = 0, unruled = 0, failed = 0;
+    int64_t taken = 0, back = 0, unruled_taken = 0, lowest = INT64_MAX;
+};
+std::mutex g_env_stat_mx;
+std::map<std::pair<int, uint32_t>, EnvStat> g_env_stats;  // (kind, entity) -> this minute's numbers
+uint64_t g_env_stat_due = 0;                              // GetTickCount64 of the next summary (under g_env_stat_mx)
+uint32_t g_env_failed_said = 0;                           // FAILED lines this minute (under g_env_stat_mx)
 thread_local std::vector<EnvSnap> t_env;
 thread_local int t_env_prog = -1;
 thread_local std::vector<Rule> t_env_rules;
@@ -258,25 +272,39 @@ void env_pre(void* ctx, void* user) {
     if (!g_env_ok.load(std::memory_order_relaxed) || !server_run(ctx)) return;
     const int pi = static_cast<int>(reinterpret_cast<uintptr_t>(user));
     env_rules_now();
-    if (t_env_rules.empty()) return;
     const uint32_t bit = kEnv[pi].bit;
-    bool any = false, players = false;
-    for (const Rule& r : t_env_rules) {
-        if (!(r.kinds & bit) || r.from != Rule::kAny || r.healing) continue;
-        any = true;
-        if (r.to == Rule::kAny || r.to == Rule::kPlayers) players = true;
-        if (r.to == Rule::kEntity && r.to_id) {
-            int64_t h = 0;
-            if (health_of(r.to_id, &h)) t_env.push_back({r.to_id, h});
-        }
+    for (const Rule& r : t_env_rules) {  // an entity a rule names (players are all watched below)
+        if (!(r.kinds & bit) || r.from != Rule::kAny || r.healing || r.to != Rule::kEntity || !r.to_id) continue;
+        if (r.to_id >= 1 && r.to_id <= 64 && comp(g_hash_player, r.to_id)) continue;
+        int64_t h = 0;
+        if (health_of(r.to_id, &h)) t_env.push_back({r.to_id, h});
     }
-    if (!any) return;
-    if (players)
-        for (uint32_t e = 1; e <= 64; ++e) {
-            int64_t h = 0;
-            if (comp(g_hash_player, e) && health_of(e, &h)) t_env.push_back({e, h});
-        }
-    t_env_prog = pi;
+    // (0.15.635) every player, ruled or not: what the game takes without a rule goes into the minute's summary
+    for (uint32_t e = 1; e <= 64; ++e) {
+        int64_t h = 0;
+        if (comp(g_hash_player, e) && health_of(e, &h)) t_env.push_back({e, h});
+    }
+    if (!t_env.empty()) t_env_prog = pi;
+}
+// (0.15.635) the minute's summary, one line per kind and player who lost health that way (caller holds g_env_stat_mx)
+void env_summary_locked(uint64_t now) {
+    g_env_stat_due = now + 60000;
+    g_env_failed_said = 0;
+    for (const auto& kv : g_env_stats) {
+        const EnvStat& st = kv.second;
+        const uint32_t ruled = st.times - st.unruled;
+        char ruled_part[160] = "", unruled_part[160] = "", failed_part[64] = "";
+        if (ruled)
+            snprintf(ruled_part, sizeof ruled_part, "%u time(s) under a rule: %lld taken, %lld given back", ruled,
+                     static_cast<long long>(st.taken - st.unruled_taken), static_cast<long long>(st.back));
+        if (st.unruled)
+            snprintf(unruled_part, sizeof unruled_part, "%s%u time(s) with NO rule: %lld taken", ruled ? "; " : "", st.unruled,
+                     static_cast<long long>(st.unruled_taken));
+        if (st.failed) snprintf(failed_part, sizeof failed_part, "; %u give-back(s) FAILED", st.failed);
+        EMF_LOG(kMod, "hits (%s), the last minute: entity %u: %s%s%s; lowest health %lld", kEnv[kv.first.first].kind, kv.first.second,
+                ruled_part, unruled_part, failed_part, static_cast<long long>(st.lowest));
+    }
+    g_env_stats.clear();
 }
 void env_post(void* ctx, void* user) {
     const int pi = static_cast<int>(reinterpret_cast<uintptr_t>(user));
@@ -290,9 +318,10 @@ void env_post(void* ctx, void* user) {
         if (!health_of(s.e, &now) || now >= s.health) continue;
         const int64_t took = s.health - now;
         int64_t amount = took, keep = -1;
-        bool cancel = false;
+        bool cancel = false, ruled = false;
         for (const Rule& r : t_env_rules) {
             if (!env_rule_for(r, bit, s.e)) continue;
+            ruled = true;
             if (r.cancel) { cancel = true; break; }
             if (r.scale != 1.0 || r.add) {
                 amount = static_cast<int64_t>(std::llround(static_cast<double>(amount) * r.scale)) + r.add;
@@ -302,14 +331,32 @@ void env_post(void* ctx, void* user) {
         }
         if (cancel) amount = 0;
         if (keep >= 0 && s.health - amount < keep) amount = s.health > keep ? s.health - keep : 0;
-        const int64_t back = took - amount;  // what the rules give back (negative: more taken)
-        if (back == 0) continue;
-        const bool ok = fkattrs::add(w, s.e, 0x8EB84995u, static_cast<int32_t>(back < INT32_MIN ? INT32_MIN : back > INT32_MAX ? INT32_MAX : back));
-        if (g_env_said.fetch_add(1) < 8)
+        const int64_t back = ruled ? took - amount : 0;  // what the rules give back (negative: more taken)
+        bool ok = true;
+        if (back != 0)
+            ok = fkattrs::add(w, s.e, 0x8EB84995u, static_cast<int32_t>(back < INT32_MIN ? INT32_MIN : back > INT32_MAX ? INT32_MAX : back));
+        if (back != 0 && g_env_said.fetch_add(1) < 8)
             EMF_LOG(kMod, "hits (%s): entity %u lost %lld health in the game's %s: %lld given back%s%s", kEnv[pi].kind, s.e,
                     static_cast<long long>(took), kEnv[pi].name, static_cast<long long>(back), cancel ? " (cancel)" : "", ok ? "" : " - FAILED");
+        std::lock_guard<std::mutex> l(g_env_stat_mx);
+        EnvStat& st = g_env_stats[{pi, s.e}];
+        ++st.times;
+        st.taken += took;
+        if (ruled) st.back += back; else { ++st.unruled; st.unruled_taken += took; }
+        const int64_t after = ok ? now + back : now;
+        if (after < st.lowest) st.lowest = after;
+        if (!ok) {
+            ++st.failed;
+            if (g_env_failed_said++ < 5)
+                EMF_LOG(kMod, "hits (%s): entity %u lost %lld health in the game's %s: giving back %lld FAILED (health %lld)", kEnv[pi].kind,
+                        s.e, static_cast<long long>(took), kEnv[pi].name, static_cast<long long>(back), static_cast<long long>(now));
+        }
     }
     t_env.clear();
+    const uint64_t tick = GetTickCount64();
+    std::lock_guard<std::mutex> l(g_env_stat_mx);
+    if (g_env_stat_due == 0) g_env_stat_due = tick + 60000;
+    else if (tick >= g_env_stat_due) env_summary_locked(tick);
 }
 
 }  // namespace
