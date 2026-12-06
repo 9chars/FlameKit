@@ -6777,3 +6777,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (77 warnings, 5 test sets pass), DLL e73a6ae1 in both. 18:29 restart: no crash; "material 249: 20 textures of its own
   in 6 of its 6 sets", 254/251 "5 of its 6 sets (some maps in sets its template has not: left out)"; joined. Owner to
   look at the wallpaper and the other FlameKit blocks.
+- 18:33 owner "it looks good other than the edges around the wall paper need distinct firm wood edges like wood trim would
+  have. the leave should not fade into the wood trim". Measured (bm_extract.py + a BC4 decode, numbers only): the game's
+  wallpaper (213) has the SAME flat height in side, edge, edgeTop and noise (0.38: p5 0.36, p95 0.42); the game blends
+  the wall and edge sets by height too, so its trim starts at a firm line. Ours had wall 0.5-0.58, trim 0.3-1.0 (leaves
+  won in the trim's grooves). mjw.py: FLAT_H 0.38 in mjw_wall_height and mjw_trim_height (their relief only in the
+  normal maps). Only fk_textures.bin changed (d381da9a, 6 parts; same sizes and keys), installed in both. DLL e73a6ae1
+  unchanged. Needs a restart.

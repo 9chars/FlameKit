@@ -66,11 +66,20 @@ def ao_from(h, s=6, k=3.0):
     return np.clip(1 - np.clip((blur(h, s) - h) * k, 0, 1) * 0.6, 0.35, 1)
 
 
-def save(prefix, alb, h, strength, rough, ao):
+# (owner 18:33 "the edges around the wall paper need distinct firm wood edges like wood trim would have. the leave
+# should not fade into the wood trim") The game chooses between the wall set and the edge set by their heights as well
+# as by the distance from the edge: the game's own wallpaper has the SAME flat height (0.38) in both (measured: p5 0.36,
+# p95 0.42), so its trim begins at a firm line. The wall and the trim here likewise: FLAT_H in the height map, their
+# relief only in the normal map.
+FLAT_H = 0.38
+
+
+def save(prefix, alb, h, strength, rough, ao, flat=False):
     Image.fromarray(np.clip(alb * 255, 0, 255).astype(np.uint8), 'RGB').save(f'{prefix}_albedo.png')
     Image.fromarray(np.clip(normal_from(h, strength), 0, 255).astype(np.uint8), 'RGB').save(f'{prefix}_normal.png')
     Image.fromarray(np.clip(rough * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_roughness.png')
-    Image.fromarray(np.clip(h * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_height.png')
+    hs = np.full_like(h, FLAT_H) if flat else h
+    Image.fromarray(np.clip(np.round(hs * 255), 0, 255).astype(np.uint8), 'L').save(f'{prefix}_height.png')
     Image.fromarray(np.clip(ao * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_ao.png')
 
 
@@ -153,7 +162,7 @@ paper = (paper - paper.min()) / (paper.max() - paper.min())
 wall = wall * (0.96 + 0.06 * paper[..., None])
 h = 0.5 + 0.08 * blur(leafm, 1.2) + 0.03 * (paper - 0.5)  # the print a little raised, the paper's fine grain
 rough = 0.78 - 0.16 * leafm  # matte paper, the printed leaves a little smoother
-save('mjw_wall', wall, h, 3.0, rough, np.clip(1 - 0.08 * (1 - leafm) * 0, 0.9, 1) * np.ones((N, N), np.float32))
+save('mjw_wall', wall, h, 3.0, rough, np.ones((N, N), np.float32), flat=True)
 
 # ================= the floor: chevron parquet =================
 C = N / 8  # column width: 8 columns (4 chevron pairs) across
@@ -272,7 +281,7 @@ alb = alb * (0.72 + 0.4 * prof[..., None])  # light catches the raised parts
 alb = alb * (1 - 0.35 * np.clip((blur(prof, 2) - prof) * 6, 0, 1)[..., None])  # the carving's crevices darker
 h = prof + 0.03 * (gt - 0.5)
 rough = 0.38 + 0.15 * (1 - gt) + 0.15 * (1 - prof)
-save('mjw_trim', alb, h, 14.0, rough, ao_from(h, 4, 4.0))  # (6 left the moulding faint)
+save('mjw_trim', alb, h, 14.0, rough, ao_from(h, 4, 4.0), flat=True)  # (6 left the moulding faint)
 
 # ---- previews ----
 for p in ('mjw_wall', 'mjw_floor', 'mjw_ceiling', 'mjw_trim'):
