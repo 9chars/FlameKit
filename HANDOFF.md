@@ -6923,3 +6923,8 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - Lua tests passed; build OK (DLL 99236fef, src custom_blocks.cpp 674c22d18aba = PC); dist-test 0.15.636 signed (good),
   install check exact on both. NEXT: restart (owner's yes) -> expect "inventories 10288 ... in the list: 10288"; the
   owner's other-base test for the missing block (and a game block in the bag there) still to do.
+- 09:43 owner "ok" (restart): server + client 09:43:23 - 09:44:23, 0.15.636 runs on both. Game log: "Diamond Block:
+  inventories 10288, totals list 0, 3 repeat(s) skipped; in the list: 10288" (picked: in two lists). Owner 09:47 on
+  G-Portal in the other player's base: "it does show my Diamond block now and the correct block size". The missing
+  block was not seen this time: whether 0.15.636 fixed it or it just did not happen is NOT known; the rebuilt lines
+  will show it if it comes back (inventories 0 = the bag was not counted; NOT THERE = counted and dropped).
