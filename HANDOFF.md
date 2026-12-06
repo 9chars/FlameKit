@@ -6784,3 +6784,13 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   won in the trim's grooves). mjw.py: FLAT_H 0.38 in mjw_wall_height and mjw_trim_height (their relief only in the
   normal maps). Only fk_textures.bin changed (d381da9a, 6 parts; same sizes and keys), installed in both. DLL e73a6ae1
   unchanged. Needs a restart.
+- 18:41 restart; 18:44 owner (screenshot: the trim fades into the leaves over a wide soft band) "no it doesn't look
+  improved at all": the heights do not decide it here. THE 392 B MATERIAL DATA (tools/gamedata/bm_data2.py, every slot
+  named): 6 sets of 60 B at +0x00, +0x3c, +0x78, +0xb4 (edge), +0xf0 (edgeTop), +0x12c (noise): +0x00..+0x08 emissive
+  area, +0x0c albedo, +0x10 metallic, +0x14 roughness, +0x18 reflectance, +0x1c normal, +0x20 height, +0x24 ao, +0x28
+  feedback list, +0x2c uv scale (0.25), +0x30 / +0x34 two BLEND numbers; then +0x168.. 1, 1, 1, flag 1, 0.025, -0.0125,
+  0.01. The Hardwood vs the game's wallpaper differ ONLY in the blend numbers: side 0.05 -0.05 vs 0 0, noise 0.1 0.05 vs
+  0 0 (bottom 0.05 vs 0.1). NEW kOwnSetBlend {block, set, 2 floats} written after the template's data is copied (log
+  "material N: set S's blend ..."): the Marijuana Wallpaper side 0 0 and noise 0 0. (bm_data.py's set split was wrong:
+  use bm_data2.py.) Build OK 18:53 (77 warnings, 5 test sets pass), DLL 04f08aed in both (e73a to _to_delete as
+  .e73a_634_softedge). Needs a restart.

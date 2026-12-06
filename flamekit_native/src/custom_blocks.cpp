@@ -313,6 +313,19 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
 };
+// (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
+// edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")
+// Each of a building material's six sets has two blend numbers after its maps (+0x30, +0x34 of its 60 B): how much its
+// own height and the noise set break up the change from one set to the next. The Deepforest Hardwood (the template)
+// has side 0.05 -0.05 and noise 0.1 0.05: the wall and its edge band run into each other over a wide soft band. Zero
+// turns that off: a firm line where the trim begins (the game's own wallpaper has them off). Per block and set.
+struct OwnSetBlend {
+    const char* debug_name;
+    int set;  // 0 side, 1 top, 2 bottom, 3 edge, 4 edgeTop, 5 noise
+    float blend[2];
+};
+const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f, 0.f}},
+                                    {"Block_T5_Marijuana_Wallpaper_FK", 5, {0.f, 0.f}}};
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -5247,7 +5260,20 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own_fb));
     // material 213: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
-    for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
+    for (const OwnMaterial* m : own) {
+        std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);
+        // its own blend settings where it has them (kOwnSetBlend)
+        for (const Block& bl : kBlocks)
+            if (bl.has_omg && bl.material == m->material)
+                for (const OwnSetBlend& o : kOwnSetBlend)
+                    if (std::strcmp(o.debug_name, bl.debug_name) == 0) {
+                        uint8_t* e = nb + dp + (m->material - 128) * 392 + o.set * 60 + 0x30;
+                        std::memcpy(e, o.blend, 8);
+                        say(fklog::kInfo, "material %u: set %d's blend %.3g %.3g (its template's %.3g %.3g)", m->material, o.set, o.blend[0],
+                            o.blend[1], *reinterpret_cast<const float*>(b + dp + (m->tmpl - 128) * 392 + o.set * 60 + 0x30),
+                            *reinterpret_cast<const float*>(b + dp + (m->tmpl - 128) * 392 + o.set * 60 + 0x34));
+                    }
+    }
     std::memcpy(nb, &layers_new, 4);
     *out_size = total;
     say(fklog::kInfo, "own materials (Ice %u and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
