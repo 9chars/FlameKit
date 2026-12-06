@@ -10,6 +10,9 @@
 --     after their p line; slot 0 food, 1 buff, 2 debuff, 3 rested, 4 terrain; the DLL draws the game's own icon)
 --   v pvp   (since 0.15.109: that player has PvP on; after their p and b lines)
 --   v lock <s>  (since 0.15.134: the seconds left before that player may leave PvP; after their v pvp line)
+--   (0.15.632) from the server only, not written to ui_party.dat: "w <height>", that player's height in metres (after
+--   their p line), for Monster HP Bars' player nameplates and diamonds (F.others); an older server sends none, an older
+--   game passes it on to ui_party.dat, where the DLL skips lines it does not know
 --   end
 -- Buffs travel from the server half as one line per player, "b <type hex>:<slot>:<seconds>,...", and each player's
 -- game adds the names in its own language (emf.buff_type; a dedicated server has no names). Types the game hides are
@@ -102,13 +105,30 @@ local function write(text)
 end
 
 -- In a player's game: the list as the server half sent it ("you" marked per player).
+-- (0.15.632) The other players as the last list from the server had them: { name, hp, hp_max, level, x, y, z } (y nil
+-- from an older server), for Monster HP Bars (features/monster_bars.lua).
+local others = {}
+function F.others() return others end
+
 local function receive(world, text)
   if type(text) ~= "string" or #text > 8000 then return end
   last_heard = client_steps
   local lines = {}
+  local list_now, last = {}, nil
   for line in text:gmatch("[^\n]+") do
     local list = line:match("^b\t(.*)$")
-    if line == "v\tpvp" or line:match("^v\tlock\t%d+$") then
+    local p = { line:match("^p\t([01])\t([^\t]*)\t([^\t]*)\t[^\t]*\t[^\t]*\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$") }
+    if p[1] then  -- a player's line: kept for F.others (not you), then written as it is
+      last = nil
+      if p[1] == "0" then
+        last = { hp = tonumber(p[2]), hp_max = tonumber(p[3]), level = tonumber(p[4]), x = tonumber(p[5]), z = tonumber(p[6]), name = p[7] }
+        list_now[#list_now + 1] = last
+      end
+    end
+    local wy = line:match("^w\t(%-?[%d%.]+)$")
+    if wy then
+      if last then last.y = tonumber(wy) end
+    elseif line == "v\tpvp" or line:match("^v\tlock\t%d+$") then
       lines[#lines + 1] = line
     elseif list then
       for _, l in ipairs(buff_lines(world, list)) do lines[#lines + 1] = l end
@@ -117,6 +137,7 @@ local function receive(world, text)
     end
   end
   lines[#lines + 1] = "end"
+  others = list_now
   write("source server\n" .. table.concat(lines, "\n") .. "\n")
 end
 
@@ -139,11 +160,11 @@ function F.tick(world)
         return oka and v or nil
       end
       present[id] = true
-      local okp, x, _, z = pcall(world.position, world, id)
+      local okp, x, y, z = pcall(world.position, world, id)
       local okv, pvp = pcall(function() return require("features.experimental").pvp_of(account) end)
       local okl, lock = pcall(function() return require("features.experimental").pvp_lock_left(account) end)
       here[#here + 1] = { id = id, name = player_name(world, id), hp = okh and hp or nil, hp_max = okh and hp_max or nil, pvp = okv and pvp == true, lock = okl and tonumber(lock) or 0,
-        mana = attr("mana"), mana_max = attr("max_mana"), level = attr("level"), x = okp and x or nil, z = okp and z or nil,
+        mana = attr("mana"), mana_max = attr("max_mana"), level = attr("level"), x = okp and x or nil, y = okp and y or nil, z = okp and z or nil,
         stamina = attr("stamina"), stamina_max = attr("max_stamina"),
         buffs = buffs_of(world, id) }
     end
@@ -154,6 +175,7 @@ function F.tick(world)
     for _, p in ipairs(here) do
       lines[#lines + 1] = table.concat({ "p", p.id == to.id and "1" or "0", num(p.hp), num(p.hp_max), num(p.mana), num(p.mana_max),
         num(p.level), num(p.x), num(p.z), clean(p.name) }, "\t")
+      if p.y then lines[#lines + 1] = "w\t" .. string.format("%.1f", p.y) end  -- (0.15.632) the height, for the player nameplates
       -- (2026-12-02, owner: "add the stamina (red) bar") the stamina of the player above; an older DLL skips the line
       if p.stamina and p.stamina_max then lines[#lines + 1] = "s\t" .. num(p.stamina) .. "\t" .. num(p.stamina_max) end
       if p.buffs ~= "" then lines[#lines + 1] = "b\t" .. p.buffs end  -- everyone sees everyone's buffs

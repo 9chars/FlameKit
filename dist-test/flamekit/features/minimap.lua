@@ -18,6 +18,9 @@ local SWITCHES = {
   { "map_clock", "The clock", nil, "Shows the time of day under the minimap, and how many minutes are left until night or day." },
   { "map_altitude", "Your altitude in metres", nil, "Shows how high you are, at the end of the clock's line. Useful while gliding, climbing and digging." },
   { "map_where", "The region and the nearest place", nil, "Shows the region you are in and the nearest named place under the minimap." },
+  -- (0.15.632, owner 13:45 "add the currently selected way point to the 3d overlay maybe with a label with the waypoint
+  -- name and how many m away") drawn by FlameKit Native (its world markers)
+  { "map_wp_world", "Waypoint in the world (3D)", nil, "Shows your map waypoint in the 3D view: a light blue marker with the name of the place and how far it is, an arrow at the screen's edge when it is behind you." },
   { "map_big_text", "Minimaps larger than Large magnify (off: they show more of the world)", false,
     "Off: a minimap bigger than Large shows more of the world, with icons and text as big as on Large. On: it shows the same piece of the world, with everything bigger." },
   { "map_hide_in_menus", "Hide it while the big map, the bag or any menu is open", nil, "Hides the minimap while one of the game's menus is open, so it is not in the way." },
@@ -165,7 +168,7 @@ end
 
 local ZOOM_STEPS = 7  -- the setting map_zoom: 0 closest .. 6 farthest
 
--- The Minimap tab: shape, size, zoom, what is shown, and the marker kinds.
+-- The Minimap tab: shape, size (windowed: full screen), zoom, what is shown, and the marker kinds.
 function F.panel(world)
   local rows = {}
   -- (0.15.139, owner) the Location section is gone: Show/Hide and "Reset place" are in the Windows tab; the shape
@@ -174,10 +177,21 @@ function F.panel(world)
   for i, r in ipairs(require("features.settings").rows({ "map_shape" })) do
     if not (i == 1 and r.text and not r.button) then rows[#rows + 1] = r end  -- the setting's own "Shape" line: the heading
   end
-  local size = tonumber(kit.setting("map_size", 300)) or 300
-  for i, z in ipairs(SIZES) do
-    rows[#rows + 1] = { button = "size:" .. z[1], text = z[2], same_line = i > 1, selected = size == z[1],
-                        tooltip = z[1] > 300 and "A bigger minimap that shows more of the world around you." or "How big the minimap is on your screen." }
+  if kit.setting("map_shape", "circle") == "window" then
+    -- (0.15.628, owner 2026-12-05 13:15 "add another option called windowed and allow this window to be resized or made
+    -- full screen easily") the windowed minimap: sized by dragging its corner, so no size buttons; full screen and back
+    local full = kit.setting("map_full", false) == true
+    rows[#rows + 1] = { button = "full", text = full and "Back to window" or "Full screen", selected = full,
+                        tooltip = full and "The minimap goes back to its window." or "The minimap fills the game window." }
+    rows[#rows + 1] = { dim = true, text = "With the pointer out (FlameKit's window open, or the pointer key held): drag the title bar to move it, "
+      .. "its lower right corner to size it; double-click the title bar or use its square button for full screen and back. "
+      .. "Drag the map to look at another place; the round target button in the title bar centres it on you again." }
+  else
+    local size = tonumber(kit.setting("map_size", 300)) or 300
+    for i, z in ipairs(SIZES) do
+      rows[#rows + 1] = { button = "size:" .. z[1], text = z[2], same_line = i > 1, selected = size == z[1],
+                          tooltip = z[1] > 300 and "A bigger minimap that shows more of the world around you." or "How big the minimap is on your screen." }
+    end
   end
   rows[#rows + 1] = { separator = true }
   rows[#rows + 1] = { heading = "Zoom" }
@@ -220,7 +234,7 @@ function F.panel(world)
   end
   rows[#rows + 1] = { separator = true }
   rows[#rows + 1] = { heading = "Keys" }
-  for _, r in ipairs(require("features.settings").rows({ "map_toggle_key", "map_zoom_in_key", "map_zoom_out_key" })) do rows[#rows + 1] = r end
+  for _, r in ipairs(require("features.settings").rows({ "map_toggle_key", "map_full_key", "map_zoom_in_key", "map_zoom_out_key" })) do rows[#rows + 1] = r end
   rows[#rows + 1] = { separator = true }
   rows[#rows + 1] = { dim = true, text = "The minimap needs the FlameKit Native part in your game." }
   return rows
@@ -235,6 +249,8 @@ function F.click(world, key)
   elseif key == "zoom:in" or key == "zoom:out" then
     local zoom = math.floor((tonumber(kit.setting("map_zoom", 2)) or 2) + 0.5) + (key == "zoom:in" and -1 or 1)
     emf.set_setting("map_zoom", math.max(0, math.min(ZOOM_STEPS - 1, zoom)))
+  elseif key == "full" then  -- (0.15.628) the windowed minimap: full screen and back
+    emf.set_setting("map_full", kit.setting("map_full", false) ~= true)
   elseif key:sub(1, 5) == "size:" then
     local px = tonumber(key:sub(6))
     if px then emf.set_setting("map_size", px) end

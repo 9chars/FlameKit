@@ -3,11 +3,11 @@
 # grained plank. the border edges could have a wood or stone trim around the outside border"; 17:53 on the first
 # leaves "I like the colors, but make it look more like a pot leaf"; 17:54 "looks better") The Marijuana Wallpaper's
 # textures, made by FlameKit (not game art, not the stock image the owner showed): seamless (tileable) 2048 px, one set
-# per part of the block as the game draws it (custom_blocks.cpp OwnMaterial sets):
+# per part of the block as the game draws it (custom_blocks.cpp OwnMaterial sets; the edge band is the wall too, and the
+# wood trim is the game's own edge objects, grown: custom_blocks.cpp kOwnDeco):
 #   mjw_wall    the walls (and the variation set): pot leaves in four greens on dark green, printed on paper
 #   mjw_floor   the floors: chevron parquet, warm brown wood
 #   mjw_ceiling the ceilings: beaded wood planks
-#   mjw_trim    the band along the outer edges: carved wood moulding (beads, a cove, a frieze of small carved leaves)
 # Each: _albedo, _normal, _roughness, _height, _ao. Also /tmp/mjw_preview_*.png (the looks) and /tmp/mjw_tiled.png.
 import numpy as np
 from PIL import Image, ImageDraw
@@ -69,7 +69,7 @@ def ao_from(h, s=6, k=3.0):
 # (owner 18:33 "the edges around the wall paper need distinct firm wood edges like wood trim would have. the leave
 # should not fade into the wood trim") The game chooses between the wall set and the edge set by their heights as well
 # as by the distance from the edge: the game's own wallpaper has the SAME flat height (0.38) in both (measured: p5 0.36,
-# p95 0.42), so its trim begins at a firm line. The wall and the trim here likewise: FLAT_H in the height map, their
+# p95 0.42), so its edge band begins at a firm line. The wall here likewise (it is its own edge band now): FLAT_H, its
 # relief only in the normal map.
 FLAT_H = 0.38
 
@@ -252,64 +252,11 @@ h = 0.55 - 0.3 * vg - 0.2 * jt + 0.12 * bead - 0.1 * bead_sh + 0.03 * (grain - 0
 rough = 0.45 + 0.15 * (1 - grain) + 0.3 * vg
 save('mjw_ceiling', alb, h, 3.0, rough, ao_from(h, 3))
 
-# ================= the trim: carved wood moulding (runs along x) =================
-U = N / 4  # one moulding every 512 px
-fu = (yy % U) / U  # 0..1 down one moulding
-prof = np.zeros((N, N), np.float32)
-# the profile, top to bottom: fillet, bead, cove, frieze (flat, with carved leaves), bead, fillet, a dark reveal
-bands = [(0.00, 0.06, 'fillet'), (0.06, 0.14, 'bead'), (0.14, 0.28, 'cove'), (0.28, 0.72, 'frieze'), (0.72, 0.80, 'bead'),
-         (0.80, 0.94, 'ogee'), (0.94, 1.00, 'reveal')]
-for a, b, kind in bands:
-    m = (fu >= a) & (fu < b)
-    t = (fu - a) / (b - a)
-    if kind == 'fillet':
-        prof[m] = 0.85
-    elif kind == 'bead':
-        prof[m] = (0.7 + 0.3 * np.sqrt(np.clip(1 - (2 * t - 1) ** 2, 0, 1)))[m]
-    elif kind == 'cove':
-        prof[m] = (0.55 + 0.3 * (1 - np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))))[m]
-    elif kind == 'frieze':
-        prof[m] = 0.6
-    elif kind == 'ogee':
-        prof[m] = (0.65 + 0.2 * np.cos(np.pi * t))[m]
-    else:
-        prof[m] = 0.3
-# small carved pot leaves in the frieze, every 128 px, alternately up and down (relief: raised from the flat)
-S2 = 2 * N
-cimg = Image.new('L', (S2, S2), 0)
-cd = ImageDraw.Draw(cimg)
-for band in range(4):
-    ycen = (band * U + U * 0.5) * 2
-    for i in range(16):
-        xc = (i * 128 + 64) * 2
-        rot = 0 if i % 2 == 0 else np.pi
-        size = 2 * U * 0.2  # (0.36 ran them together)
-        spread = [0, 0.52, -0.52, 1.05, -1.05, 1.85, -1.85]
-        lens = [1.0, 0.84, 0.84, 0.6, 0.6, 0.3, 0.3]
-        for aa, l in zip(spread, lens):
-            Pq = leaflet(size * l, size * l * 0.12)
-            ang = rot + aa - np.pi / 2
-            R = np.array([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
-            Q = Pq @ R.T
-            yoff = size * 0.42 * (1 if rot == 0 else -1)
-            for ox in (-S2, 0, S2):
-                cd.polygon([(xc + x + ox, ycen + yoff + y) for x, y in Q], fill=255)
-carve = np.asarray(cimg.resize((N, N), Image.LANCZOS), np.float32) / 255
-carve_r = blur(carve, 1.5)
-prof = prof + 0.18 * carve_r * ((fu >= 0.28) & (fu < 0.72))
-gt, lt = grain_of(41, 0.0)
-alb = wood_colour(gt, 0.0) * (1 - 0.18 * lt[..., None])
-alb = alb * (0.72 + 0.4 * prof[..., None])  # light catches the raised parts
-alb = alb * (1 - 0.35 * np.clip((blur(prof, 2) - prof) * 6, 0, 1)[..., None])  # the carving's crevices darker
-h = prof + 0.03 * (gt - 0.5)
-rough = 0.38 + 0.15 * (1 - gt) + 0.15 * (1 - prof)
-save('mjw_trim', alb, h, 14.0, rough, ao_from(h, 4, 4.0), flat=True)  # (6 left the moulding faint)
-
 # ---- previews ----
-for p in ('mjw_wall', 'mjw_floor', 'mjw_ceiling', 'mjw_trim'):
+for p in ('mjw_wall', 'mjw_floor', 'mjw_ceiling'):
     Image.open(f'{p}_albedo.png').crop((0, 0, 1024, 1024)).resize((512, 512), Image.LANCZOS).save(f'/tmp/mjw_preview_{p}.png')
 t = Image.new('RGB', (1024, 1024))
-for i, p in enumerate(('mjw_wall', 'mjw_floor', 'mjw_ceiling', 'mjw_trim')):
+for i, p in enumerate(('mjw_wall', 'mjw_floor', 'mjw_ceiling')):
     im = Image.open(f'{p}_albedo.png').resize((256, 256), Image.LANCZOS)
     for a in range(2):
         for b in range(2):

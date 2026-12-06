@@ -1,8 +1,8 @@
-0.15.627
+0.15.634
 3731 f9394e44 flamekit/README.md
-185771 88e041fa flamekit/changes.txt
+188266 db57fac6 flamekit/changes.txt
 4976 101c346f flamekit/main.lua
-19371 cb1c78ca flamekit/mod.json
+22056 77c48677 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -48,19 +48,19 @@
 2180 9ece9151 flamekit/features/companions.lua
 169924 f42e4739 flamekit/features/experimental.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
-13315 933ea098 flamekit/features/list_test.lua
+13377 8370f79f flamekit/features/list_test.lua
 14197 94d2f54e flamekit/features/loose_loot.lua
 38423 12c61832 flamekit/features/loot_drop.lua
-14112 6ada739e flamekit/features/minimap.lua
-16039 0e4e2843 flamekit/features/monster_bars.lua
+15730 039faebb flamekit/features/minimap.lua
+20892 6d1d7c77 flamekit/features/monster_bars.lua
 6090 f1bea6b3 flamekit/features/msg_tabs.lua
 20354 2eb553c8 flamekit/features/native_ui.lua
 172390 7e8462bd flamekit/features/npc_fields.lua
 15155 f3532909 flamekit/features/npc_wheel_probe.lua
-12431 83b472f2 flamekit/features/party.lua
+13768 18dd8959 flamekit/features/party.lua
 1954 eaeca7a7 flamekit/features/server_save.lua
 8787 1a32b3ce flamekit/features/server_version.lua
-11374 9b4587ec flamekit/features/settings.lua
+11423 bc08041e flamekit/features/settings.lua
 183429 fd29df87 flamekit/features/spawn_nodes.lua
 6402 f83365e9 flamekit/features/travel_hide.lua
 6443 37b879dd flamekit/features/water_debug.lua
@@ -81,8 +81,11 @@
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
-15728640 71d24902 flamekit_native/fk_textures_1.bin
-15728640 a4413c9d flamekit_native/fk_textures_2.bin
-8537688 ea100117 flamekit_native/fk_textures_3.bin
-10056192 3debed79 flamekit_native/flamekit_native.dll
-464 52516dd8 flamekit_native/mod.json
+15728640 042b0e69 flamekit_native/fk_textures_1.bin
+15728640 455e6e52 flamekit_native/fk_textures_2.bin
+15728640 70acb24a flamekit_native/fk_textures_3.bin
+15728640 7541ba94 flamekit_native/fk_textures_4.bin
+15728640 c0fab80b flamekit_native/fk_textures_5.bin
+9180292 0e11e58e flamekit_native/fk_textures_6.bin
+10272768 9283fad6 flamekit_native/flamekit_native.dll
+464 4856a02c flamekit_native/mod.json
