@@ -288,10 +288,12 @@ function spawn_body(world, r, x, y, z, player)
     return nil
   end
   pcall(function() world:get("Faction", id).faction = COMPANION_FACTION end)  -- at once, before its AI picks a target
-  pcall(function() world:get("DynamicEnemy01BehaviorState", id).enabled = false end)  -- no game AI, ever
+  -- no game AI, ever (a hound's; a pet is an animal and has none: 0.15.606, no error for it)
+  pcall(function() local st = world:get("DynamicEnemy01BehaviorState", id) if st then st.enabled = false end end)
   r.out = true
   pending_life[id] = { r = r, player = player, at = world:tick() + 30 }  -- the rest half a second later
   ent_of[r.name], name_of[id] = id, r.name
+  seen_alive[id] = nil  -- (0.15.607) a new body (an id may be used again): not seen alive yet
   log(string.format("roster: %s spawned as %s at %.1f %.1f %.1f (%s)", r.name, tostring(id), x, y, z, r.mode))
   return id
 end

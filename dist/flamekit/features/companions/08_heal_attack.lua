@@ -48,8 +48,7 @@ drive_heal = function(s)
   local mode = pet and "Healing" or fight_mode(id)
   local m = math.min(MANA_MAX, (mana_of[name] or MANA_MAX) + MANA_REFILL / 60)
   mana_of[name] = m
-  local hp, hmax
-  pcall(function() local d = world:get("Health", id).dataStorage hp, hmax = tonumber(d[1]), tonumber(d[3]) end)
+  local hp, hmax = hp_of(world, id)  -- (0.15.606)
   if not pet and not (hp and hmax and hp > 0) then return end
   if mode == "Passive" then
     if hp < hmax and t - (h.hit_t or -1e9) >= RECOVER_AFTER then
@@ -153,8 +152,7 @@ drive_fight = function(s)
     clear_target()
   end
   local mode = fight_mode(id)
-  local hp, hmax
-  pcall(function() local d = world:get("Health", id).dataStorage hp, hmax = tonumber(d[1]), tonumber(d[3]) end)
+  local hp, hmax = hp_of(world, id)  -- (0.15.606)
   if mode ~= "Defensive" and mode ~= "Aggressive" then the_end("mode " .. mode) return false end
   if s.pwet then the_end("the player swims") return false end
   if not hp or hp <= 0 then the_end("he is down") return false end

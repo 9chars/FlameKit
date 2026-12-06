@@ -26,6 +26,8 @@
 -- 12:59 "fill them up to a max stack size and keep it there"): per player, saved (building.json "unlimited"). After each
 -- BuildingPlaceEvent of that player whose trackingItemId is a block item (debug name with "Block"), his bag is filled
 -- back up to one full stack of that block (items.max_stack: 5000) with emf.put; one fill at a time per player and block.
+-- (0.15.583-584 also filled the base's magic chests; 0.15.585, owner: only the bag.)
+-- (0.15.584) Built with a shape, the event names the shape: the material is the one picked (SlotSelection).
 --
 -- The tab: a player's game asks the server for its state every ASK_STEPS on the channel "build" ({op = "get"}; the
 -- answer {op = "state", freebuild, pvp, bigaltars, admin, spot, note}); a click sends {op = "set" | "forget_spot" |
@@ -142,14 +144,57 @@ local function unlimited_on(account)
 end
 
 -- Unlimited blocks: after a piece is placed, fills the player's bag back up to one full stack of the block he used.
+-- (0.15.585, owner 2026-12-04 13:46 "thats going to be too confusing for players, just make sure the players in bag
+-- stack is 5000") Only the bag: 0.15.583/584 also filled every magic chest of the base that held the block (the game
+-- pays from those too), which left players with several full stacks they did not know about (the build tool showed
+-- 15001). With a full stack in the bag nothing is done, wherever the game took the piece from.
 S.filling = {}  -- "player item" -> os.clock() of a fill on its way (one at a time; forgotten after 2 s)
+
+-- A field of a game value (a view: userdata, or a table in the tests), or nil.
+local function field(v, k)
+  if v == nil then return nil end
+  local ok, x = pcall(function() return v[k] end)
+  return ok and x or nil
+end
+-- An item id read from the game (a number, or {value = n}), 0 when none.
+local function item_id(v)
+  if type(v) ~= "number" then v = field(v, "value") end
+  return tonumber(v) or 0
+end
+
 local function refill(world, owner, account, e)
   if not unlimited_on(account) then return end
-  local item = tonumber((pcall(function() return e.trackingItemId.value end) and e.trackingItemId.value)
-    or (pcall(function() return e.trackingItemId end) and e.trackingItemId) or 0) or 0
+  local item = item_id(field(e, "trackingItemId"))
   if item == 0 then return end
   local name = items.debug_name(item)
-  if not (name and name:find("Block")) then
+  -- (0.15.584, owner 13:17 "it never refills either stack") Built with a shape, the event names the SHAPE
+  -- ("Blueprint_Voxel_Block_Wall_Roof_2m", 1 in the bag) and not the material it used: the material is the one picked in
+  -- the building tool, the player's SlotSelection.materialSelection (blueprintMaterialRoofItemId for roof shapes,
+  -- terrainMaterialItemId for terrain shapes, else blueprintMaterialDefaultItemId). (0.15.585) The game's values are
+  -- views (userdata), not tables: 584 took them for missing ("no SlotSelection").
+  if name and name:find("^Blueprint") then
+    local shape = name
+    local oks, sel = pcall(world.get, world, "SlotSelection", owner)
+    local ms = oks and field(sel, "materialSelection") or nil
+    local mat = 0
+    if ms ~= nil then
+      if shape:find("Roof") then mat = item_id(field(ms, "blueprintMaterialRoofItemId"))
+      elseif shape:find("Terrain") then mat = item_id(field(ms, "terrainMaterialItemId")) end
+      if mat == 0 then mat = item_id(field(ms, "blueprintMaterialDefaultItemId")) end
+    end
+    if mat == 0 then
+      S.no_mat = S.no_mat or {}
+      if not S.no_mat[shape] then
+        S.no_mat[shape] = true
+        emf.log(string.format("building: unlimited blocks: player %d placed the shape %s: its material is not known (%s), not filled", owner, shape,
+          ms ~= nil and "none picked" or "no SlotSelection"))
+      end
+      return
+    end
+    item, name = mat, items.debug_name(mat)
+  end
+  -- a building block ("Block_...") or a ground material ("Build_TerrainMaterial_...", the place event of a terrain shape)
+  if not (name and (name:find("Block") or name:find("TerrainMaterial")) and not name:find("^Blueprint")) then
     S.not_block = S.not_block or {}  -- (0.15.563 review) logged once per item, not at every placement
     if not S.not_block[item] then
       S.not_block[item] = true
@@ -170,11 +215,14 @@ local function refill(world, owner, account, e)
   local n = max - have
   S.filling[key] = os.clock()
   pcall(own_puts.note, owner, item, n)
-  local okp = pcall(emf.put, world, owner, item, n, function(_, added)
+  local okp, err = pcall(emf.put, world, owner, item, n, function(_, added)
     S.filling[key] = nil
     emf.log(string.format("building: unlimited blocks: player %d had %d %s, %s added", owner, have, name, tostring(added)))
   end)
-  if not okp then S.filling[key] = nil end
+  if not okp then
+    S.filling[key] = nil
+    emf.log(string.format("building: unlimited blocks: player %d: the put of %d %s failed (%s)", owner, n, name, tostring(err)))
+  end
 end
 
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).

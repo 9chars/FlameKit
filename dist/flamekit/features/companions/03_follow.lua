@@ -154,11 +154,31 @@ function hold_at(a, x, y, z)
   a.movementTargetIsValid = true
 end
 
+-- (0.15.606, owner 2026-12-04 19:43 "they use both, lets make the changes to fix them all") his health and its maximum
+-- (nil when not readable), for a hound and a pet alike: emf.attribute (FlameKit's Lua host: the game's NetworkHealth,
+-- else the server's Health storage, slot 0 now and slot 7 the maximum). Game build 1313305 broke the old read
+-- (Health.dataStorage[1] / [3]): a pet has no Health at all, and the maximum moved to slot 7 ([3] is not it any more).
+function hp_of(world, id)
+  local okh, hp = pcall(emf.attribute, world, id, "health")
+  local okm, hmax = pcall(emf.attribute, world, id, "max_health")
+  return okh and tonumber(hp) or nil, okm and tonumber(hmax) or nil
+end
+
+-- (0.15.607, owner 19:56 "Why it is saying "Companion has died!" when its just moving the companion closer to me?")
+-- down: his health is 0 AFTER it was seen above 0. A body just spawned reads 0 for a moment, and a pet's health reads 0
+-- all the time (an animal takes no damage: 19:55:05 and 19:55:51 "died: Poop Eater" 0.1 s after each respawn beside
+-- the player); neither is a death. Unknown health is not down either.
+seen_alive = seen_alive or {}
+function is_down(world, id)
+  local hp = hp_of(world, id)
+  if not hp then return false end
+  if hp > 0 then seen_alive[id] = true return false end
+  return seen_alive[id] == true
+end
+
 -- his health for the logs (-1 when it cannot be read)
 function health(world, id)
-  local hp = -1
-  pcall(function() hp = world:get("Health", id).dataStorage[1] end)
-  return hp
+  return (hp_of(world, id)) or -1
 end
 
 -- the native edge stop off for this tick
@@ -296,7 +316,7 @@ function drive_waterlog(s)
         return string.format("faces %.0f", ang(fx, fz))
       end)
       local air = rd(function() local o = world:get("Oxygen", id).dataStorage return string.format("air %s/%s", tostring(o[1]), tostring(o[2])) end)
-      local hpv = rd(function() return world:get("Health", id).dataStorage[1] end)
+      local hpv = rd(function() return (hp_of(world, id)) end)
       local pair = rd(function()
         local o = world:get("Oxygen", h.player).dataStorage
         local acc = "?"
@@ -889,8 +909,7 @@ function drive_stuck(s)
     if t % 30 == 0 then fullrec_event(world, id, string.format("drive: can't follow, standing, player %.1f m", dp)) end
     return true
   end
-  local alive = true
-  pcall(function() alive = world:get("Health", id).dataStorage[1] > 0 end)
+  local alive = not is_down(world, id)  -- (0.15.607) a pet or a body just spawned is not down
   if c and alive then
     local dc = math.sqrt((c.x - nx) ^ 2 + (c.z - nz) ^ 2)
     -- (owner 15:55 "with multiple companions open they're seem to all be fighting to get to me and I'm getting lots of

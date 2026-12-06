@@ -60,6 +60,38 @@ function M.alarm(world, monster, player, dist)
   return fresh and "added" or "kept"
 end
 
+-- (0.15.610, owner 2026-12-04 20:12 "put the monster companion into the enemies threat table so they monster attacks
+-- the companion first before the player") puts `guard` (a companion's body) into monster `monster`'s threat table as
+-- Alarmed with aggro M.TAUNT_AGGRO, and keeps it from falling under that (the game lowers aggro with time); called
+-- every second while it lasts. (20:34 "the hounds threat doesn't have to go up with mine. it just has to have enough
+-- threat to be attacked first. If I build up my own threat, I can pull it off") a set level, NOT above the player's:
+-- above a fresh fight's start (a player's start aggro is 40-100, M.start_aggro), so the monster turns to him first; a
+-- player whose hits build his own aggro past it takes the monster back. Hits by the companion raise his as the game
+-- does. Uses his own slot or a free one (the game's own candidates are never pushed out). Returns "added", "kept",
+-- "full" or "none" (no threat table), and his aggro.
+M.TAUNT_AGGRO = 150
+function M.taunt(world, monster, guard)
+  local ag = world:get("DynamicAggro", monster)
+  if not ag then return "none" end
+  local slot
+  for i = 1, 6 do
+    local t = ag.targets[i]
+    if (tonumber(tostring(t.state)) or 0) ~= 0 and eid(t.entityId) == guard then slot = t break end
+  end
+  local fresh
+  if not slot then
+    for i = 1, 6 do
+      if (tonumber(tostring(ag.targets[i].state)) or 0) == 0 then slot, fresh = ag.targets[i], true break end
+    end
+  end
+  if not slot then return "full" end
+  set_id(slot, "entityId", guard)
+  pcall(set_id, slot, "targetId", guard)  -- (1313305: no targetId)
+  if tonumber(tostring(slot.state)) ~= M.ALARMED then slot.state = M.ALARMED end
+  if fresh or (tonumber(slot.aggro) or 0) < M.TAUNT_AGGRO then slot.aggro = M.TAUNT_AGGRO end
+  return fresh and "added" or "kept", tonumber(slot.aggro)
+end
+
 -- The game's own event: monster `monster` is threatened by `player`. True when sent.
 function M.event(monster, player)
   return emf.emit("server", "AddThreatTargetEvent", { attackerId = monster, targetId = player, threatValue = M.THREAT }) ~= false

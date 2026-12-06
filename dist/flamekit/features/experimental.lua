@@ -75,7 +75,7 @@ local TIPS = {
     .. "on the server is told when you switch it. Once another PvP player hits you, you cannot switch PvP off for a minute. While PvP is on, fast travel, spawning test monsters and your other options are off (all but the glider) and come back when you switch PvP off.",
   superbjump = "Tap jump twice quickly to leap high into the air; hold forward to leap up and over. Needs the Double Jump skill and at least 50 stamina. A slow double tap is still a normal double jump. Falling after a leap does not hurt you. Height, forward and air steering are below. Everyone on the server is told when you switch it. Named after SuperB, who requested the feature.",
   glidersprint = "Hold Sprint while gliding (the same key or button as running) to glide faster, also while climbing (back); let go for your normal glider speed. It multiplies your Glider speed and uses no stamina. How much faster is below. Off while you are in PvP. Everyone on the server is told when you switch it.",
-  fastdive = "Two ways to dive. Without the glider: falling above your Free-fall Dive Minimum (an altitude, below) dives by itself. With the glider: tap forward twice quickly, at any height. Opening the glider, pulling up (back) or the updraft burst (jump) stops a dive; landing in water ends one. A free-fall landing kills you unless No Fall Damage is on; a glider dive is survived. The landing blasts a crater (choose below) that damages the monsters around it, more with bigger craters. Everyone is told when you switch it.",
+  fastdive = "Two ways to dive. Without the glider: falling above your Free-fall Dive Minimum (an altitude, below) dives by itself. With the glider: tap forward twice quickly, at any height. Opening the glider, pulling up (back) or the updraft burst (jump) stops a dive; landing in water ends one. A free-fall landing kills you unless No Fall Damage is on; a glider dive is survived. The landing makes a boom (on or off below). Everyone is told when you switch it.",
   fly = "While gliding: hold S (back) to climb, and the updraft burst (Space) can be used again and again. On unless you switch it off.",
 }
 -- (0.15.452) Free build and Bigger altar areas moved to features/building.lua (the Building tab); PvP is told to it
@@ -102,9 +102,18 @@ end
 local function load_saved()
   if saved then return end
   saved = {}
+  local moved = false
   for account, set in pairs(kit.store.load("experimental", {})) do
-    if type(set) == "table" then saved[account] = set end
+    if type(set) == "table" then
+      saved[account] = set
+      -- (0.15.621) the crater settings are gone: a landing of Off (0) keeps the boom off, the rest is dropped
+      if set.sbj_diveland ~= nil or set.sbj_divebase ~= nil then
+        if tonumber(set.sbj_diveland) == 0 and set.sbj_diveboom == nil then set.sbj_diveboom = 0 end
+        set.sbj_diveland, set.sbj_divebase, moved = nil, nil, true
+      end
+    end
   end
+  if moved then kit.store.save("experimental", saved) end
 end
 
 -- (0.15.200, owner: "control my glider speed ... a slider so I can set myself to go slower or faster") each player's
@@ -222,12 +231,12 @@ glide.SBJ = {
   { which = "divespeed", key = "sbj_divespd", label = "Fast Dive speed", sep = true,
     steps = { 1, 1.25, 1.5, 2, 2.5, 3, 4, 5 },
     tip = "How hard the dive pushes you down: you keep speeding up all the way to the ground (1.0x reaches about 180 m/s on a 500 m dive, nine times the game's fastest fall). Only for you." },
-  { which = "diveland", key = "sbj_diveland", label = "Fast Dive landing", default = 1, steps = { 0, 1, 2, 3, 5, 6, 7, 4 },  -- (0.15.240) Big crater by default; (0.15.260, owner) Small crater
-    name = function(k) local l = glide.dive.LANDINGS[k] return l and l.name or tostring(k) end,
-    tip = "The blast when a dive lands: the game's own TNT (a boom and a crater in the ground), a boom without a crater, or nothing. The crater is real terrain damage, and it damages the monsters around it as your hits: Small 500 up to Gigantic 15000 at the centre, less toward the edge (10 m to 32 m). Boom only does no damage. Only for you." },
-  { which = "divebase", key = "sbj_divebase", label = "Fast Dive inside bases", default = 0, steps = { 0, 1 },
-    name = function(k) return k == 1 and "Crater" or "Boom only" end,  -- (0.15.232, owner: per player, their responsibility)
-    tip = "Landing inside a base (a flame altar's area, yours or anyone's): Boom only makes the sound without damage; Crater blasts it like anywhere else and can destroy what is built there. Only for you." },
+  -- (0.15.621, owner 2026-12-05 10:51 "it can keep the boom effect, but I no longer want any of the code left in that
+  -- does the blast damage or makes the crater") replaces "Fast Dive landing" (craters, sbj_diveland) and "Fast Dive
+  -- inside bases" (sbj_divebase); a saved landing of Off becomes the boom off (load_saved)
+  { which = "diveboom", key = "sbj_diveboom", label = "Fast Dive landing boom", default = 1, steps = { 1, 0 },
+    name = function(k) return k == 0 and "Off" or "On" end,
+    tip = "The game's boom when a dive lands: a sound and a flash, no crater and no damage. Only for you." },
   -- (0.15.263, owner: "it needs to be documented or communicated better in the tool tip or the settings need to be
   -- renamed so it makes sense to the player") only for the free-fall dive, by the game's altitude; the glider dive has
   -- no height setting (any height; the minimum height setting is gone since 0.15.262)
@@ -291,7 +300,21 @@ end
 -- and tells the player's game (op "tip"; older games ignore it). The height counts from the last place the player stood
 -- or swam (the game knows the ground below only about 1 m before a landing). Taken back when the glider closes, at a
 -- landing (the dive start takes it back in the player's game).
-function glide.glider_tip(world, p, o, what)
+-- (0.15.607, owner 2026-12-04 19:58 "only keep the "Quickly double tap forward to initiate Fast Dive" message until
+-- after the first time they use it") a player who has dived once (any Fast Dive: the double tap or the automatic one;
+-- experimental.json dive_used, by account, kept across restarts) gets the tip no more.
+function glide.dive_used(account)
+  return ((saved or {})[account] or {}).dive_used == true
+end
+function glide.note_dive(account, entity)
+  if glide.dive_used(account) then return end
+  local set = saved[account] or {}
+  set.dive_used = true
+  saved[account] = set
+  save_all()
+  emf.log(string.format("experimental: fast dive: player %s dived for the first time: no glider tip for them any more", tostring(entity)))
+end
+function glide.glider_tip(world, p, o, what, account)
   local d = p.dive
   -- Shows or takes away the tip in the player's game (directly for the host's own player).
   local function say(on)
@@ -308,10 +331,11 @@ function glide.glider_tip(world, p, o, what)
     local min = glide.dive.MIN_HEIGHT  -- (0.15.263) as the double tap: not within 10 m above where you last stood
     local above = glide.dive.above_ground(d, y)
     local high = not (min > 0 and above and above < min)
+    local used = glide.dive_used(account)
     emf.log(string.format("experimental: fast dive: player %s opened the glider at %.1f m, %s above where they last stood: tip %s",
       tostring(p.entity), y or 0, above and string.format("%.1f m", above) or "unknown height",
-      high and "shown" or string.format("not shown (under %s m)", tostring(min))))
-    if high then
+      used and "not shown (they have dived before)" or high and "shown" or string.format("not shown (under %s m)", tostring(min))))
+    if high and not used then
       say(true)
       d.tip_shown = true
     end
@@ -331,112 +355,11 @@ function glide.tip_notice(msg)
     kit.notice("fastdive_tip")
   end
 end
--- (0.15.269, owner: "I want the blast damage from the blast when I crash from fast dive to kill monsters") every
--- monster within the landing's radius gets a killing hit FROM THE DIVER (emf.damage: kill credit, XP, loot as usual).
--- (0.15.271: 0.15.269 waited for the blast's own hits, but the server never saw one: 0.15.270's log of seven landings
--- among monsters had none. Now the world is searched around the landing instead, a budgeted walk over a few steps.)
--- A monster: not a player, has the enemy AI (DynamicEnemy01BehaviorState), a faction that is not player side (7
--- players, 8 companions, 11 summons). Pets, tamed animals and villagers are left alone. Bosses too are killed.
--- Not with Boom only or Off (no blast that hurts).
-glide.BLAST_KILL = true   -- (0.15.272 off for a test: the game's explosion itself never hurts creatures, 0.15.273 measured
--- monsters 1 m from the centre at full health, also with the player faction; it has no item behind it to work out damage)
--- (0.15.274, owner: "lets do B and the damage amount should scale with the crater size") not a kill any more: damage
--- by crater size (BLAST_DMG, at the centre), fading to a fifth of it at the edge of the reach (BLAST_R). Bosses too.
-glide.BLAST_DMG = { [1] = 500, [2] = 1000, [3] = 2000, [5] = 4000, [6] = 8000, [7] = 15000 }
-glide.BLAST_EDGE = 0.2
-glide.BLAST_WATCH = false  -- (0.15.272, test) the monsters' health logged after a landing
-glide.BLAST_R = { [1] = 10, [2] = 12, [3] = 15, [5] = 18, [6] = 24, [7] = 32 }  -- metres around the landing, by landing kind
-glide.scans = {}   -- { player, x, y, z, r, list, i, n }
-function glide.blast_zone(world, p)
-  local kind = p.dive.landed_with
-  local r = glide.BLAST_R[kind or 0]
-  if not r then return end
-  local x, y, z = world:position(p.entity)
-  if not x then return end
-  glide.scans[#glide.scans + 1] = { player = p.entity, x = x, y = y, z = z, r = r, i = 1, n = 0, seen = 0, started = world:tick(),
-    dmg = glide.BLAST_DMG[kind] or 0, total = 0 }
-end
--- Whether entity `id` is a monster (enemy AI and a monster faction; not a player).
-function glide.is_monster(world, id)
-  local oka, acc = pcall(world.account, world, id)
-  if oka and acc then return false end
-  local oke, ai = pcall(world.get, world, "DynamicEnemy01BehaviorState", id)
-  if not (oke and ai) then return false end
-  local okf, f = pcall(world.get, world, "Faction", id)
-  local fn = okf and f and tonumber(tostring(f.faction))
-  return fn ~= nil and fn ~= 7 and fn ~= 8 and fn ~= 11
-end
--- every server step while a landing's search is under way: part of the world's entities, within SCAN_BUDGET
-function glide.kill_tick(world)
-  local sc = glide.scans[1]
-  if not sc then return end
-  if not sc.list then sc.list = world:entities() return end  -- the list in one step, the walk in the next ones
-  local t0, done = now_s(), 0
-  local r2 = sc.r * sc.r
-  while sc.i <= #sc.list and not scan_over(t0, done) do
-    local id = sc.list[sc.i]
-    sc.i, done = sc.i + 1, done + 1
-    if id ~= sc.player then
-      local ok, x, y, z = pcall(world.position, world, id)
-      if ok and x and (x - sc.x) ^ 2 + (y - sc.y) ^ 2 + (z - sc.z) ^ 2 <= r2 and glide.is_monster(world, id) then
-        sc.seen = sc.seen + 1
-        local okh, hp = pcall(world.get, world, "NetworkHealth", id)
-        -- (0.15.272, owner: "id like to try and see if theres another problem fix before just killing them off") the
-        -- kill is off (glide.BLAST_KILL); the health of each monster in reach is noted, and logged again later
-        sc.watch = sc.watch or {}
-        if glide.BLAST_WATCH and #sc.watch < 20 then
-          sc.watch[#sc.watch + 1] = { id = id, hp = okh and hp and tonumber(hp.health),
-            d = math.sqrt((x - sc.x) ^ 2 + (y - sc.y) ^ 2 + (z - sc.z) ^ 2) }
-        end
-        if glide.BLAST_KILL and sc.dmg > 0 and not (okh and hp and hp.health ~= nil and hp.health <= 0) then  -- not already dead
-          local d = math.sqrt((x - sc.x) ^ 2 + (y - sc.y) ^ 2 + (z - sc.z) ^ 2)
-          local amount = math.floor(sc.dmg * math.max(glide.BLAST_EDGE, 1 - d / sc.r) + 0.5)
-          local okd, did = pcall(emf.damage, world, sc.player, id, amount)
-          if okd and did then sc.n, sc.total = sc.n + 1, sc.total + amount end
-        end
-      end
-    end
-  end
-  if sc.i > #sc.list then
-    emf.log(string.format("experimental: fast dive: player %s's blast (%d m, %d at the centre): %d monster(s) in reach, %d hit for %d in all (searched %d entities)",
-      tostring(sc.player), sc.r, sc.dmg, sc.seen, sc.n, sc.total, #sc.list))
-    if sc.watch and #sc.watch > 0 then
-      glide.watches[#glide.watches + 1] = { list = sc.watch, at = world:tick(), start = sc.started, step = 0 }
-    end
-    table.remove(glide.scans, 1)
-  end
-end
--- (0.15.272, test) the monsters' health at the search, then 1, 2 and 4 seconds after it
-glide.watches = {}
-function glide.watch_tick(world)
-  local t = world:tick()
-  for i = #glide.watches, 1, -1 do
-    local w = glide.watches[i]
-    local marks = { 0, 60, 120, 240 }
-    local due = marks[w.step + 1]
-    if due and t - w.at >= due then
-      local parts = {}
-      for _, m in ipairs(w.list) do
-        local okh, hp = pcall(world.get, world, "NetworkHealth", m.id)
-        local now = okh and hp and tonumber(hp.health)
-        parts[#parts + 1] = string.format("%s(%.0fm):%s", tostring(m.id), m.d or -1, now and string.format("%.0f", now) or "gone")
-      end
-      emf.log(string.format("experimental: fast dive: blast test: %.1f s after the search (%.1f s after the landing): %s",
-        (t - w.at) / 60, (t - (w.start or w.at)) / 60, table.concat(parts, " ")))
-      w.step = w.step + 1
-    end
-    if not marks[w.step + 1] then table.remove(glide.watches, i) end
-  end
-end
--- (0.15.241) the Fast Dive notice in the diver's own Notices window: up while the dive lasts (at most 120 s, in case the
--- landing's word never comes), taken back at the landing
+-- The diver's own game, when the server says a dive starts or ends: the glider tip goes when the dive starts (0.15.253).
+-- (0.15.607, owner 2026-12-04 19:54 "Can you remove the "Fast Dive in progress! Prepare for impact!" message
+-- completely?") no dive notice any more (0.15.241-0.15.606 showed it in orange until the landing)
 function glide.dive_notice(msg)
-  if msg.on == true then
-    kit.notice("fastdive", "Fast Dive in progress! Prepare for impact!", "#ff9632", 120)  -- (0.15.242, owner's words)
-    kit.notice("fastdive_tip")  -- (0.15.253) the glider tip goes when the dive starts
-  else
-    kit.notice("fastdive")
-  end
+  if msg.on == true then kit.notice("fastdive_tip") end
 end
 -- A Super B Jump setting's value as text.
 function glide.sbj_label(f, d)
@@ -548,8 +471,7 @@ local function view(account)
               glide_speed = glide.factor(account), damage_pct = glide.damage(account),
               sbj_height = glide.sbj(account, "height"), sbj_forward = glide.sbj(account, "forward"),
               sbj_steer = glide.sbj(account, "steer"), sbj_window = glide.sbj(account, "window"),
-              sbj_divespd = glide.sbj(account, "divespeed"), sbj_diveland = glide.sbj(account, "diveland"),
-              sbj_divebase = glide.sbj(account, "divebase"),
+              sbj_divespd = glide.sbj(account, "divespeed"), sbj_diveboom = glide.sbj(account, "diveboom"),
               sbj_diveauto = glide.sbj(account, "diveauto"), sbj_sprint = glide.sbj(account, "sprint"),
               damage_pvp = wants(account, "pvp") or nil }
   for _, s in ipairs(SWITCHES) do
@@ -1700,15 +1622,15 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
     if is_on(account, "fastdive") then
       p.dive = p.dive or {}
       local o = { window = glide.sbj(account, "window"), speed = glide.sbj(account, "divespeed") * glide.DIVE_PUSH,
-                  landing = glide.sbj(account, "diveland"),
-                  base = glide.sbj(account, "divebase"), auto = glide.sbj(account, "diveauto"),
+                  boom = glide.sbj(account, "diveboom"), auto = glide.sbj(account, "diveauto"),
                   protected = (is_on(account, "fall") or is_on(account, "immortal")) and true or nil }  -- (0.15.251)
       local what = glide.dive.step(world, p.entity, p.dive, o)
       p.dive.landed_now = what == "landed" or nil
-      pcall(glide.glider_tip, world, p, o, what)  -- (0.15.254)
+      pcall(glide.glider_tip, world, p, o, what, account)  -- (0.15.254)
+      if what == "dive" then pcall(glide.note_dive, account, p.entity) end  -- (0.15.607) after the tip's last word
       pcall(glide.fall_probe, world, p, what)  -- (0.15.250, probe)
-      -- (0.15.241, owner: "Fast Dive in progress!" in orange in the Notices window until the landing) the diver's own
-      -- game shows it: the server says when a dive starts and when it lands (op "dive"; older games ignore it)
+      -- the server tells the diver's own game when a dive starts and when it lands (op "dive", 0.15.241; older games
+      -- ignore it): the glider tip goes at the start (the dive notice is gone since 0.15.607)
       if what == "dive" or what == "landed" or what == "cancel" then
         local m = { op = "dive", on = what == "dive" }
         if kit.is_host() and emf.local_player() == p.entity then
@@ -1718,9 +1640,9 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
         end
       end
       if what == "dive" then
-        emf.log(string.format("experimental: fast dive: player %s dives from %.1f m%s (push %sx, landing %s)",
+        emf.log(string.format("experimental: fast dive: player %s dives from %.1f m%s (push %sx, boom %s)",
           tostring(p.entity), p.dive.dive_y or 0, p.dive.from_glider and ", with the glider" or p.dive.auto and ", automatic" or "",
-          tostring(o.speed), tostring(o.landing)))
+          tostring(o.speed), o.boom == 0 and "off" or "on"))
       elseif what == "cancel" then  -- (0.15.247)
         emf.log(string.format("experimental: fast dive: player %s: dive cancelled (%s)", tostring(p.entity),
           tostring(p.dive.cancel_why)))
@@ -1729,12 +1651,8 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
           tostring(p.entity), p.dive.ground or 0, tostring(glide.dive.MIN_HEIGHT)))
       elseif what == "landed" then
         local _, y = world:position(p.entity)
-        emf.log(string.format("experimental: fast dive: player %s landed at %.1f m, %s, blast %s", tostring(p.entity), y or 0,
-          p.dive.in_base == nil and "base unknown" or p.dive.in_base and "inside a base"
-            or p.dive.near_base and string.format("near the base at %.0f %.0f", p.dive.near_base.x, p.dive.near_base.z)
-            or "away from bases",
+        emf.log(string.format("experimental: fast dive: player %s landed at %.1f m, boom %s", tostring(p.entity), y or 0,
           tostring(p.dive.landed_with)))
-        pcall(glide.blast_zone, world, p)  -- (0.15.269) the monsters this blast hits die
       end
     end
     if is_on(account, "superbjump") then
@@ -2144,8 +2062,6 @@ function F.tick(world)
     pcall(after.clear_tick, world) pcall(after.piles_tick, world) pcall(after.spots.tick, world)
   end
   if world:is_server() then pcall(loot_chest.tick, world, bag) end  -- (0.15.154) empty loot chests go
-  if world:is_server() then pcall(glide.kill_tick, world) end  -- (0.15.271) a Fast Dive blast kills the monsters around
-  if world:is_server() then pcall(glide.watch_tick, world) end  -- (0.15.272, test)
   load_saved()
   if not looked then find_players(world) end
   local account, player = me(world)
@@ -2928,91 +2844,15 @@ function F.setup(k)
       emf.reply("pvptest: on")
     end, "the pvptest command"))
   -- (0.15.218) Fast Dive from the server console, for testing (until a reload): "fastdive <player entity> on|off",
-  -- "fastdive speed <n>" (the push at 1x), "fastdive ground <player entity>" (logs groundDistance), "fastdive boom
-  -- <player entity> <template GUID>" (an explosion 3 m in front of them). The rest are each player's own settings.
-  pcall(emf.command, "fastdive", "<player entity> on|off, or speed <1x push>, or ground <player entity>, or boom <player entity> <template GUID>: Fast Dive (a test)",
+  -- "fastdive speed <n>" (the push at 1x), "fastdive ground <player entity>" (logs groundDistance). The rest are each
+  -- player's own settings. (0.15.621) the explosion tests (margin, bases, rings, ring, boom) are gone with the craters.
+  pcall(emf.command, "fastdive", "<player entity> on|off, or speed <1x push>, or ground <player entity>: Fast Dive (a test)",
     kit.guard(F, function(world, args)
       if not world:is_server() then emf.reply("Only on the server world.") return end
       load_saved()
       local d, a1, a2 = glide.dive, args[1], args[2]
       local function say(line) emf.log("experimental: " .. line) emf.reply(line) end
       if a1 == "speed" then d.SPEED = tonumber(a2) or d.SPEED say("fastdive: speed at 1x " .. d.SPEED) return end
-      if a1 == "margin" then  -- (0.15.233) "fastdive margin <small> [medium] [big]": metres around bases, boom only
-        d.MARGIN[1] = tonumber(a2) or d.MARGIN[1]
-        d.MARGIN[2] = tonumber(args[3]) or d.MARGIN[2]
-        d.MARGIN[3] = tonumber(args[4]) or d.MARGIN[3]
-        say(string.format("fastdive: margin around bases %s / %s / %s m", d.MARGIN[1], d.MARGIN[2], d.MARGIN[3]))
-        return
-      end
-      if a1 == "bases" then  -- (0.15.233) the bases core/bases.lua knows
-        local b = require("core.bases")
-        say(string.format("fastdive: %d base(s) known", #b.list))
-        for _, e in ipairs(b.list) do say(string.format("  base at %.1f %.1f, zone reaches %.1f x %.1f m from %.1f %.1f", e.ax, e.az, e.hx, e.hz, e.x, e.z)) end
-        return
-      end
-      if a1 == "rings" then  -- (0.15.237, test) "fastdive rings <player entity> <template GUID> <metres in front>
-        -- <count>:<radius> [<count>:<radius> ...]": one in the middle and each ring around it (each next ring turned by
-        -- half a step, so its blasts sit between the last one's)
-        local id, guid, ahead = tonumber(a2), args[3], tonumber(args[4]) or 10
-        local x, y, z
-        if id then x, y, z = world:position(id) end
-        if not (x and guid) then emf.reply("fastdive rings <player entity> <template GUID> <metres in front> <count>:<radius> ...") return end
-        local rings, total, down = {}, 1, 0
-        local stack_m, stack_n = 0, 0
-        for i = 5, #args do
-          local c, r = tostring(args[i]):match("^(%d+):([%d%.]+)$")
-          local dn = tostring(args[i]):match("^down:([%d%.]+)$")  -- (0.15.238) "down:<m>": the blasts this far below the feet
-          if dn then down = tonumber(dn) or 0 end
-          -- (0.15.245) "stack:<m>[:<layers>]": more copies of the whole pattern, each <m> metres above the last
-          local sm, sl = tostring(args[i]):match("^stack:([%d%.]+):?(%d*)$")
-          if sm then stack_m, stack_n = tonumber(sm) or 2, tonumber(sl) or 1 end
-          if c then
-            rings[#rings + 1] = { tonumber(c), tonumber(r), #rings % 2 == 1 and math.pi / tonumber(c) or 0 }
-            total = total + tonumber(c)
-          end
-        end
-        local q = world:get("CurrentTransform", id).transform.orientation
-        local fx, fz = 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)
-        local len = math.max(0.01, math.sqrt(fx * fx + fz * fz))
-        local made = 0
-        for layer = 0, stack_n do
-          made = made + d.blast(world, x + fx / len * ahead, y - down + layer * stack_m, z + fz / len * ahead, guid, rings)
-        end
-        total = total * (stack_n + 1)
-        say(string.format("fastdive rings: %s, %d of %d spawned, %d ring(s), %d layer(s) %s m apart, %s m in front, %s m down",
-          tostring(guid), made, total, #rings, stack_n + 1, tostring(stack_m), tostring(ahead), tostring(down)))
-        return
-      end
-      if a1 == "ring" then  -- (0.15.236, test) "fastdive ring <player entity> <template GUID> <count> <radius> [metres in front]":
-        -- one in the middle and <count> around it, <radius> m out (a bigger blast from the game's own explosion)
-        local id, guid, count, radius, ahead = tonumber(a2), args[3], tonumber(args[4]) or 4, tonumber(args[5]) or 6, tonumber(args[6]) or 10
-        local x, y, z
-        if id then x, y, z = world:position(id) end
-        if not (x and guid) then emf.reply("fastdive ring <player entity> <template GUID> <count> <radius> [metres in front]") return end
-        local q = world:get("CurrentTransform", id).transform.orientation
-        local fx, fz = 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)
-        local len = math.max(0.01, math.sqrt(fx * fx + fz * fz))
-        local cx, cz = x + fx / len * ahead, z + fz / len * ahead
-        local made = d.boom(world, cx, y, cz, guid) and 1 or 0
-        for k = 1, count do
-          local a = 2 * math.pi * k / count
-          if d.boom(world, cx + math.cos(a) * radius, y, cz + math.sin(a) * radius, guid) then made = made + 1 end
-        end
-        say(string.format("fastdive ring: %s, %d of %d spawned, %s m around a point %s m in front", tostring(guid), made, count + 1, tostring(radius), tostring(ahead)))
-        return
-      end
-      if a1 == "boom" then  -- (0.15.221) "fastdive boom <player entity> <template GUID> [scale] [metres in front]"
-        local id, guid, scale, ahead = tonumber(a2), args[3], tonumber(args[4]), tonumber(args[5]) or 3
-        local x, y, z
-        if id then x, y, z = world:position(id) end  -- (0.15.222) "id and world:position(id)" kept only x: z was nil
-        if not (x and guid) then emf.reply("fastdive boom <player entity> <template GUID>") return end
-        local q = world:get("CurrentTransform", id).transform.orientation
-        local fx, fz = 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)
-        local len = math.max(0.01, math.sqrt(fx * fx + fz * fz))
-        local e = d.boom(world, x + fx / len * ahead, y, z + fz / len * ahead, guid, scale)
-        say(string.format("fastdive boom: %s scale %s, %s m in front -> %s", tostring(guid), tostring(scale or 1), tostring(ahead), tostring(e)))
-        return
-      end
       if a1 == "ground" then
         local id = tonumber(a2)
         say("fastdive: ground distance of " .. tostring(id) .. ": " .. tostring(id and d.ground_distance(world, id)))
