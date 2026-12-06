@@ -6794,3 +6794,9 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   "material N: set S's blend ..."): the Marijuana Wallpaper side 0 0 and noise 0 0. (bm_data.py's set split was wrong:
   use bm_data2.py.) Build OK 18:53 (77 warnings, 5 test sets pass), DLL 04f08aed in both (e73a to _to_delete as
   .e73a_634_softedge). Needs a restart.
+- 18:49 restart: "set 0's blend 0 0", "set 5's blend 0 0" applied; 18:52 owner "it looks the same. are you refusing to
+  make the changes?". FOUND (viewed the game wallpaper's edge albedo, layout only): its EDGE TEXTURE IS THE WALLPAPER
+  ITSELF, slightly faded: NO wood trim in the material. The carved trim / posts / cornices in the owner's Ornamental
+  Wallpaper screenshots are SEPARATE wood pieces placed around it. A building material's edge band is a soft weathering
+  fade by design: no material setting makes a crisp trim (heights and blend numbers both tried, no visible change).
+  Kept: the flat heights and the zero blends (they equal the game's wallpaper; harmless). Asked the owner which way.
