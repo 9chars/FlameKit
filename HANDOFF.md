@@ -1,14 +1,15 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:50: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 10:35: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
 ## 2026-12-06 09:35 STATE NOW (read first)
-- 0.15.636 (see "2026-12-06 09:20" and "09:38" at the end): Development (dist-test/) signed, install-checked, PUSHED;
-  installed in the owner's game and the local server (DLL 99236fef), NOT running until a restart (the owner's game and
-  the local server run 0.15.635 since the 09:34 restart). Stable and G-Portal stay on 0.15.634 until the owner says so.
+- 0.15.637 (see "2026-12-06 10:05 REVIEW" and "10:35" at the end): Development (dist-test/) signed, install-checked,
+  PUSHED; installed in the owner's game and the local server (DLL fec02b71), NOT running until a restart (they run
+  0.15.636 since 09:43). Stable and G-Portal stay on 0.15.634 until the owner says so (09:49 "not yet, theres other
+  updates to do on the mod first").
 - Channels before 0.15.635: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
   to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
   server (both exactly the release), PUSHED. G-Portal (production) 0.15.634 too (owner 12-06 07:04 "push it to stable
@@ -6955,3 +6956,33 @@ the game too, permanently (lift the client's 64-slot record limit the way the 64
 own building list, the pick write and onhand_repeat); B) check the server's use of the lists (point 3); C) an item
 census command (bag, chests of the base, the menu's list, the server's view of the same player, side by side);
 D) log policy: summaries / change-only, no first-N caps on things that decide amounts.
+
+## 2026-12-06 10:35 0.15.637: the review's items (owner 09:59 "yes proceed with all items")
+- A (one layout) as far as it can go: the client's 64-slot record (0x1403cca80 in 1313305; 0x610 B records in 8+ places,
+  a 64-slot stack buffer) cannot be made bigger without patching every user: NOT done (no hacks). Done instead:
+  * Server: no FlameKit building list at all (ensure_pools skips add_fk_pool for building when g_dedicated): every
+    FlameKit building block is in the game's BuildingDefaultMaterials only (69).
+  * Game: pick_building_material moves the picked block: the game's list loses the old pick, FlameKit's list is
+    written as "all but the new pick" (a second array in the same allocation, fk_pool_but_at), the game's list gets
+    the new pick. Each block is in exactly one list of its category at all times. onhand_repeat (0.15.636) and its
+    "repeats" REMOVED (nothing to repair); the materials on hand rebuild hook is diagnostics again.
+  * check_category_order at every start (game): the game's "list of a category" (Dec 3 0x140ea99a0) is the FIRST list
+    of that slot in the map; the build menu compares it with BuildingDefaultMaterials (0x140d7d7f0, 0x140d48300,
+    0x140c0edee). Logged INFO when the game's own list is first, ERROR when not.
+- B (server): the server exe (Dec 3) has two copies of that lookup (0x14093fb70, 0x1409418b0) with NO callers, jumps or
+  pointers: the server never asks for "the list of a category". Payment logs (Unlimited fills of 32/64) show no double
+  taking. A full audit of every server walk of the lists was not done.
+- OPEN, not fixable with A: a world HOSTED by a player's game (not a dedicated server) runs the client path: its
+  building list has only the host's own pick, so other players there probably cannot place FlameKit's blocks.
+- C (census): server console "items <player entity>" (building.lua census, CENSUS_R 120 m): per block / ground
+  material "bag N (k stacks), magic chests M (j stacks) = total" (magic chest = DynamicInventoryCraftingStock +
+  InventorySetup within 120 m) and op "census" to his game, which logs "item census (this game): the build menu's
+  materials on hand: <the last rebuilt line>" (new emf.materials_on_hand: fk_lua_world.cpp / fk_lua_host.hpp /
+  core_lua.cpp -> custom_blocks.cpp fk_blocks_materials_on_hand). Test added (building_test.lua, 5 checks).
+- D (log caps): core_items.cpp: the first-40 "items: put/take ... done" lines replaced by "items: ... only N done" at
+  once for a short one (20 a minute) and "items, the last minute: ..." summary; the pick line logs every change (was
+  first 40). Others (attributes first 6, grow 8, recent 5) are not amounts: kept.
+- Lua tests all passed; build OK (DLL fec02b71, PC src = repo); dist-test 0.15.637 signed (good); install check exact
+  on both. NEXT: restart (owner's yes); check the start lines "category 18 ...: as it must be", "FlameKit's building
+  materials list ... added" (game only), "build menu (server): the game's building list now has 69"; pick a FlameKit
+  block -> "building material picked: <name>" and the rebuilt line with the bag's amount once; run "items 1".

@@ -149,6 +149,12 @@ int l_item_name(lua_State* L) {  // item_name(item [, "game"]): name, true / deb
     }
     return 2;
 }
+int l_materials_on_hand(lua_State* L) {  // (0.15.637) materials_on_hand(): the build menu's FlameKit blocks, or nil
+    const std::string line = impl(L)->be.materials_on_hand();
+    if (line.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, line.data(), line.size());
+    return 1;
+}
 int l_language(lua_State* L) {  // language(): "en_us", ... or nil
     const std::string code = impl(L)->be.language();
     if (code.empty()) lua_pushnil(L);
@@ -627,6 +633,7 @@ void open_world_calls(lua_State* L) {  // emf is on the top of the stack
                             {"item_info", l_item_info},
                             {"item_name", l_item_name},
                             {"language", l_language},
+                            {"materials_on_hand", l_materials_on_hand},
                             {"spawn", l_spawn},
                             {"destroy", l_destroy},
                             {"give", l_give},

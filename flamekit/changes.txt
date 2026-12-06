@@ -1,3 +1,10 @@
+0.15.637 Dec 6, 2026
+- Build menu: a FlameKit block you pick now sits in only one of the game's block lists at a time, so nothing in the game can count it twice (the cause of several wrong amounts before).
+- Servers: FlameKit's blocks are in the game's building list only, not in a second list as well.
+- Admins: the server console command "items <player>" lists what that player has of every block: in the bag, in the magic chests near them, and what their build menu shows (in their game's log).
+- Logs: FlameKit's own item puts and takes are summed up every minute, and any that did less than asked is logged at once (before, only the first 40 of a session were logged).
+- Logs: a check at every start that the game still finds its own building list first; if a game update ever changes that, the log says so plainly.
+
 0.15.636 Dec 6, 2026
 - Build menu: FlameKit's blocks now show everything you have on hand. A bag with several stacks of one FlameKit block (two stacks of 5000 and one of 288) showed only the biggest stack (5000), not the 10288 you have.
 

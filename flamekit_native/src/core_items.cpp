@@ -222,7 +222,37 @@ struct Setup { uint8_t b[0xf0]; };
 constexpr size_t kTxSize = 0x7400;  // the transaction (the game's own frames give it about 0x71e0 bytes)
 alignas(16) uint8_t g_tx[kTxSize];   // one at a time (g_tx_mx: two host programs may run on two threads)
 std::mutex g_tx_mx;
-std::atomic<int> g_log_first{0};
+// (0.15.637, owner 2026-12-06 "a lot of bugs with handling items") Until 0.15.636 only the first 40 puts and takes of a
+// run were logged, so later ones (Unlimited blocks, loot, junk) left no trace. Now a put or take that does less than
+// asked is logged at once (at most 20 a minute, the rest counted), and once a minute one line sums up all of them.
+struct TxMinute {
+    uint32_t puts = 0, takes = 0, short_ones = 0, short_unsaid = 0;
+    uint64_t put_asked = 0, put_done = 0, take_asked = 0, take_done = 0;
+};
+TxMinute g_tx_minute;  // under g_tx_mx (the transactions run one at a time)
+uint64_t g_tx_minute_due = 0;
+void tx_note(bool take, uint32_t asked, uint32_t done, uint32_t item, uint32_t entity, const char* prog, bool pickup) {
+    TxMinute& m = g_tx_minute;
+    if (take) { ++m.takes; m.take_asked += asked; m.take_done += done; }
+    else { ++m.puts; m.put_asked += asked; m.put_done += done; }
+    if (done < asked) {
+        ++m.short_ones;
+        if (m.short_ones <= 20)
+            EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: only %u done%s", take ? "take" : "put", asked, item, take ? "from" : "into", entity,
+                    prog, done, pickup ? " (with the game's PickupEvent)" : "");
+        else
+            ++m.short_unsaid;
+    }
+    const uint64_t now = GetTickCount64();
+    if (g_tx_minute_due == 0) g_tx_minute_due = now + 60000;
+    if (now < g_tx_minute_due) return;
+    EMF_LOG(kMod, "items, the last minute: %u put(s) (%llu asked, %llu done), %u take(s) (%llu asked, %llu done); %u did less than asked%s",
+            m.puts, static_cast<unsigned long long>(m.put_asked), static_cast<unsigned long long>(m.put_done), m.takes,
+            static_cast<unsigned long long>(m.take_asked), static_cast<unsigned long long>(m.take_done), m.short_ones,
+            m.short_unsaid ? " (not all of them logged)" : "");
+    m = TxMinute{};
+    g_tx_minute_due = now + 60000;
+}
 
 // the program's view as IterBegin fills it (1, or -1: a fault). (17:13 live: after the program ran, IterNext never gave
 // a chunk again - 154,124 runs, 0 views - but IterBegin alone already writes everything the transaction needs: view+0
@@ -397,9 +427,7 @@ void post(void* ctx, void* user) {
             EMF_LOG(kMod, "items: the game's inventory transaction FAULTED (%s %u x item %08x, entity %u): FlameKit's put / take are off "
                           "until the game restarts", r.take ? "take" : "put", r.count, r.item, r.entity);
         }
-        if (g_log_first.fetch_add(1) < 40)
-            EMF_LOG(kMod, "items: %s %u x item %08x %s %u in %s: %u done%s", r.take ? "take" : "put", r.count, r.item, r.take ? "from" : "into",
-                    r.entity, H.prog.c_str(), done, to_player ? " (with the game's PickupEvent)" : "");
+        tx_note(r.take, r.count, done, r.item, r.entity, H.prog.c_str(), to_player);
         std::lock_guard<std::mutex> l(g_mx);
         g_done.push_back({r.world, r.token, done});
         if (g_faulted.load()) break;

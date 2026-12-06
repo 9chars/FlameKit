@@ -162,5 +162,28 @@ do
   check(table.concat(puts, " ") == "1:4990", "a roof shape: the picked roof material refilled: " .. table.concat(puts, " "))
   check(held[500][BLOCK] == 3000, "a chest is never filled")
   B._handle(W2, "0xa1", 1, { op = "set", key = "unlimited", on = false })
+  -- (0.15.637) the item census: bag and the magic chests near the player, per block, stacks counted; a far chest and a
+  -- chest without DynamicInventoryCraftingStock (a loot chest) left out; not-blocks left out; his game asked
+  local sent = {}
+  emf.net.send_to = function(w, to, ch, msg) sent[#sent + 1] = to .. ":" .. tostring(msg.op) return true end
+  bagm.stacks = function(w, p) return { { item = BLOCK, count = 5000 }, { item = BLOCK, count = 288 }, { item = 0x55, count = 3 } }, true end
+  bagm.entity_stacks = function(w, id)
+    if id == 600 then return { { item = BLOCK, count = 40 }, { item = ROOFMAT, count = 7 } } end
+    return { { item = BLOCK, count = 999 } }
+  end
+  local where = { [1] = { 100, 50, 100 }, [600] = { 150, 50, 120 }, [601] = { 400, 50, 400 }, [602] = { 110, 50, 100 } }
+  local W3 = { position = function(self, id) local q = where[id] if q then return q[1], q[2], q[3] end end,
+    entities = function() return { 1, 600, 601, 602 } end,
+    get = function(self, name, id)
+      if name == "InventorySetup" and (id == 600 or id == 601 or id == 602) then return {} end
+      if name == "DynamicInventoryCraftingStock" and (id == 600 or id == 601) then return {} end
+    end }
+  local lines = B._census(W3, 1)
+  local all = table.concat(lines, "\n")
+  check(lines[1]:find("1 magic chest(s) within 120 m", 1, true) ~= nil, "census: one magic chest near (the far one and the loot chest left out): " .. lines[1])
+  check(all:find("Block_T5_Stone_Granite (00000077): bag 5288 (2 stack(s)), magic chests 40 (1 stack(s)) = 5328", 1, true) ~= nil, "census: the block, bag and chest side by side")
+  check(all:find("Block_T4_Wood_Roof (0000009b): bag 0 (0 stack(s)), magic chests 7 (1 stack(s)) = 7", 1, true) ~= nil, "census: a block only in a chest")
+  check(not all:find("Prop_Chair", 1, true), "census: not-blocks left out")
+  check(sent[#sent] == "1:census", "census: his game is asked for its build menu amounts")
 end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

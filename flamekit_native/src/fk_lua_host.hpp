@@ -238,6 +238,8 @@ public:
     // the name the game shows (game: the player's language always); false: none (the dedicated server, ...)
     virtual bool item_name(uintptr_t /*world*/, uint32_t /*id*/, bool /*game*/, std::string* /*out*/) { return false; }
     virtual std::string language() { return std::string(); }  // "en_us", ...; "" when not known
+    // (0.15.637) what the build menu's materials on hand hold of FlameKit's blocks now (the player's game; "" elsewhere)
+    virtual std::string materials_on_hand() { return std::string(); }
     // a template at x, y, z (metres) with extra spawn components: the new entity id, 0 if refused (logged)
     virtual uint32_t spawn(uintptr_t /*world*/, const uint8_t* /*guid16*/, double /*x*/, double /*y*/, double /*z*/,
                            const std::vector<SpawnPart>& /*parts*/) { return 0; }

@@ -225,6 +225,59 @@ local function refill(world, owner, account, e)
   end
 end
 
+-- (0.15.637, owner 2026-12-06 09:53 "a lot of bugs with handling items ... quantities wrong, not showing up between the
+-- build menu, players bags, and magical chests") THE ITEM CENSUS: the server's console command "items <player entity>"
+-- writes, for every block and ground material the player has, what is in his bag (count and stacks) and in the magic
+-- chests within CENSUS_R m of him (built chests: DynamicInventoryCraftingStock), side by side, and asks his game to
+-- write what its build menu holds of FlameKit's blocks ("item census (this game)" in that game's log).
+local CENSUS_R = 120  -- m: a flame altar's area is up to 240 m across (bigger altar areas aside)
+local function census(world, player)
+  local out = {}
+  local per, order = {}, {}
+  local function note(item, count, chest)
+    local name = items.debug_name(item)
+    if not (name and (name:find("Block") or name:find("TerrainMaterial")) and not name:find("^Blueprint")) then return end
+    local p = per[item]
+    if not p then
+      p = { name = name, bag = 0, bag_stacks = 0, chests = 0, chest_stacks = 0 }
+      per[item] = p
+      order[#order + 1] = item
+    end
+    if chest then p.chests, p.chest_stacks = p.chests + count, p.chest_stacks + 1
+    else p.bag, p.bag_stacks = p.bag + count, p.bag_stacks + 1 end
+  end
+  local stacks, ok = bag.stacks(world, player)
+  if ok == false then return { string.format("item census: player %s: no bag (not a player here)", tostring(player)) } end
+  for _, st in ipairs(stacks or {}) do note(st.item, st.count or 0, false) end
+  local x, _, z = world:position(player)
+  local chests = 0
+  if x then
+    for _, id in ipairs(world:entities()) do
+      local okp, cx, _, cz = pcall(world.position, world, id)
+      if okp and cx and (cx - x) ^ 2 + (cz - z) ^ 2 <= CENSUS_R * CENSUS_R then
+        local okc, c = pcall(world.get, world, "DynamicInventoryCraftingStock", id)
+        local oks, setup = pcall(world.get, world, "InventorySetup", id)
+        if okc and c ~= nil and oks and setup ~= nil then
+          chests = chests + 1
+          for _, st in ipairs(bag.entity_stacks(world, id)) do note(st.item, st.count or 0, true) end
+        end
+      end
+    end
+  end
+  table.sort(order, function(a, b) return per[a].name < per[b].name end)
+  out[1] = string.format("item census: player %s: %d magic chest(s) within %d m; every block and ground material, bag and chests:",
+    tostring(player), chests, CENSUS_R)
+  for _, item in ipairs(order) do
+    local p = per[item]
+    out[#out + 1] = string.format("item census: %s (%08x): bag %d (%d stack(s)), magic chests %d (%d stack(s)) = %d", p.name, item,
+      p.bag, p.bag_stacks, p.chests, p.chest_stacks, p.bag + p.chests)
+  end
+  if #order == 0 then out[#out + 1] = "item census: no block or ground material in the bag or those chests" end
+  pcall(emf.net.send_to, world, player, CHANNEL, emf.json.encode({ op = "census" }))
+  out[#out + 1] = "item census: his game writes its build menu's amounts into its own log (\"item census (this game)\")"
+  return out
+end
+
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).
 local function is_admin(account, from)
   account = tostring(account)
@@ -706,10 +759,22 @@ function F.setup(k)
       if okd and type(msg) == "table" and msg.op == "state" then
         C.shown = msg
         if msg.note then C.note = msg.note end
+      elseif okd and type(msg) == "table" and msg.op == "census" then  -- (0.15.637) the server's item census
+        local okm, line = pcall(emf.materials_on_hand)
+        emf.log("item census (this game): the build menu's materials on hand: "
+          .. (okm and line or "not known (FlameKit Native's build menu hooks are not on in this game)"))
       end
     end, "the Building state from the server"),
   })
   if not ok then emf.log("building: the channel flamekit/build was refused: the Building tab cannot reach the server") end
+  pcall(emf.command, "items", "<player entity>: the item census: what the player has of every block in his bag and the magic chests near him, "
+    .. "and his game's build menu amounts (in his game's log)", kit.guard(F, function(world, args)
+    local player = tonumber(args and args[1])
+    if not player then emf.reply("items: give a player's entity id (1 is the first player)") return end
+    local lines = census(world, player)
+    for _, l in ipairs(lines) do emf.log(l) end
+    emf.reply(table.concat(lines, "\n"))
+  end, "the items command"))
   local okr = require("core.game_events").on("BuildingPlaceEvent", function(world, e) pcall(on_place, world, e) end)
   if not okr then emf.log("building: BuildingPlaceEvent cannot be heard: no remembered spots") end
   pcall(spots_write, false)
@@ -719,6 +784,7 @@ end
 F._state = function(world, account, entity, from) return state(world, account, entity, from) end
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
+F._census = function(world, player) return census(world, player) end
 F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
 
 return F

@@ -1998,11 +1998,34 @@ bool all_items() {
 // while the player has one of them picked (MaterialSelection.blueprintMaterialDefaultItemId, read each world step by
 // flamekit_native.cpp) it is put at the end of the game's list (the game's 61 + that one); picking a game block puts
 // the game's list back as it was.
+// (0.15.637, owner 2026-12-06 09:53 "a lot of bugs with handling items ... look for a bigger problem with your approach")
+// While picked, the block was in BOTH lists of its category (FlameKit's and the game's), and everything in the game
+// that walks a category's lists met it twice: the materials on hand counted it twice (12-02; "fixed" three times by
+// changing the count: skip, keep the larger, skip a repeat). Now the picked block LEAVES FlameKit's list while it is in
+// the game's: every block is in exactly one list of its category at all times, so nothing can meet it twice. Order of
+// the writes: the game's list loses the old pick, FlameKit's list is made, then the game's list gets the new pick (a
+// block may be missing for a moment between two writes, never in both).
 uint8_t* g_pick_pool = nullptr;      // the game's list that holds the building sources (BuildingDefaultMaterials)
 uint8_t g_pick_orig[8] = {};          // its block list field (+0x8) as the game had it
 bool g_pick_saved = false;
 uint32_t* g_pick_list = nullptr;      // FlameKit's copy: the game's blocks and room for one
 uint32_t g_pick_game_n = 0, g_pick_now = 0;
+// FlameKit's own building list in the player's game (add_fk_pool): its materials field, all its blocks, and a second
+// array of the same size for "all but the picked one"
+uint8_t* g_fk_build_field = nullptr;
+const uint32_t* g_fk_build_all = nullptr;
+uint32_t* g_fk_build_but = nullptr;
+uint32_t g_fk_build_n = 0;
+bool write_list_field(uint8_t* field, const void* data, uint32_t n) {
+    const int64_t off = static_cast<const uint8_t*>(data) - field;
+    if (off < INT32_MIN || off > INT32_MAX) return false;
+    uint8_t f[8];
+    const int32_t off32 = static_cast<int32_t>(off);
+    std::memcpy(f, &off32, 4);
+    std::memcpy(f + 4, &n, 4);
+    if (std::memcmp(field, f, 8) == 0) return true;
+    return emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
+}
 void pick_building_material(uint32_t id) {
     if (g_dedicated || !g_pick_pool || id == g_pick_now) return;
     const Block* fk = nullptr;
@@ -2028,39 +2051,42 @@ void pick_building_material(uint32_t id) {
         g_pick_saved = true;
     }
     g_pick_now = id;
-    uint8_t f[8];
-    if (fk) {
-        g_pick_list[g_pick_game_n] = id;
-        const int64_t off = reinterpret_cast<uint8_t*>(g_pick_list) - field;
-        if (off < INT32_MIN || off > INT32_MAX) return;
-        const int32_t off32 = static_cast<int32_t>(off);
-        const uint32_t n = g_pick_game_n + 1;
-        std::memcpy(f, &off32, 4);
-        std::memcpy(f + 4, &n, 4);
-    } else {
-        std::memcpy(f, g_pick_orig, 8);
+    // 1. the game's list loses the old pick (it is as the game had it)
+    bool ok = std::memcmp(field, g_pick_orig, 8) == 0 || (emf::api()->write_memory && emf::api()->write_memory(field, g_pick_orig, 8));
+    // 2. FlameKit's list: all its blocks but the new pick
+    bool fk_ok = true;
+    if (g_fk_build_field && g_fk_build_all && g_fk_build_but) {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < g_fk_build_n; ++i)
+            if (!fk || g_fk_build_all[i] != id) g_fk_build_but[n++] = g_fk_build_all[i];
+        fk_ok = n == g_fk_build_n ? write_list_field(g_fk_build_field, g_fk_build_all, n) : write_list_field(g_fk_build_field, g_fk_build_but, n);
     }
-    if (std::memcmp(field, f, 8) == 0) return;
-    const bool ok = emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 40)
-        say(ok ? fklog::kInfo : fklog::kWarn, "build menu: building material picked: %s%s", fk ? fk->name : "a game block (the game's list as it was)",
-            ok ? "" : " (the list could NOT be changed)");
+    // 3. the game's list gets the new pick
+    if (fk && ok) {
+        g_pick_list[g_pick_game_n] = id;
+        ok = write_list_field(field, g_pick_list, g_pick_game_n + 1);
+    }
+    // (0.15.637) every change of the pick is logged (a player's own action: no cap)
+    say(ok && fk_ok ? fklog::kInfo : fklog::kWarn, "build menu: building material picked: %s%s%s", fk ? fk->name : "a game block (the game's list as it was)",
+        ok ? "" : " (the game's list could NOT be changed)", fk_ok ? "" : " (FlameKit's list could NOT be changed)");
 }
 
 // One of FlameKit's own materials lists (a VoxelBlueprintMaterialPool, 24 B: equipmentSlot +0, poolId +4, materials +8
 // (a rel field to item ids), debugName +0x10) in the game's list of lists, at most kPoolMax items. The build menu's
 // material picker shows what the player has of every list of a slot (category), so FlameKit's blocks show beside the
 // game's (HANDOFF "MATERIAL LISTS").
-void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* name, const std::vector<uint32_t>& all, const char* what) {
-    if (find_key(pm, pool_id) >= 0 || all.empty() || !gl::ok(gl::kShapes) || LY.pool_debug_name + 8 > 32) return;
+// Where the second array of a FlameKit list starts (from the list's start): after its blocks and its name, 4-aligned.
+size_t fk_pool_but_at(size_t n, size_t name_len) { return (32 + n * 4 + name_len + 16 + 3) & ~size_t(3); }
+uint8_t* add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* name, const std::vector<uint32_t>& all, const char* what) {
+    if (find_key(pm, pool_id) >= 0 || all.empty() || !gl::ok(gl::kShapes) || LY.pool_debug_name + 8 > 32) return nullptr;
     std::vector<uint32_t> ids(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(std::min(all.size(), kPoolMax)));
     if (all.size() > kPoolMax)
         say(fklog::kWarn, "build menu: FlameKit's %s list is full (the game allows %zu): %zu left out (a further list is needed)", what,
             kPoolMax, all.size() - kPoolMax);
     const size_t name_len = std::strlen(name);
-    uint8_t* p = static_cast<uint8_t*>(alloc(32 + ids.size() * 4 + name_len + 16));
-    if (!p) return;
+    // (0.15.637) + a second array of the same size after the name: "all but the picked one" (pick_building_material)
+    uint8_t* p = static_cast<uint8_t*>(alloc(fk_pool_but_at(ids.size(), name_len) + ids.size() * 4 + 16));
+    if (!p) return nullptr;
     std::memset(p, 0, 32);
     p[LY.pool_slot] = static_cast<uint8_t>(slot);  // equipmentSlot (one byte)
     *reinterpret_cast<uint32_t*>(p + LY.pool_id) = pool_id;
@@ -2073,6 +2099,25 @@ void add_fk_pool(const KMap& pm, uint32_t slot, uint32_t pool_id, const char* na
     const bool ok = insert_key(pm, pool_id, &p, 8);
     say(ok ? fklog::kInfo : fklog::kWarn, "build menu: FlameKit's %s list \"%s\" (slot %u) %s with %zu blocks", what, name, slot,
         ok ? "added" : "could NOT be added", ids.size());
+    return ok ? p : nullptr;
+}
+// (0.15.637) The game's lookup of "the list of a category" (enshrouded.exe Dec 3 0x140ea99a0) walks the map of lists in
+// slot order and takes the FIRST list of that category, and the build menu compares it with the game's own building
+// list (0x140d7d7f0, 0x140d48300, 0x140c0edee): FlameKit's building list shares the category, so the game's must come
+// first. It does today; a game update that changes the map's size or keys could turn it round. Checked at every start.
+void check_category_order(const KMap& pm, uint32_t slot, const uint8_t* game_pool, const uint8_t* fk_pool) {
+    const uint8_t* first = nullptr;
+    for (uint64_t s = 0; s < pm.cap() && !first; ++s) {
+        if (!pm.used(s)) continue;
+        const uint8_t* pool = *reinterpret_cast<uint8_t**>(pm.vals() + s * 8);
+        if (pool && pool[LY.pool_slot] == static_cast<uint8_t>(slot)) first = pool;
+    }
+    if (first == game_pool)
+        say(fklog::kInfo, "build menu: category %u: the game finds its own building list first (FlameKit's comes after it): as it must be", slot);
+    else
+        say(fklog::kError, "build menu: category %u: the game finds %s FIRST, not its own building list: the build menu's checks on the "
+                           "game's building list fail for every block of it (a game update moved the lists); FlameKit must be fixed for it",
+            slot, first == fk_pool ? "FlameKit's building list" : "another list");
 }
 
 void ensure_pools(uint8_t* reg) {
@@ -2109,12 +2154,23 @@ void ensure_pools(uint8_t* reg) {
             }
         }
     }
+    // (0.15.637) FlameKit's own building list only in the player's game: the server has no build menu, and there
+    // FlameKit's building blocks are in the game's building list (below), so a list of their own put each of them in
+    // two lists of its category on the server
     for (const auto& [slot, ids] : building) {
+        ++changed;
+        if (g_dedicated) continue;
         uint8_t g[16];
         std::memcpy(g, g_building_pool, 16);
         g[15] ^= static_cast<uint8_t>(slot);
-        add_fk_pool(pm, slot, fnv(g, 16), kBuildingPoolName, ids, "building materials");
-        ++changed;
+        uint8_t* p = add_fk_pool(pm, slot, fnv(g, 16), kBuildingPoolName, ids, "building materials");
+        if (p && !g_fk_build_field && g_pick_pool && *reinterpret_cast<const uint32_t*>(g_pick_pool) == slot) {
+            g_fk_build_field = p + LY.pool_materials;
+            g_fk_build_all = reinterpret_cast<const uint32_t*>(rel(g_fk_build_field));
+            g_fk_build_n = rel_n(g_fk_build_field);
+            g_fk_build_but = reinterpret_cast<uint32_t*>(p + fk_pool_but_at(g_fk_build_n, std::strlen(kBuildingPoolName)));
+        }
+        if (p && g_pick_pool) check_category_order(pm, slot, g_pick_pool, p);
     }
     if (!changed) say(fklog::kWarn, "build menu: no block list holds the building sources: FlameKit's building materials list is not made");
     // (2026-11-30 15:14, option 2 again "same problem"; the client never saw the Ice Block as the picked material) The
@@ -2500,8 +2556,9 @@ std::atomic<uint32_t> g_mat_grown{0};
 // list (the pick, above: the server checks the pick against that list) - so while it is picked it was counted twice.
 // (19:16 owner: skipping the second add showed 0: the first add of the build can be one of 0) 0.15.586-0.15.635 kept the
 // larger of the two amounts, not their sum: WRONG too (owner 2026-12-06 09:38 "I have 10288 in my bag", the menu said
-// 5000): the game adds the bag stack by stack, so the larger of 5000, 5000 and 288 was shown. Since 0.15.636 an add is
-// skipped only when it repeats one of the same rebuild: the same source into the same list (onhand_repeat, below).
+// 5000): the game adds the bag stack by stack, so the larger of 5000, 5000 and 288 was shown. 0.15.636 skipped an add
+// that repeated one of the same rebuild. Since 0.15.637 there is nothing to repair: the picked block leaves FlameKit's
+// list while it is in the game's (pick_building_material), so it is in one list only and every add is the game's own.
 uint8_t* fk_block_entry(uint8_t* list, uint32_t id) {
     bool fk = false;
     for (const Block& b : kBlocks)
@@ -2524,23 +2581,11 @@ uint8_t* fk_block_entry(uint8_t* list, uint32_t id) {
 // stack). After each rebuild one line lists, for every FlameKit block that got anything, what each place added (the
 // game's own count: the slot check 0x140eb3f80) and the amount the list then holds; only when the line differs from the
 // last one, so an unchanged menu writes nothing.
-// (0.15.636) The same places tell a repeat: the game goes through every block list of a category and adds each item of
-// each list, so a FlameKit block in two lists of one category (its own list, and the game's list while it is picked)
-// gets every bag stack and its total twice. Within one rebuild an add of a FlameKit block is skipped when the same
-// source (the same inventory slot, the totals list, the last picked) already went into the same list; every other add
-// is the game's own, a sum as for any item.
 struct OnHandTally {
     uint32_t id;
     int64_t recent, inventories, totals;
-    uint32_t repeats;
     uint8_t* list;
 };
-struct OnHandSeen {
-    uint8_t* list;
-    uint32_t id;
-    uintptr_t from;  // the inventory slot, or 1 (the totals list), or 2 (the last picked)
-};
-thread_local std::vector<OnHandSeen> t_onhand_seen;
 thread_local bool t_onhand = false;
 thread_local uintptr_t t_onhand_mark = 0;  // an address in the rebuild's caller's frame (the rebuild's own frame is below)
 thread_local std::vector<OnHandTally> t_onhand_tally;
@@ -2551,30 +2596,21 @@ const Block* fk_block_of(uint32_t id) {
         if (b.id == id) return &b;
     return nullptr;
 }
-// A FlameKit block's add during a rebuild: noted, and true when it repeats one already made (then it is skipped).
-bool onhand_repeat(uint8_t* list, const uint32_t* item, uint8_t a5) {
-    if (!t_onhand || !list || !item || !*item || !fk_block_of(*item)) return false;
+// A FlameKit block's add during a rebuild: noted by where it came from.
+void onhand_note(uint8_t* list, const uint32_t* item, uint8_t a5) {
+    if (!t_onhand || !list || !item || !*item || !fk_block_of(*item)) return;
     const int64_t amount = item[2] ? 1 : static_cast<int64_t>(item[1]);  // the game's slot check: a single item, or the count
     const uintptr_t at = reinterpret_cast<uintptr_t>(item);
-    const bool totals = !a5 && at < t_onhand_mark && at + 0x10000 > t_onhand_mark;
-    const uintptr_t from = a5 ? 2 : totals ? 1 : at;
     OnHandTally* t = nullptr;
     for (OnHandTally& x : t_onhand_tally)
         if (x.id == *item && x.list == list) { t = &x; break; }
     if (!t) {
-        t_onhand_tally.push_back({*item, 0, 0, 0, 0, list});
+        t_onhand_tally.push_back({*item, 0, 0, 0, list});
         t = &t_onhand_tally.back();
     }
-    for (const OnHandSeen& x : t_onhand_seen)
-        if (x.list == list && x.id == *item && x.from == from) {
-            ++t->repeats;
-            return true;
-        }
-    t_onhand_seen.push_back({list, *item, from});
     if (a5) t->recent += amount;
-    else if (totals) t->totals += amount;
+    else if (at < t_onhand_mark && at + 0x10000 > t_onhand_mark) t->totals += amount;
     else t->inventories += amount;
-    return false;
 }
 using OnHandRebuild = void (*)(uint8_t* self, void* ctx, uint8_t only_current);
 OnHandRebuild g_onhand_rebuild = nullptr;
@@ -2582,7 +2618,6 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
     volatile uint8_t mark = 0;
     t_onhand_mark = reinterpret_cast<uintptr_t>(&mark);
     t_onhand_tally.clear();
-    t_onhand_seen.clear();
     t_onhand = true;
     g_onhand_rebuild(self, ctx, only_current);
     t_onhand = false;
@@ -2591,10 +2626,9 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
         const uint8_t* e = fk_block_entry(t.list, t.id);
         const Block* b = fk_block_of(t.id);
         char part[256];
-        snprintf(part, sizeof part, "%s%s %08x: inventories %lld, totals list %lld%s, %u repeat(s) skipped; in the list: %s%lld",
-                 line.empty() ? "" : "; ", b && b->name ? b->name : "?", t.id, static_cast<long long>(t.inventories),
-                 static_cast<long long>(t.totals), t.recent ? ", last picked" : "", t.repeats, e ? "" : "NOT THERE ",
-                 e ? static_cast<long long>(*reinterpret_cast<const int64_t*>(e + 0x10)) : 0LL);
+        snprintf(part, sizeof part, "%s%s %08x: inventories %lld, totals list %lld%s; in the list: %s%lld", line.empty() ? "" : "; ",
+                 b && b->name ? b->name : "?", t.id, static_cast<long long>(t.inventories), static_cast<long long>(t.totals),
+                 t.recent ? ", last picked" : "", e ? "" : "NOT THERE ", e ? static_cast<long long>(*reinterpret_cast<const int64_t*>(e + 0x10)) : 0LL);
         line += part;
     }
     if (line.empty()) line = "no FlameKit block in the player's inventories, the totals list or the last picked";
@@ -2605,7 +2639,7 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
 }
 
 void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5) {
-    if (onhand_repeat(list, item, a5)) return;  // the same source into the same list again: counted once
+    onhand_note(list, item, a5);
     if (list && item) {
         const uint64_t n = *reinterpret_cast<const uint64_t*>(list + 0x8), cap = *reinterpret_cast<const uint64_t*>(list + 0x10);
         uint64_t& allocator = *reinterpret_cast<uint64_t*>(list + 0x20);
@@ -5850,6 +5884,11 @@ void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), u
     g_local_player_id = local_id;
 }
 void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
+// (0.15.637) the item census (features/building.lua "items"): the last "materials on hand rebuilt" line
+std::string fk_blocks_materials_on_hand() {
+    std::lock_guard<std::mutex> l(g_onhand_mx);
+    return g_onhand_last;
+}
 
 // (2026-12-02, owner: "Icons for new block and ground items still missing their icon in the junk list") FlameKit's
 // window draws an item's tile from the game's data files by the item's GUID; FlameKit's own items are not in them.
@@ -6166,8 +6205,8 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const bool rebuilt = sig::hook(sig::kOnHandRebuild,
             reinterpret_cast<void*>(&onhand_rebuild_detour), reinterpret_cast<void**>(&g_onhand_rebuild));
-        say(rebuilt ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials on hand rebuild watched (\"build menu: materials on hand rebuilt\" lines; "
-            "a picked FlameKit block counted once) %s", rebuilt ? "on" : "OFF: a picked FlameKit block shows twice its amount on hand");
+        say(rebuilt ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials on hand rebuild watched (\"build menu: materials on hand rebuilt\" lines) %s",
+            rebuilt ? "on" : "OFF");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand)", grows);
         const bool recent = sig::hook(sig::kRecentInsert,
