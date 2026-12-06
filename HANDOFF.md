@@ -6807,3 +6807,17 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (580c7ae6) but for the material and the icon (bm_itemrefs.py, bm_refs.py). So the trim geometry is not in the item,
   not in the textures (its edge texture is the wallpaper), not in the 392 B drawing data. Asked the owner whether a
   single wallpaper block placed alone grows the posts and cornice by itself.
+- 18:57 owner: a lone wallpaper block "grows it by itself". FOUND (exe_types.py type data): keen::
+  BuildingMaterialParametersResource (type f7452b6b, GUID 15506ca1, the same as the drawing table's) {materials:
+  BlobArray<BuildingMaterialParameters 12 B {mapping u8 (Default/Wood/Roof), edgeOnlySide bool, decoObjectRules
+  BlobArray<DecoObjectRuleSet 80 B {rule type (VoxelEdgeSide/Top/Bottom, MaterialEdgeTop.., Roof.., SupportBeams..),
+  partMode, density, offset, startModels/middleModels/endModels: indices into decoObjectModels}>}> one per material
+  128..213 (86), decoObjectModels: 2019 Model refs}. The game GROWS these 3D objects along a material's edges. Nearly
+  every game building material has rules (Granite 9, Hardwood 7). FlameKit's numbers 249-254 had NO entry: no edge
+  objects for any FlameKit block. The wallpaper's (213) 7 rules have the Hardwood's (176) exact layout with its own DLC
+  models 1989-2014; the Hardwood's own models are 1143-1172 (not DLC). tools/gamedata/bm_deco.py dumps it all.
+- NEW: build_params_table + resolve_detour (kTypeBuildingParams watched): a copy with the materials array longer (to
+  the highest FlameKit number), entries copied (their rule lists still where they were, rel pointers re-aimed), kOwnDeco
+  {block, template} blocks get their template's entry: the Marijuana Wallpaper the Hardwood's (176). Others empty (as
+  before). game_layout: bmp_materials, bmp_rules, bmp_size (kRender). Log "edge objects: ...". Build OK 19:10 (77
+  warnings, 5 test sets pass), DLL 9b5b68e8 in both. Needs a restart.

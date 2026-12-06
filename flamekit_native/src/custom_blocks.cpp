@@ -2925,7 +2925,8 @@ struct Watched {
 Watched g_watch[32];
 std::atomic<int> g_watch_n{0};
 constexpr uint32_t kTypeVoxelWorld = 0x75f48072u;
-bool watched_type(uint32_t t) { return t == 0xbea8708au || t == kTypeVoxelWorld; }
+constexpr uint32_t kTypeBuildingParams = 0xf7452b6bu;  // keen::BuildingMaterialParametersResource (the edge objects)
+bool watched_type(uint32_t t) { return t == 0xbea8708au || t == kTypeVoxelWorld || t == kTypeBuildingParams; }
 uint32_t watched_handle_type(uint32_t h) {
     for (int i = 0; i < g_watch_n.load() && i < 32; ++i)
         if (g_watch[i].handle.load() == h) return g_watch[i].type.load();
@@ -2938,6 +2939,10 @@ std::atomic<uint8_t*> g_bld_new{nullptr};        // FlameKit's bigger copy
 std::atomic<uint64_t> g_bld_new_size{0};
 std::mutex g_bld_mx;
 uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size);  // (below)
+uint8_t* build_params_table(const uint8_t* b, size_t n, size_t* out_size);  // (below)
+std::atomic<const uint8_t*> g_bmp_mem{nullptr};  // the game's edge object table (BuildingMaterialParametersResource) as resolved
+std::atomic<uint8_t*> g_bmp_new{nullptr};        // FlameKit's copy with entries for its own numbers
+std::atomic<uint64_t> g_bmp_new_size{0};
 void world_materials(uint8_t* w, uint64_t size) {
     // VoxelWorldResource.materialGuids (256 GUIDs; +0x1c in 1287369 and 1313305)
     if (!gl::ok(gl::kWorld)) return;  // (the safety check then stops a dedicated server: g_world_guids_ok stays false)
@@ -2977,6 +2982,27 @@ void* resolve_detour(void* out, void* system, uint32_t handle) {
     if (!p) return r;
     const uint32_t t = watched_handle_type(handle);
     if (t == kTypeVoxelWorld) world_materials(p, o[1]);
+    // (2026-12-05) the edge objects: FlameKit's copy, made once from the game's (the game's own resolve gives it again)
+    if (t == kTypeBuildingParams && p != g_bmp_new.load()) {
+        uint8_t* nb = g_bmp_new.load();
+        if (!nb) {
+            std::lock_guard<std::mutex> l(g_bld_mx);
+            nb = g_bmp_new.load();
+            if (!nb) {
+                size_t ns = 0;
+                nb = build_params_table(p, static_cast<size_t>(o[1]), &ns);
+                if (nb) {
+                    g_bmp_mem = p;
+                    g_bmp_new_size = ns;
+                    g_bmp_new = nb;
+                }
+            }
+        }
+        if (nb && p == g_bmp_mem.load()) {
+            o[0] = reinterpret_cast<uint64_t>(nb);
+            o[1] = g_bmp_new_size.load();
+        }
+    }
     const uint8_t* bm = g_bld_mem.load();
     if (bm && p == bm) {
         uint8_t* nb = g_bld_new.load();
@@ -5278,6 +5304,64 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     *out_size = total;
     say(fklog::kInfo, "own materials (Ice %u and %zu more): building drawing table copied (%zu -> %zu B): %zu patch points, 5 ice and %zu new textures added, %u materials",
         ice_num, own.size(), n, total, pk - pn, own_tex, layers_new);
+    return nb;
+}
+// (2026-12-05, owner 18:54 / 18:57 on the Marijuana Wallpaper: "the game shows a wood trim around the wall paper edges.
+// why can't you do this?", a placed wallpaper block "grows it by itself") The 3D objects the game grows along a building
+// material's edges (posts on the side edges, a cornice on the top edges, a base moulding on the bottom ones): keen::
+// BuildingMaterialParametersResource.materials (one BuildingMaterialParameters per material 128.., the game's 86 end at
+// 213) {mapping, edgeOnlySide, decoObjectRules (rule type, offsets, model indices into decoObjectModels)}. FlameKit's own
+// numbers (249-254) had no entry: no edge objects. FlameKit's copy: the game's whole resource, then a longer materials
+// array at its end (the entries copied, their rule lists still where they were), FlameKit's numbers an entry each:
+// kOwnDeco's blocks their template's (its rules and models: the game's own, not a DLC's), the others empty (as before).
+struct OwnDeco {
+    const char* debug_name;
+    uint32_t template_number;  // a game building material (its number when FlameKit was made: template_now)
+};
+const OwnDeco kOwnDeco[] = {{"Block_T5_Marijuana_Wallpaper_FK", 176}};  // the Deepforest Hardwood's carved posts and cornice
+uint8_t* build_params_table(const uint8_t* b, size_t n, size_t* out_size) {
+    if (!gl::ok(gl::kRender) || LY.bmp_size != 12) return nullptr;
+    uint32_t mn = 0;
+    const int64_t mp = rel_at(b, n, LY.bmp_materials, &mn);
+    if (mp < 0 || mn == 0 || mn > 128 || static_cast<uint64_t>(mp) + mn * LY.bmp_size > n) {
+        say(fklog::kWarn, "edge objects: the game's table is not laid out as expected (%u materials): kept", mn);
+        return nullptr;
+    }
+    uint32_t top = 0;
+    for (const Block& bl : kBlocks)
+        if (bl.has_omg && bl.material >= 128) top = std::max<uint32_t>(top, bl.material - 128u + 1u);
+    const uint32_t want = std::max(mn, top);
+    auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
+    const size_t at = up(n), total = at + static_cast<size_t>(want) * LY.bmp_size;
+    uint8_t* nb = static_cast<uint8_t*>(alloc(total));
+    if (!nb) return nullptr;
+    std::memcpy(nb, b, n);
+    std::memset(nb + at, 0, static_cast<size_t>(want) * LY.bmp_size);
+    auto copy_entry = [&](uint32_t from, uint32_t to) {  // game entry `from` (index) into the new array at index `to`
+        const size_t src = static_cast<size_t>(mp) + static_cast<size_t>(from) * LY.bmp_size, dst = at + static_cast<size_t>(to) * LY.bmp_size;
+        std::memcpy(nb + dst, b + src, LY.bmp_size);
+        uint32_t c = 0;
+        const int64_t rl = rel_at(b, n, src + LY.bmp_rules, &c);
+        if (rl >= 0) set_rel_at(nb, dst + LY.bmp_rules, static_cast<size_t>(rl), c);
+        else std::memset(nb + dst + LY.bmp_rules, 0, 8);
+    };
+    for (uint32_t k = 0; k < mn; ++k) copy_entry(k, k);
+    for (const OwnDeco& od : kOwnDeco)
+        for (const Block& bl : kBlocks)
+            if (bl.has_omg && bl.material >= 128 && std::strcmp(bl.debug_name, od.debug_name) == 0) {
+                const uint32_t tn = template_now(od.template_number);
+                if (tn < 128 || tn - 128 >= mn) {
+                    say(fklog::kWarn, "edge objects: %s's template %u is not in the game's table: none", bl.debug_name, tn);
+                    continue;
+                }
+                copy_entry(tn - 128, bl.material - 128u);
+                uint32_t c = 0;
+                rel_at(nb, total, at + static_cast<size_t>(bl.material - 128u) * LY.bmp_size + LY.bmp_rules, &c);
+                say(fklog::kInfo, "edge objects: %s (material %u) grows material %u's (%u rules)", bl.debug_name, bl.material, tn, c);
+            }
+    set_rel_at(nb, LY.bmp_materials, at, want);
+    *out_size = total;
+    say(fklog::kInfo, "edge objects: the game gets FlameKit's table (%u materials, was %u; %zu -> %zu bytes)", want, mn, n, total);
     return nb;
 }
 bool readable(const uint8_t* p, size_t n) {

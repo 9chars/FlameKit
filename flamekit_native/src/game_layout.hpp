@@ -70,6 +70,10 @@ struct Layout {
     int rdb_data, rdb_patches, rdb_textures, rdb_feedbacks;
     uint32_t tex_size;
     int tex_width, tex_height, tex_levels, tex_content, tex_ranges, tex_name;
+    // keen::BuildingMaterialParametersResource (2026-12-05, the Marijuana Wallpaper's trim): per building material its
+    // BuildingMaterialParameters {mapping, edgeOnlySide, decoObjectRules}: the 3D objects the game grows along its edges
+    int bmp_materials, bmp_rules;
+    uint32_t bmp_size;
 };
 
 extern Layout L;
