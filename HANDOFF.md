@@ -6800,3 +6800,10 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Wallpaper screenshots are SEPARATE wood pieces placed around it. A building material's edge band is a soft weathering
   fade by design: no material setting makes a crisp trim (heights and blend numbers both tried, no visible change).
   Kept: the flat heights and the zero blends (they equal the game's wallpaper; harmless). Asked the owner which way.
+- 18:54 owner (screenshot: ONE Ornamental Wallpaper box with carved corner posts, a cornice over its top edges and a base
+  moulding: 3D wood geometry, not textures) "the game shows a wood trim around the wall paper edges. why can't you do
+  this?". Traced so far: the wallpaper's material GUID (55bb5a19) is referenced ONLY by the voxel world tables
+  (75f48072, 5 resources) and its block item (b5ce8765 b85edab4); the item is identical to the Hardwood block's
+  (580c7ae6) but for the material and the icon (bm_itemrefs.py, bm_refs.py). So the trim geometry is not in the item,
+  not in the textures (its edge texture is the wallpaper), not in the 392 B drawing data. Asked the owner whether a
+  single wallpaper block placed alone grows the posts and cornice by itself.
