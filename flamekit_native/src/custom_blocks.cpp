@@ -4978,9 +4978,15 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         std::vector<uint32_t> from;          // the template's record each is made from (its format and settings)
         std::vector<std::string> names;      // "<set>_<field>" of the first place each is drawn
         uint32_t first;                      // the index of its first new record
+        // its texture feedback lists (which textures the game streams in for it): copies of the template's, FlameKit's
+        // records in the places of the template textures they replace. (2026-12-05 18:22 crash: one list of every
+        // texture it draws; the game takes at most 8 per list, 0x1400bdca6 "SmallDynamicArray is out of elements")
+        std::vector<uint32_t> fb_src;                         // the template's lists it uses
+        std::vector<std::pair<uint32_t, uint32_t>> remap;     // template texture -> FlameKit's record
+        uint32_t fb_first;                                    // the index of its first copied list
     };
     std::vector<OwnPlan> plan;
-    size_t own_points = 0, own_tex = 0;
+    size_t own_points = 0, own_tex = 0, own_fb = 0, own_fb_entries = 0;
     for (const OwnMaterial* m : own) {
         OwnPlan op{};
         const uint32_t tl = m->tmpl - 128;
@@ -4996,14 +5002,21 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             op.tex[fo / 60][k] = idx;
             found[fo / 60][k] = true;
         }
+        // FlameKit's map goes where the template draws that map in that set; a set or map the template has not (the unused
+        // white material 134 has no noise set: 2026-12-05 18:17 "has not the textures expected" stopped every FlameKit
+        // texture) is nowhere drawn, so left out; nothing at all to draw it in is the error
         bool all = !op.pts.empty() && op.pts.size() <= 64;
+        int placed = 0, left = 0;
         for (int s = 0; s < kOwnSets && all; ++s)
             for (int k = 0; k < kOwnFields && all; ++k) {
-                op.use[s][k] = m->content[s][k][0] != 0xffffffffu;
-                all = (!op.use[s][k] || found[s][k]) && (!found[s][k] || op.tex[s][k] < tn);  // FlameKit's texture needs the template's place for it
+                const bool mine = m->content[s][k][0] != 0xffffffffu;
+                op.use[s][k] = mine && found[s][k];
+                placed += op.use[s][k];
+                left += mine && !found[s][k];
+                all = !found[s][k] || op.tex[s][k] < tn;
                 if (!found[s][k]) op.tex[s][k] = 0xffffffffu;
             }
-        if (!all) {
+        if (!all || !placed) {
             say(fklog::kWarn, "material %u: its template %u has not the textures expected: not drawn", m->material, m->tmpl);
             return nullptr;
         }
@@ -5034,13 +5047,46 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         }
         op.first = static_cast<uint32_t>(tn + 5 + own_tex);
         own_tex += op.chains.size();
+        // which template texture each new record replaces (for its feedback lists), and the lists it uses
+        for (uint32_t i : op.pts) {
+            uint32_t off, idx;
+            std::memcpy(&off, b + pp + i * 16 + 4, 4);
+            std::memcpy(&idx, b + pp + i * 16 + 12, 4);
+            const uint32_t fo = off - tl * 392;
+            if (b[pp + i * 16] == 1) {
+                if (idx >= fn) {
+                    say(fklog::kWarn, "material %u: its template's feedback list %u is not in the table: not drawn", m->material, idx);
+                    return nullptr;
+                }
+                if (std::find(op.fb_src.begin(), op.fb_src.end(), idx) == op.fb_src.end()) op.fb_src.push_back(idx);
+                continue;
+            }
+            const int k = field_of(fo);
+            if (fo >= 60 * kOwnSets || k < 0 || !op.use[fo / 60][k]) continue;
+            const uint32_t to = op.first + static_cast<uint32_t>(std::find(op.chains.begin(), op.chains.end(), m->content[fo / 60][k][0]) - op.chains.begin());
+            bool have = false;
+            for (const auto& r : op.remap) have = have || r.first == idx;
+            if (!have) op.remap.emplace_back(idx, to);
+        }
+        op.fb_first = static_cast<uint32_t>(fn + 1 + own_fb);
+        own_fb += op.fb_src.size();
+        for (uint32_t f : op.fb_src) {
+            uint32_t c = 0;
+            rel_at(b, n, fp + static_cast<size_t>(f) * 8, &c);
+            if (c > 8) {  // (the game's own limit: no list of the game's has more)
+                say(fklog::kWarn, "material %u: its template's feedback list %u has %u textures: not drawn", m->material, f, c);
+                return nullptr;
+            }
+            own_fb_entries += c;
+        }
         own_points += op.pts.size();
-        say(fklog::kInfo, "material %u: %zu textures of its own in %d of its %d sets", m->material, op.chains.size(), sets_own, kOwnSets);
+        say(fklog::kInfo, "material %u: %zu textures of its own in %d of its %d sets%s", m->material, op.chains.size(), sets_own, kOwnSets,
+            left ? " (some maps in sets its template has not: left out)" : "");
         plan.push_back(std::move(op));
     }
     auto up = [](size_t v) { return (v + 15) & ~size_t(15); };
     const size_t at_p = up(n), at_t = up(at_p + (pn + wp.size() + own_points) * 16), at_f = up(at_t + (tn + 5 + own_tex) * LY.tex_size),
-                 at_l = up(at_f + (fn + 1 + own.size()) * 8), at_x = up(at_l + (7 + 64 * own.size()) * 4),
+                 at_l = up(at_f + (fn + 1 + own_fb) * 8), at_x = up(at_l + (7 + own_fb_entries) * 4),
                  total = up(at_x + extra + own_tex * (64 + 128));
     uint8_t* nb = static_cast<uint8_t*>(alloc(total));
     if (!nb) return nullptr;
@@ -5070,9 +5116,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
         std::memcpy(e + 12, &idx, 4);
     }
     // the own materials': the template's, moved to their places; textures FlameKit's new ones where it has its own, the
-    // feedback their own; and per material the textures it draws (its feedback list)
+    // feedbacks their copies of the template's
     size_t pk = pn + wp.size();
-    std::vector<std::vector<uint32_t>> draws(own.size());
     for (size_t mi = 0; mi < own.size(); ++mi) {
         const OwnPlan& op = plan[mi];
         const uint32_t tl = own[mi]->tmpl - 128, layer = own[mi]->material - 128;
@@ -5086,14 +5131,13 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             off = layer * 392 + fo;
             std::memcpy(e + 4, &off, 4);
             if (e[0] == 1) {
-                idx = fn + 1 + static_cast<uint32_t>(mi);
+                idx = op.fb_first + static_cast<uint32_t>(std::find(op.fb_src.begin(), op.fb_src.end(), idx) - op.fb_src.begin());
             } else {
                 const int k = field_of(fo);
                 if (fo < 60 * kOwnSets && k >= 0 && op.use[fo / 60][k]) {
                     const uint32_t c = own[mi]->content[fo / 60][k][0];
                     idx = op.first + static_cast<uint32_t>(std::find(op.chains.begin(), op.chains.end(), c) - op.chains.begin());
                 }
-                if (std::find(draws[mi].begin(), draws[mi].end(), idx) == draws[mi].end()) draws[mi].push_back(idx);
             }
             std::memcpy(e + 12, &idx, 4);
         }
@@ -5174,8 +5218,8 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
             x = up(x + static_cast<size_t>(len) + 1);
         }
     set_rel_at(nb, LY.blend_block + LY.rdb_textures, at_t, static_cast<uint32_t>(tn + 5 + own_tex));
-    // textureFeedbacks: the game's, then one for material 213's textures, then one per own material (every texture it
-    // draws with, in any set)
+    // textureFeedbacks: the game's, then one for material 213's textures, then the own materials' copies of their
+    // templates' lists (FlameKit's records in the places of the template textures they replace)
     std::memcpy(nb + at_f, b + fp, fn * 8);
     for (uint32_t i = 0; i < fn; ++i) {
         uint32_t c = 0;
@@ -5185,12 +5229,22 @@ uint8_t* build_ice_table(const uint8_t* b, size_t n, size_t* out_size) {
     const uint32_t list[7] = {tn, tn + 1, tn + 2, tn + 3, tn + 4, static_cast<uint32_t>(metal), static_cast<uint32_t>(refl)};
     std::memcpy(nb + at_l, list, sizeof list);
     set_rel_at(nb, at_f + fn * 8, at_l, 7);
-    for (size_t mi = 0; mi < own.size(); ++mi) {
-        const size_t at = at_l + (7 + mi * 64) * 4;  // (64 each: no material has more patch points, checked above)
-        std::memcpy(nb + at, draws[mi].data(), draws[mi].size() * 4);
-        set_rel_at(nb, at_f + (fn + 1 + mi) * 8, at, static_cast<uint32_t>(draws[mi].size()));
-    }
-    set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own.size()));
+    size_t at = at_l + 7 * 4;
+    for (size_t mi = 0; mi < own.size(); ++mi)
+        for (size_t j = 0; j < plan[mi].fb_src.size(); ++j) {
+            uint32_t c = 0;
+            const int64_t src = rel_at(b, n, fp + static_cast<size_t>(plan[mi].fb_src[j]) * 8, &c);
+            for (uint32_t q = 0; q < c; ++q) {
+                uint32_t t = 0;
+                if (src >= 0) std::memcpy(&t, b + src + q * 4, 4);
+                for (const auto& r : plan[mi].remap)
+                    if (r.first == t) t = r.second;
+                std::memcpy(nb + at + q * 4, &t, 4);
+            }
+            set_rel_at(nb, at_f + (plan[mi].fb_first + j) * 8, at, src >= 0 ? c : 0);
+            at += c * 4;
+        }
+    set_rel_at(nb, LY.blend_block + LY.rdb_feedbacks, at_f, static_cast<uint32_t>(fn + 1 + own_fb));
     // material 213: white's data (texture indices are set from the patch points); the own ones: their template's
     std::memcpy(nb + dp + kLayer * 392, b + dp + kWhite * 392, 392);
     for (const OwnMaterial* m : own) std::memcpy(nb + dp + (m->material - 128) * 392, b + dp + (m->tmpl - 128) * 392, 392);

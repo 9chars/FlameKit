@@ -6764,3 +6764,16 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   (dadeb8f0). Build OK 18:20 (77 warnings, 5 test sets pass), DLL dcbd56c6 in both (6745 to _to_delete as
   .6745_634_glossy). Needs a restart; check "material 249: 20 textures of its own in 6 of its 6 sets" and no
   "has not the textures expected".
+- 18:17 restart: "material 254: its template 134 has not the textures expected: not drawn" -> the WHOLE table aborted,
+  every FlameKit block drawn as its template (owner 18:20 "its not textured properly. it looks like stone"). Cause: 134
+  (white) has NO noise set; the per-set check demanded every set. Fix: a map in a set the template has not is left out
+  (as before per-set); only "nowhere to draw it" fails. 18:22 build, restart: the CLIENT CRASHED twice (18:22:33,
+  18:23:01; owner 18:23 "game client crashes") right after the table went into use: the game's assert at 0x1400be023
+  "SmallDynamicArray is out of elements" in the drawing-table texture reader 0x1400bd990 (hook #40): a TEXTURE FEEDBACK
+  LIST MAY HOLD AT MOST 8 TEXTURES (0x1400bdca6 cmp edi, 8). The new code had one list per material of every texture it
+  draws (>8 for the wallpaper). Fix: each own material gets COPIES OF ITS TEMPLATE'S feedback lists (each <= 8, checked),
+  FlameKit's records in the places of the template textures they replace (OwnPlan.fb_src / remap / fb_first); the type-1
+  patch points point at the copies. (Crash dumps read with python minidump + capstone on the PC's VM.) Build OK 18:28
+  (77 warnings, 5 test sets pass), DLL e73a6ae1 in both. 18:29 restart: no crash; "material 249: 20 textures of its own
+  in 6 of its 6 sets", 254/251 "5 of its 6 sets (some maps in sets its template has not: left out)"; joined. Owner to
+  look at the wallpaper and the other FlameKit blocks.
