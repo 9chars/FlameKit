@@ -87,25 +87,38 @@ def put(data):
     global blob
     at=len(blob); blob+=data; return at
 # new textures (own content entries in the game's content index, at places past the end of enshrouded_000.dat that
-#    FlameKit serves): (material, template material, file prefix)
+#    FlameKit serves): (material, template material, file prefix for all six sets, or per set {set: prefix})
 VBASE=0xC0000000; vnext=VBASE
 # (owner 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS": every texture of FlameKit's is a new entry)
-NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond')]  # (18:47 owner "move them to the end": 255 down; 252 is the Ice Block; 2026-12-05: 250 the Diamond Block; 17:01 owner "a bright glow": drawn like 175, with its glow map)
-# the order of the materials section (custom_blocks.cpp kOwnFields; metallic and reflectance since 2026-12-05, owner 17:18
-# "a high glossy glass like finish": each optional, none keeps the template's)
+# (18:47 owner "move them to the end": 255 down; 252 is the Ice Block; 2026-12-05: 250 the Diamond Block; 17:01 owner "a
+# bright glow": drawn like 175, with its glow map; 2026-12-05 the Marijuana Wallpaper 249, drawn like the Deepforest
+# Hardwood 176: its walls, floor, ceiling and edge band each their own)
+NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond'),
+     (249,176,{'side':'mjw_wall','top':'mjw_floor','bottom':'mjw_ceiling','edge':'mjw_trim','edgeTop':'mjw_trim','noise':'mjw_wall'})]
+# the order of the materials section (custom_blocks.cpp OwnMaterial: per set, per map; metallic and reflectance since
+# 2026-12-05, owner 17:18 "a high glossy glass like finish"; each optional, none keeps the template's)
+SETS=['side','top','bottom','edge','edgeTop','noise']
 FIELDS=['emissive','albedo','roughness','normal','height','ao','metallic','reflectance']
-for mat,tmpl,prefix in NEW:
+done={}  # (prefix, field) -> its (chain, tail) content indices: a map drawn in several sets is stored once
+listing=[]  # per region pair its prefix and field (check.py reads it: fk_textures_list.txt)
+for mat,tmpl,spec in NEW:
     idx=[]
-    for f in FIELDS:
-        if not os.path.exists(f'{prefix}_{f}.png'): idx+=[0xffffffff,0xffffffff]; continue  # none (the template's own)
-        img=load(prefix,f); lv=int(np.log2(img.shape[0]))+1   # (19:20) any power-of-two size: 1024, 2048
-        data=chain(img,lv,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
-        for part,(size,dat_at) in (('chain',(len(data),at)),('tail',(tl,at+len(data)-tl))):
-            h=hashlib.sha1(f'FlameKit {prefix} {f} {part}'.encode()).digest()[:12]
-            key=struct.pack('<I',size)+h
-            regions.append((0,vnext,size,dat_at)); contents.append((key,0,vnext)); idx.append(len(contents)-1)
-            vnext=(vnext+size+0xfff)&~0xfff
+    for st in SETS:
+        prefix=spec if isinstance(spec,str) else spec[st]
+        for f in FIELDS:
+            if (prefix,f) in done: idx+=done[(prefix,f)]; continue
+            if not os.path.exists(f'{prefix}_{f}.png'): idx+=[0xffffffff,0xffffffff]; continue  # none (the template's own)
+            img=load(prefix,f); lv=int(np.log2(img.shape[0]))+1   # (19:20) any power-of-two size: 1024, 2048, 4096
+            data=chain(img,lv,KIND[f]); at=put(data); tl=TAIL[KIND[f]]
+            pair=[]
+            for part,(size,dat_at) in (('chain',(len(data),at)),('tail',(tl,at+len(data)-tl))):
+                h=hashlib.sha1(f'FlameKit {prefix} {f} {part}'.encode()).digest()[:12]
+                key=struct.pack('<I',size)+h
+                regions.append((0,vnext,size,dat_at)); contents.append((key,0,vnext)); pair.append(len(contents)-1)
+                vnext=(vnext+size+0xfff)&~0xfff
+            done[(prefix,f)]=pair; idx+=pair; listing.append(f'{prefix} {f}')
     materials.append((mat,tmpl,idx))
+open('fk_textures_list.txt','w').write('\n'.join(listing)+'\n')
 # no new key may be one the game has
 sys.path.insert(0,'/tmp/kfc')
 try:
@@ -117,15 +130,15 @@ Z=ctypes.CDLL('libzstd.so.1'); Z.ZSTD_compressBound.restype=ctypes.c_size_t; Z.Z
 Z.ZSTD_compress.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int]
 cap=Z.ZSTD_compressBound(ctypes.c_size_t(len(blob))); dst=ctypes.create_string_buffer(cap)
 cn=Z.ZSTD_compress(dst,cap,blob,len(blob),19)
-# version 3: "FKTX", 3, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
-# materials {material, template material, 16 content indices: chain and tail of each of FIELDS}, blob size, packed
-# size, the zstd blob (version 2 had 12: no metallic, no reflectance)
-out=b'FKTX'+struct.pack('<II',3,len(regions))
+# version 4: "FKTX", 4, regions {dat, offset, size, place in the blob}, contents {key 16 B, dat, offset},
+# materials {material, template material, 96 content indices: per set of SETS, per map of FIELDS, chain and tail},
+# blob size, packed size, the zstd blob (version 2 had 12: no metallic, no reflectance; version 3 16: no sets)
+out=b'FKTX'+struct.pack('<II',4,len(regions))
 for r in regions: out+=struct.pack('<IIII',*r)
 out+=struct.pack('<I',len(contents))
 for k,d,o in contents: out+=k+struct.pack('<II',d,o)
 out+=struct.pack('<I',len(materials))
-for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<%dI'%(2*len(FIELDS)),*ix)
+for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<%dI'%(2*len(FIELDS)*len(SETS)),*ix)
 out+=struct.pack('<II',len(blob),cn)+dst.raw[:cn]
 # (2026-12-05) FlameKit Native reads at most these (custom_blocks.cpp kTexFileMax, kTexBlobMax): past them every FlameKit
 # texture would be missing in game, so refuse here instead (each material adds ~19.6 MB to the blob)

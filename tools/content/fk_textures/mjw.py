@@ -1,0 +1,287 @@
+# (2026-12-05, owner 17:50 "create a new block styled after the Ornamental Wallpaper ... called Marijuana Wallpaper and
+# use the leaf pattern ... for the wall paper the floor piece and the ceiling pieces will be made of a decorative wood
+# grained plank. the border edges could have a wood or stone trim around the outside border"; 17:53 on the first
+# leaves "I like the colors, but make it look more like a pot leaf"; 17:54 "looks better") The Marijuana Wallpaper's
+# textures, made by FlameKit (not game art, not the stock image the owner showed): seamless (tileable) 2048 px, one set
+# per part of the block as the game draws it (custom_blocks.cpp OwnMaterial sets):
+#   mjw_wall    the walls (and the variation set): pot leaves in four greens on dark green, printed on paper
+#   mjw_floor   the floors: chevron parquet, warm brown wood
+#   mjw_ceiling the ceilings: beaded wood planks
+#   mjw_trim    the band along the outer edges: carved wood moulding (beads, a cove, a frieze of small carved leaves)
+# Each: _albedo, _normal, _roughness, _height, _ao. Also /tmp/mjw_preview_*.png (the looks) and /tmp/mjw_tiled.png.
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+N = 2048
+rng = np.random.default_rng(249)
+
+
+def col(hx):
+    return np.array([int(hx[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
+
+
+def blur(a, s):  # periodic gaussian blur (tiles)
+    if a.ndim == 3:
+        return np.dstack([blur(a[..., i], s) for i in range(a.shape[2])])
+    f = np.fft.fftfreq(N)[:, None] ** 2 + np.fft.fftfreq(N)[None, :] ** 2
+    return np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * np.pi ** 2 * s * s * f)).real.astype(np.float32)
+
+
+def aniso(seed, along, across, angle=0.0):
+    """Tileable noise stretched along a direction (wood grain): its spectrum kept narrow along `angle` (radians from +x).
+    along / across: feature sizes in px."""
+    r = np.random.default_rng(seed)
+    fy = np.fft.fftfreq(N)[:, None]
+    fx = np.fft.fftfreq(N)[None, :]
+    u = fx * np.cos(angle) + fy * np.sin(angle)  # frequency along the grain
+    v = -fx * np.sin(angle) + fy * np.cos(angle)  # across it
+    spec = np.exp(-(u * along) ** 2) * np.exp(-(v * across) ** 2 * 0.15) * (np.abs(v) * N > 1)
+    z = np.fft.ifft2(np.fft.fft2(r.normal(size=(N, N))) * spec).real
+    return ((z - z.min()) / (z.max() - z.min())).astype(np.float32)
+
+
+def grain_of(seed, angle):
+    """Wood grain along `angle`: fine streaks, broad figure bands, both wavy (warped across the grain), and dark lines.
+    Returns (grain 0..1, lines 0..1), tileable."""
+    base = aniso(seed, 320, 4, angle)
+    fig = aniso(seed + 1, 900, 70, angle)
+    fine = aniso(seed + 3, 520, 1.4, angle)
+    w = (aniso(seed + 2, 260, 260, 0.0) - 0.5) * 60  # how far each place is pushed across the grain
+    ox, oy = -np.sin(angle) * w, np.cos(angle) * w
+    def warp(a):
+        return ndimage.map_coordinates(a, [(yy + oy) % N, (xx + ox) % N], order=1, mode='grid-wrap').astype(np.float32)
+    g = 0.55 * warp(base) + 0.45 * warp(fig)
+    lines = np.clip((warp(fine) - 0.6) * 5, 0, 1)
+    return (g - g.min()) / (g.max() - g.min()), lines
+
+
+def normal_from(h, strength):
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * strength
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * strength
+    nz = 1 / np.sqrt(gx * gx + gy * gy + 1)
+    return np.dstack([(-gx * nz + 1) * 127.5, (-gy * nz + 1) * 127.5, (nz + 1) * 127.5])
+
+
+def ao_from(h, s=6, k=3.0):
+    return np.clip(1 - np.clip((blur(h, s) - h) * k, 0, 1) * 0.6, 0.35, 1)
+
+
+def save(prefix, alb, h, strength, rough, ao):
+    Image.fromarray(np.clip(alb * 255, 0, 255).astype(np.uint8), 'RGB').save(f'{prefix}_albedo.png')
+    Image.fromarray(np.clip(normal_from(h, strength), 0, 255).astype(np.uint8), 'RGB').save(f'{prefix}_normal.png')
+    Image.fromarray(np.clip(rough * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_roughness.png')
+    Image.fromarray(np.clip(h * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_height.png')
+    Image.fromarray(np.clip(ao * 255, 0, 255).astype(np.uint8), 'L').save(f'{prefix}_ao.png')
+
+
+def wood_colour(grain, tone, base='#6e3f28', light='#9a5f3c', dark='#3a2014'):
+    """grain 0..1 (rings/streaks), tone per plank (-1..1): reddish brown wood like the owner's screenshot."""
+    t = np.clip(0.5 + 0.55 * (grain - 0.5) + 0.18 * tone, 0, 1)[..., None]
+    c = col(dark) * (1 - t) + col(light) * t
+    return c * 0.55 + col(base) * 0.45 * (0.85 + 0.3 * t)
+
+
+yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+
+# ================= the walls: pot leaves on paper =================
+S = 2 * N
+img = Image.new('RGB', (S, S), (20, 38, 26))
+msk = Image.new('L', (S, S), 0)
+d, dm = ImageDraw.Draw(img), ImageDraw.Draw(msk)
+greens = [(52, 92, 58), (70, 128, 66), (96, 160, 78), (150, 196, 120)]
+
+
+def leaflet(L, W):
+    """A pot-leaf leaflet along +x: narrow at its base, widest near 40%, a long point; saw teeth leaning to the tip."""
+    def width(t):
+        t = min(max(t, 0.0), 1.0)
+        return W * (np.sin(np.pi / 2 * t / 0.4) ** 0.8 if t < 0.4 else np.cos(np.pi / 2 * (t - 0.4) / 0.6) ** 1.1)
+    nt = 24
+    up = [(0.0, 0.0)]
+    for k in range(nt):
+        t0 = 0.04 + 0.94 * k / nt
+        t1 = 0.04 + 0.94 * (k + 1) / nt
+        tip = t0 + 0.85 * (t1 - t0)
+        up.append((L * t0, width(t0) * 0.82))
+        up.append((L * tip, width(tip) * 1.12 + 0.004 * L))
+    up.append((L, 0.0))
+    dn = [(x, -y) for x, y in up[::-1]]
+    return np.array(up + dn[1:])
+
+
+def leaf(cx, cy, size, rot, colr):
+    vein = tuple(min(255, int(c * 1.35)) for c in colr)
+    spread = [0, 0.52, -0.52, 1.05, -1.05, 1.85, -1.85]  # a long centre leaflet, pairs falling off, the last pair down
+    lens = [1.0, 0.84, 0.84, 0.6, 0.6, 0.3, 0.3]
+    for a, l in sorted(zip(spread, lens), key=lambda z: z[1]):
+        P = leaflet(size * l, size * l * 0.1)
+        ang = rot + a - np.pi / 2
+        R = np.array([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
+        Q = P @ R.T
+        for ox in (-S, 0, S):
+            for oy in (-S, 0, S):
+                pts = [(cx + x + ox, cy + y + oy) for x, y in Q]
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                if max(xs) < 0 or min(xs) > S or max(ys) < 0 or min(ys) > S:
+                    continue
+                d.polygon(pts, fill=colr)
+                dm.polygon(pts, fill=255)
+                e = (cx + ox + np.cos(ang) * size * l * 0.85, cy + oy + np.sin(ang) * size * l * 0.85)
+                d.line([(cx + ox, cy + oy), e], fill=vein, width=max(2, int(size * 0.008)))
+    for ox in (-S, 0, S):
+        for oy in (-S, 0, S):
+            sx, sy = cx + ox, cy + oy
+            ex, ey = sx + np.cos(rot + np.pi / 2) * size * 0.28, sy + np.sin(rot + np.pi / 2) * size * 0.28
+            d.line([(sx, sy), (ex, ey)], fill=vein, width=max(3, int(size * 0.02)))
+            dm.line([(sx, sy), (ex, ey)], fill=255, width=max(3, int(size * 0.02)))
+
+
+lr = np.random.default_rng(7)
+G = 12  # evenly spread (a jittered grid, shuffled so the layering is random): no clumps or bare patches
+cells = [(i, j) for i in range(G) for j in range(G)]
+lr.shuffle(cells)
+for n, (i, j) in enumerate(cells):
+    colr = greens[min(3, int(lr.random() * 4))]
+    colr = tuple(int(c * (0.55 + 0.45 * n / len(cells))) for c in colr)
+    leaf((i + 0.5 + 0.7 * (lr.random() - 0.5)) * S / G, (j + 0.5 + 0.7 * (lr.random() - 0.5)) * S / G, 270 + 190 * lr.random(),
+         lr.random() * 2 * np.pi, colr)
+wall = np.asarray(img.resize((N, N), Image.LANCZOS), np.float32) / 255
+leafm = np.asarray(msk.resize((N, N), Image.LANCZOS), np.float32) / 255
+paper = blur(rng.normal(size=(N, N)).astype(np.float32), 0.8)
+paper = (paper - paper.min()) / (paper.max() - paper.min())
+wall = wall * (0.96 + 0.06 * paper[..., None])
+h = 0.5 + 0.08 * blur(leafm, 1.2) + 0.03 * (paper - 0.5)  # the print a little raised, the paper's fine grain
+rough = 0.78 - 0.16 * leafm  # matte paper, the printed leaves a little smoother
+save('mjw_wall', wall, h, 3.0, rough, np.clip(1 - 0.08 * (1 - leafm) * 0, 0.9, 1) * np.ones((N, N), np.float32))
+
+# ================= the floor: chevron parquet =================
+C = N / 8  # column width: 8 columns (4 chevron pairs) across
+P = N / 24  # plank pitch down a column
+col_i = np.floor(xx / C).astype(np.int32)
+xl = xx - col_i * C
+s = np.where(col_i % 2 == 0, 1.0, -1.0)
+v = yy - s * xl  # along the column, sheared: plank boundaries are v = k * P
+row = np.floor(v / P).astype(np.int32)
+fv = v / P - row  # 0..1 across the plank
+pid = (col_i * 1000 + (row % 24 + 24) % 24).astype(np.int64)
+ph = ((pid * 2654435761) % 4294967296) / 4294967296.0
+gp, lp = grain_of(11, np.pi / 4)
+gm, lm = grain_of(15, -np.pi / 4)
+gr = np.where(col_i % 2 == 0, gm, gp)  # the grain along each plank
+lr_ = np.where(col_i % 2 == 0, lm, lp)
+dx = (ph * 997).astype(np.int32) % N
+dy = (ph * 1597).astype(np.int32) % N
+iy, ix = (yy.astype(np.int32) + dy) % N, (xx.astype(np.int32) + dx) % N
+grain, glines = gr[iy, ix], lr_[iy, ix]
+tone = (ph - 0.5) * 2
+alb = wood_colour(grain, tone * 1.1) * (1 - 0.22 * glines[..., None])
+seam = np.minimum(fv, 1 - fv) * P  # px from the plank's long edge
+seam2 = np.minimum(xl, C - xl)  # px from the column edge (the chevron's joint)
+edge_d = np.minimum(seam, seam2)
+groove = np.clip(1 - edge_d / 2.5, 0, 1)
+alb = alb * (1 - 0.55 * groove[..., None])
+h = 0.6 - 0.25 * groove + 0.04 * (grain - 0.5)
+rough = 0.32 + 0.12 * (1 - grain) + 0.3 * groove  # varnished
+save('mjw_floor', alb, h, 2.5, rough, ao_from(h, 3))
+
+# ================= the ceiling: beaded wood planks =================
+Pc = N / 16  # 16 planks across (rows running along x)
+rowc = np.floor(yy / Pc).astype(np.int32)
+fy = yy / Pc - rowc
+cuts = {}
+cr = np.random.default_rng(31)
+for r_ in range(16):  # each row's end joints, staggered (wrapping, so it tiles)
+    k = int(cr.integers(2, 4))
+    start = cr.random() * N
+    lens = cr.random(k) + 0.6
+    cuts[r_] = np.sort((start + np.cumsum(lens / lens.sum() * N)) % N)
+seg = np.zeros((N, N), np.int32)
+joint = np.full((N, N), 1e9, np.float32)
+for r_ in range(16):
+    m = rowc == r_
+    cx_ = cuts[r_]
+    xs = xx[m]
+    idx = np.searchsorted(cx_, xs) % len(cx_)
+    seg[m] = idx + r_ * 10
+    dd = np.min(np.abs(((xs[:, None] - cx_[None, :]) + N / 2) % N - N / 2), axis=1)
+    joint[m] = dd
+ph = ((seg.astype(np.int64) * 2654435761) % 4294967296) / 4294967296.0
+gx_, lx_ = grain_of(21, 0.0)
+iy, ix = (yy.astype(np.int32) + (ph * 733).astype(np.int32)) % N, (xx.astype(np.int32) + (ph * 1301).astype(np.int32)) % N
+grain, glines = gx_[iy, ix], lx_[iy, ix]
+alb = wood_colour(grain, (ph - 0.5) * 1.6, base='#5e3423', light='#8a5234', dark='#2f1a10') * (1 - 0.22 * glines[..., None])
+ed = np.minimum(fy, 1 - fy) * Pc
+vg = np.clip(1 - ed / 4, 0, 1)  # the V-groove between planks
+bead = np.sqrt(np.clip(1 - ((fy - 0.5) * Pc / 7.0) ** 2, 0, 1))  # a round bead down each plank's middle (14 px)
+bead_sh = np.clip(1 - np.abs(np.abs((fy - 0.5) * Pc) - 8.0) / 1.5, 0, 1)  # its quirks: the narrow grooves either side
+jt = np.clip(1 - joint / 2.0, 0, 1)
+alb = alb * (1 - 0.5 * vg[..., None] - 0.4 * jt[..., None] - 0.4 * bead_sh[..., None]) * (1 + 0.08 * bead[..., None])
+h = 0.55 - 0.3 * vg - 0.2 * jt + 0.12 * bead - 0.1 * bead_sh + 0.03 * (grain - 0.5)
+rough = 0.45 + 0.15 * (1 - grain) + 0.3 * vg
+save('mjw_ceiling', alb, h, 3.0, rough, ao_from(h, 3))
+
+# ================= the trim: carved wood moulding (runs along x) =================
+U = N / 4  # one moulding every 512 px
+fu = (yy % U) / U  # 0..1 down one moulding
+prof = np.zeros((N, N), np.float32)
+# the profile, top to bottom: fillet, bead, cove, frieze (flat, with carved leaves), bead, fillet, a dark reveal
+bands = [(0.00, 0.06, 'fillet'), (0.06, 0.14, 'bead'), (0.14, 0.28, 'cove'), (0.28, 0.72, 'frieze'), (0.72, 0.80, 'bead'),
+         (0.80, 0.94, 'ogee'), (0.94, 1.00, 'reveal')]
+for a, b, kind in bands:
+    m = (fu >= a) & (fu < b)
+    t = (fu - a) / (b - a)
+    if kind == 'fillet':
+        prof[m] = 0.85
+    elif kind == 'bead':
+        prof[m] = (0.7 + 0.3 * np.sqrt(np.clip(1 - (2 * t - 1) ** 2, 0, 1)))[m]
+    elif kind == 'cove':
+        prof[m] = (0.55 + 0.3 * (1 - np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))))[m]
+    elif kind == 'frieze':
+        prof[m] = 0.6
+    elif kind == 'ogee':
+        prof[m] = (0.65 + 0.2 * np.cos(np.pi * t))[m]
+    else:
+        prof[m] = 0.3
+# small carved pot leaves in the frieze, every 128 px, alternately up and down (relief: raised from the flat)
+S2 = 2 * N
+cimg = Image.new('L', (S2, S2), 0)
+cd = ImageDraw.Draw(cimg)
+for band in range(4):
+    ycen = (band * U + U * 0.5) * 2
+    for i in range(16):
+        xc = (i * 128 + 64) * 2
+        rot = 0 if i % 2 == 0 else np.pi
+        size = 2 * U * 0.2  # (0.36 ran them together)
+        spread = [0, 0.52, -0.52, 1.05, -1.05, 1.85, -1.85]
+        lens = [1.0, 0.84, 0.84, 0.6, 0.6, 0.3, 0.3]
+        for aa, l in zip(spread, lens):
+            Pq = leaflet(size * l, size * l * 0.12)
+            ang = rot + aa - np.pi / 2
+            R = np.array([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
+            Q = Pq @ R.T
+            yoff = size * 0.42 * (1 if rot == 0 else -1)
+            for ox in (-S2, 0, S2):
+                cd.polygon([(xc + x + ox, ycen + yoff + y) for x, y in Q], fill=255)
+carve = np.asarray(cimg.resize((N, N), Image.LANCZOS), np.float32) / 255
+carve_r = blur(carve, 1.5)
+prof = prof + 0.18 * carve_r * ((fu >= 0.28) & (fu < 0.72))
+gt, lt = grain_of(41, 0.0)
+alb = wood_colour(gt, 0.0) * (1 - 0.18 * lt[..., None])
+alb = alb * (0.72 + 0.4 * prof[..., None])  # light catches the raised parts
+alb = alb * (1 - 0.35 * np.clip((blur(prof, 2) - prof) * 6, 0, 1)[..., None])  # the carving's crevices darker
+h = prof + 0.03 * (gt - 0.5)
+rough = 0.38 + 0.15 * (1 - gt) + 0.15 * (1 - prof)
+save('mjw_trim', alb, h, 14.0, rough, ao_from(h, 4, 4.0))  # (6 left the moulding faint)
+
+# ---- previews ----
+for p in ('mjw_wall', 'mjw_floor', 'mjw_ceiling', 'mjw_trim'):
+    Image.open(f'{p}_albedo.png').crop((0, 0, 1024, 1024)).resize((512, 512), Image.LANCZOS).save(f'/tmp/mjw_preview_{p}.png')
+t = Image.new('RGB', (1024, 1024))
+for i, p in enumerate(('mjw_wall', 'mjw_floor', 'mjw_ceiling', 'mjw_trim')):
+    im = Image.open(f'{p}_albedo.png').resize((256, 256), Image.LANCZOS)
+    for a in range(2):
+        for b in range(2):
+            t.paste(im, ((i % 2) * 512 + a * 256, (i // 2) * 512 + b * 256))
+t.save('/tmp/mjw_tiled.png')
+print('ok')

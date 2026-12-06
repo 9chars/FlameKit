@@ -6731,3 +6731,29 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
 - 17:33 restart: "material 250: its own reflectance" (the template's reflectance record is BC4: used), the six
   diamond maps at 4096 and the reflectance at 512 registered, no warnings. 17:36 owner "it looks good": the DIAMOND
   BLOCK IS DONE (0.15.634 local: gems pile, glow, glossy, 4096). Local 0.15.628-0.15.634 not on Development yet.
+
+## 2026-12-05 MARIJUANA WALLPAPER (in progress, local)
+- 17:50 owner: a new block "styled after the Ornamental Wallpaper ... called Marijuana Wallpaper and use the leaf pattern
+  I provided for the wall paper the floor piece and the ceiling pieces will be made of a decorative wood grained plank.
+  the border edges could have a wood or stone trim". His leaf image was an Alamy stock photo (watermarked): NOT used;
+  the leaves are FlameKit's own drawing (mjw.py; 17:53 "make it look more like a pot leaf", 17:54 "looks better").
+  The Ornamental Wallpaper is a DLC block (Block_Cozy_Wallpaper_WinterSeason01_DLC, material 213): nothing of it used.
+- HOW THE GAME DRAWS A BUILDING MATERIAL (BuildingMaterialBlendingResource): six sets of 60 B per material: side (the
+  walls), top (floors / top faces), bottom (ceilings / undersides), edge and edgeTop (a band along the shape's outer
+  edges), noise (variation); each set its own albedo / normal / roughness / height / ao / metallic / reflectance. An
+  edge texture is NOT a trim strip: a full tiling texture (mostly a variant of the wall) blended in along the band. The
+  8 floats after the sets (+360) are blend settings; the wallpaper's equal the Deepforest Hardwood's (176, GUID
+  772ed27f-78a2-4744-a20a-ebe0a3d486eb): the wallpaper is built on it, so ours too (kTemplates 176).
+  tools/gamedata/bm_sets.py / bm_edges.py / bm_extract.py / bm_guids.py read these from the game's files (run on the
+  PC's VM: python3 -I bm_x.py "<game folder>" <kfc.py> ...).
+- FlameKit: fk_textures.bin VERSION 4 (per set: materials 392 B, OwnMaterial.content[6 sets][8 maps][2]); the build
+  table gives each own material one new texture record per distinct texture it draws (named FlameKit_material<n>_<set>_
+  <map>), its patch points per set, its feedback list = every texture it draws. The other own materials: their one
+  look written into all six sets by encode.py (as before). encode.py NEW takes a prefix or {set: prefix}; a map drawn in
+  several sets is stored once; it writes fk_textures_list.txt (check.py reads it). NOT BUILT YET.
+- Textures (mjw.py, 2048 px): mjw_wall (pot leaves on paper), mjw_floor (chevron parquet), mjw_ceiling (beaded planks),
+  mjw_trim (carved moulding with small carved leaves); noise = wall, edgeTop = trim. Material 249, template 176.
+  fk_textures.bin 93365047 B (89 MB of 128), blob 219 MB of 256: ROOM IS NEARLY GONE (one more 2048 material at most;
+  raise kTexBlobMax / FILE_MAX together, or 1024 px maps, before the next).
+- Still to do: the block (kBlocks row, kOwnMaterialGuids row with a new permanent GUID, sound 772ed27f hardwood),
+  recipe (asked), icon, build, test.
