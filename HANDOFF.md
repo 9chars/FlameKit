@@ -1,14 +1,14 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:35: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:50: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
 ## 2026-12-06 09:35 STATE NOW (read first)
-- 0.15.635 (diagnostics only, see "2026-12-06 09:20" at the end): Development (dist-test/) signed, install-checked, PUSHED;
-  installed in the owner's game and the local server (DLL c5b183f1), NOT running until a restart (asked). Stable and
-  G-Portal stay on 0.15.634 until the owner says so.
+- 0.15.636 (see "2026-12-06 09:20" and "09:38" at the end): Development (dist-test/) signed, install-checked, PUSHED;
+  installed in the owner's game and the local server (DLL 99236fef), NOT running until a restart (the owner's game and
+  the local server run 0.15.635 since the 09:34 restart). Stable and G-Portal stay on 0.15.634 until the owner says so.
 - Channels before 0.15.635: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
   to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
   server (both exactly the release), PUSHED. G-Portal (production) 0.15.634 too (owner 12-06 07:04 "push it to stable
@@ -6906,3 +6906,20 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   K" (or NOT THERE). Lua tests all passed; build OK (no warnings in the changed files); dist-test signed (good),
   install check exact on both. NEXT: restart (owner's yes), then the owner goes to the other player's base, opens the
   build menu; read the "materials on hand rebuilt" lines; for the cold: the minute lines and the rule lines.
+- 09:34 owner "yes" (restart): server + client 09:34:34 - 09:35:43; 0.15.635 runs: server "experimental: shroud / fall /
+  immortal on for player 1", the game "materials on hand rebuild watched ... on" and rebuilt lines.
+
+## 2026-12-06 09:38 0.15.636: a FlameKit block's stacks are summed (owner "but I have 10288 in my bag")
+- 0.15.635's line (own base, local server): "Diamond Block: inventories 10288 (and 20576 in the other rebuild), totals
+  list 0; in the list: 5000"; the menu showed 5000; the bag has 10288 (5000 + 5000 + 288). Cause: mat_add_detour's
+  "keep the larger" (0.15.586) applied per add, and the game adds the bag stack by stack: max(5000, 5000, 288) = 5000.
+  The double count it was for: a picked FlameKit block is in two block lists of its category (its own and the game's),
+  and the rebuild adds every slot (and the totals entry) once per list containing the item.
+- Fix (custom_blocks.cpp onhand_repeat; the max code and its "two block lists" lines removed): within one rebuild
+  (kOnHandRebuild hook gives start and end) a FlameKit block's add is skipped only when the same source (the inventory
+  slot pointer; 1 = the totals list, the item on the rebuild's stack; 2 = the last picked, a5) already went into the
+  same list; all other adds are the game's own sums. Without the rebuild hook (sig not found): WARN "a picked FlameKit
+  block shows twice its amount on hand" (no other way). The rebuilt line now also says "N repeat(s) skipped".
+- Lua tests passed; build OK (DLL 99236fef, src custom_blocks.cpp 674c22d18aba = PC); dist-test 0.15.636 signed (good),
+  install check exact on both. NEXT: restart (owner's yes) -> expect "inventories 10288 ... in the list: 10288"; the
+  owner's other-base test for the missing block (and a game block in the bag there) still to do.

@@ -1,3 +1,6 @@
+0.15.636 Dec 6, 2026
+- Build menu: FlameKit's blocks now show everything you have on hand. A bag with several stacks of one FlameKit block (two stacks of 5000 and one of 288) showed only the biggest stack (5000), not the 10288 you have.
+
 0.15.635 Dec 6, 2026
 - Server log: once a minute, how much health each player lost to the cold, the shroud, falling and drowning, how much FlameKit gave back, and how much was lost with no protection at all.
 - Server log: when a player's Invincible Mode and the other Experimental protections are switched on or taken away, and why; and every player death, with what protected them at that moment.

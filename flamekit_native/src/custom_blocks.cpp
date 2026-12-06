@@ -2498,8 +2498,10 @@ std::atomic<uint32_t> g_mat_grown{0};
 // the lists from the registry's map, items via their rel field; the add 0x1404111c0 sums an item already in the list,
 // entry +0x10 the amount). A FlameKit block is in FlameKit's own list, and the picked one is also put into the game's
 // list (the pick, above: the server checks the pick against that list) - so while it is picked it was counted twice.
-// (19:16 owner: skipping the second add showed 0: the first add of the build can be one of 0) So for a FlameKit block
-// already in the list the game's add runs as always and the entry then keeps the larger of the two amounts, not their sum.
+// (19:16 owner: skipping the second add showed 0: the first add of the build can be one of 0) 0.15.586-0.15.635 kept the
+// larger of the two amounts, not their sum: WRONG too (owner 2026-12-06 09:38 "I have 10288 in my bag", the menu said
+// 5000): the game adds the bag stack by stack, so the larger of 5000, 5000 and 288 was shown. Since 0.15.636 an add is
+// skipped only when it repeats one of the same rebuild: the same source into the same list (onhand_repeat, below).
 uint8_t* fk_block_entry(uint8_t* list, uint32_t id) {
     bool fk = false;
     for (const Block& b : kBlocks)
@@ -2512,8 +2514,6 @@ uint8_t* fk_block_entry(uint8_t* list, uint32_t id) {
         if (*reinterpret_cast<const uint32_t*>(data + i * 24) == id) return data + i * 24;  // 24 B entries: the item id first
     return nullptr;
 }
-std::atomic<uint32_t> g_mat_dup_said{0};
-
 // ---- (0.15.635) diagnostics: what the materials on hand got for FlameKit's blocks ----
 // (owner 2026-12-06 09:20: in another player's base his Diamond Block in his bag was not in the build menu, while that
 // player's own Diamond Block in his bag was; "I've seen this strange bug appear before". The "bag-only blocks missing"
@@ -2524,11 +2524,23 @@ std::atomic<uint32_t> g_mat_dup_said{0};
 // stack). After each rebuild one line lists, for every FlameKit block that got anything, what each place added (the
 // game's own count: the slot check 0x140eb3f80) and the amount the list then holds; only when the line differs from the
 // last one, so an unchanged menu writes nothing.
+// (0.15.636) The same places tell a repeat: the game goes through every block list of a category and adds each item of
+// each list, so a FlameKit block in two lists of one category (its own list, and the game's list while it is picked)
+// gets every bag stack and its total twice. Within one rebuild an add of a FlameKit block is skipped when the same
+// source (the same inventory slot, the totals list, the last picked) already went into the same list; every other add
+// is the game's own, a sum as for any item.
 struct OnHandTally {
     uint32_t id;
     int64_t recent, inventories, totals;
+    uint32_t repeats;
     uint8_t* list;
 };
+struct OnHandSeen {
+    uint8_t* list;
+    uint32_t id;
+    uintptr_t from;  // the inventory slot, or 1 (the totals list), or 2 (the last picked)
+};
+thread_local std::vector<OnHandSeen> t_onhand_seen;
 thread_local bool t_onhand = false;
 thread_local uintptr_t t_onhand_mark = 0;  // an address in the rebuild's caller's frame (the rebuild's own frame is below)
 thread_local std::vector<OnHandTally> t_onhand_tally;
@@ -2539,20 +2551,30 @@ const Block* fk_block_of(uint32_t id) {
         if (b.id == id) return &b;
     return nullptr;
 }
-void onhand_note(uint8_t* list, const uint32_t* item, uint8_t a5) {
-    if (!t_onhand || !list || !item || !*item || !fk_block_of(*item)) return;
+// A FlameKit block's add during a rebuild: noted, and true when it repeats one already made (then it is skipped).
+bool onhand_repeat(uint8_t* list, const uint32_t* item, uint8_t a5) {
+    if (!t_onhand || !list || !item || !*item || !fk_block_of(*item)) return false;
     const int64_t amount = item[2] ? 1 : static_cast<int64_t>(item[1]);  // the game's slot check: a single item, or the count
+    const uintptr_t at = reinterpret_cast<uintptr_t>(item);
+    const bool totals = !a5 && at < t_onhand_mark && at + 0x10000 > t_onhand_mark;
+    const uintptr_t from = a5 ? 2 : totals ? 1 : at;
     OnHandTally* t = nullptr;
     for (OnHandTally& x : t_onhand_tally)
         if (x.id == *item && x.list == list) { t = &x; break; }
     if (!t) {
-        t_onhand_tally.push_back({*item, 0, 0, 0, list});
+        t_onhand_tally.push_back({*item, 0, 0, 0, 0, list});
         t = &t_onhand_tally.back();
     }
-    const uintptr_t at = reinterpret_cast<uintptr_t>(item);
+    for (const OnHandSeen& x : t_onhand_seen)
+        if (x.list == list && x.id == *item && x.from == from) {
+            ++t->repeats;
+            return true;
+        }
+    t_onhand_seen.push_back({list, *item, from});
     if (a5) t->recent += amount;
-    else if (at < t_onhand_mark && at + 0x10000 > t_onhand_mark) t->totals += amount;
+    else if (totals) t->totals += amount;
     else t->inventories += amount;
+    return false;
 }
 using OnHandRebuild = void (*)(uint8_t* self, void* ctx, uint8_t only_current);
 OnHandRebuild g_onhand_rebuild = nullptr;
@@ -2560,6 +2582,7 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
     volatile uint8_t mark = 0;
     t_onhand_mark = reinterpret_cast<uintptr_t>(&mark);
     t_onhand_tally.clear();
+    t_onhand_seen.clear();
     t_onhand = true;
     g_onhand_rebuild(self, ctx, only_current);
     t_onhand = false;
@@ -2568,9 +2591,10 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
         const uint8_t* e = fk_block_entry(t.list, t.id);
         const Block* b = fk_block_of(t.id);
         char part[256];
-        snprintf(part, sizeof part, "%s%s %08x: inventories %lld, totals list %lld%s; in the list: %s%lld", line.empty() ? "" : "; ",
-                 b && b->name ? b->name : "?", t.id, static_cast<long long>(t.inventories), static_cast<long long>(t.totals),
-                 t.recent ? ", last picked" : "", e ? "" : "NOT THERE ", e ? static_cast<long long>(*reinterpret_cast<const int64_t*>(e + 0x10)) : 0LL);
+        snprintf(part, sizeof part, "%s%s %08x: inventories %lld, totals list %lld%s, %u repeat(s) skipped; in the list: %s%lld",
+                 line.empty() ? "" : "; ", b && b->name ? b->name : "?", t.id, static_cast<long long>(t.inventories),
+                 static_cast<long long>(t.totals), t.recent ? ", last picked" : "", t.repeats, e ? "" : "NOT THERE ",
+                 e ? static_cast<long long>(*reinterpret_cast<const int64_t*>(e + 0x10)) : 0LL);
         line += part;
     }
     if (line.empty()) line = "no FlameKit block in the player's inventories, the totals list or the last picked";
@@ -2581,21 +2605,7 @@ void onhand_rebuild_detour(uint8_t* self, void* ctx, uint8_t only_current) {
 }
 
 void mat_add_detour(uint8_t* list, const uint32_t* item, uint32_t a3, uint64_t a4, uint8_t a5) {
-    onhand_note(list, item, a5);
-    if (list && item) {
-        if (uint8_t* e = fk_block_entry(list, *item)) {
-            const int64_t before = *reinterpret_cast<const int64_t*>(e + 0x10);
-            g_mat_add(list, item, a3, a4, a5);
-            const int64_t after = *reinterpret_cast<const int64_t*>(e + 0x10);
-            const int64_t added = after - before;
-            const int64_t keep = before > added ? before : added;
-            *reinterpret_cast<int64_t*>(e + 0x10) = keep;
-            if (g_mat_dup_said.fetch_add(1) < 6)
-                say(fklog::kInfo, "build menu: FlameKit block %08x is in two block lists of its category: on hand %lld and %lld, %lld shown "
-                                  "(not their sum)", *item, static_cast<long long>(before), static_cast<long long>(added), static_cast<long long>(keep));
-            return;
-        }
-    }
+    if (onhand_repeat(list, item, a5)) return;  // the same source into the same list again: counted once
     if (list && item) {
         const uint64_t n = *reinterpret_cast<const uint64_t*>(list + 0x8), cap = *reinterpret_cast<const uint64_t*>(list + 0x10);
         uint64_t& allocator = *reinterpret_cast<uint64_t*>(list + 0x20);
@@ -6156,8 +6166,8 @@ bool fk_custom_blocks_load(bool dedicated) {
         say(fklog::kInfo, "hooks (this game): materials on hand lists can grow %s", onhand ? "on" : "OFF (more than 64 kinds of one category would crash the game)");
         const bool rebuilt = sig::hook(sig::kOnHandRebuild,
             reinterpret_cast<void*>(&onhand_rebuild_detour), reinterpret_cast<void**>(&g_onhand_rebuild));
-        say(rebuilt ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials on hand rebuild watched (\"build menu: materials on hand rebuilt\" lines) %s",
-            rebuilt ? "on" : "OFF");
+        say(rebuilt ? fklog::kInfo : fklog::kWarn, "hooks (this game): materials on hand rebuild watched (\"build menu: materials on hand rebuilt\" lines; "
+            "a picked FlameKit block counted once) %s", rebuilt ? "on" : "OFF: a picked FlameKit block shows twice its amount on hand");
         const int grows = hook_grow_functions();
         say(grows ? fklog::kInfo : fklog::kWarn, "hooks (this game): %d grow functions of 64-entry lists (materials on hand)", grows);
         const bool recent = sig::hook(sig::kRecentInsert,
