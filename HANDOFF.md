@@ -1,15 +1,15 @@
 # FlameKit: handoff note
 
-Read this first when starting a new conversation about FlameKit. Updated 2026-12-05 19:40: read "STATE NOW" right
+Read this first when starting a new conversation about FlameKit. Updated 2026-12-06 09:10: read "STATE NOW" right
 below first. Since 2026-12-03 every new section is added at the END of this file (newest last); the dated sections
 between here and there are older history. The standing rules are the "Rule 0..." sections, "How the owner wants the
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
-## 2026-12-05 19:40 STATE NOW (read first)
-- Channels: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 19:33 "do a quick clean up and check it in to
-  dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
-  server (both exactly the release), PUSHED. G-Portal (production) runs Lua 0.15.575 and an old native DLL: G-Portal
-  only on the owner's word (not asked for).
+## 2026-12-06 09:10 STATE NOW (read first)
+- Channels: Development (dist-test/) AND Stable (dist/) 0.15.634 (owner 12-05 19:33 "do a quick clean up and check it in
+  to dev and then to stable"): made, signed (update.sig good), install-checked against the owner's game and the local
+  server (both exactly the release), PUSHED. G-Portal (production) 0.15.634 too (owner 12-06 07:04 "push it to stable
+  and to G-portal"): see "2026-12-06 07:05 RELEASE 0.15.634 TO G-PORTAL" at the end.
 - 0.15.628-0.15.634 brought: the windowed minimap (resize, full screen, pan, centre and see-through buttons, smooth at
   full screen, cursor coordinates); the waypoint in the 3D view; players' green nameplates; the Diamond Block (4096 px,
   glow, own reflectance); the Cannabis Wallpaper (per-set textures, the game's edge objects grown, an added glow slot).
@@ -6849,3 +6849,20 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   Block_T5_Marijuana_Wallpaper_FK, item / material GUIDs and the mjw_* file names unchanged: placed blocks keep it);
   changes.txt. Build OK 19:33 (77 warnings, 5 test sets pass), DLL d33624ce in both. THE BLOCK IS DONE (owner: "looks
   good"); the rename needs a restart. Local 0.15.628-0.15.634 still not on Development.
+
+## 2026-12-06 07:05 RELEASE 0.15.634 TO G-PORTAL (owner 07:04 "ok push it to stable and to G-portal")
+- Stable already had 0.15.634 (f5e5104, 12-05 19:40); nothing new since.
+- G-Portal was 0.15.575 and had NEVER had fk_textures_*.bin (0.15.575's upload was only the 7 changed files; the
+  texture parts came with 0.15.572 and were never uploaded): its players' blocks had borrowed textures on the server's
+  side of things. ftplist vs dist: 29 files missing or other size + flamekit_native/mod.json (same size, other content)
+  = 30 files (22 Lua incl. new chests.lua, monster_bars.lua, list_test.lua; DLL; native mod.json; fk_textures_1..6.bin,
+  ~87 MB). Outbox built on the PC from the owner's game folder (install check: = release), every md5 = dist's.
+- Owner stopped G-Portal 07:07; helper upload 07:07:54 - 07:09:49, 30 files, mod.json last. ftplist after: all 90 release
+  files at the release's size. Old code not in the release: flamekit/core/bases.lua (removed from the release since
+  0.15.575): owner deleted it by hand 07:11, ftplist confirmed.
+- Owner started G-Portal (~08:50 - 08:57, several starts while he changed server passwords; the FTP tool's access still
+  works, helper "logs" 09:03 ok). 08:57:08 "FlameKit Native 0.15.634 (FlameKit Lua part 0.15.634) ... update channel
+  players (dist)"; world loaded 08:57:46; materials 249-254 placed (game's highest 213), Diamond Block and Cannabis
+  Wallpaper in the voxel world, item lists, recipes, build menu and shape entries; players "same mods".
+- Known, NOT from this release: travel_hide.lua:54-56 "attempt to index a nil value" inside pcall (logged once per
+  kind; read() returns nil, handled) on G-Portal since 12-04 under 0.15.575 and on the local server too. Not fixed.
