@@ -6928,3 +6928,30 @@ its game screen/system by its strings, callers and callees (3 down, 2 up), then 
   G-Portal in the other player's base: "it does show my Diamond block now and the correct block size". The missing
   block was not seen this time: whether 0.15.636 fixed it or it just did not happen is NOT known; the rebuilt lines
   will show it if it comes back (inventories 0 = the bag was not counted; NOT THERE = counted and dropped).
+
+## 2026-12-06 10:05 REVIEW OF FLAMEKIT'S ITEM HANDLING (owner 09:53 "look for a bigger problem with your approach")
+Findings (code read: custom_blocks.cpp ensure_pools / pick_building_material / mat_add_detour / ensure_digging,
+building.lua refill, core/bag.lua; game RE of the materials on hand rebuild, see 09:20):
+1. THE ROOT: FlameKit's blocks sit in DIFFERENT block lists in the game and on the server. Game (client, also a
+   hosting player): FlameKit's own list per slot (because the client's 64-slot record 0x1403cca80 crashed at 65) plus
+   the picked block written into the game's building list while picked (pick_building_material, a global write to
+   shared game data). Server: FlameKit's own list AND all 8 building blocks in the game's building list (61 + 8 = 69)
+   all the time. Every system that walks block lists (materials on hand, last picked, shape records, payment?) sees a
+   FlameKit block once, twice, or only while picked, depending on the side and the moment.
+2. Fixes were built on symptoms: 12-02 "skip the second add" (showed 0), 0.15.586 "keep the larger" (dropped stacks,
+   10288 -> 5000), 0.15.636 "skip a repeat of the same source" (correct for the game's rebuild, but it repairs a double
+   count that only exists because of point 1).
+3. NOT CHECKED: whether the server counts or pays through the block lists (a FlameKit block is in two lists of its
+   category there all the time). If it does: wrong stock checks or payment on the server.
+4. The base's chest totals depend on the build zone the player stands in; FlameKit adds zones (free build, remembered
+   spots, bigger altar areas). 12-03: FlameKit's zones put first hid every magic chest from the build menu (fixed by
+   their order). Any other zone interplay (another player's base) is a candidate for "missing in another base".
+5. Logging hid the evidence: first-6 / first-8 caps (mat add, cold give-back) were spent in the first minute.
+6. Unlimited blocks (bag.stacks = the same inventories the game counts) is consistent; the local server's fills are
+   right (one stack to 5000). The owner's 10288 (5000 + 5000 + 288) has no fill in any log seen: source unknown (the
+   583/584 chest fills, moved into the bag, are possible).
+Proposed (owner to decide): A) one layout on both sides: FlameKit's building blocks in the game's building list in
+the game too, permanently (lift the client's 64-slot record limit the way the 64-entry lists were, then drop FlameKit's
+own building list, the pick write and onhand_repeat); B) check the server's use of the lists (point 3); C) an item
+census command (bag, chests of the base, the menu's list, the server's view of the same player, side by side);
+D) log policy: summaries / change-only, no first-N caps on things that decide amounts.
