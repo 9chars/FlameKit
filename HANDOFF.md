@@ -9,8 +9,8 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
 - 2026-12-08 18:10 0.15.640 (see "2026-12-08 18:10" at the end): Development AND Stable (owner 18:12 "push an update
   to stable as well?"; dist = dist-test byte for byte, same update.sig, good) signed, install-checked; Lua only (DLL
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
-  v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop) until its next start or a Lua
-  file upload: Invincible / No Fall / Super B Jump off for everyone there. 0.15.640 to G-Portal waits for the owner.
+  v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 uploaded to G-Portal 18:13
+  (owner's yes 18:12), its start is the owner's.
 - Gold leaves of the Cannabis Wallpaper being reworked (mjw.py: smooth dome, no veins; previews sent 10:0x), NOT
   encoded, NOT committed; waits for the owner's yes.
 - 0.15.639 (see "2026-12-06 12:30" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
@@ -7087,5 +7087,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (Midevil = owner 0x485890b753e75ad1, MisShady 0x3c7d90b3165e75f8, SuperB 0x05891a85470cffe2, Grizz 0x49cd42fb20ad8232).
 - 18:12 owner "go ahead and update G-portal now": outbox = the 5 changed files vs 0.15.638 (changes.txt, core/kit.lua,
   mod.json, _flamekit_native/{flamekit_native.dll d52ebfeb, mod.json}) from the owner's game, md5 = dist-test's;
-  waiting for the owner to stop G-Portal. 18:12 owner "push an update to stable as well?": dist/ made (= dist-test,
+  owner 18:12 "G-portal server is already off"; helper upload 18:13:38, 5 files; ftplist 18:14: all 90 release files
+  at 0.15.640's sizes. Waiting for the owner to start G-Portal (then check the log: "FlameKit Lua part 0.15.640", the
+  players' "shroud on for player N" lines, a Super B Jump). 18:12 owner "push an update to stable as well?": dist/ made (= dist-test,
   same update.txt so the same signature; check_sig good), pushed.
