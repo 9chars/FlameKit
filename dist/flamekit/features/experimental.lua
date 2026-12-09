@@ -403,10 +403,17 @@ end
 
 -- Makes the rules match the switches of the players who are here. Cheap: called every server step, so a reload puts
 -- them straight back.
+-- (0.15.635, owner 2026-12-06: a player died of the cold with Invincible Mode on, and nothing in the log said whether
+-- the server still had her rules) Every rule a switch makes or takes away is logged, with why.
 local function apply()
   local now = os.time()
   for account, p in pairs(online) do
     if now - p.seen > GONE_AFTER then
+      local had = {}
+      for key in pairs(p.rules) do had[#had + 1] = key end
+      table.sort(had)
+      emf.log(string.format("experimental: no word from the game of player %s (account %s) for %d s: off now: %s",
+        tostring(p.entity), account, now - p.seen, #had > 0 and table.concat(had, ", ") or "(no rules)"))
       drop_rules(p)
       online[account] = nil
       pvp_state.set(account, false)  -- (0.15.452) for features/building.lua
@@ -423,6 +430,7 @@ local function apply()
           local ok, id = pcall(emf.hit_rule, rule)
           if ok and id then
             p.rules[key] = id
+            emf.log(string.format("experimental: %s on for player %s (account %s): rule %s", key, tostring(p.entity), account, tostring(id)))
           else
             refused[key] = true
             emf.log("experimental: the rule for '" .. key .. "' was refused (" .. tostring(id) .. "): that switch does nothing here")
@@ -430,6 +438,8 @@ local function apply()
         elseif not wanted and p.rules[key] then
           pcall(emf.hit_rule_remove, p.rules[key])
           p.rules[key] = nil
+          emf.log(string.format("experimental: %s off for player %s (account %s): %s", key, tostring(p.entity), account,
+            wants(account, key) and "held off by PvP" or "switched off"))
         end
       end
       -- (0.15.205) the damage bonus: a rule with this player's scale (made again when the bonus changes; none in PvP)
@@ -455,6 +465,8 @@ local function seen(account, entity)
     p = { entity = entity, rules = {} }
     online[account] = p
   elseif p.entity ~= entity then  -- the same player in a new body: the rules follow
+    emf.log(string.format("experimental: player of account %s is entity %s now (was %s): rules made again", tostring(account),
+      tostring(entity), tostring(p.entity)))
     drop_rules(p)
     p.entity = entity
   end
@@ -2939,9 +2951,23 @@ function F.setup(k)
   -- (0.15.136, owner) a player who dies with PvP on is out of PvP (the cool-down does not apply) until they switch it
   -- on again. A rule of the free-for-all mode only (owner: a future team mode may not want it): PVP_MODE.
   pcall(emf.on_player_died, kit.guard(F, function(world, d)
-    if PVP_MODE ~= "ffa" or not d or not d.account then return end
+    if not d or not d.account then return end
     local account = tostring(d.account)
     local o = online[account]
+    -- (0.15.635, owner 2026-12-06 "it let me die from cold weather") every death, with what protected the player then
+    do
+      local on, ruled = {}, {}
+      for _, s in ipairs(SWITCHES) do
+        if s[3] and is_on(account, s[1]) then on[#on + 1] = s[1] end
+      end
+      for key in pairs(o and o.rules or {}) do ruled[#ruled + 1] = key end
+      table.sort(ruled)
+      emf.log(string.format("experimental: %s (entity %s, account %s) died; killer entity %s; switched on: %s; rules on the server: %s; last word from their game %s",
+        require("core.players").name(world, d.player, "a player"), tostring(d.player), account, tostring(d.killer or 0),
+        #on > 0 and table.concat(on, ", ") or "none", #ruled > 0 and table.concat(ruled, ", ") or "NONE",
+        o and o.seen and (tostring(os.time() - o.seen) .. " s ago") or "never (not online here)"))
+    end
+    if PVP_MODE ~= "ffa" then return end
     if not (o and o.pvp) then return end
     o.pvp, o.pvp_hit_at = nil, nil
     emf.log(string.format("experimental: player %s died with PvP on: PvP off", tostring(d.player)))

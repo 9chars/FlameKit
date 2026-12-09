@@ -427,8 +427,32 @@ function kit.enabled(f)
   return true
 end
 
+-- (0.15.640, owner 2026-12-08 18:00 G-Portal: "super jump on the g-portal server doesn't work") The host's 250 ms stop
+-- (fk_lua_host.cpp: wall-clock time, checked every 1000 instructions) ends THAT call and the mod goes on, by design
+-- (owner 2026-12-02). A pause of the whole server counts too: G-Portal 17:57:02, one call of Experimental's message
+-- handler was stopped on a line that does nothing slow (experimental.lua:424, is_on), the same step "flamekit_native.dll
+-- took 301 ms", the only one in weeks. Stopping the feature for good over that took Experimental away from every player
+-- (Super B Jump, Invincible, No Fall Damage...) until the next start. So a stop by time counts against the feature, and
+-- only a feature that keeps running into it (a real endless loop: every call) is stopped: TIME_STOPS within
+-- TIME_STOPS_S seconds. Any other error stops the feature at once, as before.
+local TIME_STOP_TEXT = "the script ran longer than "  -- fk_lua_internal.hpp kStopText
+local TIME_STOPS, TIME_STOPS_S = 3, 600
+
 -- Stops feature `f` after an error in `where`: logged and told to the player; the rest of FlameKit goes on.
 local function fail(f, where, err)
+  if tostring(err):find(TIME_STOP_TEXT, 1, true) then
+    local now, recent = os.time(), {}
+    for _, t in ipairs(f.time_stops or {}) do
+      if now - t < TIME_STOPS_S then recent[#recent + 1] = t end
+    end
+    recent[#recent + 1] = now
+    f.time_stops = recent
+    if #recent < TIME_STOPS then
+      kit.debug("error", "feature %s: one call stopped by the time limit in %s (%d of %d in %d min before it is stopped; "
+        .. "the feature goes on): %s", f.id, where, #recent, TIME_STOPS, TIME_STOPS_S // 60, tostring(err))
+      return
+    end
+  end
   f.broken = tostring(err)
   kit.debug("error", "feature %s stopped in %s: %s", f.id, where, f.broken)
   if kit.write_features then pcall(kit.write_features) end

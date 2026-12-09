@@ -1,3 +1,31 @@
+0.15.640 Dec 8, 2026
+- Experimental: fixed the whole Experimental tab (Super B Jump, Invincible Mode, No Fall Damage, No Shroud Damage, the glider options) switching off for every player on the server after a single short server hiccup. It now stops only that one moment and goes on; it is switched off only if the hiccup keeps happening (a real fault).
+
+0.15.639 Dec 6, 2026
+- Bigger altar areas: fixed your game going back to the normal altar area size after you switched servers without restarting the game (for example from a test server to the main one). Pieces in the outer part of a base then looked missing and could not be removed, although they were still there on the server.
+- Bigger altar areas: the status no longer says "not found" when the bigger areas are working.
+
+0.15.638 Dec 6, 2026
+- Chest Finder: fixed it stopping by itself after about an hour and a half on busy servers (new chests then stopped showing). A chest that appears where a monster or other thing had been is now always found.
+- Cannabis Wallpaper: polished gold pot leaves scattered through the green leaves, metallic and shiny, with a soft gold glow so they stay bright in dark rooms.
+- Diamond Block: bigger diamonds, and some whole round diamonds sitting on top of the pile so their full cut shape shows.
+- Admins: the server console command "flamekit.voxels <player> [radius]" lists the blocks around a player: building or terrain, placed by a player or part of the world, and their material.
+
+0.15.637 Dec 6, 2026
+- Build menu: a FlameKit block you pick now sits in only one of the game's block lists at a time, so nothing in the game can count it twice (the cause of several wrong amounts before).
+- Servers: FlameKit's blocks are in the game's building list only, not in a second list as well.
+- Admins: the server console command "flamekit.items <player>" lists what that player has of every block: in the bag, in the magic chests near them, and what their build menu shows (in their game's log).
+- Logs: FlameKit's own item puts and takes are summed up every minute, and any that did less than asked is logged at once (before, only the first 40 of a session were logged).
+- Logs: a check at every start that the game still finds its own building list first; if a game update ever changes that, the log says so plainly.
+
+0.15.636 Dec 6, 2026
+- Build menu: FlameKit's blocks now show everything you have on hand. A bag with several stacks of one FlameKit block (two stacks of 5000 and one of 288) showed only the biggest stack (5000), not the 10288 you have.
+
+0.15.635 Dec 6, 2026
+- Server log: once a minute, how much health each player lost to the cold, the shroud, falling and drowning, how much FlameKit gave back, and how much was lost with no protection at all.
+- Server log: when a player's Invincible Mode and the other Experimental protections are switched on or taken away, and why; and every player death, with what protected them at that moment.
+- Your game's log: what the build menu counts of each FlameKit block from your own inventories and from the item totals it also reads, to find why a block in the bag can be missing from the menu.
+
 0.15.634 Dec 5, 2026
 - New block: Diamond Block (1 Diamond + 3 Stone). A pile of brilliant-cut diamonds that glow from within, in high resolution.
 - New block: Cannabis Wallpaper (2 Plant Fibre + 3 Wood Logs). Dense pot-leaf cloth wallpaper with a gentle green backlit glow, chevron parquet floors, wood plank ceilings, and carved wood posts and cornices that grow along its edges.

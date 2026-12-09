@@ -225,6 +225,105 @@ local function refill(world, owner, account, e)
   end
 end
 
+-- (0.15.637, owner 2026-12-06 09:53 "a lot of bugs with handling items ... quantities wrong, not showing up between the
+-- build menu, players bags, and magical chests") THE ITEM CENSUS: the server's console command "items <player entity>"
+-- writes, for every block and ground material the player has, what is in his bag (count and stacks) and in the magic
+-- chests within CENSUS_R m of him (built chests: DynamicInventoryCraftingStock), side by side, and asks his game to
+-- write what its build menu holds of FlameKit's blocks ("item census (this game)" in that game's log).
+local CENSUS_R = 120  -- m: a flame altar's area is up to 240 m across (bigger altar areas aside)
+local function census(world, player)
+  local out = {}
+  local per, order = {}, {}
+  local function note(item, count, chest)
+    local name = items.debug_name(item)
+    if not (name and (name:find("Block") or name:find("TerrainMaterial")) and not name:find("^Blueprint")) then return end
+    local p = per[item]
+    if not p then
+      p = { name = name, bag = 0, bag_stacks = 0, chests = 0, chest_stacks = 0 }
+      per[item] = p
+      order[#order + 1] = item
+    end
+    if chest then p.chests, p.chest_stacks = p.chests + count, p.chest_stacks + 1
+    else p.bag, p.bag_stacks = p.bag + count, p.bag_stacks + 1 end
+  end
+  local stacks, ok = bag.stacks(world, player)
+  if ok == false then return { string.format("item census: player %s: no bag (not a player here)", tostring(player)) } end
+  for _, st in ipairs(stacks or {}) do note(st.item, st.count or 0, false) end
+  local x, _, z = world:position(player)
+  local chests = 0
+  if x then
+    for _, id in ipairs(world:entities()) do
+      local okp, cx, _, cz = pcall(world.position, world, id)
+      if okp and cx and (cx - x) ^ 2 + (cz - z) ^ 2 <= CENSUS_R * CENSUS_R then
+        local okc, c = pcall(world.get, world, "DynamicInventoryCraftingStock", id)
+        local oks, setup = pcall(world.get, world, "InventorySetup", id)
+        if okc and c ~= nil and oks and setup ~= nil then
+          chests = chests + 1
+          for _, st in ipairs(bag.entity_stacks(world, id)) do note(st.item, st.count or 0, true) end
+        end
+      end
+    end
+  end
+  table.sort(order, function(a, b) return per[a].name < per[b].name end)
+  out[1] = string.format("item census: player %s: %d magic chest(s) within %d m; every block and ground material, bag and chests:",
+    tostring(player), chests, CENSUS_R)
+  for _, item in ipairs(order) do
+    local p = per[item]
+    out[#out + 1] = string.format("item census: %s (%08x): bag %d (%d stack(s)), magic chests %d (%d stack(s)) = %d", p.name, item,
+      p.bag, p.bag_stacks, p.chests, p.chest_stacks, p.bag + p.chests)
+  end
+  if #order == 0 then out[#out + 1] = "item census: no block or ground material in the bag or those chests" end
+  pcall(emf.net.send_to, world, player, CHANNEL, emf.json.encode({ op = "census" }))
+  out[#out + 1] = "item census: his game writes its build menu's amounts into its own log (\"item census (this game)\")"
+  return out
+end
+
+-- (0.15.638, owner 2026-12-06 11:27 "I placed a 8m block down and its not giving me the option to remove it"; 11:47 a 4m
+-- shape cannot remove any of it either, while a 4m piece of the same material beside it can be removed) THE VOXEL
+-- SURVEY: the server's console command "voxels <player entity> [radius m]" samples the blocks around the player (every
+-- VOX_STEP m up to the radius, at most VOX_R) and counts them by kind (building / terrain), by whether the game holds
+-- them as the world's own (players cannot remove those) or a player's, and by material; a few places of each group are
+-- given, so the 8m piece's blocks can be told from the 4m piece's beside it.
+local VOX_STEP, VOX_R = 1, 10
+local function voxels(world, player, r)
+  local x, y, z = world:position(player)
+  if not x then return { string.format("voxels: player %s: no position", tostring(player)) } end
+  if not emf.block_at then return { "voxels: emf.block_at is not there" } end
+  r = math.min(math.max(tonumber(r) or 6, 1), VOX_R)
+  local groups, order, n = {}, {}, 0
+  for dx = -r, r, VOX_STEP do
+    for dy = -r, r, VOX_STEP do
+      for dz = -r, r, VOX_STEP do
+        local ok, b = pcall(emf.block_at, world, x + dx, y + dy, z + dz)
+        if ok and type(b) == "table" and b.kind and b.kind ~= "empty" and b.kind ~= 0 then
+          n = n + 1
+          local key = string.format("%s %s material %s", tostring(b.kind), b.world == true and "WORLD'S OWN" or b.world == false
+            and "a player's" or "owner unknown", tostring(b.material))
+          local g = groups[key]
+          if not g then
+            g = { n = 0, at = {} }
+            groups[key] = g
+            order[#order + 1] = key
+          end
+          g.n = g.n + 1
+          local hp = tonumber(b.health)
+          if hp then g.hmin, g.hmax = math.min(g.hmin or hp, hp), math.max(g.hmax or hp, hp) end
+          if #g.at < 3 then g.at[#g.at + 1] = string.format("%.1f %.1f %.1f", x + dx, y + dy, z + dz) end
+        end
+      end
+    end
+  end
+  table.sort(order, function(a, b) return groups[a].n > groups[b].n end)
+  local out = { string.format("voxels: player %s at %.1f %.1f %.1f, every %d m within %d m: %d blocks", tostring(player), x, y, z,
+    VOX_STEP, r, n) }
+  for _, k in ipairs(order) do
+    local g = groups[k]
+    out[#out + 1] = string.format("voxels: %s: %d, health %s (at %s)", k, g.n, g.hmin and (g.hmin == g.hmax and tostring(g.hmin)
+      or (g.hmin .. "-" .. g.hmax)) or "?", table.concat(g.at, "; "))
+  end
+  return out
+end
+
 -- Whether this player is an admin: core/admins' list, or seen as one in a message (EMF's own admins, the host).
 local function is_admin(account, from)
   account = tostring(account)
@@ -706,10 +805,30 @@ function F.setup(k)
       if okd and type(msg) == "table" and msg.op == "state" then
         C.shown = msg
         if msg.note then C.note = msg.note end
+      elseif okd and type(msg) == "table" and msg.op == "census" then  -- (0.15.637) the server's item census
+        local okm, line = pcall(emf.materials_on_hand)
+        emf.log("item census (this game): the build menu's materials on hand: "
+          .. (okm and line or "not known (FlameKit Native's build menu hooks are not on in this game)"))
       end
     end, "the Building state from the server"),
   })
   if not ok then emf.log("building: the channel flamekit/build was refused: the Building tab cannot reach the server") end
+  pcall(emf.command, "items", "<player entity>: the item census: what the player has of every block in his bag and the magic chests near him, "
+    .. "and his game's build menu amounts (in his game's log)", kit.guard(F, function(world, args)
+    local player = tonumber(args and args[1])
+    if not player then emf.reply("items: give a player's entity id (1 is the first player)") return end
+    local lines = census(world, player)
+    for _, l in ipairs(lines) do emf.log(l) end
+    emf.reply(table.concat(lines, "\n"))
+  end, "the items command"))
+  pcall(emf.command, "voxels", "<player entity> [radius m]: the blocks around the player by kind, the world's own or a player's, "
+    .. "and material (why a piece cannot be removed)", kit.guard(F, function(world, args)
+    local player = tonumber(args and args[1])
+    if not player then emf.reply("voxels: give a player's entity id (1 is the first player)") return end
+    local lines = voxels(world, player, args[2])
+    for _, l in ipairs(lines) do emf.log(l) end
+    emf.reply(table.concat(lines, "\n"))
+  end, "the voxels command"))
   local okr = require("core.game_events").on("BuildingPlaceEvent", function(world, e) pcall(on_place, world, e) end)
   if not okr then emf.log("building: BuildingPlaceEvent cannot be heard: no remembered spots") end
   pcall(spots_write, false)
@@ -719,6 +838,8 @@ end
 F._state = function(world, account, entity, from) return state(world, account, entity, from) end
 F._handle = function(world, account, entity, msg, from) return handle(world, account, entity, msg, from) end
 F._on_place = function(world, e) return on_place(world, e) end
+F._census = function(world, player) return census(world, player) end
+F._voxels = function(world, player, r) return voxels(world, player, r) end
 F._reset = function() S.saved, S.altars, S.unlimited, S.world, S.spots, S.written, S.said, S.notes, S.filling, S.not_block = nil, nil, nil, nil, nil, {}, {}, {}, {}, nil end
 
 return F
