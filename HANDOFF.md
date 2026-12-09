@@ -6,6 +6,11 @@ between here and there are older history. The standing rules are the "Rule 0..."
 work done (follow these exactly)" and "How to build and publish a version" (search for the headings). First written 2026-11-13.
 
 ## 2026-12-06 09:35 STATE NOW (read first)
+- 2026-12-08 18:10 0.15.640 (see "2026-12-08 18:10" at the end): Development signed, install-checked; Lua only (DLL
+  d52ebfeb = 639's). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop) until its next start or a Lua
+  file upload: Invincible / No Fall / Super B Jump off for everyone there. 0.15.640 to G-Portal waits for the owner.
+- Gold leaves of the Cannabis Wallpaper being reworked (mjw.py: smooth dome, no veins; previews sent 10:0x), NOT
+  encoded, NOT committed; waits for the owner's yes.
 - 0.15.639 (see "2026-12-06 12:30" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
   the owner's game and the local server (DLL d52ebfeb), running from their next start (they run 0.15.638).
 - G-Portal runs 0.15.638 (owner 12:04 "go ahead and update G-portal"; upload 12:07, 90 files at release size; started
@@ -7051,3 +7056,30 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   re-made 3 times 11:01-11:19 with new base ids, the 0.74 MB drop 11:05 -> 11:37). No restore was done.
 - Build OK (DLL d52ebfeb; the C4996 warnings at lines 131-174 are old), dist-test 0.15.639 signed (good), install check
   exact on both. Client-only effect (the server loads one world); G-Portal does not need it.
+
+## 2026-12-08 18:10 0.15.640: one 250 ms time stop no longer stops a feature for good (owner 18:00, 18:04)
+- 18:00 owner "super jump on the g-portal server doesn't work", 18:04 "I restarted my game, I still cannot super jump.
+  Something is broke on the server".
+- CAUSE (G-Portal flamekit log 2026-12-08 17:57:02): "ERROR feature experimental stopped in a message from a player:
+  flamekit/features/experimental.lua:424: the script ran longer than 250 ms"; the same step "slow: flamekit_native.dll
+  took 301 ms in one world step" (every other slow line that day 37-41 ms, emf_core). Line 424 is `is_on(account, key)`
+  in apply(): nothing slow; the host's stop is WALL-CLOCK time checked every 1000 instructions (fk_lua_host.cpp
+  l_hook), so a pause of the server (host, GC, disk) anywhere in the call counts. The only such stop on G-Portal in the
+  kept logs. kit.lua fail() then set f.broken: Experimental off for every player (all switches, hit rules, Super B
+  Jump, glider) until a reload; the owner's rejoin 18:03 got no "shroud on for player 1" lines.
+- FIX core/kit.lua fail(): an error with "the script ran longer than " (kStopText) is counted per feature
+  (f.time_stops); fewer than TIME_STOPS 3 within TIME_STOPS_S 600 s: logged "ERROR feature X: one call stopped by the
+  time limit in <where> (n of 3 in 10 min ...; the feature goes on)" and the feature goes on; the 3rd stops it (a
+  real endless loop hits it every call). Any other error stops at once, as before. Matches the host's design (owner
+  2026-12-02: a stop ends THAT call, the mod goes on). apply() runs every step, so a cut-off apply mends itself.
+- NEW notes/tests/kit_test.lua (fails on the old kit.lua at "one time stop: the feature goes on"); all tests pass
+  (run.lua host + joined, every *_test.lua).
+- Both mod.json 0.15.640 (DLL unchanged: d52ebfeb, carries no version), changes.txt; dist-test made, signed (good),
+  check_install exact on the owner's game and the local server; work folder has the files (old ones in
+  _to_delete\work_before_640, the game's and server's in <folder>\_to_delete\before_640). Needs a SERVER + GAME restart.
+- Also seen (not changed): the owner's Super B Jumps at his base (ground ~895 m, around 5880 5347) reached 970 m on
+  12-06, then 947/917/931/926 m from 12-07 00:43, then stopped at exactly 907.0 m from 12-07 morning (MisShady's too,
+  12-08 16:00): something solid ~12 m above that floor? Owner had NO leap at all 07:17-17:57 on 12-08 (asked where he
+  tried; no answer yet). A leap refused for lacking the Double Jump skill says nothing to the player (worth a notice).
+- Entity ids are reused across joins: map them to accounts with "companions: join: player N (account ...)" lines
+  (Midevil = owner 0x485890b753e75ad1, MisShady 0x3c7d90b3165e75f8, SuperB 0x05891a85470cffe2, Grizz 0x49cd42fb20ad8232).

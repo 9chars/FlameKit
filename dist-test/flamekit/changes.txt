@@ -1,3 +1,6 @@
+0.15.640 Dec 8, 2026
+- Experimental: fixed the whole Experimental tab (Super B Jump, Invincible Mode, No Fall Damage, No Shroud Damage, the glider options) switching off for every player on the server after a single short server hiccup. It now stops only that one moment and goes on; it is switched off only if the hiccup keeps happening (a real fault).
+
 0.15.639 Dec 6, 2026
 - Bigger altar areas: fixed your game going back to the normal altar area size after you switched servers without restarting the game (for example from a test server to the main one). Pieces in the outer part of a base then looked missing and could not be removed, although they were still there on the server.
 - Bigger altar areas: the status no longer says "not found" when the bigger areas are working.
