@@ -11,6 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 13:52 0.15.655 (Blue Art Deco: one clean gold, one even blue; see the end) on Development, signed,
+  installed in both, install-checked. DLL ce1961e3 (its GI means). Textures 55f4af70 (parts 1 and 7 changed). Stable
+  and G-Portal stay 0.15.654.
 - 2026-12-10 13:00 0.15.654 on Development AND Stable (owner 12:55 "push it to dev and stable": dist = dist-test, same
   update.sig, good; pushed). G-PORTAL 0.15.654 UPLOADED 13:03 (after a first try at 12:56 failed: its server was
   still running; owner stopped it ~13:00, its log closed): ftplist 13:04: all 92 release files at the release's sizes,
@@ -7389,3 +7392,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   game lost the bigger altar areas after switching worlds" (12-06 12:18) and the parked "bag-only blocks missing" (12-04)
   / "Diamond not in the build menu in another base" (12-06 09:20). Test on the local server: pick a FlameKit block,
   leave, join again without restarting the game, pick a game block, see whether the FlameKit block is gone.
+
+## 2026-12-10 13:52 0.15.655: Blue Art Deco Wallpaper: one clean gold, one even blue
+- 13:43 owner (screenshot of a wall: brownish patches): "this ugly stain color randomly over the block ... It should be a
+  uniform clean golden color". CAUSE adw.py: each fan's gold from pale #efd98a to amber #d48a2c by its own random tone,
+  times a mottle: neighbouring amber fans read as brown stains (and glowed orange). FIX: one gold #e6bf62 everywhere, no
+  mottle (the tones are still drawn so the fans' drawing order and rng stay the same).
+- 13:44 owner "I still see a darker blue stained pattern in the art I don't like": the velvet's slow sheen (noise 160 px)
+  and long lustre streaks shaded the blue (and its glow) in block-wide patches. FIX: both gone; t = 0.42 + small nap and
+  grain only; the glow GLOW_BLUE x 0.30 flat. 13:44 "yes better".
+- custom_blocks.cpp Blue Art Deco GI: albedo 0.095/0.078/0.125, emissive 0.025/0.025/0.067. PC build OK (77), DLL ce1961e3
+  in both (f4d0 kept; 3acf to _to_delete\old_dlls_2026-12-06). encode 174 contents ok; fk_textures 55f4af70.

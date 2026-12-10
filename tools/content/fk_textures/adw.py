@@ -7,7 +7,7 @@
 #   adw_wall    the walls (and the edge and variation sets, as the other wallpapers): overlapping fans in staggered
 #               rows (scales), each of fine gold rays ending in dots, a shorter inner fan and a gold lens at its base;
 #               the gold flat and matte (no metallic map: the template's, wood); the ground deep blue silk velvet (a
-#               smooth lustrous sheen and a fine nap); _emissive: a warm blue glow from the ground, the gold faintly.
+#               even blue with a fine nap, 13:44 owner); _emissive: a warm blue glow from the ground, the gold faintly.
 #               2048 px.
 #   adw_floor   the floors: dark walnut boards (sawn wood, as the Victorian's mahogany), 1024 px
 #   adw_ceiling the ceilings: dark walnut panels with a thin gold bead, 1024 px
@@ -141,20 +141,21 @@ tone = blur(np.asarray(tone_img.resize((N, N), Image.BILINEAR), np.float32) / 25
 
 # ================= the wall =================
 yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
-# the ground: deep blue silk velvet: a smooth, lustrous sheen that drifts slowly (silk: long soft highlights, not the
-# crushed velvet's patches), a fine nap along one direction, the pile's tiny grain
+# the ground: deep blue silk velvet: a fine nap along one direction, the pile's tiny grain
 BLUE_DEEP, BLUE, BLUE_HI = col('#0c1440'), col('#1a2a72'), col('#33489e')
-sheen = noise(N, 21, 160)
-lustre = streaks(N, 22, 600, 40, 0.35)
 nap = streaks(N, 23, 90, 2.5, 0.35)
 grain = noise(N, 24, 0.9)
-t = np.clip(0.42 + 0.35 * (sheen - 0.5) + 0.30 * (lustre - 0.5) + 0.12 * (nap - 0.5) + 0.08 * (grain - 0.5), 0, 1)[..., None]
+# (2026-12-10 13:44 owner "I still see a darker blue stained pattern in the art I don't like") one even blue: the slow
+# sheen and the long lustre streaks (darker and lighter patches a block wide) no longer shade it, in the colour or the
+# glow; only the fine nap and grain stay, too small to read as patches
+t = np.clip(0.42 + 0.06 * (nap - 0.5) + 0.04 * (grain - 0.5), 0, 1)[..., None]
 blue = BLUE_DEEP + (BLUE - BLUE_DEEP) * np.clip(t * 1.7, 0, 1) + (BLUE_HI - BLUE) * np.clip(t * 1.7 - 1, 0, 1)
-# the gold: flat and matte, pale gold to warm amber element by element (as the picture), a slight mottle
-PALE, AMBER = col('#efd98a'), col('#d48a2c')
-mott = noise(N, 25, 30)
-g = PALE * (1 - tone[..., None]) + AMBER * tone[..., None]
-g = g * (0.92 + 0.12 * mott[..., None])
+# the gold: flat and matte, ONE clean gold everywhere. (2026-12-10 13:43 owner, a screenshot: "this ugly stain color
+# randomly over the block ... It should be a uniform clean golden color": until 0.15.654 each fan was pale gold to
+# warm amber by its own tone (tone_img) with a mottle over it, and the amber fans gathered into brown patches.) The
+# tones are still drawn (tone_img) so the fans' drawing stays the same; they no longer colour the gold.
+GOLD = col('#e6bf62')
+g = np.broadcast_to(GOLD, (N, N, 3)).astype(np.float32)
 G = goldm[..., None]
 wall = blue * (1 - G) + np.clip(g, 0, 1) * G
 h = 0.5 + (0.03 * (nap - 0.5) + 0.02 * (grain - 0.5)) * (1 - 0.8 * goldm)   # flat: the velvet's nap only
@@ -162,7 +163,7 @@ rough = 0.62 * (1 - goldm) + 0.55 * goldm   # silk velvet: a soft lustre; the go
 save('adw_wall', wall, h, 5.0, rough, np.ones((N, N), np.float32), flat=True)
 # the glow: a warm blue light from the ground (stronger where its silk catches the light), the gold faintly
 GLOW_BLUE = col('#5a6cff')
-emis = GLOW_BLUE * (0.30 * (0.75 + 0.5 * sheen) * (0.9 + 0.2 * lustre))[..., None] * (1 - G) + np.clip(g, 0, 1) * 0.45 * G
+emis = GLOW_BLUE * 0.30 * (1 - G) + np.clip(g, 0, 1) * 0.45 * G
 Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('adw_wall_emissive.png')
 
 # ================= the floor and the ceiling: dark walnut (1024 px), sawn as the Victorian's mahogany =================

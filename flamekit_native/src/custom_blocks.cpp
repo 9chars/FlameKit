@@ -355,7 +355,9 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      // its surroundings: its glow map's linear mean (ember red ground, golden gold); the albedo the velvet wall's mean
      {0.239f, 0.095f, 0.016f}, {0.095f, 0.035f, 0.007f}},
     {"Block_T5_Blue_Art_Deco_Wallpaper_FK", "ec46a0d0-739d-4d46-bed9-ea9de87995fc", "e3af9c35-c0aa-43d9-87a1-e9af5fc1d367",  // palmwood (152), as its trim
-     {0.088f, 0.067f, 0.123f}, {0.024f, 0.023f, 0.066f}},  // (10:49 "emit a warm blue light") its glow map's linear mean
+     // (10:49 "emit a warm blue light") its glow map's linear mean; (13:43 / 13:44 owner: one clean gold, one even blue)
+     // the means again
+     {0.095f, 0.078f, 0.125f}, {0.025f, 0.025f, 0.067f}},
     {"Block_T5_Ministry_Magic_FK", "60bd57cc-a75b-440e-8ace-84d9747afa37", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glazed tile
      // (11:50 "a deep strong warm green glow") its glow map's linear mean times its glow strength (kOwnGlow 1.5);
      // (12:29 owner "the dark parts need to be darker, maybe less green area and more black area": the means again)
