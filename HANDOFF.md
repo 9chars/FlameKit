@@ -7133,3 +7133,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   broad x goldm in the baked light): now gsoft = blur(goldm, 3) in h, no x goldm on the baked emboss; the edge roll
   0.65 -> 0.2 (blur 7), baked light normal scale 7 -> 4.5, the broad curve (blur 22) kept. fk_textures.bin 82954078 B
   (4d74d0bc), check 80 ok, parts 1/4/5/6; signed, install check exact on both; restarted 08:43.
+- 09:03 owner on 0.15.643's gold leaves: "that looks good". Stable and G-Portal still 0.15.640 (only on the owner's word).
