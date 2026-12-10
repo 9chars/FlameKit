@@ -11,9 +11,12 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 09:45 0.15.644 (fixes: travel_hide nil reads, companion rarity 34, Super B Jump notices; see the end):
-  Development signed, install-checked, installed in the owner's game, the local server and the work folder, NOT
-  restarted yet. 0.15.643 (gold leaves, owner 09:03 "that looks good") is inside it. Stable and G-Portal 0.15.640.
+- 2026-12-10 09:42 0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) on Development, signed,
+  install-checked, installed in the owner's game and the local server, RESTARTED 09:40 (clean). Includes 0.15.644's
+  fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
+  Stable and G-Portal still 0.15.640.
+- Texture room: fk_textures.bin 90.9 MB of 128 (file), blob 250.4 MB of 256: NO ROOM for another 2048 material
+  (raise kTexBlobMax / FILE_MAX together, or smaller maps, before the next).
   Stable and G-Portal stay 0.15.640.
 - Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
   on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
@@ -7161,3 +7164,38 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   "landed: highest ..." line; refusals clear them now. NEW tests/leap_test.lua (old code fails 3 of 5).
 - Both mod.json 0.15.644 (DLL d52ebfeb, textures 4d74d0bc unchanged); all tests pass; dist-test signed (good);
   check_install exact on both; old files in <folder>\_to_delete\before_644 and the work folder's work_before_644.
+
+## 2026-12-10 09:42 0.15.645: NEW BLOCK Victorian Gold Wallpaper (owner 09:17, 09:28 "yes go ahead")
+- 09:17 owner (a picture of a red and gold damask): "add a new block called "Victorian Gold Wallpaper" based from this
+  texture. It should have a deep red rich color combined with ornate golden damask motif repeating pattern. the block
+  should be decorated with wood trim pieces around the block like the Cannabis Wallpaper block, but use different wood
+  block pieces if possible. Recipe: 2x Red Fabric and 5x gold ore". His picture only as the style: FlameKit's own
+  drawing (tools/content/fk_textures/vgw.py).
+- Textures (vgw.py): vgw_wall 2048 (an original damask: palmette on a cup, C-scrolls, acanthus leaves, bud and drop,
+  mirrored; half-drop grid 4 x 3; serpentine leafy vines make the ogee; an engraved inset outline and ribs; deep
+  crimson velvet ground with a darker tonal echo; gold gently domed, baked light; metallic = the gold, roughness 0.32
+  gold / 0.85 ground; a FAINT glow on the gold only (0.16 x gold + 0.25 x highlight): metal alone reads dark in a dim
+  room, the Cannabis lesson); vgw_floor 1024 (mahogany boards, staggered), vgw_ceiling 1024 (mahogany panels, gold
+  bead). 1024 for floor / ceiling: the blob's room. A herringbone floor was tried and dropped (the plank layout).
+  encode.py NEW (248, 176, {side: vgw_wall, top: vgw_floor, bottom: vgw_ceiling, edge/edgeTop/noise: vgw_wall});
+  fk_textures.bin 90942791 B (bc1e5126), check 114 ok. Previews owner-approved 09:28.
+- Trim: game materials with their own edge objects (tools/gamedata/bm_deco.py + NEW bm_matnames.py: material number
+  -> its block items, run on the PC's VM; the model names no longer resolve on 6b18172d): wood ones 140 Timberframe,
+  143 Rough, 144 Fancy (Block_T2_Wood_Fancy_CRAFTING), 147 Deadwood, 152/206 Palmwood, 163 Tarred, 176 Deepforest
+  (Cannabis), 180 TimberframeBrick, 191 Pine, 203 Bamboo. Chosen 144 Fancy Wood (7 rules incl. WallEndSide and
+  WallCeilingCorner; Pine / Timberframe add SupportBeams under the block). kOwnDeco {Victorian, 144}; 144 added to
+  kTemplates (GUID 7c7f3b09-39fb-4762-a44e-608794d69fc7) so template_now finds it by GUID after a renumbering.
+- Recipe: Material_T4_Fabric_Red a8d8c269-d97b-4ff6-8de2-2433828b4abc x2, Material_T6_Gold_Ore
+  68807927-26ec-4791-b6d5-6d09198159be x5 (bm_itemguid.py).
+- custom_blocks.cpp: kVictorianWallpaperInputs; kBlocks row Block_T5_Victorian_Gold_Wallpaper_FK "Victorian Gold
+  Wallpaper" (item e3a7b62f-a8c7-4255-a100-67ac5875d8fd, name 393d06c9-57e9-4085-8956-b4f4841a4a43, recipe
+  9fa20bcd-1016-47a5-91b4-478e1be0dcc0), Granite copy, material 248, icon 26; kOwnMaterialGuids: OWN MATERIAL GUID
+  d7959370-e99e-4901-89bd-3e034d286dad (PERMANENT), sound fancy wood (144), GI albedo 0.204/0.086/0.022, emissive
+  0.009/0.007/0.003; kOwnSetBlend side / noise 0 0; kOwnGlow 1.0; kIcons 26 kVictorianWallpaperIcon256 (block_icons.h,
+  one motif), kShapeIconIndex 27. list_test.lua lists it.
+- PC build 09:37 OK (77 warnings as before, tests OK), DLL 5a181846 in both (d52e kept as .d52e_before_645_HHMM, the
+  9923 backup to _to_delete\old_dlls_2026-12-06: 3 backups each); dist-test 0.15.645 signed (good); check_install
+  exact on both. Restart 09:40: server + game "material 248: added in the voxel world", recipe added (listed), sounds
+  like 144, "edge objects: ... (material 248) grows material 144's (7 rules)", "17 textures of its own in 6 of its 6
+  sets", "a glow slot added in 4 of its sets", "safety: FlameKit's material GUIDs are in the world's table", 0 WARN /
+  ERROR, no crash dump. Owner to look in game.

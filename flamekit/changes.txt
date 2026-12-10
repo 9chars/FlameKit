@@ -1,3 +1,6 @@
+0.15.645 Dec 10, 2026
+- New block: Victorian Gold Wallpaper (2 Red Fabric, 5 Gold Ore): an ornate gold damask on deep red, mahogany floors and ceilings, and carved Fancy Wood trim growing round its edges.
+
 0.15.644 Dec 10, 2026
 - Companions: items a companion picked up from the ground (wood and other drops) could be stuck in his record and never show in his inventory chest; they show again, and new drops are stored properly.
 - Loose loot: drops picked up for the player's bag no longer slip to the companion or the ground instead.

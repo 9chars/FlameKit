@@ -131,6 +131,9 @@ const Input kDiamondBlockInputs[] = {{"bb539770-cd01-4d69-be46-b15c5ba70594", 1}
 // (owner 2026-12-05 18:11 "x2 plant fiber and x3 wood") the Marijuana Wallpaper
 const Input kMarijuanaWallpaperInputs[] = {{"ff00a9f6-fd7e-4933-9c6b-33c36223cd2b", 2},   // Plant Fibre (Material_T1_Plant_Fibre)
                                            {"3f4093ae-75ed-4e5d-bd0b-784ba83b88f5", 3}};  // Wood Logs (Material_T1_Wood_Logs)
+// (owner 2026-12-10 09:17 "Recipe: 2x Red Fabric and 5x gold ore") the Victorian Gold Wallpaper
+const Input kVictorianWallpaperInputs[] = {{"a8d8c269-d97b-4ff6-8de2-2433828b4abc", 2},   // Red Fabric (Material_T4_Fabric_Red)
+                                           {"68807927-26ec-4791-b6d5-6d09198159be", 5}};  // Gold Ore (Material_T6_Gold_Ore)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -286,6 +289,14 @@ Block kBlocks[] = {
      // (19:31 owner "can you call it "Cannabis Wallpaper"": the name players see; the debug name and GUIDs stay)
      "Block_T5_Marijuana_Wallpaper_FK", "Cannabis Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 249, kMarijuanaWallpaperInputs, 2, 25, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-10 09:17 "a new block called "Victorian Gold Wallpaper" ... a deep red rich color combined with ornate
+    // golden damask motif repeating pattern ... decorated with wood trim pieces around the block like the Cannabis
+    // Wallpaper block, but use different wood block pieces"; 09:28 "yes go ahead" on the previews) material 248: its
+    // walls a gold damask on deep red, its floors mahogany boards, its ceilings mahogany panels (vgw.py), drawn like the
+    // Deepforest Hardwood (176) as the Cannabis Wallpaper; the trim the Fancy Wood's (kOwnDeco 144); a copy of Granite
+    {"e3a7b62f-a8c7-4255-a100-67ac5875d8fd", "393d06c9-57e9-4085-8956-b4f4841a4a43", "9fa20bcd-1016-47a5-91b4-478e1be0dcc0",
+     "Block_T5_Victorian_Gold_Wallpaper_FK", "Victorian Gold Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 248, kVictorianWallpaperInputs, 2, 26, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -313,6 +324,8 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      {0.069f, 0.168f, 0.051f}, {0.012f, 0.028f, 0.010f}},  // (19:11 "a light gentle green backlit glow": its glow map's mean)
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
+    {"Block_T5_Victorian_Gold_Wallpaper_FK", "d7959370-e99e-4901-89bd-3e034d286dad", "7c7f3b09-39fb-4762-a44e-608794d69fc7",  // fancy wood (144)
+     {0.204f, 0.086f, 0.022f}, {0.009f, 0.007f, 0.003f}},  // the wall's mean; its faint gold glow's mean
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")
@@ -326,14 +339,17 @@ struct OwnSetBlend {
     float blend[2];
 };
 const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f, 0.f}},
-                                    {"Block_T5_Marijuana_Wallpaper_FK", 5, {0.f, 0.f}}};
+                                    {"Block_T5_Marijuana_Wallpaper_FK", 5, {0.f, 0.f}},
+                                    {"Block_T5_Victorian_Gold_Wallpaper_FK", 0, {0.f, 0.f}},  // (2026-12-10) as the Cannabis Wallpaper
+                                    {"Block_T5_Victorian_Gold_Wallpaper_FK", 5, {0.f, 0.f}}};
 // (2026-12-05, owner 19:11 on the Marijuana Wallpaper "give it a light gentle green backlit glow") the strength of a glow
 // FlameKit adds to a material whose template has none (its glow map in fk_textures.bin; the glowing game blocks: 2 / 4)
 struct OwnGlow {
     const char* debug_name;
     float intensity;
 };
-const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f}};
+const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f},
+                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 1.0f}};  // (2026-12-10) the faint glow on its gold (vgw_wall_emissive)
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -345,7 +361,10 @@ TemplateMaterial kTemplates[] = {{134, "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 1
                                  {175, "7a195af2-7b5b-4700-8d91-68b97b56307a", 175},   // the Red Luminescent Block's
                                  // (2026-12-05) the Deepforest Hardwood's: its own wall, floor, ceiling and edge sets, the
                                  // settings the game's wallpaper is drawn with (the Marijuana Wallpaper)
-                                 {176, "772ed27f-78a2-4744-a20a-ebe0a3d486eb", 176}};
+                                 {176, "772ed27f-78a2-4744-a20a-ebe0a3d486eb", 176},
+                                 // (2026-12-10) the Fancy Wood's: its edge objects grow on the Victorian Gold Wallpaper
+                                 // (kOwnDeco; found by GUID too, so a renumbering update keeps the right trim)
+                                 {144, "7c7f3b09-39fb-4762-a44e-608794d69fc7", 144}};
 uint32_t template_now(uint32_t file_number) {
     for (const TemplateMaterial& t : kTemplates)
         if (t.file_number == file_number) return t.now;
@@ -3739,6 +3758,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kJadeMarbleIcon256, 0, sizeof kJadeMarbleIcon256},  // 23: the Jade Marble Block
                            {nullptr, kDiamondBlockIcon256, 0, sizeof kDiamondBlockIcon256},  // 24: the Diamond Block
                            {nullptr, kMarijuanaWallpaperIcon256, 0, sizeof kMarijuanaWallpaperIcon256},  // 25: the Marijuana Wallpaper
+                           {nullptr, kVictorianWallpaperIcon256, 0, sizeof kVictorianWallpaperIcon256},  // 26: the Victorian Gold Wallpaper
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3781,7 +3801,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 26;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 27;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -5491,7 +5511,10 @@ struct OwnDeco {
     const char* debug_name;
     uint32_t template_number;  // a game building material (its number when FlameKit was made: template_now)
 };
-const OwnDeco kOwnDeco[] = {{"Block_T5_Marijuana_Wallpaper_FK", 176}};  // the Deepforest Hardwood's carved posts and cornice
+const OwnDeco kOwnDeco[] = {{"Block_T5_Marijuana_Wallpaper_FK", 176},  // the Deepforest Hardwood's carved posts and cornice
+                            // (2026-12-10 owner "use different wood block pieces if possible") the Fancy Wood's (7 rules:
+                            // posts, cornice, base moulding, wall ends and the wall-to-ceiling corner)
+                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 144}};
 uint8_t* build_params_table(const uint8_t* b, size_t n, size_t* out_size) {
     if (!gl::ok(gl::kRender) || LY.bmp_size != 12) return nullptr;
     uint32_t mn = 0;
