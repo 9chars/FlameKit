@@ -11,8 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 08:05 0.15.642 (Cannabis Wallpaper: no pattern in the gold, golden glow, saturated matte greens; see the
-  end): Development signed, install-checked, installed in the owner's game and the local server, restarted 08:04.
+- 2026-12-10 08:44 0.15.643 (Cannabis Wallpaper: gold leaves flatter, no rim; 642: no pattern, golden glow, deeper
+  greens; see the end): Development signed, install-checked, installed in the owner's game and the local server,
+  restarted 08:43.
   Stable and G-Portal stay 0.15.640.
 - Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
   on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
@@ -7127,3 +7128,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - fk_textures.bin 82998621 B (6bd6b9d8), check.py 80 ok; parts 1, 4, 5, 6 changed; both mod.json 0.15.642; DLL
   d52ebfeb; tests pass; dist-test signed (good); check_install exact on both; the work folder's fk_textures.bin made
   from the installed parts (old files in _to_delete\*before_642).
+- 08:32 owner "the bevel edge around the leaf is too distinct.. maybe just make it a bit flat"; 08:35 "lets try that".
+  0.15.643: the rim was mostly the height's hard step at the leaf's edge (goldm x 0.03 and emboss x goldm in h, and
+  broad x goldm in the baked light): now gsoft = blur(goldm, 3) in h, no x goldm on the baked emboss; the edge roll
+  0.65 -> 0.2 (blur 7), baked light normal scale 7 -> 4.5, the broad curve (blur 22) kept. fk_textures.bin 82954078 B
+  (4d74d0bc), check 80 ok, parts 1/4/5/6; signed, install check exact on both; restarted 08:43.

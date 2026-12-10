@@ -1,8 +1,8 @@
-0.15.642
+0.15.643
 3731 f9394e44 flamekit/README.md
-191981 060a4717 flamekit/changes.txt
+192168 4e879c72 flamekit/changes.txt
 4976 101c346f flamekit/main.lua
-22056 2ad9bd1a flamekit/mod.json
+22056 d7dd211d flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -81,11 +81,11 @@
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
-15728640 cdb0c9b0 flamekit_native/fk_textures_1.bin
+15728640 673224c2 flamekit_native/fk_textures_1.bin
 15728640 d868328b flamekit_native/fk_textures_2.bin
 15728640 e7a40f63 flamekit_native/fk_textures_3.bin
-15728640 e06cc284 flamekit_native/fk_textures_4.bin
-15728640 1cf0725e flamekit_native/fk_textures_5.bin
-4355421 cf458c3b flamekit_native/fk_textures_6.bin
+15728640 f1903798 flamekit_native/fk_textures_4.bin
+15728640 3d4056f9 flamekit_native/fk_textures_5.bin
+4310878 b9fe52f0 flamekit_native/fk_textures_6.bin
 10277376 d694b8ce flamekit_native/flamekit_native.dll
-464 f85d5c2d flamekit_native/mod.json
+464 ba79137e flamekit_native/mod.json

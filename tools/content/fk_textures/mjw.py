@@ -213,12 +213,14 @@ cloth = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None]
 # (2026-12-10 07:52 owner, with a screenshot: "anyway to get rid of this hexagon pattern in the middle of the leaf?") The
 # dome was the distance to the leaf's edge, whose ridges (where the leaflets meet, the distance's medial lines) showed as
 # a hexagon. Now a soft blur of the leaf's shape, eased (smoothstep): rounded edges, a flat middle, nothing sharp anywhere.
-dome = np.clip(blur(goldm, 5.0) / 0.92, 0, 1)
+dome = np.clip(blur(goldm, 7.0) / 0.92, 0, 1)
 emboss = dome * dome * (3 - 2 * dome)  # smooth: no veins (Dec 8 10:02 owner "can you hide the veins of the leaf?")
 broad = np.clip(blur(goldm, 22.0) / 0.8, 0, 1)  # and the whole leaf gently curved (a wide blur: no ridges either)
-emboss = 0.65 * emboss + 0.6 * broad * broad * (3 - 2 * broad) * goldm
+# (12-10 08:32 owner "the bevel edge around the leaf is too distinct.. maybe just make it a bit flat") the edge's roll
+# 0.65 -> 0.2 and softer (blur 5 -> 7), the light 7 -> 4.5: a nearly flat leaf, its broad curve left
+emboss = 0.2 * emboss + 0.6 * broad * broad * (3 - 2 * broad)  # not cut off at the leaf's edge (x goldm made a step: a rim)
 gy_, gx_ = np.gradient(emboss)
-en = np.dstack([-gx_ * 7.0, -gy_ * 7.0, np.ones_like(emboss)])
+en = np.dstack([-gx_ * 4.5, -gy_ * 4.5, np.ones_like(emboss)])
 en /= np.linalg.norm(en, axis=2, keepdims=True)
 EL = np.array([-0.55, -0.55, 0.63]); EL /= np.linalg.norm(EL)  # the baked light: upper left (image y down)
 EH = EL + np.array([0, 0, 1.0]); EH /= np.linalg.norm(EH)
@@ -233,7 +235,8 @@ foil = foil * (0.9 + 0.1 * wave[..., None])
 G = goldm[..., None]
 wall = cloth * (1 - G) + np.clip(foil, 0, 1) * G
 h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) * (1 - goldm) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
-h = h + goldm * (0.03 + 0.03 * (wave - 0.5)) + 0.12 * emboss * goldm  # the gold raised and gently domed
+gsoft = blur(goldm, 3.0)  # (12-10 08:32) the gold's rise eased at its edge: a hard step drew a distinct bevel in the game's light
+h = h + gsoft * (0.03 + 0.03 * (wave - 0.5)) + 0.12 * emboss * gsoft  # the gold raised and gently curved
 rough = 0.9 * (1 - goldm) + 0.12 * goldm  # matte cloth and leaves (12-10: the leaves were glossier, 0.68: a white sheen); the gold polished
 save('mjw_wall', wall, h, 6.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('mjw_wall_metallic.png')

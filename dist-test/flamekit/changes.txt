@@ -1,3 +1,6 @@
+0.15.643 Dec 10, 2026
+- Cannabis Wallpaper: the gold leaves are flatter, with no bevelled rim round their edges: they rise gently out of the paper and keep a soft curve across the leaf.
+
 0.15.642 Dec 10, 2026
 - Cannabis Wallpaper: the gold leaves are smooth all over (no pattern in the middle) with a gentle curve across the whole leaf; the light glowing from behind the paper is warm gold instead of green; the green leaves are deeper, richer greens and matte, so they no longer look washed out when light reflects off them.
 
