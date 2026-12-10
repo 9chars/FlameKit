@@ -84,9 +84,12 @@ rng = np.random.default_rng(247)
 
 
 def wrapped(fn):
+    # (2026-12-10 12:06 owner, a screenshot: "there is a seam going down across where the pattern gets cut off") across
+    # only: down, the rows are drawn past the tile's top and bottom in their own order (below), so the row that comes
+    # after the tile's last one covers it as every lower row covers the one above (with the copies drawn here down as
+    # well, the tile's first row was drawn under its last at the bottom edge: a seam where the tiles meet)
     for ox in (-S, 0, S):
-        for oy in (-S, 0, S):
-            fn(ox, oy)
+        fn(ox, 0)
 
 
 def fan(cx, cy, tone):
@@ -126,11 +129,12 @@ def fan(cx, cy, tone):
     wrapped(draw)
 
 
-for i in range(ROWS):          # top row first: each lower row covers the bottoms of the fans above it
-    for j in range(COLS):
+tones = rng.integers(0, 256, (ROWS, COLS))   # each fan's gold (the same fan, the same gold, in every copy of it)
+for i in range(-2, ROWS + 2):  # top row first: each lower row covers the bottoms of the fans above it; from two rows
+    for j in range(COLS):      # above the tile to two below (ROWS even: row i and row i + ROWS the same fans)
         cx = (j + 0.5 * (i % 2)) * FW
         cy = (i + 1) * DY
-        fan(cx, cy, int(rng.integers(0, 256)))
+        fan(cx, cy, int(tones[i % ROWS, j]))
 
 goldm = np.asarray(gold.resize((N, N), Image.LANCZOS), np.float32) / 255
 tone = blur(np.asarray(tone_img.resize((N, N), Image.BILINEAR), np.float32) / 255, 2)

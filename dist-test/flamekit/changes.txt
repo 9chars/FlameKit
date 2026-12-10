@@ -1,3 +1,7 @@
+0.15.652 Dec 10, 2026
+- New block: Ministry Magic Block (2 Obsidian, 2 Purified Slime): glazed subway tiles, each fading from bright green to black in its own direction, set like bricks in white grout, high gloss, glowing a strong warm green; its floors are dark green polished checkered tiles.
+- Blue Art Deco Wallpaper: no more seam across the pattern where one block's wallpaper meets the next.
+
 0.15.651 Dec 10, 2026
 - Fixed: the pictures of FlameKit's blocks and ground materials were garbled after 0.15.650 (the bigger set of block textures overlapped where the icons are kept).
 

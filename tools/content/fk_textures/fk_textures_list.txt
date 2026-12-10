@@ -71,3 +71,16 @@ adw_ceiling roughness
 adw_ceiling normal
 adw_ceiling height
 adw_ceiling ao
+mmb_wall emissive
+mmb_wall albedo
+mmb_wall roughness
+mmb_wall normal
+mmb_wall height
+mmb_wall ao
+mmb_wall reflectance
+mmb_floor albedo
+mmb_floor roughness
+mmb_floor normal
+mmb_floor height
+mmb_floor ao
+mmb_floor reflectance

@@ -99,6 +99,9 @@ NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),
      (248,176,{'side':'vgw_wall','top':'vgw_floor','bottom':'vgw_ceiling','edge':'vgw_wall','edgeTop':'vgw_wall','noise':'vgw_wall'}),
      # (2026-12-10 owner 10:49 / 10:58) the Blue Art Deco Wallpaper: as the other wallpapers (its Palmwood trim grown)
      (247,176,{'side':'adw_wall','top':'adw_floor','bottom':'adw_ceiling','edge':'adw_wall','edgeTop':'adw_wall','noise':'adw_wall'})]  # (19:09 owner: no wood fade over the leaves: the edge band the wallpaper itself, as the game's wallpaper; the wood trim is grown, kOwnDeco)
+# (2026-12-10 owner 11:50 / 12:01) the Ministry Magic Block: glazed green subway tiles on the walls, the edge band and the
+# ceiling (owner: "The ceiling texture can remain the subway tile style"), the dark green checker its floor; no trim
+NEW.append((246,176,{'side':'mmb_wall','top':'mmb_floor','bottom':'mmb_wall','edge':'mmb_wall','edgeTop':'mmb_wall','noise':'mmb_wall'}))
 # the order of the materials section (custom_blocks.cpp OwnMaterial: per set, per map; metallic and reflectance since
 # 2026-12-05, owner 17:18 "a high glossy glass like finish"; each optional, none keeps the template's)
 SETS=['side','top','bottom','edge','edgeTop','noise']

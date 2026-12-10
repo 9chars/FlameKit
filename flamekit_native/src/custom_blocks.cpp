@@ -137,6 +137,10 @@ const Input kVictorianWallpaperInputs[] = {{"a8d8c269-d97b-4ff6-8de2-2433828b4ab
 // (owner 2026-12-10 10:49 "recipe: Blue Fabric x2, gold ore 1x") the Blue Art Deco Wallpaper
 const Input kBlueArtDecoInputs[] = {{"91843e0e-ca35-40dc-80ab-2b88291bb6ef", 2},   // Blue Fabric (Material_T4_Blue_Fabric)
                                     {"68807927-26ec-4791-b6d5-6d09198159be", 1}};  // Gold Ore (Material_T6_Gold_Ore)
+// (owner 2026-12-10 11:50 "Recipe: x2 Obsidian, x2 Purified Slime") the Ministry Magic Block (Purified Slime is
+// Material_T2_Goo: the Toxic Slime, Material_T1_Toxic_Goo, purified at the Ectoplasm Press)
+const Input kMinistryMagicInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 2},   // Obsidian (Material_T5_Obsidian)
+                                      {"de6d3d47-dad3-4b1b-be03-afd9e382c261", 2}};  // Purified Slime (Material_T2_Goo)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -308,6 +312,17 @@ Block kBlocks[] = {
     {"ade33565-a33c-4a4d-98c5-e9eda5bacacb", "b3dda907-5682-40fd-a092-5d64a0cafcf6", "9fe20ec3-4273-407e-aca4-32435c17ba9a",
      "Block_T5_Blue_Art_Deco_Wallpaper_FK", "Blue Art Deco Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 247, kBlueArtDecoInputs, 2, 27, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-10 11:50 "one more block to make: "Ministry Magic Block": Bright Neon Green fades to Black in subway
+    // tile style ... Fade should randomly alternate from left to right, top to bottom, and diagonal from bottom left to
+    // upper right. Should be high gloss finish and doesn't need any decorative style pieces. Should emit a deep strong
+    // warm green glow. The ceiling texture can remain the subway tile style, but the floor should be a square,
+    // reflective, dark green polished checkered tile"; 11:57 "the neon green is way too strong and the lines between the
+    // tiles need to be white"; 11:58 "make it look like bricks"; 12:01 "lets see it in the game") material 246: its walls
+    // and ceilings glazed green-to-black subway tiles in white grout, its floors a dark green polished checker (mmb.py),
+    // drawn like the Deepforest Hardwood (176) with its own glow; no trim (no kOwnDeco); a copy of Granite
+    {"5a3bc15f-f75b-47de-b854-1129bdb9d364", "5ab23729-e1ce-4b91-88ae-f2c4cf5349e3", "f7dee807-ac98-4d5e-89d7-b89657e7c1e6",
+     "Block_T5_Ministry_Magic_FK", "Ministry Magic Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 246, kMinistryMagicInputs, 2, 28, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -341,6 +356,9 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      {0.239f, 0.095f, 0.016f}, {0.095f, 0.035f, 0.007f}},
     {"Block_T5_Blue_Art_Deco_Wallpaper_FK", "ec46a0d0-739d-4d46-bed9-ea9de87995fc", "e3af9c35-c0aa-43d9-87a1-e9af5fc1d367",  // palmwood (152), as its trim
      {0.088f, 0.067f, 0.123f}, {0.024f, 0.023f, 0.066f}},  // (10:49 "emit a warm blue light") its glow map's linear mean
+    {"Block_T5_Ministry_Magic_FK", "60bd57cc-a75b-440e-8ace-84d9747afa37", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glazed tile
+     // (11:50 "a deep strong warm green glow") its glow map's linear mean times its glow strength (kOwnGlow 1.5)
+     {0.058f, 0.115f, 0.056f}, {0.005f, 0.066f, 0.003f}},
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")
@@ -358,7 +376,10 @@ const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f,
                                     {"Block_T5_Victorian_Gold_Wallpaper_FK", 0, {0.f, 0.f}},  // (2026-12-10) as the Cannabis Wallpaper
                                     {"Block_T5_Victorian_Gold_Wallpaper_FK", 5, {0.f, 0.f}},
                                     {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 0, {0.f, 0.f}},  // (2026-12-10) as the other wallpapers
-                                    {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 5, {0.f, 0.f}}};
+                                    {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 5, {0.f, 0.f}},
+                                    // (2026-12-10) the Ministry Magic Block: its tiles run to the block's edge, no fade
+                                    {"Block_T5_Ministry_Magic_FK", 0, {0.f, 0.f}},
+                                    {"Block_T5_Ministry_Magic_FK", 5, {0.f, 0.f}}};
 // (2026-12-05, owner 19:11 on the Marijuana Wallpaper "give it a light gentle green backlit glow") the strength of a glow
 // FlameKit adds to a material whose template has none (its glow map in fk_textures.bin; the glowing game blocks: 2 / 4)
 struct OwnGlow {
@@ -367,7 +388,10 @@ struct OwnGlow {
 };
 const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f},
                             {"Block_T5_Victorian_Gold_Wallpaper_FK", 1.0f},  // (2026-12-10) its warm reddish golden glow (vgw_wall_emissive)
-                            {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 1.0f}};  // (2026-12-10) its warm blue glow (adw_wall_emissive)
+                            {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 1.0f},  // (2026-12-10) its warm blue glow (adw_wall_emissive)
+                            // (2026-12-10 11:50 "a deep strong warm green glow"; 11:57 "the neon green is way too strong") stronger than the
+                            // wallpapers' (1), below the game's glowing blocks' (2)
+                            {"Block_T5_Ministry_Magic_FK", 1.5f}};
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -3780,6 +3804,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kMarijuanaWallpaperIcon256, 0, sizeof kMarijuanaWallpaperIcon256},  // 25: the Marijuana Wallpaper
                            {nullptr, kVictorianWallpaperIcon256, 0, sizeof kVictorianWallpaperIcon256},  // 26: the Victorian Gold Wallpaper
                            {nullptr, kBlueArtDecoIcon256, 0, sizeof kBlueArtDecoIcon256},  // 27: the Blue Art Deco Wallpaper
+                           {nullptr, kMinistryMagicIcon256, 0, sizeof kMinistryMagicIcon256},  // 28: the Ministry Magic Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3822,7 +3847,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 28;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 29;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit

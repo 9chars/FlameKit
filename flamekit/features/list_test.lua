@@ -207,6 +207,7 @@ local ITEMS = {
   "Block_T5_Marijuana_Wallpaper_FK",
   "Block_T5_Victorian_Gold_Wallpaper_FK",
   "Block_T5_Blue_Art_Deco_Wallpaper_FK",
+  "Block_T5_Ministry_Magic_FK",
 }
 
 -- (0.15.581) the names the last run could not put in a chest: /flamekit.listtest rest gives them. Kept in REST_FILE

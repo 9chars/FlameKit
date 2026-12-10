@@ -11,6 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 12:16 0.15.652 (NEW BLOCK Ministry Magic Block, material 246; Blue Art Deco seam fix; see the end) on
+  Development, signed, install-checked, installed in the owner's game and the local server; NOT YET RESTARTED (asked).
+  Texture room: fk_textures.bin 107.7 MB of 192 (7 parts), blob 312.8 MB of 384. Next free material number: 245.
 - 2026-12-10 11:25 0.15.651 (FIX: icons garbled by 0.15.650: icon places moved to kVirtualBase + 512 MB) on
   Development, signed, install-checked, installed in the owner's game and the local server, restarted 11:18, owner
   11:21 "it looks good" (the tiles). 0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; caps 192 / 384 MB; 649 the Victorian's cube icon) ran
@@ -7286,3 +7289,37 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   the icon places; encode.py asserts vnext <= VBASE + 0x20000000. Textures unchanged (8cf3f47a). PC build OK (77
   warnings), DLL 1b30b3b8 in both (3acf kept; a9ed to _to_delete\old_dlls_2026-12-06); signed; install check exact.
 - 11:17 restart; 11:21 owner "it looks good": the icons are right again. Stable and G-Portal still 0.15.640.
+
+## 2026-12-10 12:16 0.15.652: Ministry Magic Block (material 246); Blue Art Deco seam
+- 11:50 owner (a picture of glazed green-to-black subway tiles): "one more block to make: "Ministry Magic Block": Bright
+  Neon Green fades to Black in subway tile style ... Fade should randomly alternate from left to right, top to bottom,
+  and diagonal from bottom left to upper right. Should be high gloss finish and doesn't need any decorative style
+  pieces. Should emit a deep strong warm green glow. The ceiling texture can remain the subway tile style, but the floor
+  should be a square, reflective, dark green polished checkered tile. Recipe: x2 Obsidian, x2 Purified Slime".
+  Previews; 11:57 "the neon green is way too strong and the lines between the tiles need to be white" (softer green
+  #22b81c, white grout #f2f3ef); 11:58 "make it look like bricks when you build it on to the cube" (raised tiles: deep
+  grout groove, wide rounded rim, each tile slightly tilted, normal strength 7; the height stays FLAT 0.38 as the
+  wallpapers'); 12:01 "lets see it in the game".
+- tools/content/fk_textures/mmb.py: mmb_wall (2048: 8 x 16 tiles, running bond, per tile way 0 left/right, 1 top/bottom,
+  2 diagonal, from either end, seeded 246; roughness 0.05, grout 0.75; _emissive the tile's green; _reflectance tiles
+  full, grout 0.25) and mmb_floor (1024: 8 x 8 checker #0f4423 / #05200f, a soft cloud, no veins; roughness ~0.04;
+  _reflectance full). encode.py: NEW 246 template 176, side / bottom / edge / edgeTop / noise mmb_wall, top mmb_floor.
+- custom_blocks.cpp: kMinistryMagicInputs (Obsidian Material_T5_Obsidian c6283555-6ee3-4e53-91ac-280c316968a5 x2;
+  Purified Slime = Material_T2_Goo de6d3d47-dad3-4b1b-be03-afd9e382c261 x2: the web says Purified Slime is the Toxic
+  Slime, Material_T1_Toxic_Goo, purified at the Ectoplasm Press; T2_Goo is the only goo between; the recipe scan of
+  the Green Luminescent Block (bm_recipe_inputs.py, every resource read) is too slow for one 180 s call: not confirmed
+  from the game's recipe). kBlocks Block_T5_Ministry_Magic_FK "Ministry Magic Block" (item
+  5a3bc15f-f75b-47de-b854-1129bdb9d364, name 5ab23729-e1ce-4b91-88ae-f2c4cf5349e3, recipe
+  f7dee807-ac98-4d5e-89d7-b89657e7c1e6), material 246, icon 28; OWN MATERIAL GUID
+  60bd57cc-a75b-440e-8ace-84d9747afa37 (PERMANENT), sound polished obsidian (196), GI albedo 0.058/0.115/0.056,
+  emissive 0.005/0.066/0.003 (glow map mean x 1.5); kOwnSetBlend side / noise 0 0; kOwnGlow 1.5; NO kOwnDeco (owner: no
+  decorative pieces). kIcons 28 kMinistryMagicIcon256 (cube_icon.py of the wall), kShapeIconIndex 29. list_test.lua.
+- 12:06 owner (screenshot of a Blue Art Deco wall, a band marked): "there is a seam going down across where the pattern
+  gets cut off". CAUSE adw.py: the fans were copied up and down a tile (wrapped) after being drawn in row order, so at
+  the tile's bottom edge its first row (its copy) lay UNDER its last row, while every lower row should cover the one
+  above. FIX: copies across only; the rows drawn from 2 above the tile to 2 below in order (row i = row i + 26), each
+  fan's gold by (i mod 26, j). Only rows 0-2 and 1999-2047 of the 2048 change. (12:09 owner "that new texture looks
+  squished": MY PREVIEW was resized to half its width; resent at true size.)
+- encode.py 6 min: 107679052 B (c54fe85c), blob 312826720, check.py "contents 172 ok". PC build OK (77 warnings), DLL
+  734cf151 in both (1b30 kept; 0dfc to _to_delete\old_dlls_2026-12-06); dist-test 0.15.652 signed (good);
+  check_install exact on both; work folder fk_textures.bin rebuilt from the parts (c54fe85c).
