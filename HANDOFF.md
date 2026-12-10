@@ -7372,3 +7372,20 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   ends with the destruction steps and "Close Log file". The 18 held files moved back into outbox\; helper upload
   13:03:06 "Done: 18 file(s) on the server", outbox empty, hold\ empty. ftplist: all 92 files of 0.15.654 there at the
   release's sizes (0 differ), no FlameKit .lua / .dll / .bin there that the release lacks.
+
+## 2026-12-10 13:25 OPEN: a FlameKit block left the build menu after a server switch (client restart cleared it)
+- 13:21 owner (on G-Portal) "build menu not showing me my Ministry Magic Block", "it was, but now its not"; 13:24 "I
+  restarted the game client and it was back in the list" (13:24:11 rebuild line: Ministry 5000 in the list).
+- The game session (client log flamekit_2026-12-10_12-45-08.log): joined the LOCAL server 12:48, picked the Ministry
+  Magic Block 12:48:34 ("building material picked"); left it 13:04 and joined G-PORTAL 13:07 WITHOUT restarting the game
+  (FlameKit's building list was made once, 12:47:53, not again at the second join: same registry, done_for); materials
+  on hand rebuilt 13:09 / 13:15 with Ministry in the list (4744 / 5064); 13:16:35 picked a game block (Ministry leaves
+  the game's list, FlameKit's list gets it back: pick_building_material). No "materials on hand rebuilt" line after
+  13:15:06 (written only when it changes). Server: 13:19:05 a pickup of 4936 Ministry by player 1 from player 1; 13:19:47
+  fast travel. The owner saw it missing by 13:21.
+- LEAD (not proven): the pick state (g_pick_now, g_pick_orig, the lists' fields) lives on across a world change, and the
+  game copies the block lists into its 64-slot records at a join (0x1403cca80) while the picked block is in the game's
+  list and NOT in FlameKit's: after the un-pick it is in neither copy until the game restarts. Same class as "the player's
+  game lost the bigger altar areas after switching worlds" (12-06 12:18) and the parked "bag-only blocks missing" (12-04)
+  / "Diamond not in the build menu in another base" (12-06 09:20). Test on the local server: pick a FlameKit block,
+  leave, join again without restarting the game, pick a game block, see whether the FlameKit block is gone.
