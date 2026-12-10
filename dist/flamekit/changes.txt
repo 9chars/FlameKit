@@ -1,3 +1,6 @@
+0.15.655 Dec 10, 2026
+- Blue Art Deco Wallpaper: one clean, even gold on every fan and one even blue (no more darker or brownish patches across the wall).
+
 0.15.654 Dec 10, 2026
 - Ministry Magic Block: darker tiles: the green covers about a third of each tile and fades to true black; its floors are square tiles with the same green-to-black fade, white grout and glow.
 
