@@ -7269,3 +7269,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   kIcons 27 kBlueArtDecoIcon256 (cube_icon.py), kShapeIconIndex 28. list_test.lua lists it.
 - PC build OK (77 warnings, tests OK), DLL 3acf011a in both (8a8e kept; 5a18 to _to_delete\old_dlls_2026-12-06);
   dist-test 0.15.650 signed; check_install exact on both; restarted 11:14.
+- REPO: the whole fk_textures.bin (flamekit_native/ and tools/content/fk_textures/) is NO LONGER IN GIT since 0.15.650:
+  101.5 MB, over GitHub's 100 MB a file (the push was refused). .gitignore says why; the release parts (dist-test/,
+  dist/: fk_textures_1..7.bin, 15 MB each) stay tracked. In a fresh copy: join the last release's parts in order into
+  flamekit_native/fk_textures.bin (the same bytes: 8cf3f47a), or run encode.py (6 min) and copy its output;
+  make_dist.py's error says so. Git LFS not used (its free quota would fill in a few versions).
+
