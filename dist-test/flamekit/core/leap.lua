@@ -144,7 +144,9 @@ end
 
 -- Every server step for each player with Super B Jump on. `s` is that player's own table (kept by the caller); `opts`
 -- the player's own factors from the Experimental tab: height, forward, steer (1 = the tuned values above).
--- Returns "leap" in the step a leap starts (for the log), "tired" when a leap was asked for without enough stamina.
+-- Returns "leap" in the step a leap starts (for the log), "tired" when a leap was asked for without enough stamina,
+-- "no_double_jump" when it was asked for by a player without the Double Jump skill, "skills_unread" when the skills
+-- could not be read (each once per jump).
 function M.step(world, entity, s, opts)
   s.opts = opts or {}
   if M.broken then return nil end
@@ -172,12 +174,18 @@ function M.step(world, entity, s, opts)
     end
     if pressed and st == IN_AIR and count == 1 and s.jumped_at and not s.leapt
         and t - s.jumped_at >= 2 and t - s.jumped_at <= (s.opts.window or M.WINDOW) then  -- (0.15.217) the player's own
-      if skills.has(world, entity, skills.DOUBLE_JUMP) == true then
+      -- (0.15.644, owner 2026-12-10 09:08) a leap refused for the skill said nothing: the player only saw a plain
+      -- double jump. Now one answer per jump, as "tired" (the caller tells the player).
+      local has = skills.has(world, entity, skills.DOUBLE_JUMP)
+      if has ~= true then
+        s.leapt, s.base, s.top = true, nil, nil  -- no leap: no "landed" line from the last leap's numbers
+        result = has == false and "no_double_jump" or "skills_unread"
+      else
         local okst, stamina = pcall(emf.attribute, world, entity, "stamina")
         stamina = okst and tonumber(stamina) or nil
         if stamina and stamina < M.STAMINA_NEEDED then
-          s.leapt = true  -- one try per jump: no second notice in the same jump
-          result = "tired"
+          s.leapt, s.base, s.top = true, nil, nil  -- one try per jump: no second notice in the same jump (and no
+          result = "tired"                         -- "landed" line from the last leap's numbers, 0.15.644)
         elseif push(world, entity, s) then
           s.leapt = true
           M.last_gap = t - s.jumped_at

@@ -1,3 +1,9 @@
+0.15.644 Dec 10, 2026
+- Companions: items a companion picked up from the ground (wood and other drops) could be stuck in his record and never show in his inventory chest; they show again, and new drops are stored properly.
+- Loose loot: drops picked up for the player's bag no longer slip to the companion or the ground instead.
+- Super B Jump: says so when it cannot leap because you do not have the Double Jump skill yet.
+- Fast travel: a hidden error at every join and fast travel is fixed (nothing players could see; less work for the server).
+
 0.15.643 Dec 10, 2026
 - Cannabis Wallpaper: the gold leaves are flatter, with no bevelled rim round their edges: they rise gently out of the paper and keep a soft curve across the leaf.
 

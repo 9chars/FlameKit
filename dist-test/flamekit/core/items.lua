@@ -47,6 +47,17 @@ end
 -- The game's names for an item's quality (0 Common .. 4 Legendary).
 items.RARITY_NAME = { [0] = "Common", [1] = "Uncommon", [2] = "Rare", [3] = "Epic", [4] = "Legendary" }
 
+-- (0.15.644, owner 2026-12-10 09:08) A rarity as the game defines it (keen::ItemRarity: one byte, 0 Common .. 4
+-- Legendary; read from enshrouded_server.exe 6b18172d), or nil for anything else. A loose drop's
+-- PickupItemData.rarity byte held 34 on G-Portal (12-04, 12-07, 12-08): carried on unchecked into a companion's
+-- record, emf.put refused it ("rarity 34 is not 0-4") every time his chest opened, so those stacks never showed; on
+-- the bag route the put failed the same way and the drop went to the companion or the ground instead.
+function items.rarity(r)
+  r = math.tointeger(tonumber(r))
+  if r and items.RARITY_NAME[r] then return r end
+  return nil
+end
+
 -- An item's kind, read from its debug name ("Material_T1_Twigs" -> material): the word to show and its colour.
 -- The first match wins; an item no word fits is "Item" in the usual text colour.
 local KINDS = {

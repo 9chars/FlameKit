@@ -21,6 +21,7 @@ ground.LIFT = 0.25
 ground.PICKUP_VFX = "c799a6d4-88ef-4bdf-ba38-9faf23592b6e"  -- Base_LootPickup_Model_VFX
 
 local RARITY = { common = 0, uncommon = 1, rare = 2, epic = 3, legendary = 4 }
+local odd_rarity = {}  -- rarity bytes outside 0-4 already logged (ground.pickup_of)
 
 -- Drops `count` of `item` (an id or a debug name) at x, y, z, `spread` m to a random side (default 2), with
 -- `level` (0: the game's default) and `rarity` (0-4 or a name; default 0). Returns the number of pickups made.
@@ -68,7 +69,19 @@ function ground.pickup_of(world, id)
     if okp and q and pcall(function() return q.itemId end) then p = q end
   end
   if not p then return nil end
-  return tonumber(p.itemId), tonumber(p.pickupAmount), tonumber(p.level) or 0, tonumber(p.rarity) or 0
+  -- (0.15.644) the rarity byte only as the game defines it (0-4, core/items.lua items.rarity): a drop holding another
+  -- value (34 on G-Portal) has no quality of its own, so Common; each odd value is logged once (item, value)
+  local raw = tonumber(p.rarity) or 0
+  local rarity = require("core.items").rarity(raw)
+  if not rarity then
+    rarity = 0
+    if not odd_rarity[raw] then
+      odd_rarity[raw] = true
+      emf.log(string.format("ground loot: loose item %s (item %s) has rarity byte %s, not 0-4: taken as Common",
+        tostring(id), tostring(p.itemId), tostring(raw)))
+    end
+  end
+  return tonumber(p.itemId), tonumber(p.pickupAmount), tonumber(p.level) or 0, rarity
 end
 
 -- Puts `count` of `item` (id or name) on the ground around x, y, z with the given level and rarity, spread over `spread` m; how many were put down.

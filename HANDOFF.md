@@ -11,9 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 08:44 0.15.643 (Cannabis Wallpaper: gold leaves flatter, no rim; 642: no pattern, golden glow, deeper
-  greens; see the end): Development signed, install-checked, installed in the owner's game and the local server,
-  restarted 08:43.
+- 2026-12-10 09:45 0.15.644 (fixes: travel_hide nil reads, companion rarity 34, Super B Jump notices; see the end):
+  Development signed, install-checked, installed in the owner's game, the local server and the work folder, NOT
+  restarted yet. 0.15.643 (gold leaves, owner 09:03 "that looks good") is inside it. Stable and G-Portal 0.15.640.
   Stable and G-Portal stay 0.15.640.
 - Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
   on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
@@ -7134,3 +7134,30 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   0.65 -> 0.2 (blur 7), baked light normal scale 7 -> 4.5, the broad curve (blur 22) kept. fk_textures.bin 82954078 B
   (4d74d0bc), check 80 ok, parts 1/4/5/6; signed, install check exact on both; restarted 08:43.
 - 09:03 owner on 0.15.643's gold leaves: "that looks good". Stable and G-Portal still 0.15.640 (only on the owner's word).
+
+## 2026-12-10 09:45 0.15.644: three fixes before the next release (owner 09:04-09:08)
+- 09:04 owner "is there any other fixes that need to be checked and / or evaluated first?"; 09:08 "lets take care of
+  #2 through #4". On #6 (G-Portal's save 6.7 MB smaller Dec 5 -> 6): owner "a player deleted a bunch of bases I believe,
+  so that could explain that. As far as I know, players haven't reported any issues of their base parts missing" -
+  closed. G-Portal logs 09:05: the game update reached it 12-09 04:20 (world backup made, altar x1.5 at every start, no
+  feature stopped); the owner's Super B Jumps reach 73 m, near his base (~903 m) they top out 915-923 m (built over).
+- #2 features/travel_hide.lua read(): PlayerInput / TeleportCount are nil for a player joining or leaving and for
+  every empty slot (core/players ids 1-64 when no join events): `world:get(...).field` inside pcall raised "attempt to
+  index a nil value" up to 3 x 64 times a step (logged once per run: "a Lua error a pcall caught ... travel_hide.lua:
+  54-56"). Now nil checks as dive.lua. NEW tests/travel_hide_test.lua (counts pcall-caught errors; fails on the old).
+- #3 "rarity 34 is not 0-4" (G-Portal 12-04, 12-07, 12-08 12:35, Bark Twain's chest: emf.put refused 3 stacks, "kept
+  in his record" = never shown). exe_types.py on enshrouded_server.exe 6b18172d: keen::ecs::PickupItemData {itemId u32
+  +0, level u8 +4, rarity keen::ItemRarity (ENUM, 1 byte: Common 0 .. Legendary 4) +5, pickupAmount u16 +6}. A loose
+  drop's byte held 34; ground.pickup_of passed it on: into companion records (refused at every opening), and the bag
+  route's emf.put raised (caught) so the drop went to the companion / ground instead. FIX: core/items.lua
+  items.rarity(r) (0-4 or nil); ground.pickup_of reads an odd byte as Common, logged once per value ("ground loot:
+  loose item N (item X) has rarity byte 34, not 0-4: taken as Common"); companions inv.loot_into stores only 0-4;
+  inv.open_at mends a stored odd rarity to Common (logged "stored with rarity 34, not 0-4: mended to Common", the
+  record saved at once). NEW tests/rarity_test.lua.
+- #4 core/leap.lua: a leap asked for without the Double Jump skill -> "no_double_jump", skills unreadable ->
+  "skills_unread" (both once per jump; were silent); experimental.lua tells the player (yellow notice, 4 s: "Super B
+  Jump needs the Double Jump skill." / "Super B Jump: your skills could not be read.") and logs it (unreadable: once a
+  player). Also found: every refused leap ("tired" too) kept the last leap's base/top, so its landing logged a false
+  "landed: highest ..." line; refusals clear them now. NEW tests/leap_test.lua (old code fails 3 of 5).
+- Both mod.json 0.15.644 (DLL d52ebfeb, textures 4d74d0bc unchanged); all tests pass; dist-test signed (good);
+  check_install exact on both; old files in <folder>\_to_delete\before_644 and the work folder's work_before_644.

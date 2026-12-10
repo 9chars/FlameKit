@@ -295,7 +295,17 @@ function inv.open_at(world, player, npc, rr, cx, y, cz)
   local okr, rule = pcall(emf.hit_rule, { to = chest, cancel = true })  -- no damage to it
   local t = world:tick()
   local queue = {}
-  for _, e in ipairs(rr.inv or {}) do queue[#queue + 1] = { item = e.item, count = e.count, level = e.level, rarity = e.rarity, unlocked = e.unlocked, tries = 0 } end
+  local items = require("core.items")
+  for _, e in ipairs(rr.inv or {}) do
+    -- (0.15.644) a stack stored with a rarity outside 0-4 (a loose drop's stray byte, 34 on G-Portal) was refused by
+    -- emf.put at every opening and never showed: his record is mended to Common and the stack put in
+    if e.rarity ~= nil and not items.rarity(e.rarity) then
+      log(string.format("inventory %s: item %s x%s was stored with rarity %s, not 0-4: mended to Common", rr.name,
+        tostring(e.item), tostring(e.count), tostring(e.rarity)))
+      e.rarity = 0
+    end
+    queue[#queue + 1] = { item = e.item, count = e.count, level = e.level, rarity = e.rarity, unlocked = e.unlocked, tries = 0 }
+  end
   inv.open[rr.name] = { chest = chest, player = player, t0 = t, state = "filling", queue = queue, rest = {}, at = t + inv.PUT_WAIT,
     rule = okr and rule or nil }
   rr.chest = { id = chest, session = emf.session(), state = "filling", x = cx, y = y, z = cz }
@@ -532,6 +542,7 @@ inv.LOOT_CAP, inv.LOOT_SAVE = 72, 300
 inv.loot_dirty = false
 function inv.loot_into(world, player, account, item, count, level, rarity)
   local items = require("core.items")
+  rarity = items.rarity(rarity) or 0  -- (0.15.644) his record holds only rarities the game knows (0-4)
   local cands = {}
   for _, r in ipairs(roster.list) do
     local ent = ent_of[r.name]
