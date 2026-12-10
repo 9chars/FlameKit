@@ -11,8 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 12:42 0.15.654 (Ministry Magic Block darker; its floor the walls' fade; see the end) on Development,
+  signed, installed in both, install-checked. DLL f4d03177 (GI means). Textures 4c909bb2, 107.5 MB, blob 314.1 MB.
 - 2026-12-10 12:24 0.15.653 (Lua only: /flamekit.give, see the end) on Development, signed, installed in both,
-  install-checked. Needs a SERVER RESTART for the command (commands are bound at start): asked.
+  install-checked. Restarted 12:25 (owner's yes); the owner's chat /flamekit.give 500 and the console's 500 both worked.
 - 2026-12-10 12:16 0.15.652 (NEW BLOCK Ministry Magic Block, material 246; Blue Art Deco seam fix; see the end) on
   Development, signed, install-checked, installed in the owner's game and the local server; restarted 12:17 (owner's yes), clean.
   Texture room: fk_textures.bin 107.7 MB of 192 (7 parts), blob 312.8 MB of 384. Next free material number: 245.
@@ -7338,3 +7340,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - Installed 12:23 in both (before_653 backups); the server reloaded its Lua by itself (files changed) but "unknown
   command 'flamekit.give'": commands are bound at server start (as learned 2026-12-03). Needs a server restart; then
   server emf\commands.txt "flamekit.give Block_T5_Ministry_Magic_FK 500 1" (the owner is entity 1 on the local server).
+
+## 2026-12-10 12:42 0.15.654: Ministry Magic Block darker; its floor with the walls' fade
+- 12:29 owner "the dark parts need to be darker, maybe less green area and more black area": mmb.py reach 0.60-0.80
+  (was 0.75-1.05), fall-off ** 2.0 (was 1.7), the deep green ramp g * 1.6 (was 2.2). (A try with reach 0.50-0.68 and
+  ** 2.2 left only thin strips: not sent.) 12:31 "yeah lets try that".
+- 12:33 owner "can you make the square floor tile the same color gradient fade at the subway tiles have as well?":
+  mmb_floor is 8 x 8 square tiles (1024 px), each the walls' fade (own seed 1246), the walls' white grout, a slight
+  rim, roughness 0.03, reflectance, and its own glow map (mmb_floor_emissive: a set with an emissive map gets
+  FlameKit's added glow slot, add_em per set). The dark green checker is gone.
+- custom_blocks.cpp GI: albedo 0.057/0.087/0.055, emissive 0.003/0.036/0.002 (the wall's means, x 1.5). PC build OK
+  (77), DLL f4d03177 in both (734c kept; 8a8e to _to_delete\old_dlls_2026-12-06). encode: 174 contents ok.

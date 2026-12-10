@@ -357,8 +357,9 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Blue_Art_Deco_Wallpaper_FK", "ec46a0d0-739d-4d46-bed9-ea9de87995fc", "e3af9c35-c0aa-43d9-87a1-e9af5fc1d367",  // palmwood (152), as its trim
      {0.088f, 0.067f, 0.123f}, {0.024f, 0.023f, 0.066f}},  // (10:49 "emit a warm blue light") its glow map's linear mean
     {"Block_T5_Ministry_Magic_FK", "60bd57cc-a75b-440e-8ace-84d9747afa37", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glazed tile
-     // (11:50 "a deep strong warm green glow") its glow map's linear mean times its glow strength (kOwnGlow 1.5)
-     {0.058f, 0.115f, 0.056f}, {0.005f, 0.066f, 0.003f}},
+     // (11:50 "a deep strong warm green glow") its glow map's linear mean times its glow strength (kOwnGlow 1.5);
+     // (12:29 owner "the dark parts need to be darker, maybe less green area and more black area": the means again)
+     {0.057f, 0.087f, 0.055f}, {0.003f, 0.036f, 0.002f}},
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")

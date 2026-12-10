@@ -78,6 +78,7 @@ mmb_wall normal
 mmb_wall height
 mmb_wall ao
 mmb_wall reflectance
+mmb_floor emissive
 mmb_floor albedo
 mmb_floor roughness
 mmb_floor normal

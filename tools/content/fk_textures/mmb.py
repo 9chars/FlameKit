@@ -8,8 +8,8 @@
 #               and 16 rows a tile), white grout; each tile neon green fading to black, its way picked at random:
 #               left / right, top / bottom or diagonal (bottom left / upper right), from either end; rounded glazed
 #               edges (normal map), high gloss; _emissive: a strong warm green glow, the tile's own green. 2048 px.
-#   mmb_floor   the floors: square dark green polished tiles in a checker (8 x 8 a tile), a fine stone cloud in each,
-#               thin dark grout, mirror-polished. 1024 px.
+#   mmb_floor   the floors (12:33 owner): square tiles (8 x 8 a tile) with the walls' fade and white grout, glowing;
+#               mirror-polished. 1024 px.
 import numpy as np
 from PIL import Image
 
@@ -75,14 +75,14 @@ nt = ROWS * COLS
 way = rng.integers(0, 3, nt)         # 0 left / right, 1 top / bottom, 2 diagonal (bottom left / upper right)
 flip = rng.integers(0, 2, nt)        # which end is bright
 peak = rng.uniform(0.70, 0.85, nt)    # each tile a little brighter or softer
-reach = rng.uniform(0.75, 1.05, nt)  # how far the green runs before the black
+reach = rng.uniform(0.60, 0.80, nt)  # how far the green runs before the black (12:29 owner "less green area and more black area": was 0.75-1.05)
 w_, f_, p_, r_ = way[tid], flip[tid], peak[tid], reach[tid]
 t = np.where(w_ == 0, u, np.where(w_ == 1, v, (u + (1 - v)) / 2))  # 0 at the start (left, top, bottom left)
 t = np.where(f_ == 1, 1 - t, t)
-glow = np.clip(1 - t / r_, 0, 1) ** 1.7 * p_    # bright green at the start, to black
+glow = np.clip(1 - t / r_, 0, 1) ** 2.0 * p_    # bright green at the start, to black (12:29 "the dark parts need to be darker": was ** 1.7)
 NEON, LIME, DEEP, BLACK = col('#22b81c'), col('#6fd84a'), col('#0a3a0c'), col('#010301')   # (11:57 "the neon green is way too strong": softer, less saturated)
 g3 = glow[..., None]
-tile = BLACK + (DEEP - BLACK) * np.clip(g3 * 2.2, 0, 1) + (NEON - DEEP) * np.clip(g3 * 1.6 - 0.35, 0, 1)
+tile = BLACK + (DEEP - BLACK) * np.clip(g3 * 1.6, 0, 1) + (NEON - DEEP) * np.clip(g3 * 1.6 - 0.35, 0, 1)
 tile = tile + (LIME - NEON) * np.clip(g3 * 2.5 - 2.0, 0, 1) * 0.3   # the hottest end toward yellow-green (glaze light)
 # the glaze: a faint cloud in it, as fired glaze has
 tile = tile * (0.95 + 0.1 * noise(N, 247, 18)[..., None])
@@ -110,20 +110,36 @@ Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('mmb_w
 # high gloss (as the Diamond Block, diamond.py): glazed tiles full reflectance; the grout matte
 Image.fromarray(np.clip((1 - grout * 0.75) * 255, 0, 255).astype(np.uint8), 'L').save('mmb_wall_reflectance.png')
 
-# ================= the floor: polished dark green checker (1024 px) =================
+# ================= the floor: square tiles with the walls' fade (1024 px) =================
+# (12:33 owner "can you make the square floor tile the same color gradient fade at the subway tiles have as well?")
+# 8 x 8 square tiles, each the walls' green-to-black fade with its own way (left / right, top / bottom, diagonal; from
+# either end), the walls' white grout; polished flat (a slight rounded rim), mirror-glossy; it glows as the walls do.
 M = 1024
+FC = 8
+FS = M / FC                          # 128 px a tile
+FG = GROUT / 2                       # the same grout width, at the floor's scale (it is drawn half the walls' size)
 my, mx = np.mgrid[0:M, 0:M].astype(np.float32)
-SQ = M / 8
-ci = (np.floor(mx / SQ) + np.floor(my / SQ)) % 2
-DARK_A, DARK_B = col('#0f4423'), col('#05200f')
-cloud = noise(M, 251, 30) * 0.6 + noise(M, 252, 6) * 0.4
-base = np.where(ci[..., None] > 0.5, DARK_A, DARK_B)
-floor = base * (0.85 + 0.25 * cloud[..., None])          # a soft stone cloud, no veins (polished, even)
-fu, fv = (mx % SQ) / SQ, (my % SQ) / SQ
-fedge = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) * SQ
-fgrout = np.clip((2.0 - fedge) / 1.0, 0, 1)
-floor = floor * (1 - fgrout[..., None]) + col('#020a05') * fgrout[..., None]
-fh = 0.5 - 0.3 * fgrout + 0.08 * smooth(1.5, 4, fedge) * (1 - fgrout)
-save('mmb_floor', floor, fh, 3.0, 0.03 + 0.02 * cloud + 0.6 * fgrout, np.clip(1 - 0.4 * fgrout, 0.5, 1))
-Image.fromarray(np.full((512, 512), 255, np.uint8), 'L').save('mmb_floor_reflectance.png')   # mirror-polished
+fu, fv = (mx % FS) / FS, (my % FS) / FS
+fid = (np.floor(my / FS) * FC + np.floor(mx / FS)).astype(int)
+frng = np.random.default_rng(1246)
+fn_ = FC * FC
+fway, fflip = frng.integers(0, 3, fn_)[fid], frng.integers(0, 2, fn_)[fid]
+fpeak, freach = frng.uniform(0.70, 0.85, fn_)[fid], frng.uniform(0.60, 0.80, fn_)[fid]
+ft = np.where(fway == 0, fu, np.where(fway == 1, fv, (fu + (1 - fv)) / 2))
+ft = np.where(fflip == 1, 1 - ft, ft)
+fglow = np.clip(1 - ft / freach, 0, 1) ** 2.0 * fpeak
+f3 = fglow[..., None]
+ftile = BLACK + (DEEP - BLACK) * np.clip(f3 * 1.6, 0, 1) + (NEON - DEEP) * np.clip(f3 * 1.6 - 0.35, 0, 1)
+ftile = ftile + (LIME - NEON) * np.clip(f3 * 2.5 - 2.0, 0, 1) * 0.3
+ftile = ftile * (0.95 + 0.1 * noise(M, 251, 10)[..., None])
+fedge = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) * FS
+fgrout = np.clip((FG / 2 + 0.7 - fedge) / 1.4, 0, 1)
+fround = smooth(FG / 2, FG / 2 + 6, fedge) ** 0.7
+floor = ftile * (1 - fgrout[..., None]) + GROUT_C * (0.85 + 0.15 * noise(M, 252, 1.0)[..., None]) * fgrout[..., None]
+fh = 0.30 + 0.35 * fround * (1 - fgrout)
+fao = np.clip(0.8 + 0.2 * smooth(FG / 2 - 1, FG / 2 + 7, fedge), 0, 1)
+save('mmb_floor', floor, fh, 4.0, 0.03 * (1 - fgrout) + 0.75 * fgrout, fao)
+femis = (ftile * 0.6 + WARM * (fglow ** 1.3)[..., None] * 0.35) * (1 - fgrout[..., None])
+Image.fromarray(np.clip(femis * 255, 0, 255).astype(np.uint8), 'RGB').save('mmb_floor_emissive.png')
+Image.fromarray(np.clip((1 - fgrout * 0.75) * 255, 0, 255).astype(np.uint8), 'L').save('mmb_floor_reflectance.png')
 print('ok')
