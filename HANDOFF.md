@@ -11,8 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 07:50 0.15.641 (gold leaves smooth and metallic; see the end): Development signed, install-checked,
-  installed in the owner's game and the local server, NOT restarted yet. Stable and G-Portal stay 0.15.640.
+- 2026-12-10 08:05 0.15.642 (Cannabis Wallpaper: no pattern in the gold, golden glow, saturated matte greens; see the
+  end): Development signed, install-checked, installed in the owner's game and the local server, restarted 08:04.
+  Stable and G-Portal stay 0.15.640.
 - Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
   on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
 - 0.15.639 (see "2026-12-06 12:30" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
@@ -7111,3 +7112,18 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   dist-test signed (good); check_install exact on the owner's game and the local server (old files in
   <folder>\_to_delete\before_641, work folder's in _to_delete\work_before_641).
 - Owner 07:30 also asked whether the new game build needs disassembling: no (see STATE NOW).
+- 0.15.641 live 07:42 (both 0.15.641, 80 textures read). Owner 07:52 with a screenshot: "it definitely looks better.
+  anyway to get rid of this hexagon pattern in the middle of the leaf? ... change the light the block emits to a more
+  golden color? ... the green leaves in the background look a washed out when light is reflected off of it".
+
+## 2026-12-10 08:05 0.15.642: Cannabis Wallpaper - smooth gold, golden glow, deeper greens (owner 07:52, 07:56 "lets have a look")
+- The hexagon = the distance transform's medial ridges where the gold leaf's leaflets meet. Dome now
+  smoothstep(clip(blur(goldm, 5) / 0.92)) x 0.65 + 0.6 x smoothstep(clip(blur(goldm, 22) / 0.8)) (a broad curve over the
+  whole leaf); normal scale 7. No distance transform any more (scipy import gone).
+- Glow behind the paper: #ffd25c x 0.55 (was green #5cff8a x 0.38; #ffb83a x 0.38 read brown); leaves' glow-through
+  0.32 -> 0.22. The block's glow is only the emissive map (kOwnGlow strength 1): no separate light colour exists.
+- Greens (30,92,42) (40,128,48) (58,164,56) (104,204,78) (were (52,92,58) (70,128,66) (96,160,78) (150,196,120));
+  roughness 0.9 for cloth AND leaves (leaves were 0.68: a white sheen); gold 0.12.
+- fk_textures.bin 82998621 B (6bd6b9d8), check.py 80 ok; parts 1, 4, 5, 6 changed; both mod.json 0.15.642; DLL
+  d52ebfeb; tests pass; dist-test signed (good); check_install exact on both; the work folder's fk_textures.bin made
+  from the installed parts (old files in _to_delete\*before_642).

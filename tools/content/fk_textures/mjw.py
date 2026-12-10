@@ -98,7 +98,9 @@ S = 2 * N
 img = Image.new('RGB', (S, S), (20, 38, 26))
 msk = Image.new('L', (S, S), 0)
 d, dm = ImageDraw.Draw(img), ImageDraw.Draw(msk)
-greens = [(52, 92, 58), (70, 128, 66), (96, 160, 78), (150, 196, 120)]
+# (2026-12-10 07:52 owner: "the green leaves in the background look a washed out when light is reflected off of it")
+# deeper, more saturated greens (were (52, 92, 58), (70, 128, 66), (96, 160, 78), (150, 196, 120): grey-green and pale)
+greens = [(30, 92, 42), (40, 128, 48), (58, 164, 56), (104, 204, 78)]
 
 
 def leaflet(L, W):
@@ -208,13 +210,15 @@ cloth = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None]
 # what was left. So the shine is part of the leaf now: each leaf DOMED (rising gently from its edge, smooth across, no
 # veins), lit from the upper left into the colour itself - near-white gold where the dome faces the light, rich gold
 # on the flat, deep amber where it faces away - and the glow on the highlights only (they sparkle in a dark room).
-from scipy.ndimage import distance_transform_edt
-inside = distance_transform_edt(goldm > 0.5).astype(np.float32)  # px to the leaf's edge
-bevel = np.clip(inside / 22.0, 0, 1)
-bevel = np.sqrt(bevel)  # a gentle dome: rises softly from the edge, flat across the middle (Dec 8 09:52: the hard bevel was too strong)
-emboss = blur(bevel, 2.5)  # smooth: no veins (Dec 8 10:02 owner "can you hide the veins of the leaf?")
+# (2026-12-10 07:52 owner, with a screenshot: "anyway to get rid of this hexagon pattern in the middle of the leaf?") The
+# dome was the distance to the leaf's edge, whose ridges (where the leaflets meet, the distance's medial lines) showed as
+# a hexagon. Now a soft blur of the leaf's shape, eased (smoothstep): rounded edges, a flat middle, nothing sharp anywhere.
+dome = np.clip(blur(goldm, 5.0) / 0.92, 0, 1)
+emboss = dome * dome * (3 - 2 * dome)  # smooth: no veins (Dec 8 10:02 owner "can you hide the veins of the leaf?")
+broad = np.clip(blur(goldm, 22.0) / 0.8, 0, 1)  # and the whole leaf gently curved (a wide blur: no ridges either)
+emboss = 0.65 * emboss + 0.6 * broad * broad * (3 - 2 * broad) * goldm
 gy_, gx_ = np.gradient(emboss)
-en = np.dstack([-gx_ * 5.0, -gy_ * 5.0, np.ones_like(emboss)])
+en = np.dstack([-gx_ * 7.0, -gy_ * 7.0, np.ones_like(emboss)])
 en /= np.linalg.norm(en, axis=2, keepdims=True)
 EL = np.array([-0.55, -0.55, 0.63]); EL /= np.linalg.norm(EL)  # the baked light: upper left (image y down)
 EH = EL + np.array([0, 0, 1.0]); EH /= np.linalg.norm(EH)
@@ -230,7 +234,7 @@ G = goldm[..., None]
 wall = cloth * (1 - G) + np.clip(foil, 0, 1) * G
 h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) * (1 - goldm) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
 h = h + goldm * (0.03 + 0.03 * (wave - 0.5)) + 0.12 * emboss * goldm  # the gold raised and gently domed
-rough = (0.8 - 0.12 * leafm) * (1 - goldm) + 0.12 * goldm  # matte cloth; the gold polished
+rough = 0.9 * (1 - goldm) + 0.12 * goldm  # matte cloth and leaves (12-10: the leaves were glossier, 0.68: a white sheen); the gold polished
 save('mjw_wall', wall, h, 6.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('mjw_wall_metallic.png')
 # (19:11 owner "maybe give it a light gentle green backlit glow to it?") a glow map: soft green light from behind the
@@ -238,7 +242,10 @@ Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').s
 # through a leaf); the weave dims it a little between the threads. FlameKit adds the glow slot (kOwnGlow, strength 1).
 back = blur(1 - leafm, 5)
 # the leaves pass their own colour (brightened) so the pattern still reads in the dark: not black cut-outs
-emis = col('#5cff8a')[None, None, :] * (0.38 * back)[..., None] + np.clip(wall * 1.25, 0, 1) * (0.32 * leafm)[..., None]
+# (2026-12-10 07:52 owner: "its it possible to change the light the block emits to a more golden color?") the light behind
+# the paper is warm gold now (#ffd25c at 0.55; was green #5cff8a at 0.38: a dimmer gold read as brown); the leaves pass a little less of their own green (0.32 -> 0.22), so
+# they stay deep green instead of a light glowing green
+emis = col('#ffd25c')[None, None, :] * (0.55 * back)[..., None] + np.clip(wall * 1.25, 0, 1) * (0.22 * leafm)[..., None]
 emis = emis * (0.88 + 0.12 * weave[..., None])
 # no green light through the gold; (10:38 "solid gold shiny") its own warm gold glow: polished metal mirrors the room and
 # goes dark bronze in a dim one, so the gold glows a little itself and stays bright gold in any light; the metal's own
