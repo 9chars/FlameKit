@@ -1,8 +1,8 @@
-0.15.648
+0.15.649
 3731 f9394e44 flamekit/README.md
-193524 d6e6d71a flamekit/changes.txt
+193635 2d081a58 flamekit/changes.txt
 4976 101c346f flamekit/main.lua
-22056 c29fbfd0 flamekit/mod.json
+22056 e94ee60b flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -88,5 +88,5 @@
 15728640 1e69d6b3 flamekit_native/fk_textures_5.bin
 15728640 67190029 flamekit_native/fk_textures_6.bin
 700426 e862b36b flamekit_native/fk_textures_7.bin
-10365952 e98584f0 flamekit_native/flamekit_native.dll
-464 f0cd16b7 flamekit_native/mod.json
+10365952 146c936b flamekit_native/flamekit_native.dll
+464 c755e230 flamekit_native/mod.json

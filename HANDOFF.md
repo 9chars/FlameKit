@@ -11,9 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 10:35 0.15.648 (Victorian Gold Wallpaper: warm reddish golden glow + light, realistic sawn mahogany
-  floor / ceiling; 647 crushed velvet; 646 smaller flat damask, Pine trim) on Development, signed, install-checked,
-  installed in the owner's game and the local server, restarted 10:34. Stable and G-Portal still 0.15.640.
+- 2026-12-10 10:45 0.15.649 (Victorian Gold Wallpaper's icon: the block cube) on Development, signed,
+  install-checked, installed in the owner's game and the local server, NOT restarted yet. 0.15.648 (glow + light,
+  sawn mahogany; 647 velvet; 646 smaller flat damask, Pine trim) ran 10:34, owner 10:33 "it looks great". Stable and
+  G-Portal still 0.15.640.
   fk_textures.bin is now 95.1 MB: SEVEN parts (fk_textures_7.bin is new: the G-Portal / Stable upload must carry it).
   0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) ran 09:40 (clean). Includes 0.15.644's
   fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
@@ -7238,3 +7239,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   exact on both; restarted 10:34.
 - 10:33 owner on 0.15.648 in game: "it looks great" (the Victorian Gold Wallpaper approved: glow, velvet, flat damask,
   Pine trim, sawn mahogany). Stable and G-Portal still 0.15.640 (only on the owner's word).
+- 10:35 owner: "you need to make the tile block with the cube and the block pattern over it" (the icon). 0.15.649:
+  kVictorianWallpaperIcon256 = cube_icon.py of the wall (albedo x 0.95 + glow x 0.45, a 768 px crop: about 3 motifs a
+  face), 512 -> 256, bleed, BC7 (255 mode-5 blocks). Only block_icons.h changed; PC build OK (77 warnings), DLL
+  8a8ec3af in both (0dfc kept; d52e to _to_delete\old_dlls_2026-12-06); textures unchanged (da8ed032, 7 parts);
+  dist-test 0.15.649 signed; install check exact on both.

@@ -1,3 +1,6 @@
+0.15.649 Dec 10, 2026
+- Victorian Gold Wallpaper: its icon is the block cube with the wallpaper on its faces.
+
 0.15.648 Dec 10, 2026
 - Victorian Gold Wallpaper: gives off a warm reddish golden glow and lights its surroundings; its floors and ceilings are realistic sawn mahogany (growth rings, pores, every board its own).
 
