@@ -1,3 +1,6 @@
+0.15.651 Dec 10, 2026
+- Fixed: the pictures of FlameKit's blocks and ground materials were garbled after 0.15.650 (the bigger set of block textures overlapped where the icons are kept).
+
 0.15.650 Dec 10, 2026
 - New block: Blue Art Deco Wallpaper (2 Blue Fabric, 1 Gold Ore): gold art deco fans on deep blue silk velvet, glowing a warm blue light, walnut floors and ceilings, Palmwood trim growing round its edges.
 

@@ -122,6 +122,10 @@ for mat,tmpl,spec in NEW:
                 vnext=(vnext+size+0xfff)&~0xfff
             done[(prefix,f)]=pair; idx+=pair; listing.append(f'{prefix} {f}')
     materials.append((mat,tmpl,idx))
+# (2026-12-10, owner 11:12 "the graphic are all scrambled on the thumb nail tiles") the textures' places must stay below
+# FlameKit's icon places (custom_blocks.cpp kVirtualIcons: VBASE + 512 MB; were + 256 MB, which 0.15.650 overran)
+ICON_PLACES=VBASE+0x20000000
+assert vnext<=ICON_PLACES, 'the textures reach the icon places: 0x%x > 0x%x' % (vnext, ICON_PLACES)
 open('fk_textures_list.txt','w').write('\n'.join(listing)+'\n')
 # no new key may be one the game has
 sys.path.insert(0,'/tmp/kfc')

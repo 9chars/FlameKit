@@ -3938,6 +3938,16 @@ std::atomic<uint32_t> g_tex_swapped{0};
 // enshrouded_000.dat (every .dat is under 1.1 GB). A read there is turned into a read of the file's start (a real
 // place, so Windows completes it) and gets FlameKit's bytes (read_detour). kVirtualBase marks those places.
 constexpr uint64_t kVirtualBase = 0xC0000000ull;
+// The places past kVirtualBase: FlameKit's new textures from kVirtualBase up (encode.py lays them out: the blob's
+// regions in order, each rounded up to 4 KB), FlameKit's icons from kVirtualBase + kVirtualIcons up (0x80000 each).
+// (2026-12-10, owner 11:12 "the graphic are all scrambled on the thumb nail tiles") The icons were at +256 MB, which
+// the textures never reached while the blob was at most 256 MB; 0.15.650 let it grow to 282.6 MB and its last regions
+// lay over the icons' places: a read of an icon got texture bytes (garbled tiles). The icons are at +512 MB now, above
+// the largest blob the loader takes (kTexBlobMax, its regions' rounding included), and the loader refuses a file
+// whose places reach them (logged), instead of letting them overlap.
+constexpr uint64_t kVirtualIcons = 0x20000000ull;
+constexpr size_t kTexFileMax = 192u << 20, kTexBlobMax = 384u << 20;  // (see load_texture_slots)
+static_assert(kTexBlobMax + (256u << 12) <= kVirtualIcons, "FlameKit's texture places would reach its icon places");
 struct NewContent {
     uint8_t key[16];      // ContentHash: u32 size, 12 bytes
     uint64_t location;    // as in the index: offset (48 bits) | file << 48
@@ -3974,7 +3984,7 @@ void load_texture_slots() {
     // (2026-12-10, owner 10:58 on the Blue Art Deco Wallpaper: the blob was full at 250 MB of 256) raised to 192 / 384 MB
     // (with encode.py's FILE_MAX / BLOB_MAX): the blob is held in the player's game only (a server reads no textures),
     // the parts are read up to 16 (240 MB), and the DLL and the textures always come in one update.
-    constexpr size_t kTexFileMax = 192u << 20, kTexBlobMax = 384u << 20;
+    // (kTexFileMax, kTexBlobMax: at kVirtualBase above, with the icons' places)
     std::vector<uint8_t> d;
     auto append = [&](const std::wstring& name) {  // the file's bytes after d; false when it is not there or unreadable
         FILE* f = _wfsopen(name.c_str(), L"rb", _SH_DENYNO);
@@ -4030,6 +4040,17 @@ void load_texture_slots() {
         say(fklog::kWarn, "texture slots: fk_textures.bin could not be unpacked: FlameKit's own textures are missing");
         g_tex_blob.clear();
         return;
+    }
+    for (uint32_t i = 0; i < count; ++i) {  // (2026-12-10) no place of a texture where the icons are (kVirtualIcons)
+        const uint32_t off = u(16 + i * 16), size = u(20 + i * 16);
+        if (off >= kVirtualBase && static_cast<uint64_t>(off) + size > kVirtualBase + kVirtualIcons) {
+            fkstat::set("Block textures", false, "the texture file reaches the icons' places");
+            say(fklog::kError, "texture slots: fk_textures.bin region %u (0x%x, %u bytes) reaches FlameKit's icon places (0x%llx): "
+                "FlameKit's own textures are not loaded (they would garble the icons)", i, off, size,
+                static_cast<unsigned long long>(kVirtualBase + kVirtualIcons));
+            g_tex_blob.clear();
+            return;
+        }
     }
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t dat = u(12 + i * 16), off = u(16 + i * 16), size = u(20 + i * 16), at = u(24 + i * 16);
@@ -4839,7 +4860,7 @@ void find_donor() {
         Donor& dn = g_donors[bi];
         std::memcpy(dn.guid, g, 16);
         dn.file = 0;
-        dn.offset = kVirtualBase + 0x10000000ull + static_cast<uint64_t>(g_icon_virtual_next.fetch_add(1)) * 0x80000ull;
+        dn.offset = kVirtualBase + kVirtualIcons + static_cast<uint64_t>(g_icon_virtual_next.fetch_add(1)) * 0x80000ull;
         dn.bytes = big ? ic.b512 : ic.b256;
         dn.size = bytes;
         NewContent c{};
