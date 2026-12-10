@@ -7236,3 +7236,5 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   fk_textures.bin 95072266 B (da8ed032, 7 parts; the DLL reads up to 16), check 114 ok; PC build OK (77 warnings), DLL
   0dfc3a8f in both (a9ed kept; b0e8 to _to_delete\old_dlls_2026-12-06); dist-test 0.15.648 signed; install check
   exact on both; restarted 10:34.
+- 10:33 owner on 0.15.648 in game: "it looks great" (the Victorian Gold Wallpaper approved: glow, velvet, flat damask,
+  Pine trim, sawn mahogany). Stable and G-Portal still 0.15.640 (only on the owner's word).
