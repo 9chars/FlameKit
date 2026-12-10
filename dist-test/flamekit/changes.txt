@@ -1,3 +1,6 @@
+0.15.647 Dec 10, 2026
+- Victorian Gold Wallpaper: the red ground is now a crushed velvet (soft lighter and darker patches, folds and a brushed nap), in the same deep red.
+
 0.15.646 Dec 10, 2026
 - Victorian Gold Wallpaper: the gold damask is half the size and more detailed (beads, florets, finer lines) and lies flat on the red like a printed wallpaper; its trim is now the Pine wood's.
 

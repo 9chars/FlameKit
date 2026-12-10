@@ -11,8 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 09:56 0.15.646 (Victorian Gold Wallpaper: damask half size, more detail, flat gold; Pine trim) on
-  Development, signed, install-checked, installed in the owner's game and the local server, NOT restarted yet.
+- 2026-12-10 10:15 0.15.647 (Victorian Gold Wallpaper: crushed velvet red; 646: damask half size, more detail, flat
+  gold, Pine trim) on Development, signed, install-checked, installed in the owner's game and the local server,
+  restarted 10:14. Stable and G-Portal still 0.15.640.
   0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) ran 09:40 (clean). Includes 0.15.644's
   fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
   Stable and G-Portal still 0.15.640.
@@ -7214,3 +7215,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Wood's layout, the next to try. fk_textures.bin 90387444 B (1f573143), check 114 ok, parts 1 and 6 changed; PC
   build OK (77 warnings), DLL a9edd72f in both (5a18 kept; fec0 to _to_delete\old_dlls_2026-12-06); dist-test
   0.15.646 signed (good); check_install exact on both.
+- 09:55 owner "go ahead and restart": 0.15.646 live 09:57 ("grows material 191's (6 rules)", sounds like 191, 0 WARN).
+- 10:04 owner "would you be able to add a texture to the red part? like a velvet"; previews sent, 10:05 "ok lets try
+  it". 0.15.647: vgw.py crushed velvet in the red only: a smooth pile-direction field (noise 55 px), each patch's sheen
+  by its direction to the light (0.55), soft folds (warped-noise ridges, 0.22), a brushed nap (FFT streaks ~140 x 4 px
+  along the local direction, 0.16), also in the normal map (less under the gold); the red's mean unchanged (88/10/18).
+  fk_textures.bin 91546948 B (0ab1e4a3), check 114 ok, parts 1 and 6; DLL unchanged (a9edd72f); signed; install check
+  exact on both; restarted 10:14.

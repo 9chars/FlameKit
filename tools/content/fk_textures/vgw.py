@@ -275,7 +275,34 @@ goldm, lines = draw_damask()
 RED_DEEP, RED, RED_HI = col('#3e060c'), col('#6c0b17'), col('#8e1a26')
 pile = noise(N, 11, 1.2)
 sheen = noise(N, 12, 60)
-t = np.clip(0.45 + 0.35 * (sheen - 0.5) + 0.25 * (pile - 0.5), 0, 1)[..., None]  # (09:45) no shadow: the gold lies flat
+# (2026-12-10 10:04 owner "would you be able to add a texture to the red part? like a velvet") a crushed velvet: the pile
+# lies a different way in each patch (a smooth direction field), so the patches catch the light differently (lighter /
+# darker), with soft creases where the crushed pile folds, and a fine nap of fibres along each patch's direction. The
+# red's colours and mean stay as the owner liked them (09:45 "the red back ground color is perfect").
+
+
+def fibres(seed, angle):
+    # fine streaks along `angle` (tileable): a fibre nap
+    r = np.random.default_rng(seed)
+    fy = np.fft.fftfreq(N)[:, None]
+    fx = np.fft.fftfreq(N)[None, :]
+    u = fx * np.cos(angle) + fy * np.sin(angle)
+    v = -fx * np.sin(angle) + fy * np.cos(angle)
+    spec = np.exp(-(u * 140) ** 2) * np.exp(-(v * 4.0) ** 2)  # strokes ~140 px long, ~4 px across: brushed pile
+    z = np.fft.ifft2(np.fft.fft2(r.normal(size=(N, N))) * spec).real
+    return ((z - z.mean()) / (z.std() + 1e-9)).astype(np.float32)
+
+
+pdir = 2 * np.pi * noise(N, 15, 55)                       # the pile's direction, patch by patch
+facing = 0.5 + 0.5 * np.cos(pdir - 0.8)                   # how much each patch's pile faces the light: its sheen
+warp = noise(N, 16, 22)
+crease = blur(np.clip(1 - np.abs(2 * warp - 1) * 5, 0, 1), 1.5)  # soft folds of the crushed pile
+nap = (fibres(17, 0.0) * np.cos(pdir) ** 2 + fibres(18, np.pi / 2) * np.sin(pdir) ** 2
+       + fibres(19, np.pi / 4) * np.cos(pdir - np.pi / 4) ** 2 * 0.5)
+nap = nap / (np.abs(nap).max() + 1e-9)
+velvet = 0.55 * (facing - 0.5) + 0.16 * nap - 0.22 * (crease - crease.mean()) + 0.10 * crease * (facing - 0.5)
+velvet = velvet - velvet.mean()
+t = np.clip(0.45 + 0.20 * (sheen - 0.5) + 0.10 * (pile - 0.5) + velvet, 0, 1)[..., None]  # (09:45) no shadow: the gold lies flat
 red = RED_DEEP + (RED - RED_DEEP) * np.clip(t * 1.6, 0, 1) + (RED_HI - RED) * np.clip(t * 1.6 - 1, 0, 1)
 # a tonal damask in the ground (as the picture's darker red shapes): the gold drawn again, blurred and shifted half a
 # cell across, a little darker
@@ -291,7 +318,7 @@ foil = GOLD * (0.93 + 0.12 * (tone[..., None] - 0.5)) * (0.95 + 0.05 * noise(N, 
 foil = foil * (1 - lines[..., None]) + GOLD_LINE * lines[..., None]
 G = goldm[..., None]
 wall = red * (1 - G) + np.clip(foil, 0, 1) * G
-h = 0.5 + 0.04 * (pile - 0.5) * (1 - 0.7 * goldm)  # flat: only the velvet's pile, less under the gold ink
+h = 0.5 + (0.04 * (pile - 0.5) + 0.03 * nap - 0.03 * crease) * (1 - 0.8 * goldm)  # flat: the velvet's nap and folds, little under the gold ink
 rough = 0.85 * (1 - goldm) + 0.32 * goldm            # velvet matte; the gold a satin metal ink, not a mirror
 save('vgw_wall', wall, h, 5.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('vgw_wall_metallic.png')
