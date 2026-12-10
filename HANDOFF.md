@@ -11,6 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 14:18 0.15.656 (FIX: a picked FlameKit block left the build menu after a server switch; see the end) on
+  Development, signed, installed in both, install-checked; DLL 59d66d34. Not yet in the owner's running game (asked to
+  restart). Stable and G-Portal stay 0.15.655 (client-only fix: G-Portal does not need the DLL for it).
 - 2026-12-10 14:04 0.15.655 (Blue Art Deco: one clean gold, one even blue; see the end) on Development, Stable (dist =
   dist-test, pushed 13:58) AND G-Portal (owner 14:02 "go ahead and update g portal now"; its log closed 14:01; upload
   14:03:18, 6 files; ftplist: all 92 at the release's sizes, no stray code). DLL ce1961e3. Textures 55f4af70. The owner
@@ -7377,7 +7380,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   13:03:06 "Done: 18 file(s) on the server", outbox empty, hold\ empty. ftplist: all 92 files of 0.15.654 there at the
   release's sizes (0 differ), no FlameKit .lua / .dll / .bin there that the release lacks.
 
-## 2026-12-10 13:25 OPEN: a FlameKit block left the build menu after a server switch (client restart cleared it)
+## 2026-12-10 13:25 (SOLVED 14:18, 0.15.656, see the end) a FlameKit block left the build menu after a server switch
 - 13:21 owner (on G-Portal) "build menu not showing me my Ministry Magic Block", "it was, but now its not"; 13:24 "I
   restarted the game client and it was back in the list" (13:24:11 rebuild line: Ministry 5000 in the list).
 - The game session (client log flamekit_2026-12-10_12-45-08.log): joined the LOCAL server 12:48, picked the Ministry
@@ -7409,3 +7412,21 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   fk_textures_1.bin, fk_textures_7.bin, flamekit_native.dll, mod.json) held in claude_staging\hold655 until 14:02 owner
   "go ahead and update g portal now": helper logs: the server log ends "Close Log file" (MisShady left 14:01:30);
   upload 14:03:18 all 6; ftplist: 92 release files, 0 differ, no stray code files.
+
+## 2026-12-10 14:18 0.15.656: a picked FlameKit block no longer leaves the build menu after a server switch
+- 14:13 owner "my magic ministries block is missing from the build menu again". Client log flamekit_2026-12-10_13-53-47:
+  fresh game 13:53, local server: load screen 13:53:52-13:54:36, pick Victorian 13:54:36.221 (0.2 s after the load),
+  picks Blue Art Deco and Ministry 13:56:07; no restart; G-Portal: load screen 14:06:38-14:07:21.146, pick "a game
+  block" 14:07:21.532 (G-Portal's saved pick). The same as 13:07 (Ministry picked when G-Portal was entered). LEAD of
+  13:25 confirmed by the second case and by every fresh game being right: the game copies the block lists for its
+  build menu while a world is entered (0x1403cca80 in the Dec 3 build), and with a FlameKit block picked FlameKit's list
+  lacked it (it was in the game's list); the menu kept that copy for the whole world.
+- FIX custom_blocks.cpp: pick_building_material locks g_pick_mx and does nothing while g_pick_hold; apply_pick is the
+  old body. pick_world_entering (fk_blocks_world_entering, from flamekit_native.cpp's load screen begin(): "load screen:
+  entering a world"): hold on, and a pick undone (apply_pick(0): the game's list as the game had it, FlameKit's list
+  all its blocks), logged "build menu: a world is being entered: the pick (...) taken back". pick_world_entered
+  (fk_blocks_world_entered, at "load screen: done"): hold off, logged; the world step's next pick applies it. Every
+  client log of 12-10 has one "done" per "entering". So a world is entered with the lists as in a fresh game.
+- PC build OK (77 warnings), DLL 59d66d34 in both (ce19 kept; 1b30 to _to_delete\old_dlls_2026-12-06); dist-test
+  0.15.656 signed; check_install exact on both. TEST (owner): pick a FlameKit block, leave, join another server (or
+  the same) without restarting the game: it must still be in the build menu; the log shows the two new lines.

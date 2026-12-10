@@ -2092,7 +2092,39 @@ bool write_list_field(uint8_t* field, const void* data, uint32_t n) {
     if (std::memcmp(field, f, 8) == 0) return true;
     return emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
 }
+// (2026-12-10 13:21 / 14:13 owner "my magic ministries block is missing from the build menu again"; HANDOFF "2026-12-10
+// 13:25 OPEN" and "14:20") Both times the block was picked when the player left one server and joined another in the
+// same game run (12:48 picked on the local server, 13:07 G-Portal; 13:56 picked, 14:06 G-Portal): the game copies the
+// block lists for its build menu when a world is entered (0x1403cca80 in the Dec 3 build), and it copied FlameKit's
+// list WITHOUT the picked block (that block was in the game's list then). Everything was right again after a restart of
+// the game, where nothing is picked when the first world is entered. So the lists are put back as the game has them (no
+// block picked) when the game's loading screen into a world starts, and no pick is taken while the world loads: the
+// world is entered with every FlameKit block in FlameKit's list, as in a fresh game; the pick comes once it is loaded.
+std::mutex g_pick_mx;              // the pick is changed from the world step and from the load screen
+bool g_pick_hold = false;          // a world is being entered: no pick (under g_pick_mx)
+void apply_pick(uint32_t id);
 void pick_building_material(uint32_t id) {
+    std::lock_guard<std::mutex> l(g_pick_mx);
+    if (g_pick_hold) return;
+    apply_pick(id);
+}
+// The game's loading screen into a world started (flamekit_native.cpp's load screen): the lists as the game has them.
+void pick_world_entering() {
+    std::lock_guard<std::mutex> l(g_pick_mx);
+    g_pick_hold = true;
+    if (!g_pick_now) return;
+    const uint32_t was = g_pick_now;
+    apply_pick(0);
+    say(fklog::kInfo, "build menu: a world is being entered: the pick (%08x) taken back, every FlameKit block in FlameKit's list until it is loaded", was);
+}
+// The world is loaded (its loading screen ended, or the player is in it): picks are taken again.
+void pick_world_entered() {
+    std::lock_guard<std::mutex> l(g_pick_mx);
+    if (!g_pick_hold) return;
+    g_pick_hold = false;
+    say(fklog::kInfo, "build menu: the world is loaded: the picked building material is taken again");
+}
+void apply_pick(uint32_t id) {
     if (g_dedicated || !g_pick_pool || id == g_pick_now) return;
     const Block* fk = nullptr;
     for (const Block& b : kBlocks)
@@ -5984,6 +6016,8 @@ void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), u
     g_local_player_id = local_id;
 }
 void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
+void fk_blocks_world_entering() { pick_world_entering(); }
+void fk_blocks_world_entered() { pick_world_entered(); }
 // (0.15.637) the item census (features/building.lua "items"): the last "materials on hand rebuilt" line
 std::string fk_blocks_materials_on_hand() {
     std::lock_guard<std::mutex> l(g_onhand_mx);

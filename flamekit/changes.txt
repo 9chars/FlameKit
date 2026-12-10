@@ -1,3 +1,6 @@
+0.15.656 Dec 10, 2026
+- Fixed: a FlameKit block you had picked in the build menu could go missing from the menu after you left one server and joined another without restarting the game (until the game was restarted).
+
 0.15.655 Dec 10, 2026
 - Blue Art Deco Wallpaper: one clean, even gold on every fan and one even blue (no more darker or brownish patches across the wall).
 

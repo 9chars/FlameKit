@@ -65,6 +65,8 @@ unsigned ZSTD_isError(size_t code);
 void fk_blocks_status(int* added, int* total, int* icons, unsigned long long* bytes);
 void fk_blocks_set_cursor_item(unsigned int item_id);  // custom_blocks.cpp: the selected building item (preview models)
 void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), unsigned int (*local_id)());  // custom_blocks.cpp
+void fk_blocks_world_entering();  // custom_blocks.cpp: a world is being entered: the build menu's lists as the game has them
+void fk_blocks_world_entered();   // custom_blocks.cpp: the world is loaded: the picked building material is taken again
 void fk_blocks_set_building_material(unsigned int item_id);  // custom_blocks.cpp: the picked building material (2026-11-30 option 2)  // custom_blocks.cpp (the load screen)
 
 bool fk_loca_text(uint32_t tag, std::string* out);  // (0.15.613) custom_blocks.cpp: the game's own text lookup
@@ -8853,6 +8855,7 @@ struct LoadScreenLayer : Layer {
             fk_blocks_status(nullptr, nullptr, nullptr, &bytes);
             bytes_at = bytes;  // the world's data is counted from here
             FK_LOG(fklog::kInfo, "load screen: entering a world (%s)", why);
+            fk_blocks_world_entering();  // (2026-12-10) the build menu's lists as the game has them while the world loads
         };
         const int starts = ev_start, dones = ev_done;
         read_log(f.now);
@@ -8875,6 +8878,7 @@ struct LoadScreenLayer : Layer {
             fk_blocks_status(nullptr, nullptr, nullptr, &bytes);
             FK_LOG(fklog::kInfo, "load screen: done (%s after %.1f s, %llu MB read)", ev_done != dones ? "the game's loading screen ended" : "in the world",
                    (f.now - start) / 1000.0, (bytes - bytes_at) >> 20);
+            fk_blocks_world_entered();  // (2026-12-10) the picked building material is taken again
         }
         if (done && !world) {  // the world is over: ready for the next
             done = false;
