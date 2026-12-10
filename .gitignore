@@ -32,3 +32,10 @@ server_logs/
 # Python caches of the tools
 __pycache__/
 *.pyc
+
+# (2026-12-10, 0.15.650) the whole texture file (encode.py's output, 101.5 MB): over GitHub's 100 MB a file. The
+# release carries it in parts of 15 MB (dist-test/ and dist/: fk_textures_1.bin ...), which are tracked; in a fresh
+# copy rebuild it with: cat dist-test/flamekit_native/fk_textures_[0-9]*.bin > flamekit_native/fk_textures.bin
+# (in part order: 1..9, then 10.. if ever), or run tools/content/fk_textures/encode.py
+flamekit_native/fk_textures.bin
+tools/content/fk_textures/fk_textures.bin

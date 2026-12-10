@@ -134,6 +134,9 @@ const Input kMarijuanaWallpaperInputs[] = {{"ff00a9f6-fd7e-4933-9c6b-33c36223cd2
 // (owner 2026-12-10 09:17 "Recipe: 2x Red Fabric and 5x gold ore") the Victorian Gold Wallpaper
 const Input kVictorianWallpaperInputs[] = {{"a8d8c269-d97b-4ff6-8de2-2433828b4abc", 2},   // Red Fabric (Material_T4_Fabric_Red)
                                            {"68807927-26ec-4791-b6d5-6d09198159be", 5}};  // Gold Ore (Material_T6_Gold_Ore)
+// (owner 2026-12-10 10:49 "recipe: Blue Fabric x2, gold ore 1x") the Blue Art Deco Wallpaper
+const Input kBlueArtDecoInputs[] = {{"91843e0e-ca35-40dc-80ab-2b88291bb6ef", 2},   // Blue Fabric (Material_T4_Blue_Fabric)
+                                    {"68807927-26ec-4791-b6d5-6d09198159be", 1}};  // Gold Ore (Material_T6_Gold_Ore)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -297,6 +300,14 @@ Block kBlocks[] = {
     {"e3a7b62f-a8c7-4255-a100-67ac5875d8fd", "393d06c9-57e9-4085-8956-b4f4841a4a43", "9fa20bcd-1016-47a5-91b4-478e1be0dcc0",
      "Block_T5_Victorian_Gold_Wallpaper_FK", "Victorian Gold Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 248, kVictorianWallpaperInputs, 2, 26, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-10 10:49 "another new block: "Blue Art Deco Wallpaper" ... flat deep rich blue background with gold
+    // art deco pattern. no shiny or reflective metallic gold required. the block should emit a warm blue light. the
+    // fabric should have a silky luxurious velvet finish. palm wood trim decorations for finish"; 10:58 "yes go ahead" on
+    // the previews) material 247: its walls gold art deco fans on blue silk velvet, its floors walnut boards, its
+    // ceilings walnut panels (adw.py), drawn like the Deepforest Hardwood (176); the trim the Palmwood's (kOwnDeco 152)
+    {"ade33565-a33c-4a4d-98c5-e9eda5bacacb", "b3dda907-5682-40fd-a092-5d64a0cafcf6", "9fe20ec3-4273-407e-aca4-32435c17ba9a",
+     "Block_T5_Blue_Art_Deco_Wallpaper_FK", "Blue Art Deco Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 247, kBlueArtDecoInputs, 2, 27, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -328,6 +339,8 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      // (10:19 owner "could you also make the piece give off a warm reddish golden glow of light?") the light it gives
      // its surroundings: its glow map's linear mean (ember red ground, golden gold); the albedo the velvet wall's mean
      {0.239f, 0.095f, 0.016f}, {0.095f, 0.035f, 0.007f}},
+    {"Block_T5_Blue_Art_Deco_Wallpaper_FK", "ec46a0d0-739d-4d46-bed9-ea9de87995fc", "e3af9c35-c0aa-43d9-87a1-e9af5fc1d367",  // palmwood (152), as its trim
+     {0.088f, 0.067f, 0.123f}, {0.024f, 0.023f, 0.066f}},  // (10:49 "emit a warm blue light") its glow map's linear mean
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")
@@ -343,7 +356,9 @@ struct OwnSetBlend {
 const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f, 0.f}},
                                     {"Block_T5_Marijuana_Wallpaper_FK", 5, {0.f, 0.f}},
                                     {"Block_T5_Victorian_Gold_Wallpaper_FK", 0, {0.f, 0.f}},  // (2026-12-10) as the Cannabis Wallpaper
-                                    {"Block_T5_Victorian_Gold_Wallpaper_FK", 5, {0.f, 0.f}}};
+                                    {"Block_T5_Victorian_Gold_Wallpaper_FK", 5, {0.f, 0.f}},
+                                    {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 0, {0.f, 0.f}},  // (2026-12-10) as the other wallpapers
+                                    {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 5, {0.f, 0.f}}};
 // (2026-12-05, owner 19:11 on the Marijuana Wallpaper "give it a light gentle green backlit glow") the strength of a glow
 // FlameKit adds to a material whose template has none (its glow map in fk_textures.bin; the glowing game blocks: 2 / 4)
 struct OwnGlow {
@@ -351,7 +366,8 @@ struct OwnGlow {
     float intensity;
 };
 const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f},
-                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 1.0f}};  // (2026-12-10) the faint glow on its gold (vgw_wall_emissive)
+                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 1.0f},  // (2026-12-10) its warm reddish golden glow (vgw_wall_emissive)
+                            {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 1.0f}};  // (2026-12-10) its warm blue glow (adw_wall_emissive)
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -366,7 +382,9 @@ TemplateMaterial kTemplates[] = {{134, "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 1
                                  {176, "772ed27f-78a2-4744-a20a-ebe0a3d486eb", 176},
                                  // (2026-12-10) the Pine's: its edge objects grow on the Victorian Gold Wallpaper
                                  // (kOwnDeco; found by GUID too, so a renumbering update keeps the right trim)
-                                 {191, "fa014cd0-8d39-4b49-a56f-326381560c28", 191}};
+                                 {191, "fa014cd0-8d39-4b49-a56f-326381560c28", 191},
+                                 // (2026-12-10) the Palmwood's: its edge objects grow on the Blue Art Deco Wallpaper
+                                 {152, "e3af9c35-c0aa-43d9-87a1-e9af5fc1d367", 152}};
 uint32_t template_now(uint32_t file_number) {
     for (const TemplateMaterial& t : kTemplates)
         if (t.file_number == file_number) return t.now;
@@ -3761,6 +3779,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kDiamondBlockIcon256, 0, sizeof kDiamondBlockIcon256},  // 24: the Diamond Block
                            {nullptr, kMarijuanaWallpaperIcon256, 0, sizeof kMarijuanaWallpaperIcon256},  // 25: the Marijuana Wallpaper
                            {nullptr, kVictorianWallpaperIcon256, 0, sizeof kVictorianWallpaperIcon256},  // 26: the Victorian Gold Wallpaper
+                           {nullptr, kBlueArtDecoIcon256, 0, sizeof kBlueArtDecoIcon256},  // 27: the Blue Art Deco Wallpaper
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3803,7 +3822,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 27;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 28;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
@@ -3952,7 +3971,10 @@ void load_texture_slots() {
     // Each material adds about 19.6 MB unpacked (BC7/BC5/BC4 at 2048 px with their mip levels); the blob grew past the
     // old 64 MB with the Diamond Block (81 MB) and the load stopped without a word: every FlameKit texture was missing.
     // Room now for about 13 materials; encode.py refuses to write a file past these (its FILE_MAX, BLOB_MAX).
-    constexpr size_t kTexFileMax = 128u << 20, kTexBlobMax = 256u << 20;
+    // (2026-12-10, owner 10:58 on the Blue Art Deco Wallpaper: the blob was full at 250 MB of 256) raised to 192 / 384 MB
+    // (with encode.py's FILE_MAX / BLOB_MAX): the blob is held in the player's game only (a server reads no textures),
+    // the parts are read up to 16 (240 MB), and the DLL and the textures always come in one update.
+    constexpr size_t kTexFileMax = 192u << 20, kTexBlobMax = 384u << 20;
     std::vector<uint8_t> d;
     auto append = [&](const std::wstring& name) {  // the file's bytes after d; false when it is not there or unreadable
         FILE* f = _wfsopen(name.c_str(), L"rb", _SH_DENYNO);
@@ -5517,7 +5539,10 @@ const OwnDeco kOwnDeco[] = {{"Block_T5_Marijuana_Wallpaper_FK", 176},  // the De
                             // (2026-12-10 owner "use different wood block pieces if possible") the Pine's (Block_T5_Wood_Pine,
                             // 6 rules: posts, top and bottom mouldings; beams only under an overhang). (09:45 owner on the
                             // Fancy Wood's (144) "the one you picked looks rough")
-                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 191}};
+                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 191},
+                            // (2026-12-10 owner 10:49 "palm wood trim decorations for finish") the Palmwood's (7 rules:
+                            // posts, cornice, base moulding, wall ends, the wall-to-ceiling corner)
+                            {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 152}};
 uint8_t* build_params_table(const uint8_t* b, size_t n, size_t* out_size) {
     if (!gl::ok(gl::kRender) || LY.bmp_size != 12) return nullptr;
     uint32_t mn = 0;

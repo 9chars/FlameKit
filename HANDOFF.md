@@ -11,16 +11,14 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 10:45 0.15.649 (Victorian Gold Wallpaper's icon: the block cube) on Development, signed,
-  install-checked, installed in the owner's game and the local server, NOT restarted yet. 0.15.648 (glow + light,
-  sawn mahogany; 647 velvet; 646 smaller flat damask, Pine trim) ran 10:34, owner 10:33 "it looks great". Stable and
-  G-Portal still 0.15.640.
+- 2026-12-10 11:15 0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; texture caps raised to 192 / 384 MB;
+  649: the Victorian's cube icon) on Development, signed, install-checked, installed in the owner's game and the local
+  server, restarted 11:14. 0.15.648's Victorian (owner 10:33 "it looks great"). Stable and G-Portal still 0.15.640.
+- Texture room: fk_textures.bin 106.4 MB of 192 (file, 7 parts), blob 282.6 MB of 384.
   fk_textures.bin is now 95.1 MB: SEVEN parts (fk_textures_7.bin is new: the G-Portal / Stable upload must carry it).
   0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) ran 09:40 (clean). Includes 0.15.644's
   fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
   Stable and G-Portal still 0.15.640.
-- Texture room: fk_textures.bin 90.9 MB of 128 (file), blob 250.4 MB of 256: NO ROOM for another 2048 material
-  (raise kTexBlobMax / FILE_MAX together, or smaller maps, before the next).
   Stable and G-Portal stay 0.15.640.
 - Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
   on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
@@ -7244,3 +7242,30 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   face), 512 -> 256, bleed, BC7 (255 mode-5 blocks). Only block_icons.h changed; PC build OK (77 warnings), DLL
   8a8ec3af in both (0dfc kept; d52e to _to_delete\old_dlls_2026-12-06); textures unchanged (da8ed032, 7 parts);
   dist-test 0.15.649 signed; install check exact on both.
+
+## 2026-12-10 11:15 0.15.650: NEW BLOCK Blue Art Deco Wallpaper (owner 10:49, 10:58 "yes go ahead")
+- 10:49 owner (a picture of a blue and gold art deco fan wallpaper): "add another new block: "Blue Art Deco Wallpaper"
+  deco that looks like the thumbnail ... flat deep rich blue background with gold art deco pattern. no shiny or
+  reflective metallic gold required. the block should emit a warm blue light. the fabric should have a silky luxurious
+  velvet finish. palm wood trim decorations for finish. recipe: Blue Fabric x2, gold ore 1x". His picture only as the
+  style: FlameKit's own drawing (tools/content/fk_textures/adw.py).
+- adw.py: adw_wall 2048: fans (8 a tile across, 26 rows, alternate rows half a fan over; each lower row covers the
+  fans above): 19 outer rays from 0.58 R to 0.86 R with dots, 9 inner rays 0.20-0.52 R with dots, a slim lens at the
+  base, a thin rim arc; gold flat matte, pale #efd98a to amber #d48a2c per fan (no metallic map: the template's);
+  ground blue silk velvet (#0c1440 / #1a2a72 / #33489e: slow sheen, long lustre streaks, a fine nap; rough 0.62, gold
+  0.55); glow #5a6cff x 0.30 on the ground + 0.45 x gold. adw_floor / adw_ceiling 1024: dark walnut (#4e3424 /
+  #21140c), vgw.py's sawn() copied (boards; panels with a gold bead). encode.py NEW (247, 176, as the others).
+- TEXTURE CAPS RAISED (owner's yes 10:58): custom_blocks.cpp kTexFileMax 128 -> 192 MB, kTexBlobMax 256 -> 384 MB,
+  encode.py FILE_MAX / BLOB_MAX the same (the blob was full at 250.4 of 256). The blob lives in the player's game only
+  (servers read no textures); parts are read up to 16. fk_textures.bin 106429615 B (8cf3f47a, 7 parts, all changed),
+  blob 282592552, check 146 ok.
+- Recipe: Material_T4_Blue_Fabric 91843e0e-ca35-40dc-80ab-2b88291bb6ef x2, Material_T6_Gold_Ore x1.
+- custom_blocks.cpp: kBlueArtDecoInputs; kBlocks Block_T5_Blue_Art_Deco_Wallpaper_FK "Blue Art Deco Wallpaper" (item
+  ade33565-a33c-4a4d-98c5-e9eda5bacacb, name b3dda907-5682-40fd-a092-5d64a0cafcf6, recipe
+  9fe20ec3-4273-407e-aca4-32435c17ba9a), material 247, icon 27; OWN MATERIAL GUID
+  ec46a0d0-739d-4d46-bed9-ea9de87995fc (PERMANENT), sound palmwood (152), GI albedo 0.088/0.067/0.123, emissive
+  0.024/0.023/0.066 (the glow map's linear mean: its warm blue light); kOwnSetBlend side / noise 0 0; kOwnGlow 1.0;
+  kOwnDeco {Blue Art Deco, 152 Palmwood, 7 rules}; kTemplates + 152 (GUID e3af9c35-c0aa-43d9-87a1-e9af5fc1d367);
+  kIcons 27 kBlueArtDecoIcon256 (cube_icon.py), kShapeIconIndex 28. list_test.lua lists it.
+- PC build OK (77 warnings, tests OK), DLL 3acf011a in both (8a8e kept; 5a18 to _to_delete\old_dlls_2026-12-06);
+  dist-test 0.15.650 signed; check_install exact on both; restarted 11:14.

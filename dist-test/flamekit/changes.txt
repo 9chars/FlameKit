@@ -1,3 +1,6 @@
+0.15.650 Dec 10, 2026
+- New block: Blue Art Deco Wallpaper (2 Blue Fabric, 1 Gold Ore): gold art deco fans on deep blue silk velvet, glowing a warm blue light, walnut floors and ceilings, Palmwood trim growing round its edges.
+
 0.15.649 Dec 10, 2026
 - Victorian Gold Wallpaper: its icon is the block cube with the wallpaper on its faces.
 

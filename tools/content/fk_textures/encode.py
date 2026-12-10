@@ -96,7 +96,9 @@ VBASE=0xC0000000; vnext=VBASE
 NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),(250,175,'diamond'),
      (249,176,{'side':'mjw_wall','top':'mjw_floor','bottom':'mjw_ceiling','edge':'mjw_wall','edgeTop':'mjw_wall','noise':'mjw_wall'}),
      # (2026-12-10 owner 09:17 / 09:28) the Victorian Gold Wallpaper: as the Cannabis Wallpaper (its trim grown, kOwnDeco)
-     (248,176,{'side':'vgw_wall','top':'vgw_floor','bottom':'vgw_ceiling','edge':'vgw_wall','edgeTop':'vgw_wall','noise':'vgw_wall'})]  # (19:09 owner: no wood fade over the leaves: the edge band the wallpaper itself, as the game's wallpaper; the wood trim is grown, kOwnDeco)
+     (248,176,{'side':'vgw_wall','top':'vgw_floor','bottom':'vgw_ceiling','edge':'vgw_wall','edgeTop':'vgw_wall','noise':'vgw_wall'}),
+     # (2026-12-10 owner 10:49 / 10:58) the Blue Art Deco Wallpaper: as the other wallpapers (its Palmwood trim grown)
+     (247,176,{'side':'adw_wall','top':'adw_floor','bottom':'adw_ceiling','edge':'adw_wall','edgeTop':'adw_wall','noise':'adw_wall'})]  # (19:09 owner: no wood fade over the leaves: the edge band the wallpaper itself, as the game's wallpaper; the wood trim is grown, kOwnDeco)
 # the order of the materials section (custom_blocks.cpp OwnMaterial: per set, per map; metallic and reflectance since
 # 2026-12-05, owner 17:18 "a high glossy glass like finish"; each optional, none keeps the template's)
 SETS=['side','top','bottom','edge','edgeTop','noise']
@@ -144,7 +146,9 @@ for m,t,ix in materials: out+=struct.pack('<II',m,t)+struct.pack('<%dI'%(2*len(F
 out+=struct.pack('<II',len(blob),cn)+dst.raw[:cn]
 # (2026-12-05) FlameKit Native reads at most these (custom_blocks.cpp kTexFileMax, kTexBlobMax): past them every FlameKit
 # texture would be missing in game, so refuse here instead (each material adds ~19.6 MB to the blob)
-FILE_MAX, BLOB_MAX = 128 << 20, 256 << 20
+# (2026-12-10 owner 10:58, the Blue Art Deco Wallpaper) raised with custom_blocks.cpp's kTexFileMax / kTexBlobMax (was
+# 128 / 256 MB, full at 250 MB): the file in at most 13 parts of 15 MB, the blob in the player's game only
+FILE_MAX, BLOB_MAX = 192 << 20, 384 << 20
 assert len(out) <= FILE_MAX and len(blob) <= BLOB_MAX, 'fk_textures.bin too big for FlameKit Native: file %d (max %d), blob %d (max %d)' % (len(out), FILE_MAX, len(blob), BLOB_MAX)
 open('fk_textures.bin','wb').write(out)
 print('fk_textures.bin',len(out),'bytes: regions',len(regions),'new contents',len(contents),'materials',len(materials),'blob',len(blob))

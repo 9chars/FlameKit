@@ -19,7 +19,9 @@ shutil.copyfile(dll_json, os.path.join(out, 'flamekit_native', 'mod.json'))
 # The updater takes no file over 16 MB (web_update.hpp): the file goes out in parts of 15 MB, fk_textures_1.bin, _2, ...,
 # which the DLL (custom_blocks.cpp load_texture_slots, 0.15.572) puts together in order.
 tex = os.path.join(repo, 'flamekit_native', 'fk_textures.bin')
-assert os.path.isfile(tex), 'flamekit_native/fk_textures.bin is missing: the blocks would look like other blocks'
+assert os.path.isfile(tex), ('flamekit_native/fk_textures.bin is missing: the blocks would look like other blocks. It is not '
+                            'in git (over 100 MB): run tools/content/fk_textures/encode.py and copy its output, or join the '
+                            'last release\'s parts in order (fk_textures_1.bin, _2, ...) into it')
 tb = open(tex, 'rb').read()
 assert tb[:4] == b'FKTX', 'flamekit_native/fk_textures.bin is not a FlameKit texture file'
 PART = 15 << 20
