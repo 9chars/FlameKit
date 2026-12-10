@@ -50,11 +50,17 @@ local function send(world, pid, on)
 end
 
 -- Player `pid`'s travel request version, teleport count and "ready for gameplay" flag (nil where one cannot be read).
+-- (0.15.644, owner 2026-12-10 09:08) A player who is joining or leaving has no PlayerInput / TeleportCount yet (or any
+-- more): world:get gives nil, as dive.lua checks. These reads went through pcall, which caught "attempt to index a nil
+-- value" at every join and travel (G-Portal and the local server, logged once per run as "a Lua error a pcall caught").
 local function read(world, pid)
-  local okv, ver = pcall(function() return world:get("PlayerInput", pid).fromClient.teleportAction.versionData end)
-  local okc, cnt = pcall(function() return world:get("TeleportCount", pid).counter end)
-  local okr, ready = pcall(function() return world:get("PlayerInput", pid).fromClientIsReadyForGameplay end)
-  return okv and tonumber(ver) or nil, okc and tonumber(cnt) or nil, okr and ready
+  local inp = world:get("PlayerInput", pid)
+  local tc = world:get("TeleportCount", pid)
+  local ver = inp and tonumber(inp.fromClient.teleportAction.versionData) or nil
+  local cnt = tc and tonumber(tc.counter) or nil
+  local ready
+  if inp then ready = inp.fromClientIsReadyForGameplay end
+  return ver, cnt, ready
 end
 
 -- Every server step: watches every player's travel request, teleport and ready flag, and hides or shows their UI.

@@ -1690,6 +1690,16 @@ local function keep_stamina_full(world)  -- (0.15.207) and the mana of Invincibl
           require("features.chat").notice_to(world, p.entity,
             string.format("Not enough stamina for Super B Jump (needs %d).", glide.leap.STAMINA_NEEDED), "#ffe14d", 4)
         end)
+      elseif what == "no_double_jump" or what == "skills_unread" then  -- (0.15.644, owner 2026-12-10 09:08) said, as "tired"
+        pcall(function()
+          require("features.chat").notice_to(world, p.entity, what == "no_double_jump"
+            and "Super B Jump needs the Double Jump skill." or "Super B Jump: your skills could not be read.", "#ffe14d", 4)
+        end)
+        if what == "no_double_jump" or not p.leap.unread_said then  -- the skills that cannot be read: logged once a player
+          p.leap.unread_said = p.leap.unread_said or what == "skills_unread"
+          emf.log(string.format("experimental: super b jump: player %s asked for a leap: %s", tostring(p.entity),
+            what == "no_double_jump" and "no Double Jump skill" or "the skills could not be read (no leap)"))
+        end
       end
     end
     -- (0.15.207, owner: "Invincible Mode also needs to keep the mana bar full like it does the HP bar")

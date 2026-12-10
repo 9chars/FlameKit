@@ -1,3 +1,49 @@
+0.15.654 Dec 10, 2026
+- Ministry Magic Block: darker tiles: the green covers about a third of each tile and fades to true black; its floors are square tiles with the same green-to-black fade, white grout and glow.
+
+0.15.653 Dec 10, 2026
+- New admin command /flamekit.give <item> [count] [player]: puts items straight into a player's bag (from chat your own; from the server console the player you name).
+
+0.15.652 Dec 10, 2026
+- New block: Ministry Magic Block (2 Obsidian, 2 Purified Slime): glazed subway tiles, each fading from bright green to black in its own direction, set like bricks in white grout, high gloss, glowing a strong warm green; its floors are dark green polished checkered tiles.
+- Blue Art Deco Wallpaper: no more seam across the pattern where one block's wallpaper meets the next.
+
+0.15.651 Dec 10, 2026
+- Fixed: the pictures of FlameKit's blocks and ground materials were garbled after 0.15.650 (the bigger set of block textures overlapped where the icons are kept).
+
+0.15.650 Dec 10, 2026
+- New block: Blue Art Deco Wallpaper (2 Blue Fabric, 1 Gold Ore): gold art deco fans on deep blue silk velvet, glowing a warm blue light, walnut floors and ceilings, Palmwood trim growing round its edges.
+
+0.15.649 Dec 10, 2026
+- Victorian Gold Wallpaper: its icon is the block cube with the wallpaper on its faces.
+
+0.15.648 Dec 10, 2026
+- Victorian Gold Wallpaper: gives off a warm reddish golden glow and lights its surroundings; its floors and ceilings are realistic sawn mahogany (growth rings, pores, every board its own).
+
+0.15.647 Dec 10, 2026
+- Victorian Gold Wallpaper: the red ground is now a crushed velvet (soft lighter and darker patches, folds and a brushed nap), in the same deep red.
+
+0.15.646 Dec 10, 2026
+- Victorian Gold Wallpaper: the gold damask is half the size and more detailed (beads, florets, finer lines) and lies flat on the red like a printed wallpaper; its trim is now the Pine wood's.
+
+0.15.645 Dec 10, 2026
+- New block: Victorian Gold Wallpaper (2 Red Fabric, 5 Gold Ore): an ornate gold damask on deep red, mahogany floors and ceilings, and carved Fancy Wood trim growing round its edges.
+
+0.15.644 Dec 10, 2026
+- Companions: items a companion picked up from the ground (wood and other drops) could be stuck in his record and never show in his inventory chest; they show again, and new drops are stored properly.
+- Loose loot: drops picked up for the player's bag no longer slip to the companion or the ground instead.
+- Super B Jump: says so when it cannot leap because you do not have the Double Jump skill yet.
+- Fast travel: a hidden error at every join and fast travel is fixed (nothing players could see; less work for the server).
+
+0.15.643 Dec 10, 2026
+- Cannabis Wallpaper: the gold leaves are flatter, with no bevelled rim round their edges: they rise gently out of the paper and keep a soft curve across the leaf.
+
+0.15.642 Dec 10, 2026
+- Cannabis Wallpaper: the gold leaves are smooth all over (no pattern in the middle) with a gentle curve across the whole leaf; the light glowing from behind the paper is warm gold instead of green; the green leaves are deeper, richer greens and matte, so they no longer look washed out when light reflects off them.
+
+0.15.641 Dec 10, 2026
+- Cannabis Wallpaper: the gold leaves are now bright, polished metallic gold: each leaf curves gently so the light rolls across it, with a soft highlight and no veins (they looked flat and khaki before).
+
 0.15.640 Dec 8, 2026
 - Experimental: fixed the whole Experimental tab (Super B Jump, Invincible Mode, No Fall Damage, No Shroud Damage, the glider options) switching off for every player on the server after a single short server hiccup. It now stops only that one moment and goes on; it is switched off only if the hiccup keeps happening (a real fault).
 

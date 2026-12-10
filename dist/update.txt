@@ -1,8 +1,8 @@
-0.15.640
+0.15.654
 3731 f9394e44 flamekit/README.md
-191414 2836773a flamekit/changes.txt
-4976 101c346f flamekit/main.lua
-22056 44dbb488 flamekit/mod.json
+194854 b0e464fa flamekit/changes.txt
+5101 035ffc1c flamekit/main.lua
+22056 a6b22a4d flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -11,11 +11,11 @@
 15172 113c4c1b flamekit/core/dive.lua
 1580 51edc5ae flamekit/core/fall_guard.lua
 1212 f0098510 flamekit/core/game_events.lua
-12352 df2005f6 flamekit/core/ground_loot.lua
+13020 27b4fe6d flamekit/core/ground_loot.lua
 59179 be1a34b7 flamekit/core/item_db.lua
-8774 416e6469 flamekit/core/items.lua
+9445 fe0c776c flamekit/core/items.lua
 29166 7fd89d80 flamekit/core/kit.lua
-12213 79ae9c05 flamekit/core/leap.lua
+12901 1d5b660c flamekit/core/leap.lua
 19347 02e03820 flamekit/core/loot_chest.lua
 5284 24bc34c1 flamekit/core/loot_news.lua
 7204 f2f8de3a flamekit/core/loot_route.lua
@@ -46,9 +46,10 @@
 8526 d675a1d5 flamekit/features/chest_overflow.lua
 17111 de1d2dc2 flamekit/features/chests.lua
 2180 9ece9151 flamekit/features/companions.lua
-171865 378880c3 flamekit/features/experimental.lua
+172678 c6efe716 flamekit/features/experimental.lua
+2834 7f863802 flamekit/features/give.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
-13377 8370f79f flamekit/features/list_test.lua
+13492 95d2284a flamekit/features/list_test.lua
 14197 94d2f54e flamekit/features/loose_loot.lua
 38423 12c61832 flamekit/features/loot_drop.lua
 15730 039faebb flamekit/features/minimap.lua
@@ -62,13 +63,13 @@
 8787 1a32b3ce flamekit/features/server_version.lua
 11423 bc08041e flamekit/features/settings.lua
 183429 fd29df87 flamekit/features/spawn_nodes.lua
-6402 f83365e9 flamekit/features/travel_hide.lua
+6684 e63ed246 flamekit/features/travel_hide.lua
 6443 37b879dd flamekit/features/water_debug.lua
 4619 7bc42353 flamekit/features/companions/01_base.lua
 4110 3b3c2f03 flamekit/features/companions/02_fullrec.lua
 64057 3bab4469 flamekit/features/companions/03_follow.lua
 27189 98e58c33 flamekit/features/companions/04_roster.lua
-32804 e292869e flamekit/features/companions/05_inventory.lua
+33439 9d81a37b flamekit/features/companions/05_inventory.lua
 10724 fc9d0452 flamekit/features/companions/06_wheel.lua
 25836 c97edf6b flamekit/features/companions/07_fight.lua
 24497 769d515b flamekit/features/companions/08_heal_attack.lua
@@ -81,11 +82,12 @@
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
-15728640 e57fc3c2 flamekit_native/fk_textures_1.bin
-15728640 d868328b flamekit_native/fk_textures_2.bin
-15728640 e7a40f63 flamekit_native/fk_textures_3.bin
-15728640 9222368c flamekit_native/fk_textures_4.bin
-15728640 f59624b3 flamekit_native/fk_textures_5.bin
-4672079 08457e9e flamekit_native/fk_textures_6.bin
-10277376 d694b8ce flamekit_native/flamekit_native.dll
-464 6a23d77f flamekit_native/mod.json
+15728640 dac07417 flamekit_native/fk_textures_1.bin
+15728640 893cc2f0 flamekit_native/fk_textures_2.bin
+15728640 775a14d5 flamekit_native/fk_textures_3.bin
+15728640 54e99988 flamekit_native/fk_textures_4.bin
+15728640 10b64a4f flamekit_native/fk_textures_5.bin
+15728640 f5561654 flamekit_native/fk_textures_6.bin
+13112861 bb845621 flamekit_native/fk_textures_7.bin
+10541568 696c8a6b flamekit_native/flamekit_native.dll
+464 e7b6664a flamekit_native/mod.json
