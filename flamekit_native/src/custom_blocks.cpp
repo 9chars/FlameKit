@@ -293,7 +293,7 @@ Block kBlocks[] = {
     // golden damask motif repeating pattern ... decorated with wood trim pieces around the block like the Cannabis
     // Wallpaper block, but use different wood block pieces"; 09:28 "yes go ahead" on the previews) material 248: its
     // walls a gold damask on deep red, its floors mahogany boards, its ceilings mahogany panels (vgw.py), drawn like the
-    // Deepforest Hardwood (176) as the Cannabis Wallpaper; the trim the Fancy Wood's (kOwnDeco 144); a copy of Granite
+    // Deepforest Hardwood (176) as the Cannabis Wallpaper; the trim the Pine's (kOwnDeco 191); a copy of Granite
     {"e3a7b62f-a8c7-4255-a100-67ac5875d8fd", "393d06c9-57e9-4085-8956-b4f4841a4a43", "9fa20bcd-1016-47a5-91b4-478e1be0dcc0",
      "Block_T5_Victorian_Gold_Wallpaper_FK", "Victorian Gold Wallpaper", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 248, kVictorianWallpaperInputs, 2, 26, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
@@ -324,7 +324,7 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      {0.069f, 0.168f, 0.051f}, {0.012f, 0.028f, 0.010f}},  // (19:11 "a light gentle green backlit glow": its glow map's mean)
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
-    {"Block_T5_Victorian_Gold_Wallpaper_FK", "d7959370-e99e-4901-89bd-3e034d286dad", "7c7f3b09-39fb-4762-a44e-608794d69fc7",  // fancy wood (144)
+    {"Block_T5_Victorian_Gold_Wallpaper_FK", "d7959370-e99e-4901-89bd-3e034d286dad", "fa014cd0-8d39-4b49-a56f-326381560c28",  // pine (191), as its trim
      {0.204f, 0.086f, 0.022f}, {0.009f, 0.007f, 0.003f}},  // the wall's mean; its faint gold glow's mean
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
@@ -362,9 +362,9 @@ TemplateMaterial kTemplates[] = {{134, "97c414c7-9f93-4c4e-868c-cf7cea5ce3d5", 1
                                  // (2026-12-05) the Deepforest Hardwood's: its own wall, floor, ceiling and edge sets, the
                                  // settings the game's wallpaper is drawn with (the Marijuana Wallpaper)
                                  {176, "772ed27f-78a2-4744-a20a-ebe0a3d486eb", 176},
-                                 // (2026-12-10) the Fancy Wood's: its edge objects grow on the Victorian Gold Wallpaper
+                                 // (2026-12-10) the Pine's: its edge objects grow on the Victorian Gold Wallpaper
                                  // (kOwnDeco; found by GUID too, so a renumbering update keeps the right trim)
-                                 {144, "7c7f3b09-39fb-4762-a44e-608794d69fc7", 144}};
+                                 {191, "fa014cd0-8d39-4b49-a56f-326381560c28", 191}};
 uint32_t template_now(uint32_t file_number) {
     for (const TemplateMaterial& t : kTemplates)
         if (t.file_number == file_number) return t.now;
@@ -5512,9 +5512,10 @@ struct OwnDeco {
     uint32_t template_number;  // a game building material (its number when FlameKit was made: template_now)
 };
 const OwnDeco kOwnDeco[] = {{"Block_T5_Marijuana_Wallpaper_FK", 176},  // the Deepforest Hardwood's carved posts and cornice
-                            // (2026-12-10 owner "use different wood block pieces if possible") the Fancy Wood's (7 rules:
-                            // posts, cornice, base moulding, wall ends and the wall-to-ceiling corner)
-                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 144}};
+                            // (2026-12-10 owner "use different wood block pieces if possible") the Pine's (Block_T5_Wood_Pine,
+                            // 6 rules: posts, top and bottom mouldings; beams only under an overhang). (09:45 owner on the
+                            // Fancy Wood's (144) "the one you picked looks rough")
+                            {"Block_T5_Victorian_Gold_Wallpaper_FK", 191}};
 uint8_t* build_params_table(const uint8_t* b, size_t n, size_t* out_size) {
     if (!gl::ok(gl::kRender) || LY.bmp_size != 12) return nullptr;
     uint32_t mn = 0;

@@ -11,8 +11,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 09:42 0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) on Development, signed,
-  install-checked, installed in the owner's game and the local server, RESTARTED 09:40 (clean). Includes 0.15.644's
+- 2026-12-10 09:56 0.15.646 (Victorian Gold Wallpaper: damask half size, more detail, flat gold; Pine trim) on
+  Development, signed, install-checked, installed in the owner's game and the local server, NOT restarted yet.
+  0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) ran 09:40 (clean). Includes 0.15.644's
   fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
   Stable and G-Portal still 0.15.640.
 - Texture room: fk_textures.bin 90.9 MB of 128 (file), blob 250.4 MB of 256: NO ROOM for another 2048 material
@@ -7199,3 +7200,17 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   like 144, "edge objects: ... (material 248) grows material 144's (7 rules)", "17 textures of its own in 6 of its 6
   sets", "a glow slot added in 4 of its sets", "safety: FlameKit's material GUIDs are in the world's table", 0 WARN /
   ERROR, no crash dump. Owner to look in game.
+- 09:45 owner (in game): "the red back ground color is perfect, but could you make the gold pattern smaller and more
+  detailed? it's showing up too large. maybe make the gold texture flat as well. it should lay flat with the red
+  background"; 09:45 "also can you pick a different wood trim decoration around the sides? the one you picked looks
+  rough" (the Fancy Wood's, 144).
+- 0.15.646: vgw.py 8 x 6 motifs a tile (was 4 x 3), drawn at 3x; more detail (a bead between vine leaves, a dotted arc
+  over each palmette, five-petal florets beside it, a second leaflet on each falling leaf, a ring on the bud); the
+  inset outline 2 px / 1 px; the gold FLAT: one gold #d2a13c with a slight tone variation, lines a darker gold
+  #8a5a18, no dome / baked light, no shadow on the red, the normal map only the velvet's pile (less under the gold);
+  glow 0.18 x gold, even. The red ground unchanged. Icon re-cut (one motif of the new size). Trim: Pine (191,
+  Block_T5_Wood_Pine, GUID fa014cd0-8d39-4b49-a56f-326381560c28: kOwnDeco and kTemplates; its sound too; 6 rules:
+  posts, top / bottom mouldings, SupportBeams only under an overhang). Palmwood (152, e3af9c35-...) has the Fancy
+  Wood's layout, the next to try. fk_textures.bin 90387444 B (1f573143), check 114 ok, parts 1 and 6 changed; PC
+  build OK (77 warnings), DLL a9edd72f in both (5a18 kept; fec0 to _to_delete\old_dlls_2026-12-06); dist-test
+  0.15.646 signed (good); check_install exact on both.

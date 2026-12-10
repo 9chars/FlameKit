@@ -1,3 +1,6 @@
+0.15.646 Dec 10, 2026
+- Victorian Gold Wallpaper: the gold damask is half the size and more detailed (beads, florets, finer lines) and lies flat on the red like a printed wallpaper; its trim is now the Pine wood's.
+
 0.15.645 Dec 10, 2026
 - New block: Victorian Gold Wallpaper (2 Red Fabric, 5 Gold Ore): an ornate gold damask on deep red, mahogany floors and ceilings, and carved Fancy Wood trim growing round its edges.
 

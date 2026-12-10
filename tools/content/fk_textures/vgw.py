@@ -16,9 +16,11 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 N = 2048
-SS = 2              # drawn at 2x, then reduced (smooth edges)
+SS = 3              # drawn at 3x, then reduced (smooth edges; fine detail at the smaller size)
 S = N * SS
-COLS, ROWS = 4, 3
+# (2026-12-10 09:45 owner: "could you make the gold pattern smaller and more detailed? it's showing up too large")
+# 8 x 6 motifs a tile (was 4 x 3: half the size now)
+COLS, ROWS = 8, 6
 CW, CH = S / COLS, S / ROWS
 
 
@@ -193,6 +195,23 @@ def motif(c):
         pts, rib = leaf_shape(0.0, 0.40, ang, 0.16 if ang == 3.14 else 0.12, 0.038, lobes=2, lobe_depth=0.3)
         c.poly(pts)
     c.poly([(0.025 * np.cos(t), 0.60 + 0.025 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 20)])
+    # (09:45 "more detailed") a dotted arc over the palmette, small five-petal florets beside it, a second leaflet on
+    # each falling leaf, and an engraved ring on the bud
+    for k in range(-5, 6):
+        a = k * 0.16
+        u, v = 0.56 * np.sin(a), 0.10 - 0.56 * np.cos(a) * 0.95
+        c.poly([(u + 0.011 * np.cos(t), v + 0.011 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 12)])
+    for sx in (1, -1):
+        fu, fv = 0.34, -0.30
+        for p in range(5):
+            a = p * 2 * np.pi / 5
+            pts, rib = leaf_shape(fu, fv, a, 0.055, 0.022)
+            c.poly(pts, sx)
+        c.poly([(fu + 0.012 * np.cos(t), fv + 0.012 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 12)], sx, d=line_d)
+        pts, rib = leaf_shape(0.30, 0.36, 2.9, 0.12, 0.030, lobes=2, lobe_depth=0.25, bend=0.03)
+        c.poly(pts, sx)
+        c.line(rib, 0.005, sx)
+    c.line([(0.035 * np.sin(t), -0.50 + 0.05 * np.cos(t)) for t in np.linspace(0, 2 * np.pi, 30)], 0.005)
     # beads along the cup's rim
     for k in range(-4, 5):
         u, v = 0.045 * k, 0.175 + 0.0035 * k * k
@@ -221,6 +240,11 @@ def vines():
             o, rib = leaf_shape(cu, cv, ang, 0.19, 0.055, lobes=3, lobe_depth=0.25, bend=-0.06 * side)
             wrap_poly(gold_d, [(u * CW, v * CW) for u, v in o], 255)
             wrap_line(line_d, [(u * CW, v * CW) for u, v in rib], 255, 0.006 * CW)
+            # (09:45 "more detailed") a bead on the vine between two leaves
+            yb = y + CH / 12
+            xb = x0 + sgn * amp * CW * np.cos(2 * np.pi * (yb - CH * 0.5) / CH)
+            r = 0.018 * CW
+            wrap_poly(gold_d, [(xb + r * np.cos(t), yb + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 16)], 255)
             if j % 3 == 1:  # a tendril curl on the other side
                 o, m = scroll(cu - side * 0.015, cv + 0.02, 0.035, 1.2, 0.0 if side < 0 else np.pi, side, 0.012, 0.006)
                 wrap_poly(gold_d, [(u * CW, v * CW) for u, v in o], 255)
@@ -237,9 +261,9 @@ def draw_damask():
     g = np.asarray(gold_img.resize((N, N), Image.LANCZOS), np.float32) / 255
     l = np.asarray(line_img.resize((N, N), Image.LANCZOS), np.float32) / 255
     # an engraved outline just inside every gold shape (the printed damask's drawn edge)
-    inner = ndimage.binary_erosion(g > 0.5, iterations=4)
-    ring = inner & ~ndimage.binary_erosion(inner, iterations=2)
-    l = np.maximum(l, ndimage.gaussian_filter(ring.astype(np.float32), 0.6))
+    inner = ndimage.binary_erosion(g > 0.5, iterations=2)
+    ring = inner & ~ndimage.binary_erosion(inner, iterations=1)
+    l = np.maximum(l, 0.8 * ndimage.gaussian_filter(ring.astype(np.float32), 0.5))
     return np.clip(g, 0, 1), np.clip(l, 0, 1) * (g > 0.5)
 
 
@@ -247,44 +271,32 @@ def draw_damask():
 yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
 goldm, lines = draw_damask()
 
-# the red ground: deep crimson, a velvet's soft pile (fine noise + a slow sheen), darker in the motif's shadow
+# the red ground: deep crimson, a velvet's soft pile (fine noise + a slow sheen) (09:45 owner: "the red back ground color is perfect")
 RED_DEEP, RED, RED_HI = col('#3e060c'), col('#6c0b17'), col('#8e1a26')
 pile = noise(N, 11, 1.2)
 sheen = noise(N, 12, 60)
-shade = blur(goldm, 6)
-shadow = np.roll(np.roll(shade, 5, 0), 5, 1)  # a soft shadow down-right of the gold (raised print)
-t = np.clip(0.45 + 0.35 * (sheen - 0.5) + 0.25 * (pile - 0.5) - 0.35 * shadow * (1 - goldm), 0, 1)[..., None]
+t = np.clip(0.45 + 0.35 * (sheen - 0.5) + 0.25 * (pile - 0.5), 0, 1)[..., None]  # (09:45) no shadow: the gold lies flat
 red = RED_DEEP + (RED - RED_DEEP) * np.clip(t * 1.6, 0, 1) + (RED_HI - RED) * np.clip(t * 1.6 - 1, 0, 1)
 # a tonal damask in the ground (as the picture's darker red shapes): the gold drawn again, blurred and shifted half a
 # cell across, a little darker
 tonal = blur(np.roll(np.roll(goldm, int(CW / SS / 2), 1), int(CH / SS / 4), 0), 3)
 red = red * (1 - 0.18 * tonal[..., None] * (1 - goldm[..., None]))
 
-# the gold: gently domed (a wide blur: no ridges), engraved lines cut in; lit from the upper left into its colour
-dome = np.clip(blur(goldm, 3.0) / 0.9, 0, 1)
-dome = dome * dome * (3 - 2 * dome)
-emboss = 0.6 * dome + 0.4 * np.clip(blur(goldm, 10.0) / 0.8, 0, 1) - 0.35 * blur(lines, 0.8)
-gy_, gx_ = np.gradient(emboss)
-en = np.dstack([-gx_ * 4.0, -gy_ * 4.0, np.ones_like(emboss)])
-en /= np.linalg.norm(en, axis=2, keepdims=True)
-EL = np.array([-0.55, -0.55, 0.63]); EL /= np.linalg.norm(EL)
-EH = EL + np.array([0, 0, 1.0]); EH /= np.linalg.norm(EH)
-lit_d = np.clip((en * EL).sum(2), 0, 1)
-lit_s = np.clip((en * EH).sum(2), 0, 1) ** 20
-GOLD_DEEP, GOLD, GOLD_HI = col('#7a4a0e'), col('#d4a23a'), col('#fbe6a2')
-tg = np.clip((lit_d - 0.45) / 0.3, 0, 1)[..., None]
-foil = GOLD_DEEP + (GOLD - GOLD_DEEP) * tg
-foil = foil + (GOLD_HI - foil) * np.clip(lit_s * 1.4, 0, 1)[..., None]
-foil = foil * (1 - 0.55 * lines[..., None])          # the engraved lines dark in the gold
-foil = foil * (0.94 + 0.06 * noise(N, 13, 2)[..., None])  # a printed metal ink's fine grain
+# the gold: (2026-12-10 09:45 owner "maybe make the gold texture flat as well. it should lay flat with the red
+# background") a flat metal print: one gold with a little tone variation, its engraved lines a darker gold; no dome, no
+# baked light, no raised edge (the normal map flat over it too); the metal's own shine from the game's light
+GOLD, GOLD_LINE, GOLD_HI = col('#d2a13c'), col('#8a5a18'), col('#f0cf78')
+tone = noise(N, 14, 40)
+foil = GOLD * (0.93 + 0.12 * (tone[..., None] - 0.5)) * (0.95 + 0.05 * noise(N, 13, 2)[..., None])
+foil = foil * (1 - lines[..., None]) + GOLD_LINE * lines[..., None]
 G = goldm[..., None]
 wall = red * (1 - G) + np.clip(foil, 0, 1) * G
-h = 0.5 + 0.04 * (pile - 0.5) * (1 - goldm) + 0.10 * blur(goldm, 2.0) + 0.06 * emboss * goldm
+h = 0.5 + 0.04 * (pile - 0.5) * (1 - 0.7 * goldm)  # flat: only the velvet's pile, less under the gold ink
 rough = 0.85 * (1 - goldm) + 0.32 * goldm            # velvet matte; the gold a satin metal ink, not a mirror
 save('vgw_wall', wall, h, 5.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('vgw_wall_metallic.png')
 # the glow: the gold only, faint (bright gold in a dim room), most on its highlights; the red ground none
-emis = (np.clip(foil, 0, 1) * 0.16 + GOLD_HI * np.clip(lit_s * 1.4, 0, 1)[..., None] * 0.25) * G
+emis = np.clip(foil, 0, 1) * 0.18 * G  # even over the gold (flat: no highlights)
 Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('vgw_wall_emissive.png')
 
 
