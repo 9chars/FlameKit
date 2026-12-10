@@ -12,8 +12,8 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
 - 2026-12-10 11:25 0.15.651 (FIX: icons garbled by 0.15.650: icon places moved to kVirtualBase + 512 MB) on
-  Development, signed, install-checked, installed in the owner's game and the local server, NOT restarted yet.
-  0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; caps 192 / 384 MB; 649 the Victorian's cube icon) ran
+  Development, signed, install-checked, installed in the owner's game and the local server, restarted 11:18, owner
+  11:21 "it looks good" (the tiles). 0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; caps 192 / 384 MB; 649 the Victorian's cube icon) ran
   11:09: its icons garbled (owner 11:12). 0.15.648's Victorian (owner 10:33 "it looks great"). Stable and G-Portal still 0.15.640.
 - Texture room: fk_textures.bin 106.4 MB of 192 (file, 7 parts), blob 282.6 MB of 384.
   fk_textures.bin is now 95.1 MB: SEVEN parts (fk_textures_7.bin is new: the G-Portal / Stable upload must carry it).
@@ -7285,4 +7285,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   kVirtualIcons); load_texture_slots refuses (ERROR "reaches FlameKit's icon places", status) a file with a region in
   the icon places; encode.py asserts vnext <= VBASE + 0x20000000. Textures unchanged (8cf3f47a). PC build OK (77
   warnings), DLL 1b30b3b8 in both (3acf kept; a9ed to _to_delete\old_dlls_2026-12-06); signed; install check exact.
-
+- 11:17 restart; 11:21 owner "it looks good": the icons are right again. Stable and G-Portal still 0.15.640.
