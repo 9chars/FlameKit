@@ -12,11 +12,9 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
 - 2026-12-10 13:00 0.15.654 on Development AND Stable (owner 12:55 "push it to dev and stable": dist = dist-test, same
-  update.sig, good; pushed). G-PORTAL UPLOAD NOT DONE: the owner said it was off, but its emf_core.log ran on (12:57:59,
-  minute 527; SuperB left 12:52): the DLL and texture parts are in use there, every big file failed "(451) Local error
-  in processing". Uploaded only _flamekit_native/mod.json (0.15.654's) and changes.txt; the other 18 files wait in
-  <work folder>\claude_staging\hold\ (outbox layout). When it is really off: move them back into outbox\, upload,
-  ftplist vs update.txt. See the end.
+  update.sig, good; pushed). G-PORTAL 0.15.654 UPLOADED 13:03 (after a first try at 12:56 failed: its server was
+  still running; owner stopped it ~13:00, its log closed): ftplist 13:04: all 92 release files at the release's sizes,
+  no stray code files. The owner starts it. See the end.
 - 2026-12-10 12:42 0.15.654 (Ministry Magic Block darker; its floor the walls' fade; see the end) on Development,
   signed, installed in both, install-checked. DLL f4d03177 (GI means). Textures 4c909bb2, 107.5 MB, blob 314.1 MB.
 - 2026-12-10 12:24 0.15.653 (Lua only: /flamekit.give, see the end) on Development, signed, installed in both,
@@ -7370,3 +7368,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (release\FlameKit FTP tool\upload.ps1) uploads the outbox first even for ftplist, so outbox was emptied: the 18 left
   in <work folder>\claude_staging\hold\ (outbox layout: _flamekit_native\ 7 parts + DLL; core\, features\, main.lua,
   mod.json). LESSON: before a G-Portal upload, fetch the logs (helper `logs`) and check that emf_core.log has stopped.
+- 13:00 owner "G-portal should be shutdown now": helper `logs`: emf_core.log last line 13:00:14, enshrouded_server.log
+  ends with the destruction steps and "Close Log file". The 18 held files moved back into outbox\; helper upload
+  13:03:06 "Done: 18 file(s) on the server", outbox empty, hold\ empty. ftplist: all 92 files of 0.15.654 there at the
+  release's sizes (0 differ), no FlameKit .lua / .dll / .bin there that the release lacks.
