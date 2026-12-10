@@ -169,7 +169,7 @@ for G, lo, hi, sz in ((18, 0.45, 0.7, 330), (15, 0.7, 1.0, 360)):
 # random places and turns (their own random numbers: the green leaves stay as they were), the size of the top layer's:
 # metallic (mjw_wall_metallic) and glossy; the weave does not show through the gold. (10:38 owner "can you make it more of
 # a solid gold shiny metallic color?") Solid polished gold: one rich gold, a gentle wave in its surface (the normal map)
-# for the highlights to roll over, its veins a little darker; no crumpled mottling (10:2x's first look). Each gold leaf is
+# for the highlights to roll over, no veins; no crumpled mottling (10:2x's first look). Each gold leaf is
 # domed like a stamped metal leaf (its leaflets rounded across): the light runs along their middles and falls off at
 # their edges - the bright-and-deep contrast that reads as polished metal (a flat one read as yellow paint).
 # Spread: one in each cell of a GOLD_GRID x GOLD_GRID grid over the tile, anywhere in its cell (random, never clumped).
@@ -180,7 +180,7 @@ gr = np.random.default_rng(2491)
 for gi in range(GOLD_GRID):
     for gj in range(GOLD_GRID):
         leaf((gi + 0.15 + 0.7 * gr.random()) * S / GOLD_GRID, (gj + 0.15 + 0.7 * gr.random()) * S / GOLD_GRID, 380 + 150 * gr.random(),
-             gr.random() * 2 * np.pi, (190, 140, 46), vein=(120, 78, 22), also=((dg, 255),))
+             gr.random() * 2 * np.pi, (190, 140, 46), vein=(190, 140, 46), also=((dg, 255),))  # no veins on the gold (Dec 8 10:02)
 wall = np.asarray(img.resize((N, N), Image.LANCZOS), np.float32) / 255
 leafm = np.asarray(msk.resize((N, N), Image.LANCZOS), np.float32) / 255
 goldm = np.asarray(gmsk.resize((N, N), Image.LANCZOS), np.float32) / 255
@@ -202,15 +202,34 @@ over = np.sign(np.sin(np.pi * (np.floor(xx / TP) + np.floor(yy / TP))))  # plain
 weave = 0.5 + 0.25 * (wy_ * (1 + 0.25 * slub_x)) * (over > 0) + 0.25 * (wx_ * (1 + 0.25 * slub_y)) * (over <= 0)
 weave = blur(weave.astype(np.float32), 0.7)
 cloth = wall * (0.86 + 0.2 * weave[..., None]) * (0.97 + 0.05 * paper[..., None])
-# solid gold (a metal's albedo is its reflection colour: rich yellow gold), the veins (drawn darker) a little darker
-GOLD = col('#ffd04a')  # (10:44 owner "could you make it a brighter gold?": was #e8b33c)
-vein_dark = np.clip(wall.sum(2) / (190 + 140 + 46) * 255, 0, 1)[..., None]  # 1 on the leaf's gold, less on its veins
-foil = GOLD * (0.94 + 0.06 * wave[..., None]) * (0.72 + 0.28 * vein_dark)
+# solid gold (a metal's albedo is its reflection colour: rich yellow gold), no veins
+# (2026-12-08 09:44 owner, with a screenshot: "the gold leafs ... look flat to me. they need to look bright and metallic")
+# In the game the gold read as flat khaki: a metal mirrors its room (here dim and green), and the even glow flattened
+# what was left. So the shine is part of the leaf now: each leaf DOMED (rising gently from its edge, smooth across, no
+# veins), lit from the upper left into the colour itself - near-white gold where the dome faces the light, rich gold
+# on the flat, deep amber where it faces away - and the glow on the highlights only (they sparkle in a dark room).
+from scipy.ndimage import distance_transform_edt
+inside = distance_transform_edt(goldm > 0.5).astype(np.float32)  # px to the leaf's edge
+bevel = np.clip(inside / 22.0, 0, 1)
+bevel = np.sqrt(bevel)  # a gentle dome: rises softly from the edge, flat across the middle (Dec 8 09:52: the hard bevel was too strong)
+emboss = blur(bevel, 2.5)  # smooth: no veins (Dec 8 10:02 owner "can you hide the veins of the leaf?")
+gy_, gx_ = np.gradient(emboss)
+en = np.dstack([-gx_ * 5.0, -gy_ * 5.0, np.ones_like(emboss)])
+en /= np.linalg.norm(en, axis=2, keepdims=True)
+EL = np.array([-0.55, -0.55, 0.63]); EL /= np.linalg.norm(EL)  # the baked light: upper left (image y down)
+EH = EL + np.array([0, 0, 1.0]); EH /= np.linalg.norm(EH)
+lit_d = np.clip((en * EL).sum(2), 0, 1)
+lit_s = np.clip((en * EH).sum(2), 0, 1) ** 24
+lit_s = np.maximum(lit_s, 0.15 * np.clip((en * EH).sum(2), 0, 1) ** 6)  # the sharp glint and a softer sheen round it
+GOLD_DEEP, GOLD, GOLD_HI = col('#9a5c0a'), col('#ffc62e'), col('#fff6c4')
+t_ = np.clip((lit_d - 0.45) / 0.3, 0, 1)[..., None]  # the flat (0.63) full gold; only edges facing away go amber
+foil = GOLD_DEEP + (GOLD - GOLD_DEEP) * t_  # deep amber facing away -> rich gold on the flat
+foil = foil + (GOLD_HI - foil) * np.clip(lit_s * 1.6, 0, 1)[..., None]  # near-white gold on the glints
+foil = foil * (0.9 + 0.1 * wave[..., None])
 G = goldm[..., None]
 wall = cloth * (1 - G) + np.clip(foil, 0, 1) * G
 h = 0.5 + 0.06 * blur(leafm, 1.2) + 0.05 * (weave - 0.5) * (1 - goldm) + 0.02 * (paper - 0.5)  # the print a little raised, the weave
-dome = blur(goldm, 5)  # 0 at a leaf's edge rising to 1 in its leaflets' middles
-h = h + goldm * (0.03 + 0.05 * (wave - 0.5)) + 0.35 * dome * goldm  # the gold raised, domed, gently waved
+h = h + goldm * (0.03 + 0.03 * (wave - 0.5)) + 0.12 * emboss * goldm  # the gold raised and gently domed
 rough = (0.8 - 0.12 * leafm) * (1 - goldm) + 0.12 * goldm  # matte cloth; the gold polished
 save('mjw_wall', wall, h, 6.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('mjw_wall_metallic.png')
@@ -224,7 +243,8 @@ emis = emis * (0.88 + 0.12 * weave[..., None])
 # no green light through the gold; (10:38 "solid gold shiny") its own warm gold glow: polished metal mirrors the room and
 # goes dark bronze in a dim one, so the gold glows a little itself and stays bright gold in any light; the metal's own
 # highlights and reflections come on top
-emis = emis * (1 - G) + np.clip(foil, 0, 1) * 0.6 * G  # (10:44 brighter: was 0.42)
+# the gold's own light: a little on the whole leaf, most on its glints (12-08: was 0.6 x the whole leaf, which flattened it)
+emis = emis * (1 - G) + (np.clip(foil, 0, 1) * 0.30 + GOLD_HI * np.clip(lit_s * 1.4, 0, 1)[..., None] * 0.55) * G  # bright in a dim room; the baked shading keeps its relief
 Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('mjw_wall_emissive.png')
 
 # ================= the floor: chevron parquet =================

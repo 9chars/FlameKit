@@ -11,8 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- Gold leaves of the Cannabis Wallpaper being reworked (mjw.py: smooth dome, no veins; previews sent 10:0x), NOT
-  encoded, NOT committed; waits for the owner's yes.
+- 2026-12-10 07:50 0.15.641 (gold leaves smooth and metallic; see the end): Development signed, install-checked,
+  installed in the owner's game and the local server, NOT restarted yet. Stable and G-Portal stay 0.15.640.
+- Game update 2026-12-09 (game 6b181721, server 6b18172d): FlameKit's game_changes.log "nothing FlameKit uses changed"
+  on both; same hooks and "off" lines as before; layout 122/122 (game), 107/122 (server). No disassembly needed.
 - 0.15.639 (see "2026-12-06 12:30" at the end): Development (dist-test/) signed, install-checked, PUSHED; installed in
   the owner's game and the local server (DLL d52ebfeb), running from their next start (they run 0.15.638).
 - G-Portal runs 0.15.638 (owner 12:04 "go ahead and update G-portal"; upload 12:07, 90 files at release size; started
@@ -7092,3 +7094,20 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   altar sizes x1.50 at 18:15:36, world loaded; shroud/fall/immortal on for players 1 (owner) and 2 (SuperB); SuperB
   leapt at once; 0 WARN/ERROR lines (logs fetched 18:17). 18:12 owner "push an update to stable as well?": dist/ made (= dist-test,
   same update.txt so the same signature; check_sig good), pushed.
+
+## 2026-12-10 07:50 0.15.641: gold leaves of the Cannabis Wallpaper smooth, bright and metallic (owner 12-08 09:44-10:02, 12-10 07:30)
+- 12-08 09:44 owner "the gold leafs on the cannabis wallpaper look flat to me. they need to look bright and metallic"
+  (his screenshot: flat khaki). A baked emboss (bevel + raised veins) was "way too strong" (09:52: "the leaf needs to be
+  smoother and more natural looking"); 10:02 "can you hide the veins of the leaf?"; 12-10 07:30 "yes, go ahead on the
+  gold leaf".
+- mjw.py (tools/content/fk_textures): each gold leaf DOMED: distance from its edge / 22 px, sqrt (rises softly, flat
+  across), blur 2.5; NO veins (the leaf is drawn with vein colour = leaf colour; the vein emboss removed); baked light
+  from the upper left (normal scale 5): deep amber #9a5c0a -> gold #ffc62e -> near-white #fff6c4 on the sheen
+  (lit_s ^24, 0.15 x ^6); height +0.12 x dome; roughness 0.12, metallic as 638; glow 0.30 x foil + 0.55 x highlight.
+  Previews: dim room alb*0.42 + emis*0.9.
+- encode.py 6 min: fk_textures.bin 83442347 B (blob 215483088), check.py 80 ok; flamekit_native/fk_textures.bin
+  ffa30bda (= fk_textures_1..6 joined; the work folder's copy was made that way: device_commit_files takes 25 MB at
+  most from outputs). Changed parts 1, 4, 5, 6. Both mod.json 0.15.641; DLL unchanged (d52ebfeb); tests all pass;
+  dist-test signed (good); check_install exact on the owner's game and the local server (old files in
+  <folder>\_to_delete\before_641, work folder's in _to_delete\work_before_641).
+- Owner 07:30 also asked whether the new game build needs disassembling: no (see STATE NOW).
