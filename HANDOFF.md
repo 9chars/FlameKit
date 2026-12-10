@@ -11,9 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 13:52 0.15.655 (Blue Art Deco: one clean gold, one even blue; see the end) on Development, signed,
-  installed in both, install-checked. DLL ce1961e3 (its GI means). Textures 55f4af70 (parts 1 and 7 changed). Stable
-  and G-Portal stay 0.15.654.
+- 2026-12-10 14:04 0.15.655 (Blue Art Deco: one clean gold, one even blue; see the end) on Development, Stable (dist =
+  dist-test, pushed 13:58) AND G-Portal (owner 14:02 "go ahead and update g portal now"; its log closed 14:01; upload
+  14:03:18, 6 files; ftplist: all 92 at the release's sizes, no stray code). DLL ce1961e3. Textures 55f4af70. The owner
+  starts G-Portal.
 - 2026-12-10 13:00 0.15.654 on Development AND Stable (owner 12:55 "push it to dev and stable": dist = dist-test, same
   update.sig, good; pushed). G-PORTAL 0.15.654 UPLOADED 13:03 (after a first try at 12:56 failed: its server was
   still running; owner stopped it ~13:00, its log closed): ftplist 13:04: all 92 release files at the release's sizes,
@@ -7403,3 +7404,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   grain only; the glow GLOW_BLUE x 0.30 flat. 13:44 "yes better".
 - custom_blocks.cpp Blue Art Deco GI: albedo 0.095/0.078/0.125, emissive 0.025/0.025/0.067. PC build OK (77), DLL ce1961e3
   in both (f4d0 kept; 3acf to _to_delete\old_dlls_2026-12-06). encode 174 contents ok; fk_textures 55f4af70.
+- 13:57 owner "go ahead and push it": Stable dist/ = dist-test/ (0.15.655, check_sig good, commit 0c21907, pushed).
+  G-Portal was running (13:57:17, MisShady on): the 6 changed files (changes.txt, mod.json, _flamekit_native/
+  fk_textures_1.bin, fk_textures_7.bin, flamekit_native.dll, mod.json) held in claude_staging\hold655 until 14:02 owner
+  "go ahead and update g portal now": helper logs: the server log ends "Close Log file" (MisShady left 14:01:30);
+  upload 14:03:18 all 6; ftplist: 92 release files, 0 differ, no stray code files.
