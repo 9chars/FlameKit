@@ -11,6 +11,12 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 13:00 0.15.654 on Development AND Stable (owner 12:55 "push it to dev and stable": dist = dist-test, same
+  update.sig, good; pushed). G-PORTAL UPLOAD NOT DONE: the owner said it was off, but its emf_core.log ran on (12:57:59,
+  minute 527; SuperB left 12:52): the DLL and texture parts are in use there, every big file failed "(451) Local error
+  in processing". Uploaded only _flamekit_native/mod.json (0.15.654's) and changes.txt; the other 18 files wait in
+  <work folder>\claude_staging\hold\ (outbox layout). When it is really off: move them back into outbox\, upload,
+  ftplist vs update.txt. See the end.
 - 2026-12-10 12:42 0.15.654 (Ministry Magic Block darker; its floor the walls' fade; see the end) on Development,
   signed, installed in both, install-checked. DLL f4d03177 (GI means). Textures 4c909bb2, 107.5 MB, blob 314.1 MB.
 - 2026-12-10 12:24 0.15.653 (Lua only: /flamekit.give, see the end) on Development, signed, installed in both,
@@ -7351,3 +7357,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   FlameKit's added glow slot, add_em per set). The dark green checker is gone.
 - custom_blocks.cpp GI: albedo 0.057/0.087/0.055, emissive 0.003/0.036/0.002 (the wall's means, x 1.5). PC build OK
   (77), DLL f4d03177 in both (734c kept; 8a8e to _to_delete\old_dlls_2026-12-06). encode: 174 contents ok.
+
+## 2026-12-10 13:00 0.15.654 to Stable; G-Portal upload blocked (its server was still running)
+- 12:55 owner "go ahead and update everything, document the handoff or and comments in the code. and push it to dev and
+  stable. the g-portal is off already and waiting to be updated". Stable: dist/ = dist-test/ (0.15.654, check_sig good),
+  commit 9232a18, pushed (the old dist in the container's /tmp). Stable players get everything since 0.15.640.
+- G-Portal: outbox = the 20 files that differ from 0.15.640 (update.txt compare), copied from the local server (=
+  release). Helper upload 12:55:59: _flamekit_native/mod.json went, then fk_textures_1.bin "(451) Local error in
+  processing" at the stream's Close, in 1 s; again 12:56:20; changes.txt alone went (12:58:31); the DLL alone failed
+  (12:58:39). The fetched emf_core.log: FlameKit stepping at 12:57:59 ("server speed, minute 527"), SuperB left 12:52:
+  the server was RUNNING, so its DLL and texture parts were locked (Lua and json files are not). The upload tool
+  (release\FlameKit FTP tool\upload.ps1) uploads the outbox first even for ftplist, so outbox was emptied: the 18 left
+  in <work folder>\claude_staging\hold\ (outbox layout: _flamekit_native\ 7 parts + DLL; core\, features\, main.lua,
+  mod.json). LESSON: before a G-Portal upload, fetch the logs (helper `logs`) and check that emf_core.log has stopped.
