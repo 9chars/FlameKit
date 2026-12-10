@@ -325,7 +325,9 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
     {"Block_T5_Diamond_FK", "6f57a158-5e55-426d-8959-6ff35237c639", "8c90138f-86e5-4243-8368-0a0066e1fa6f",  // polished obsidian (196): glassy
      {0.634f, 0.701f, 0.784f}, {0.148f, 0.168f, 0.197f}},  // (17:01 "a bright glow": its glow map's average)
     {"Block_T5_Victorian_Gold_Wallpaper_FK", "d7959370-e99e-4901-89bd-3e034d286dad", "fa014cd0-8d39-4b49-a56f-326381560c28",  // pine (191), as its trim
-     {0.204f, 0.086f, 0.022f}, {0.009f, 0.007f, 0.003f}},  // the wall's mean; its faint gold glow's mean
+     // (10:19 owner "could you also make the piece give off a warm reddish golden glow of light?") the light it gives
+     // its surroundings: its glow map's linear mean (ember red ground, golden gold); the albedo the velvet wall's mean
+     {0.239f, 0.095f, 0.016f}, {0.095f, 0.035f, 0.007f}},
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")

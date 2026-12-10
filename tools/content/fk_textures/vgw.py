@@ -4,9 +4,9 @@
 # block, but use different wood block pieces") The Victorian Gold Wallpaper's textures, made by FlameKit: its own
 # drawing of a damask (the owner's picture only as the style: deep red ground, gold motif), seamless:
 #   vgw_wall    the walls (and the edge and variation sets, as the Cannabis Wallpaper): a gold damask on deep red,
-#               2048 px; _metallic (the gold) and _emissive (a faint glow on the gold: polished metal alone mirrors a dim
+#               2048 px; _metallic (the gold) and _emissive (12-10 10:19: a warm reddish golden glow over the whole wall; first a faint glow on the gold: polished metal alone mirrors a dim
 #               room and reads dark - the Cannabis Wallpaper's lesson, 12-08)
-#   vgw_floor   the floors: narrow mahogany boards, 1024 px (the texture room: fk_textures.bin's blob is 256 MB at most)
+#   vgw_floor   the floors: narrow mahogany boards (sawn wood: growth rings, pores), 1024 px (the texture room: fk_textures.bin's blob is 256 MB at most)
 #   vgw_ceiling the ceilings: mahogany panels, 1024 px
 # The motif: a palmette (a fan of lobed petals) on a cup, a bud above, a C-scroll and a falling leaf on each side, a drop
 # below; mirrored left / right; on a half-drop grid of 4 columns x 3 rows; serpentine vines with small leaves between
@@ -323,63 +323,125 @@ rough = 0.85 * (1 - goldm) + 0.32 * goldm            # velvet matte; the gold a 
 save('vgw_wall', wall, h, 5.0, rough, np.ones((N, N), np.float32), flat=True)
 Image.fromarray(np.clip(blur(goldm, 0.6) * 255, 0, 255).astype(np.uint8), 'L').save('vgw_wall_metallic.png')
 # the glow: the gold only, faint (bright gold in a dim room), most on its highlights; the red ground none
-emis = np.clip(foil, 0, 1) * 0.18 * G  # even over the gold (flat: no highlights)
+# (2026-12-10 10:19 owner "could you also make the piece give off a warm reddish golden glow of light?") the whole wall
+# glows: the red ground a warm reddish gold from within (stronger where the velvet's pile catches the light), the gold
+# brighter; custom_blocks.cpp's GI emissive (the light the block gives its surroundings) is this map's linear mean
+WARM, EMBER = col('#ff8c42'), col('#ff3a1e')  # the gold's warm golden light; the red's own ember red (keeps it red)
+ground_glow = EMBER * (0.30 * (0.75 + 0.5 * facing) * (0.9 + 0.2 * nap))[..., None]
+emis = ground_glow * (1 - G) + (np.clip(foil, 0, 1) * 0.50 + WARM * 0.10) * G
 Image.fromarray(np.clip(emis * 255, 0, 255).astype(np.uint8), 'RGB').save('vgw_wall_emissive.png')
 
 
 # ================= the floor and the ceiling: mahogany (1024 px) =================
+# (2026-12-10 10:16 owner on the floor and ceiling: "is there a way to improve the realism on the wood grains ... they
+# look too clean and cartoony type style. I'm looking for realism") Sawn wood as a board shows it: the log's growth
+# rings cut by the board's face (flat-sawn: arched "cathedral" figure where the cut runs near the pith, near-straight
+# lines where it runs far from it), each ring a light earlywood and a dark latewood band, the rings wavering, fine pores
+# along the grain (more in the earlywood), long fibre streaks, every board its own log, cut and tone. 1024 px (the
+# texture room).
 M = 1024
+my, mx = np.mgrid[0:M, 0:M].astype(np.float32)
+EARLY, LATE = col('#6f3420'), col('#3a160b')  # mahogany: a deep reddish brown
 
 
-def wood_streaks(n, seed, along_px, across_px, angle):
+def streaks(n, seed, along_px, across_px, angle=0.0):
+    """Tileable noise stretched along `angle` (0 = along x): features about along_px long, across_px wide; 0..1."""
     r = np.random.default_rng(seed)
     fy = np.fft.fftfreq(n)[:, None]
     fx = np.fft.fftfreq(n)[None, :]
     u = fx * np.cos(angle) + fy * np.sin(angle)
     v = -fx * np.sin(angle) + fy * np.cos(angle)
-    spec = np.exp(-(u * along_px) ** 2) * np.exp(-(v * across_px) ** 2 * 0.15) * (np.abs(v) * n > 1)
+    spec = np.exp(-(u * along_px) ** 2) * np.exp(-(v * across_px) ** 2)
     z = np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * spec).real
     return ((z - z.min()) / (z.max() - z.min())).astype(np.float32)
 
 
-MAHO_DARK, MAHO, MAHO_LIGHT = col('#2c120b'), col('#5a2617'), col('#8a4128')
-my, mx = np.mgrid[0:M, 0:M].astype(np.float32)
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
-# floor: narrow straight boards (8 a tile), their ends staggered (each board 1/2 to 1 tile long)
+
+def sawn(u, v, bid, width, length, seed, along_axis):
+    """A board face: u along the grain (px from the board's start), v across (px from its edge), bid its number;
+    width / length its size in px; along_axis 0 = grain along x, 1 = along y (for the noise). Returns colour, height
+    (small: grain relief, pores) and roughness."""
+    r = np.random.default_rng(seed)
+    nb = int(bid.max()) + 1
+    vc = r.uniform(-1.2, 2.2, nb) * width          # the pith's place across the board (outside it: straight grain)
+    d0 = r.uniform(0.15, 1.1, nb) * width          # how deep under the face the pith runs at the board's middle
+    taper = r.uniform(-1, 1, nb) * 0.9 * width / length  # the pith rises / falls along the board: the arches
+    spacing = r.uniform(8.0, 15.0, nb)              # px a growth ring
+    tone = r.normal(0, 0.09, nb)                    # board to board: lighter / darker
+    warm = r.normal(0, 0.04, nb)                    # and a little redder / browner
+    i = bid.astype(int)
+    ang = 0.0 if along_axis == 0 else np.pi / 2
+    w1 = noise(M, seed + 1, 40) - 0.5               # the rings waver
+    w2 = noise(M, seed + 2, 9) - 0.5
+    turb = streaks(M, seed + 3, 60, 2.0, ang) - 0.5
+    depth = d0[i] + taper[i] * (u - length / 2) + 6 * w1
+    rr = np.sqrt((v - vc[i] + 4 * w2) ** 2 + depth ** 2)
+    # rings are not even: wider and narrower years (a slow change across the radius), and the line wavers gently
+    years = 1 + 0.35 * (noise(M, seed + 8, 70) - 0.5)
+    phase = rr / (spacing[i] * years) + 0.18 * turb
+    ring = phase % 1.0
+    late = smooth(0.45, 0.90, ring) * (1 - smooth(0.93, 1.0, ring))   # the dark latewood at a ring's end (soft)
+    late = late * (0.55 + 0.45 * noise(M, seed + 9, 25))              # not every ring as dark, nor along its length
+    fib = streaks(M, seed + 4, 220, 1.2, ang)
+    pore = np.clip((streaks(M, seed + 5, 14, 0.9, ang) - 0.62) * 5, 0, 1) * (1 - 0.7 * late)
+    flecks = np.clip((noise(M, seed + 6, 0.8) - 0.75) * 6, 0, 1) * 0.5
+    base = EARLY * (1 - 0.6 * late[..., None]) + LATE * (0.6 * late[..., None])
+    # mahogany's ribbon figure: long lighter / darker bands along the grain where the fibres interlock
+    ribbon = streaks(M, seed + 10, 500, 14, ang) - 0.5
+    base = base * (1 + 0.16 * ribbon[..., None])
+    base = base * (1 + tone[i])[..., None] * (1 + np.stack([warm[i], 0 * warm[i], -warm[i]], -1))
+    base = base * (0.93 + 0.14 * fib[..., None])                     # long fibre streaks
+    base = base * (1 - 0.45 * np.clip(pore + flecks, 0, 1)[..., None])  # pores
+    base = base * (0.92 + 0.08 * noise(M, seed + 7, 120)[..., None])  # a slow colour drift (the finish, the light)
+    h = 0.012 * late - 0.03 * pore + 0.006 * (fib - 0.5)
+    rough = 0.34 + 0.08 * (1 - late) + 0.15 * pore
+    return np.clip(base, 0, 1), h, rough
+
+
+# floor: narrow straight boards (8 a tile), their ends staggered, each its own piece of wood
 bw = M / 8
 board = np.floor(my / bw)
-rng_f = np.random.default_rng(31)
-offs = rng_f.random(8)                     # each row's joint place
-seg = np.floor(((mx / M) + offs[board.astype(int) % 8]) * 2) % 2  # two boards per row per tile
-idx = board * 2 + seg
-g1 = wood_streaks(M, 21, 160, 1.2, 0.0)
-tone = (np.sin(idx * 12.9898) * 43758.5453) % 1 - 0.5
-tt = np.clip(0.5 + 0.6 * (g1 - 0.5) + 0.35 * tone, 0, 1)[..., None]
-floor = (MAHO_DARK * (1 - tt) + MAHO_LIGHT * tt) * 0.6 + MAHO * 0.4
-across = np.abs((my / bw) % 1.0 - 0.5)                       # 0.5 at a board's long edge
-along = np.abs((((mx / M) + offs[board.astype(int) % 8]) * 2) % 1.0 - 0.5)  # 0.5 at its end
-gap = np.clip(1 - np.minimum((0.5 - across) * bw, (0.5 - along) * M / 2) / 1.5, 0, 1)
-floor = floor * (1 - 0.6 * gap[..., None])
-fh = 0.55 + 0.05 * (g1 - 0.5) - 0.25 * gap
-save('vgw_floor', floor, fh, 3.0, 0.38 + 0.15 * (1 - g1) + 0.3 * gap, np.clip(1 - 0.5 * gap, 0.4, 1))
+offs = np.random.default_rng(31).random(8)                   # each row's joint place
+q = (mx / M + offs[board.astype(int) % 8]) * 2               # two boards per row per tile
+seg = np.floor(q) % 2
+u_f = (q % 1.0) * (M / 2)                                    # px along the board
+v_f = my - board * bw                                        # px across it
+floor, fgh, frough = sawn(u_f, v_f, board * 2 + seg, bw, M / 2, 41, 0)
+across = np.abs(v_f / bw - 0.5)
+along = np.abs(u_f / (M / 2) - 0.5)
+gap = np.clip(1 - np.minimum((0.5 - across) * bw, (0.5 - along) * M / 2) / 1.2, 0, 1)   # the seams
+bev = np.clip(1 - np.minimum((0.5 - across) * bw, (0.5 - along) * M / 2) / 4.0, 0, 1)   # a small eased edge
+floor = floor * (1 - 0.65 * gap[..., None]) * (1 - 0.12 * bev[..., None])
+fh = 0.55 + fgh - 0.25 * gap - 0.04 * bev
+save('vgw_floor', floor, fh, 4.0, np.clip(frough + 0.3 * gap, 0, 1), np.clip(1 - 0.5 * gap, 0.4, 1))
 
-# ceiling: square panels (4 x 4 a tile) with a raised frame, mahogany, a thin gold bead round each panel
+# ceiling: square panels (4 x 4 a tile) in a raised frame, a thin gold bead round each panel; the panel one wide board
+# (grain across x), the frame's rails along x and its stiles along y
 pp = M / 4
-fx_ = (mx % pp) / pp
-fy_ = (my % pp) / pp
+px_, py_ = mx % pp, my % pp
+fx_, fy_ = px_ / pp, py_ / pp
 edge = np.minimum(np.minimum(fx_, 1 - fx_), np.minimum(fy_, 1 - fy_))
 frame = np.clip((0.12 - edge) * 40, 0, 1)
 bevel = np.clip((edge - 0.12) * 25, 0, 1)
 bead = np.clip(1 - np.abs(edge - 0.125) * 220, 0, 1)
-g3 = wood_streaks(M, 23, 160, 1.2, 0.0)
-g4 = wood_streaks(M, 24, 160, 1.2, np.pi / 2)
-cgrain = np.where(frame > 0.5, np.where(np.minimum(fx_, 1 - fx_) < np.minimum(fy_, 1 - fy_), g4, g3), g3)
-ct = np.clip(0.5 + 0.6 * (cgrain - 0.5), 0, 1)[..., None]
-ceil = (MAHO_DARK * (1 - ct) + MAHO_LIGHT * ct) * 0.6 + MAHO * 0.4
-ceil = ceil * (0.85 + 0.15 * frame[..., None])
+pid = np.floor(my / pp) * 4 + np.floor(mx / pp)
+panel_c, panel_h, panel_r = sawn(px_, py_, pid, pp, pp, 51, 0)
+rail = np.minimum(fy_, 1 - fy_) <= np.minimum(fx_, 1 - fx_)    # top / bottom rails (grain along x)
+rail_c, rail_h, rail_r = sawn(px_, np.minimum(py_, pp - py_), pid * 2, 0.12 * pp, pp, 61, 0)
+stile_c, stile_h, stile_r = sawn(py_, np.minimum(px_, pp - px_), pid * 2 + 1, 0.12 * pp, pp, 71, 1)
+fc = np.where(rail[..., None], rail_c, stile_c)
+fhh = np.where(rail, rail_h, stile_h)
+frr = np.where(rail, rail_r, stile_r)
+F = frame[..., None]
+ceil = panel_c * (1 - F) + fc * F
+ceil = ceil * (0.85 + 0.15 * F) * (1 - 0.25 * np.clip(1 - bevel, 0, 1)[..., None] * (1 - F))
 ceil = ceil * (1 - bead[..., None]) + col('#c99a3a') * bead[..., None]
-chh = 0.45 + 0.2 * frame + 0.08 * bevel - 0.05 * bead
-save('vgw_ceiling', ceil, chh, 3.0, 0.45 + 0.15 * (1 - cgrain) - 0.2 * bead, ao_from(chh, 4))
+chh = 0.45 + 0.2 * frame + 0.08 * bevel - 0.05 * bead + panel_h * (1 - frame) + fhh * frame
+save('vgw_ceiling', ceil, chh, 4.0, np.clip(panel_r * (1 - frame) + frr * frame - 0.2 * bead, 0, 1), ao_from(chh, 4))
 
 # ================= previews =================
 im = np.asarray(Image.open('vgw_wall_albedo.png'), np.float32) / 255

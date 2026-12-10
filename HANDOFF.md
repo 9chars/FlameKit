@@ -11,9 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
-- 2026-12-10 10:15 0.15.647 (Victorian Gold Wallpaper: crushed velvet red; 646: damask half size, more detail, flat
-  gold, Pine trim) on Development, signed, install-checked, installed in the owner's game and the local server,
-  restarted 10:14. Stable and G-Portal still 0.15.640.
+- 2026-12-10 10:35 0.15.648 (Victorian Gold Wallpaper: warm reddish golden glow + light, realistic sawn mahogany
+  floor / ceiling; 647 crushed velvet; 646 smaller flat damask, Pine trim) on Development, signed, install-checked,
+  installed in the owner's game and the local server, restarted 10:34. Stable and G-Portal still 0.15.640.
+  fk_textures.bin is now 95.1 MB: SEVEN parts (fk_textures_7.bin is new: the G-Portal / Stable upload must carry it).
   0.15.645 (NEW BLOCK Victorian Gold Wallpaper, material 248; see the end) ran 09:40 (clean). Includes 0.15.644's
   fixes (travel_hide, rarity 34, Super B Jump notices) and 0.15.643's gold leaves (owner 09:03 "that looks good").
   Stable and G-Portal still 0.15.640.
@@ -7222,3 +7223,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   along the local direction, 0.16), also in the normal map (less under the gold); the red's mean unchanged (88/10/18).
   fk_textures.bin 91546948 B (0ab1e4a3), check 114 ok, parts 1 and 6; DLL unchanged (a9edd72f); signed; install check
   exact on both; restarted 10:14.
+- 10:16 owner "looks good" (the velvet); "is there a way to improve the realism on the wood grains for the floor and
+  ceiling pieces? they look too clean and cartoony type style. I'm looking for realism"; previews; 10:19 "go ahead and
+  build it, but could you also make the piece give off a warm reddish golden glow of light?".
+- 0.15.648: vgw.py sawn(u, v, board id, width, length, seed, axis): flat-sawn growth rings (per board: the pith's place
+  across -1.2..2.2 widths, depth 0.15..1.1, a taper along: arches; ring 8-15 px, years +-35%, wavering), soft latewood
+  (not every ring as dark), mahogany ribbon figure, fibre streaks, pores (more in earlywood), per-board tone and warmth,
+  a slow drift; height: latewood a little up, pores down; floor seams and eased edges; the ceiling's panels (grain along
+  x), rails (x) and stiles (y) each their own. Colours #6f3420 / #3a160b. Glow: the red ground EMBER #ff3a1e x 0.30 x
+  (0.75 + 0.5 facing) x nap, the gold 0.50 x gold + 0.10 x WARM #ff8c42; kOwnMaterialGuids GI emissive = its linear mean
+  0.095/0.035/0.007 (the light it gives the room; was 0.009/0.007/0.003), albedo 0.239/0.095/0.016; kOwnGlow stays 1.0.
+  fk_textures.bin 95072266 B (da8ed032, 7 parts; the DLL reads up to 16), check 114 ok; PC build OK (77 warnings), DLL
+  0dfc3a8f in both (a9ed kept; b0e8 to _to_delete\old_dlls_2026-12-06); dist-test 0.15.648 signed; install check
+  exact on both; restarted 10:34.

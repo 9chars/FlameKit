@@ -1,3 +1,6 @@
+0.15.648 Dec 10, 2026
+- Victorian Gold Wallpaper: gives off a warm reddish golden glow and lights its surroundings; its floors and ceilings are realistic sawn mahogany (growth rings, pores, every board its own).
+
 0.15.647 Dec 10, 2026
 - Victorian Gold Wallpaper: the red ground is now a crushed velvet (soft lighter and darker patches, folds and a brushed nap), in the same deep red.
 
