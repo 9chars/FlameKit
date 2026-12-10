@@ -11,8 +11,10 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-10 12:24 0.15.653 (Lua only: /flamekit.give, see the end) on Development, signed, installed in both,
+  install-checked. Needs a SERVER RESTART for the command (commands are bound at start): asked.
 - 2026-12-10 12:16 0.15.652 (NEW BLOCK Ministry Magic Block, material 246; Blue Art Deco seam fix; see the end) on
-  Development, signed, install-checked, installed in the owner's game and the local server; NOT YET RESTARTED (asked).
+  Development, signed, install-checked, installed in the owner's game and the local server; restarted 12:17 (owner's yes), clean.
   Texture room: fk_textures.bin 107.7 MB of 192 (7 parts), blob 312.8 MB of 384. Next free material number: 245.
 - 2026-12-10 11:25 0.15.651 (FIX: icons garbled by 0.15.650: icon places moved to kVirtualBase + 512 MB) on
   Development, signed, install-checked, installed in the owner's game and the local server, restarted 11:18, owner
@@ -7323,3 +7325,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - encode.py 6 min: 107679052 B (c54fe85c), blob 312826720, check.py "contents 172 ok". PC build OK (77 warnings), DLL
   734cf151 in both (1b30 kept; 0dfc to _to_delete\old_dlls_2026-12-06); dist-test 0.15.652 signed (good);
   check_install exact on both; work folder fk_textures.bin rebuilt from the parts (c54fe85c).
+
+## 2026-12-10 12:24 0.15.653: /flamekit.give (items straight into a bag)
+- 12:20 owner "can you give me some Ministry Magic Block into my bag". EMF's console "put Block_T5_Ministry_Magic_FK 500
+  1" -> "put_items refused: the inventory transaction is not available on this game build" (EMF's InventoryTxCtor
+  pattern has not matched since 1313305: "signature InventoryTxCtor unusable (matches=0)" in every server log; see
+  "PART 3"). emf.put INSIDE FlameKit's Lua host is FlameKit's own put (works: reward runes, loot chests), but no command
+  reached it (listtest gives 1-10 of EVERY block into chests).
+- NEW features/give.lua (main.lua lists it): /flamekit.give <item debug name> [n] [player entity] (chat or console;
+  admins: core/admins.is; console = from.admin): n 1..10000 into the player's bag via emf.put; in chat the sender's own
+  bag, from the console the entity named (or emf.local_player); reports how many the bag took. Test give_test.lua.
+- Installed 12:23 in both (before_653 backups); the server reloaded its Lua by itself (files changed) but "unknown
+  command 'flamekit.give'": commands are bound at server start (as learned 2026-12-03). Needs a server restart; then
+  server emf\commands.txt "flamekit.give Block_T5_Ministry_Magic_FK 500 1" (the owner is entity 1 on the local server).

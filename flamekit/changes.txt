@@ -1,3 +1,6 @@
+0.15.653 Dec 10, 2026
+- New admin command /flamekit.give <item> [count] [player]: puts items straight into a player's bag (from chat your own; from the server console the player you name).
+
 0.15.652 Dec 10, 2026
 - New block: Ministry Magic Block (2 Obsidian, 2 Purified Slime): glazed subway tiles, each fading from bright green to black in its own direction, set like bricks in white grout, high gloss, glowing a strong warm green; its floors are dark green polished checkered tiles.
 - Blue Art Deco Wallpaper: no more seam across the pattern where one block's wallpaper meets the next.
