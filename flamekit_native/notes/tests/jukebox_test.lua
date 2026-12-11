@@ -85,7 +85,6 @@ check(to1 and to1.op == "boxes" and #to1.list == 1 and to1.list[1].k == key and 
 local found = false
 for _, l in ipairs(logs) do if l:find("a new box at 10.0,0.0,10.0 (entity 500)", 1, true) then found = true end end
 check(found, "logged: a new box and its entity")
-check(used[500] == 0x4a554b42, "the box is marked (its UsedItem: the game's own Pick Up leaves it alone)")
 
 -- the player's game: the list, the notice, E, the music file
 channel.on_player(W, nil, to1)
@@ -125,7 +124,7 @@ check(notices["jukebox.near"] == nil, "away: the notice goes")
 package.loaded["features.jukebox"] = nil
 local F2 = require("features.jukebox")
 F2.setup(kit)
-ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x4a554b42, nil  -- (saved with the world: marked)
+ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x15cfc645, nil
 clock = clock + 10
 W.entities = function() return {} end
 F2.tick(W)

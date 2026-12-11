@@ -7518,3 +7518,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   InteractionAcceptedEvent. So "Pick Up" is the game's built-in pick-up of anything placed from a bag (UsedItem),
   decided in the game's code: making E open the Juke Box window = a native change in the player's game (the prompt's
   verb and what E does, for Juke Box entities only). NEXT: find that code (the pick-up prompt / request).
+- 16:46-16:49 TEST (restart, owner "go ahead and maybe default volume to 40% ?": DEFAULT_VOLUME 0.4 for a new box):
+  the server rewrote the box's UsedItem.itemId to a non-item MARK (0x4a554b42): the game's prompt became "E Dismantle"
+  (owner 16:49). So the PLAYER'S GAME picks the verb from UsedItem (an item: "Pick Up"; none: "Dismantle"), and some
+  E stays on any placed object: data alone cannot free E. MARK REMOVED again (commit after 16:49); the window keeps its
+  own Pick Up button (op "pickup": emf.destroy + receive.to_bag). The marked local test box: the owner takes it up with
+  the window's Pick Up (FlameKit's E) and places it again (unmarked).
+- Also 16:46: a start's first sweep saw 0 entities and forgot the saved box (settings lost): fixed, no sweep before the
+  world has entities (test added).
+- NEXT (native, the player's game): find the client code that makes the placed-object prompt from UsedItem (Pick Up /
+  Dismantle) and what E then sends; for a Juke Box (UsedItem = 0x15cfc645) show "Juke Box" (an own loca id, own_text)
+  and on E open the Juke Box window instead (write ui_jukebox_toggle.request / tell the Lua). Lead: programs whose
+  descriptor reads UsedItem (hash 0x0b02361d, internal 0xa56cafae) in the client exe (tools/re/prog.py).
