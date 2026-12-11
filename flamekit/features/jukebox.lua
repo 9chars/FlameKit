@@ -21,7 +21,8 @@
 -- says "E Juke Box", FlameKit Native's own text VERB). A player's E comes back to the server, which tells that player's
 -- game to open the window. The window's Pick Up puts the box back into the bag.
 --
--- THE PLAYER'S GAME (F.client_tick): the Juke Box (FlameKit Native's window, rows from F.window_rows: features/native_ui.lua). The music: the box heard loudest
+-- THE PLAYER'S GAME: the Juke Box menu (0.15.661 in the game's style: F.window_rows through features/native_ui.lua
+-- menu_lines to FlameKit Native's GameMenuLayer). The music (F.client_tick): the box heard loudest
 -- (its volume times the distance: full within FULL_M, nothing beyond HEAR_M) goes to jukebox_play.dat, which FlameKit
 -- Native plays (fk_audio.cpp: the file's lines are explained there). Everyone near the same box hears the same place in
 -- the same song: the server sends where each box is in its songs, and each game counts on from there.
@@ -488,42 +489,51 @@ function F.client_tick(world)
   music(world, px, py, pz)
 end
 
--- The Juke Box window: what plays, the stations, Play / Stop / Next song, the volume.
+-- The Juke Box menu (0.15.661: in the game's style, features/native_ui.lua menu_lines): what plays and how far, then
+-- Play or Stop, Next Song, the station, the volume (A / D) and Pick Up.
 function F.window_rows(world)
   local b = C.open and C.boxes[C.open]
-  if not b then return { { heading = "Juke Box" }, { text = "This Juke Box is gone.", dim = true } } end
+  if not b then return { close = true, title = "Juke Box" } end
   local list = playlist(b.st)
-  local rows = { { heading = "Juke Box" } }
+  local m = { title = "JUKE BOX", subtitle = station_name(b.st) .. " Station", caption = "NOW PLAYING" }
   if list then
     local i, into = song_at(list, client_pos(b))
     local s = list.songs[i]
-    rows[#rows + 1] = { text = string.format("%s %s  (%d:%02d / %d:%02d)", b.pl and "Playing:" or "Stopped:", s.title,
-      math.floor(into / 60), math.floor(into % 60), math.floor(s.seconds / 60), math.floor(s.seconds % 60)) }
+    m.caption = b.pl and "NOW PLAYING" or "STOPPED"
+    m.value = s.title
+    m.progress = into / s.seconds
+    m.progress_text = string.format("%d:%02d / %d:%02d", math.floor(into / 60), math.floor(into % 60), math.floor(s.seconds / 60),
+      math.floor(s.seconds % 60))
   end
-  rows[#rows + 1] = { label = true, text = "Station" }
-  for _, st in ipairs(STATIONS) do
-    rows[#rows + 1] = { button = "st:" .. st.id, text = st.name, selected = b.st == st.id, same_line = true }
-  end
-  rows[#rows + 1] = { button = b.pl and "stop" or "play", text = b.pl and "Stop" or "Play" }
-  rows[#rows + 1] = { button = "skip", text = "Next song", same_line = true }
-  rows[#rows + 1] = { label = true, text = string.format("Volume %d%%", math.floor(b.v * 100 + 0.5)) }
-  rows[#rows + 1] = { button = "down", text = "-", same_line = true, disabled = b.v <= 0 }
-  rows[#rows + 1] = { button = "up", text = "+", same_line = true, disabled = b.v >= 1 }
-  rows[#rows + 1] = { button = "pickup", text = "Pick Up", tooltip = "Puts the Juke Box back into your bag" }
-  return rows
+  m.options = {
+    { key = b.pl and "stop" or "play", text = b.pl and "Stop" or "Play", icon = b.pl and "stop" or "play" },
+    { key = "skip", text = "Next Song", icon = "next" },
+    { key = "station", text = "Station: " .. station_name(b.st), icon = "station" },
+    { key = "vol", text = string.format("Volume  %d%%", math.floor(b.v * 100 + 0.5)), icon = "volume", bar = b.v, adjust = true },
+    { key = "pickup", text = "Pick Up", icon = "pickup" },
+  }
+  return m
 end
 
-function F.window_click(world, key)
+-- A use in the menu (`typed`: "-" or "+" for the volume's A / D).
+function F.window_click(world, key, typed)
   local b = C.open and C.boxes[C.open]
   if not b then return end
-  local st = key:match("^st:(.+)$")
-  if st then to_server({ op = "station", k = C.open, st = st })
+  if key == "station" then  -- the next station that has songs
+    local at = 1
+    for i, st in ipairs(STATIONS) do if st.id == b.st then at = i end end
+    for k = 1, #STATIONS do
+      local st = STATIONS[(at + k - 1) % #STATIONS + 1]
+      if playlist(st.id) then
+        if st.id ~= b.st then to_server({ op = "station", k = C.open, st = st.id }) end
+        return
+      end
+    end
   elseif key == "pickup" then
-    to_server({ op = key, k = C.open })
-    toggle_window()  -- (the window closes: its box goes)
+    to_server({ op = key, k = C.open })  -- (the menu closes by itself: its box goes)
   elseif key == "play" or key == "stop" or key == "skip" then to_server({ op = key, k = C.open })
-  elseif key == "up" or key == "down" then
-    to_server({ op = "vol", k = C.open, v = b.v + (key == "up" and VOLUME_STEP or -VOLUME_STEP) })
+  elseif key == "vol" and (typed == "-" or typed == "+") then
+    to_server({ op = "vol", k = C.open, v = b.v + (typed == "+" and VOLUME_STEP or -VOLUME_STEP) })
   end
 end
 

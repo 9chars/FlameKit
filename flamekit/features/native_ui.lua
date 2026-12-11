@@ -237,7 +237,7 @@ local WINDOWS = {
   { verb = "nod", file = "ui_nodes.dat", feature = "spawn_nodes", rows = "window_rows", click = "window_click",
     title = "Spawn Nodes", slot = 9 },
   { verb = "jbx", file = "ui_jukebox.dat", feature = "jukebox", rows = "window_rows", click = "window_click",
-    title = "Juke Box", slot = 1 },
+    title = "Juke Box", slot = 1, menu = true },  -- (0.15.661) a menu in the game's style: menu_lines
 }
 local WINDOW_OF = {}  -- verb -> its entry
 for _, w in ipairs(WINDOWS) do
@@ -245,12 +245,33 @@ for _, w in ipairs(WINDOWS) do
   WINDOW_OF[w.verb] = w
 end
 
+-- (0.15.661, owner 2026-12-11 17:21-17:30: the Juke Box's menu like the game's own) A menu in the game's style
+-- (FlameKit Native's GameMenuLayer, whose header has the file's lines): the feature's table {title, subtitle, caption,
+-- value, progress (0..1), progress_text, close, options = { {key, text, icon, bar (0..1), adjust} }} as those lines, and
+-- the map option number -> key. A use comes back as the option's key; a change of an option with `adjust` with the
+-- typed text "-" or "+".
+local function menu_lines(m)
+  local out, map = {}, {}
+  if m.close then out[#out + 1] = "close" end
+  for _, k in ipairs({ "title", "subtitle", "caption", "value" }) do
+    if m[k] then out[#out + 1] = k .. "\t" .. clean(m[k]) end
+  end
+  if tonumber(m.progress) then out[#out + 1] = string.format("progress\t%.3f\t%s", m.progress, clean(m.progress_text)) end
+  for i, o in ipairs(m.options or {}) do
+    map[i] = o.key
+    out[#out + 1] = string.format("opt\t%d\t%s\t%s\t%d\t%s", i, o.icon or "-", tonumber(o.bar) and string.format("%.3f", o.bar) or "-1",
+      o.adjust and 1 or 0, clean(o.text))
+  end
+  return table.concat(out, "\n"), map
+end
+
 -- Writes a feature window's file: its rows, when they changed.
 local function write_window(world, w)
   local f = feature(w.feature)
   local rows = f and kit.enabled(f) and f[w.rows] and kit.call(f, w.rows, world)
   if type(rows) ~= "table" then rows = {} end
-  local text, map = rows_lines(rows)
+  local text, map
+  if w.menu then text, map = menu_lines(rows) else text, map = rows_lines(rows) end
   if text == w.last then return end
   w.last = text
   w.gen = w.gen + 1

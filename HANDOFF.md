@@ -7544,3 +7544,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   check_boxes when emf.offered says false), E -> server open_for -> {op="open"} -> client toggles the window;
   FlameKit's own E key and the "press E" notice are GONE. Tests: jukebox_test.lua (offer, open, after restart).
   TO SEE LIVE: "E Juke Box" instead of Pick Up/Dismantle; E opens the window; the window's Pick Up; after a restart.
+- 17:14 LIVE OK 0.15.660: "E Juke Box" (owner 17:14 "it says E "Juke Box" now"), E opened the window, the box stayed;
+  17:21 owner "pickup button seems to work". 17:21 "anyway to put the E menu options actually into the menu in the game?
+  instead of a window that pops up in the mod?" -> no fillable game menu; AskUserQuestion: owner 17:28 "maybe try B?"
+  (restyle like the game's menus). Owner sent screenshots (villager menu "CADE HAWTHORN / Carpenter", the Carpenter's
+  craft screen, the old window); preview /home/claude/jukebox/look2/mock.py (jukebox_menu_preview*.png); 17:30 "lets
+  try it".
+- 0.15.661 BUILT + INSTALLED both (DLL f6d76013; backups .ad4c_before_661, .9540_before_660, .37f0_before_659), NOT
+  restarted yet: flamekit_native.cpp GameMenuLayer (its header: the file's lines, keys W/S E A/D Esc, mouse; modal like
+  the Change Log: wants keys and mouse while open), TextPainter face/italic/extra + kH 96; the Juke Box's ExperimentalLayer
+  REPLACED by it. Fonts: flamekit/fonts (OFL Cinzel / Alegreya / Alegreya Sans, static "FK ..." instances made with
+  fontTools, README there), loaded with AddFontResourceEx FR_PRIVATE. native_ui.lua menu_lines (WINDOWS entry menu=true);
+  jukebox.lua window_rows returns the menu table, window_click(world, key, typed "-"/"+"). Also in 661: a box out of the
+  loaded world (no player within 48 m) is kept (lost()), a saved box is forgotten only after 2 sweeps with a player near.

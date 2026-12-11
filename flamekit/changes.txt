@@ -1,3 +1,7 @@
+0.15.661 Dec 11, 2026
+- Juke Box: its menu now looks like the game's own menus (the villager menu's style): W / S choose, E uses, A / D change the volume, Esc closes; the mouse works too.
+- Juke Box: one far from every player is no longer forgotten (the server only has the world near players).
+
 0.15.660 Dec 11, 2026
 - Juke Box: the game's own E now opens its menu ("E Juke Box"); its Pick Up button in the menu puts it back into your bag. The server finds every Juke Box by itself, also after a restart, and a new one starts at 40% volume.
 

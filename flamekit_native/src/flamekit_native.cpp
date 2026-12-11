@@ -2083,13 +2083,18 @@ struct Canvas {
 struct TextPainter {
     // The scratch picture Windows draws one line into. 2048 wide: a line is never cut off in a wide window (it was 640
     // until 0.15.31, and width() said no line was wider, so the wrapping never wrapped and long lines were cut off).
-    static constexpr int kW = 2048, kH = 64;
+    static constexpr int kW = 2048, kH = 96;  // (0.15.661: 96 for the game-style menus' big titles; was 64)
     HDC dc = nullptr;
     HBITMAP bitmap = nullptr;
     uint32_t* bits = nullptr;
     HFONT font = nullptr;
     int font_px = 0;
     int weight = FW_SEMIBOLD;  // set before the first ready()
+    // (0.15.661, the game-style menus) the font: Segoe UI unless set before the first ready() (one of FlameKit's own
+    // fonts, emf\mods\flamekit\fonts: GameMenuLayer loads them), italic, and extra pixels between the letters
+    const wchar_t* face = L"Segoe UI";
+    bool italic = false;
+    int extra = 0;
 
     // Makes the painter's drawing surface and font of `px` pixels (once); false when Windows refused.
     bool ready(HDC screen, int px) {
@@ -2112,10 +2117,11 @@ struct TextPainter {
         }
         if (!bits) return false;
         if (px != font_px) {
-            HFONT made = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                     ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+            HFONT made = CreateFontW(-px, 0, 0, 0, weight, italic ? 1 : 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                     ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
             if (!made) return false;
             SelectObject(dc, made);
+            SetTextCharacterExtra(dc, extra);
             if (font) DeleteObject(font);
             font = made;
             font_px = px;
@@ -7335,6 +7341,378 @@ struct ChangeLogDialog : Layer {
     }
 };
 
+// ---- a menu in the game's own style (0.15.661) ----
+// (owner 2026-12-11 17:21 "anyway to put the E menu options actually into the menu in the game? instead of a window that
+// pops up in the mod?"; the game has no menu a mod can fill, so 17:28 "maybe try B?": FlameKit's menu drawn like the
+// game's villager menu: the slate panel with its faint circles, gold lines with round knots top and bottom, an orb at the
+// left, a big capital title, an italic subtitle, the options as a list with the chosen one lit and the E key on it, the
+// keys line under it.) Low on the screen above the action bar, centred, sized to the game window (the look was measured
+// on the owner's 2551 x 1423 screenshot: every size below is at that height). It takes the pointer and the keyboard
+// while open, like the game's own menus: W / S (or the arrows, or the pointer) choose, E / Space / Enter use, A / D
+// change an option that has a bar (the volume), Esc closes; a click uses an option.
+// THE FILE (one writer: features/native_ui.lua menu_lines; read every 200 ms while open):
+//   gen <n>                                       the generation the options' numbers belong to
+//   title <text> | subtitle <text> | caption <text> | value <text>
+//   progress <0..1> <text>                        a dashed bar and its text (a song's place)
+//   opt <number> <icon> <bar -1|0..1> <adjust 0|1> <text>   an option (icon: stop play next station volume pickup)
+//   close                                         the menu closes (its object is gone)
+//   end
+// fields separated by tabs. A use goes to the Lua part as "<verb> <gen>/<number>", a change as ".../2d" (-) or ".../2b" (+).
+// The fonts: emf\mods\flamekit\fonts (OFL; loaded privately, once).
+struct GameMenuLayer : Layer {
+    const char* name() const override { return "game menu"; }
+    struct Opt {
+        int number = 0;
+        std::string icon;
+        float bar = -1.0f;
+        bool adjust = false;
+        std::wstring text;
+    };
+    WindowLayer* window = nullptr;
+    std::wstring file_name, request;
+    std::string verb;
+    bool open = false, dirty = true, fonts = false;
+    uint64_t gen = 0, stamp = 0, next_read = 0, next_ask = 0;
+    std::wstring title, subtitle, caption, value, progress_text;
+    float progress = -1.0f;
+    std::vector<Opt> opts;
+    int sel = 0, hover = -1;
+    float s = 1.0f;  // the scale (the game window's height / 1423)
+    int w = 0, h = 0, px0 = 0, py0 = 0, pw = 0, ph = 0;
+    std::vector<RECT> row_r;
+    RECT key_minus{}, key_plus{};
+    TextPainter t_title, t_sub, t_caption, t_value, t_opt, t_small, t_key, t_hint;
+    float last_scale = 0.0f;
+
+    GameMenuLayer(std::wstring file, std::string v, std::wstring req) : file_name(std::move(file)), request(std::move(req)), verb(std::move(v)) {}
+
+    static void load_fonts() {
+        static bool done = false;
+        if (done) return;
+        done = true;
+        int n = 0;
+        for (const wchar_t* f : {L"FK-Cinzel.ttf", L"FK-Alegreya.ttf", L"FK-Alegreya-Italic.ttf", L"FK-AlegreyaSans.ttf"})
+            n += AddFontResourceExW((g_flamekit_dir + L"fonts\\" + f).c_str(), FR_PRIVATE, nullptr) > 0 ? 1 : 0;
+        FK_LOG(n == 4 ? fklog::kInfo : fklog::kWarn, "game menu: %d of 4 fonts loaded (emf\\mods\\flamekit\\fonts)%s", n,
+               n == 4 ? "" : ": Windows' own fonts stand in for the missing ones");
+    }
+    void set_fonts() {  // the painters at this scale (again when the game window's height changed)
+        if (s == last_scale) return;
+        last_scale = s;
+        auto mk = [&](TextPainter& t, const wchar_t* face, int weight, float px, int extra = 0) {
+            t.face = face;
+            t.weight = weight;
+            t.extra = static_cast<int>(std::lround(extra * s));
+            t.font_px = 0;  // (made again at the new size)
+            t.ready(g_screen, std::max(10, static_cast<int>(std::lround(px * s))));
+        };
+        mk(t_title, L"FK Cinzel", FW_NORMAL, 54, 5);
+        mk(t_sub, L"FK Alegreya Italic", FW_NORMAL, 38);
+        mk(t_caption, L"FK Cinzel", FW_NORMAL, 32, 3);
+        mk(t_value, L"FK Alegreya", FW_NORMAL, 40);
+        mk(t_opt, L"FK Alegreya", FW_NORMAL, 40);
+        mk(t_small, L"FK Alegreya", FW_NORMAL, 34);
+        mk(t_key, L"FK Alegreya Sans", FW_NORMAL, 26);
+        mk(t_hint, L"FK Alegreya", FW_NORMAL, 34);
+    }
+
+    bool read_file() {
+        const std::wstring file = g_flamekit_dir + file_name;
+        const uint64_t st = file_stamp(file);
+        if (st == stamp) return false;
+        bool complete = false, close_it = false;
+        uint64_t g = 0;
+        std::wstring ti, su, ca, va, pt;
+        float pr = -1.0f;
+        std::vector<Opt> list;
+        if (FILE* fp = st == 2 ? nullptr : _wfsopen(file.c_str(), L"rb", _SH_DENYNO)) {
+            char line[2048];
+            while (fgets(line, sizeof line, fp)) {
+                line[std::strcspn(line, "\r\n")] = 0;
+                std::vector<std::string> f;
+                for (char* p = line;;) {
+                    char* tab = std::strchr(p, '\t');
+                    f.emplace_back(p, tab ? static_cast<size_t>(tab - p) : std::strlen(p));
+                    if (!tab) break;
+                    p = tab + 1;
+                }
+                const std::string& k = f[0];
+                if (k == "end") { complete = true; break; }
+                if (k == "close") close_it = true;
+                else if (k == "gen" && f.size() > 1) g = std::strtoull(f[1].c_str(), nullptr, 10);
+                else if (k == "title" && f.size() > 1) ti = widen(f[1]);
+                else if (k == "subtitle" && f.size() > 1) su = widen(f[1]);
+                else if (k == "caption" && f.size() > 1) ca = widen(f[1]);
+                else if (k == "value" && f.size() > 1) va = widen(f[1]);
+                else if (k == "progress" && f.size() > 2) pr = std::clamp(static_cast<float>(std::atof(f[1].c_str())), 0.0f, 1.0f), pt = widen(f[2]);
+                else if (k == "opt" && f.size() > 5) {
+                    Opt o;
+                    o.number = std::atoi(f[1].c_str());
+                    o.icon = f[2];
+                    o.bar = static_cast<float>(std::atof(f[3].c_str()));
+                    o.adjust = f[4] == "1";
+                    o.text = widen(f[5]);
+                    list.push_back(std::move(o));
+                }
+            }
+            fclose(fp);
+        }
+        if (!complete) return false;  // half written (or none yet): read again later
+        stamp = st;
+        gen = g, title = ti, subtitle = su, caption = ca, value = va, progress = pr, progress_text = pt;
+        opts = std::move(list);
+        sel = std::clamp(sel, 0, std::max(0, static_cast<int>(opts.size()) - 1));
+        if (close_it && open) close("its object is gone");
+        dirty = true;
+        return true;
+    }
+
+    // ---- drawing ----
+    void fill(float x0, float y0, float x1, float y1, float r, float g, float b, float a) {
+        for (int y = static_cast<int>(y0); y < static_cast<int>(y1); ++y)
+            for (int x = static_cast<int>(x0); x < static_cast<int>(x1); ++x) canvas.blend(x, y, r, g, b, a);
+    }
+    void ring_in_panel(float cx, float cy, float rad, float a) {  // one of the panel's faint circles (inside the panel only)
+        const float th = 2.0f * s;
+        for (int y = std::max(py0, static_cast<int>(cy - rad - 2)); y <= std::min(py0 + ph - 1, static_cast<int>(cy + rad + 2)); ++y)
+            for (int x = std::max(px0, static_cast<int>(cx - rad - 2)); x <= std::min(px0 + pw - 1, static_cast<int>(cx + rad + 2)); ++x) {
+                const float d = std::hypot(x + 0.5f - cx, y + 0.5f - cy);
+                const float cov = std::clamp(std::min(rad - d, d - (rad - th)) + 0.5f, 0.0f, 1.0f);
+                if (cov > 0) canvas.blend(x, y, 150, 160, 210, a * cov);
+            }
+    }
+    void knot(float cx, float cy, bool big) {
+        const float r = (big ? 14.0f : 10.0f) * s;
+        canvas.disc(cx, cy, r, 214, 196, 138, 1.0f, 3.0f * s);
+        canvas.disc(cx, cy, 4.0f * s, 214, 196, 138, 1.0f);
+    }
+    void keycap(float x, float cy, const std::wstring& k) {  // a white key with its letter, as the game draws keys
+        const int kw = std::max(static_cast<int>(36 * s), t_key.width(k) + static_cast<int>(14 * s));
+        const float kh = 34.0f * s;
+        fill(x + 2 * s, cy - kh / 2, x + kw - 2 * s, cy + kh / 2, 245, 245, 245, 1.0f);
+        fill(x, cy - kh / 2 + 2 * s, x + kw, cy + kh / 2 - 2 * s, 245, 245, 245, 1.0f);
+        t_key.draw(canvas, static_cast<int>(x + (kw - t_key.width(k)) / 2.0f), static_cast<int>(cy - t_key.font_px * 0.62f), k, 20, 20, 24);
+    }
+    int keycap_w(const std::wstring& k) { return std::max(static_cast<int>(36 * s), t_key.width(k) + static_cast<int>(14 * s)); }
+    void text_mid(TextPainter& t, float cx, float cy, const std::wstring& txt, float r, float g, float b) {
+        t.draw(canvas, static_cast<int>(cx - t.width(txt) / 2.0f), static_cast<int>(cy - t.font_px * 0.62f), txt, r, g, b);
+    }
+    void text_left(TextPainter& t, float x, float cy, const std::wstring& txt, float r, float g, float b) {
+        t.draw(canvas, static_cast<int>(x), static_cast<int>(cy - t.font_px * 0.62f), txt, r, g, b);
+    }
+    void icon(const std::string& name, float cx, float cy) {  // the gold signs before the options
+        const float R = 240, G = 210, B = 120, u = s;
+        if (name == "stop") fill(cx - 9 * u, cy - 9 * u, cx + 9 * u, cy + 9 * u, R, G, B, 1.0f);
+        else if (name == "play") canvas.triangle(cx - 8 * u, cy - 11 * u, cx + 11 * u, cy, cx - 8 * u, cy + 11 * u, R, G, B, 1.0f);
+        else if (name == "next") {
+            for (float k : {-6.0f, 6.0f}) canvas.triangle(cx + (k - 6) * u, cy - 10 * u, cx + (k + 6) * u, cy, cx + (k - 6) * u, cy + 10 * u, R, G, B, 1.0f);
+        } else if (name == "station" || name == "volume") {  // a note
+            canvas.disc(cx - 5 * u, cy + 8 * u, 6 * u, R, G, B, 1.0f);
+            fill(cx, cy - 12 * u, cx + 2.5f * u, cy + 8 * u, R, G, B, 1.0f);
+            canvas.triangle(cx + 2 * u, cy - 12 * u, cx + 11 * u, cy - 6 * u, cx + 2 * u, cy - 4 * u, R, G, B, 1.0f);
+        } else if (name == "pickup") {  // an arrow down
+            fill(cx - 2.5f * u, cy - 12 * u, cx + 2.5f * u, cy + 2 * u, R, G, B, 1.0f);
+            canvas.triangle(cx - 10 * u, cy, cx + 10 * u, cy, cx, cy + 12 * u, R, G, B, 1.0f);
+        }
+    }
+    void draw() {
+        if (!fonts) {
+            fonts = true;
+            load_fonts();
+        }
+        set_fonts();
+        resize(w, h);
+        std::fill(pixels.begin(), pixels.end(), 0u);
+        const float x0 = static_cast<float>(px0), y0 = static_cast<float>(py0), x1 = x0 + pw, y1 = y0 + ph;
+        // the panel: slate blue, darker to the right, and the game's faint circles
+        for (int x = px0; x < px0 + pw; ++x) {
+            const float t = static_cast<float>(x - px0) / pw;
+            for (int y = py0; y < py0 + ph; ++y) canvas.blend(x, y, 62 - 16 * t, 64 - 16 * t, 96 - 22 * t, 0.86f);
+        }
+        const float circles[][3] = {{260, 120, 210}, {900, 300, 260}, {1250, 60, 190}, {1500, 330, 230}, {600, -40, 170}, {1100, 420, 150}};
+        for (const auto& c : circles) ring_in_panel(x0 + c[0] * s, y0 + c[1] * s, c[2] * s, 0.13f);
+        // the gold lines and their knots
+        for (float y : {y0, y1}) {
+            fill(x0 - 30 * s, y - 2.5f * s, x1 + 10 * s, y + 2.5f * s, 120, 104, 64, 1.0f);
+            fill(x0 - 30 * s, y - 1.0f * s, x1 + 10 * s, y + 1.0f * s, 214, 196, 138, 1.0f);
+        }
+        knot(x0 + 20 * s, y0, true), knot(x1 + 10 * s, y0, false), knot(x0 + 20 * s, y1, false), knot(x1 + 10 * s, y1, false);
+        // the orb: a deep blue sphere with stars, a bronze rim and a gold note
+        const float ox = x0 - 15 * s, oy = (y0 + y1) / 2 + 25 * s, orr = 150 * s;
+        for (int y = static_cast<int>(oy - orr); y <= static_cast<int>(oy + orr); ++y)
+            for (int x = static_cast<int>(ox - orr); x <= static_cast<int>(ox + orr); ++x) {
+                const float d = std::hypot(x + 0.5f - ox, y + 0.5f - oy) / orr;
+                if (d > 1.0f) continue;
+                const float k = (1 - d) * (1 - d);
+                canvas.blend(x, y, 8 + 30 * k, 20 + 70 * k, 60 + 150 * k, std::clamp((1 - d) * orr + 0.5f, 0.0f, 1.0f));
+            }
+        uint32_t seed = 3;
+        for (int i = 0; i < 90; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const float a = (seed >> 8) % 6283 / 1000.0f;
+            seed = seed * 1664525u + 1013904223u;
+            const float rr = std::sqrt((seed >> 8) % 1000 / 1000.0f) * (orr - 14 * s);
+            seed = seed * 1664525u + 1013904223u;
+            const float sz = (seed >> 8) % 5 < 3 ? 1.0f : static_cast<float>((seed >> 8) % 3 + 1);
+            canvas.disc(ox + rr * std::cos(a), oy + rr * std::sin(a), sz * s, 200, 225, 255, 0.5f + ((seed >> 4) % 50) / 100.0f);
+        }
+        canvas.disc(ox, oy, orr, 96, 74, 44, 1.0f, 12 * s);
+        canvas.disc(ox, oy, orr - 4 * s, 160, 128, 78, 1.0f, 3 * s);
+        {  // the note (two heads, stems, a beam)
+            const float nx = ox + 60 * s, ny = oy, R = 240, G = 214, B = 140;
+            canvas.disc(nx - 30 * s, ny + 34 * s, 17 * s, R, G, B, 0.95f);
+            canvas.disc(nx + 30 * s, ny + 22 * s, 17 * s, R, G, B, 0.95f);
+            fill(nx - 17 * s, ny - 46 * s, nx - 10 * s, ny + 34 * s, R, G, B, 0.95f);
+            fill(nx + 43 * s, ny - 58 * s, nx + 50 * s, ny + 22 * s, R, G, B, 0.95f);
+            canvas.triangle(nx - 17 * s, ny - 46 * s, nx + 50 * s, ny - 58 * s, nx + 50 * s, ny - 40 * s, R, G, B, 0.95f);
+            canvas.triangle(nx - 17 * s, ny - 46 * s, nx + 50 * s, ny - 40 * s, nx - 17 * s, ny - 28 * s, R, G, B, 0.95f);
+        }
+        // the left column: title, subtitle, a line, caption, value, progress
+        const float lc = x0 + 357 * s;
+        text_mid(t_title, lc, y0 + 75 * s, title, 245, 245, 250);
+        text_mid(t_sub, lc, y0 + 128 * s, subtitle, 190, 192, 205);
+        fill(lc - 210 * s, y0 + 167 * s, lc + 210 * s, y0 + 169 * s, 170, 172, 190, 0.8f);
+        text_mid(t_caption, lc, y0 + 215 * s, caption, 215, 215, 225);
+        text_mid(t_value, lc, y0 + 262 * s, value, 126, 220, 140);
+        if (progress >= 0) {
+            const float bx = lc - 215 * s;
+            for (int i = 0; i < 8; ++i) {
+                const bool on = (i + 0.5f) / 8.0f <= progress;
+                fill(bx + i * 30 * s, y0 + 312 * s, bx + (i * 30 + 23) * s, y0 + 322 * s, on ? 205.0f : 110.0f, on ? 205.0f : 112.0f, on ? 215.0f : 130.0f, 1.0f);
+            }
+            text_left(t_small, bx + 258 * s, y0 + 317 * s, progress_text, 225, 225, 232);
+        }
+        fill(x0 + 570 * s, y0 + 45 * s, x0 + 572 * s, y1 - 45 * s, 150, 152, 175, 0.7f);
+        // the options
+        const float rx = x0 + 610 * s, ry = y0 + 42 * s, rh = 64 * s;
+        row_r.assign(opts.size(), RECT{});
+        key_minus = key_plus = RECT{};
+        for (size_t i = 0; i < opts.size(); ++i) {
+            const Opt& o = opts[i];
+            const float y = ry + i * rh, cy = y + 28 * s;
+            row_r[i] = {static_cast<LONG>(rx - 10 * s), static_cast<LONG>(y - 4 * s), static_cast<LONG>(x1 - 40 * s), static_cast<LONG>(y + rh - 4 * s)};
+            const bool chosen = static_cast<int>(i) == sel;
+            if (chosen) {  // a light brushed band, the E key, the gold diamond
+                const float bw = 900 * s;
+                for (int x = 0; x < static_cast<int>(bw); ++x) {
+                    const float a = 0.24f * std::pow(1.0f - x / bw, 0.6f);
+                    for (int yy = static_cast<int>(y - 4 * s); yy < static_cast<int>(y + rh - 12 * s); ++yy) canvas.blend(static_cast<int>(rx - 10 * s) + x, yy, 255, 255, 255, a);
+                }
+                keycap(rx + 4 * s, cy, L"E");
+            } else {
+                icon(o.icon, rx + 22 * s, cy);
+            }
+            text_left(t_opt, rx + 62 * s, cy, o.text, chosen ? 250.0f : 238.0f, chosen ? 250.0f : 238.0f, chosen ? 252.0f : 242.0f);
+            const float after = rx + 62 * s + t_opt.width(o.text);
+            if (chosen && o.bar < 0) canvas.diamond(after + 26 * s, cy, 10 * s, 240, 200, 90, 1.0f);
+            if (o.bar >= 0) {  // a bar (the volume) and its two keys
+                const float vx = after + 30 * s;
+                for (int j = 0; j < 10; ++j) {
+                    const bool on = (j + 0.5f) / 10.0f <= o.bar;
+                    fill(vx + j * 26 * s, cy - 5 * s, vx + (j * 26 + 20) * s, cy + 5 * s, on ? 205.0f : 100.0f, on ? 205.0f : 102.0f, on ? 215.0f : 120.0f, 1.0f);
+                }
+                if (o.adjust) {
+                    const float ka = vx + 280 * s, kd = vx + 330 * s;
+                    keycap(ka, cy, L"A");
+                    keycap(kd, cy, L"D");
+                    key_minus = {static_cast<LONG>(ka), static_cast<LONG>(cy - 18 * s), static_cast<LONG>(ka + keycap_w(L"A")), static_cast<LONG>(cy + 18 * s)};
+                    key_plus = {static_cast<LONG>(kd), static_cast<LONG>(cy - 18 * s), static_cast<LONG>(kd + keycap_w(L"D")), static_cast<LONG>(cy + 18 * s)};
+                }
+            }
+        }
+        // the keys line under it
+        float hx = x0 + 820 * s;
+        const float hy = y1 + 34 * s;
+        for (const auto& [k, label] : std::vector<std::pair<std::wstring, std::wstring>>{{L"W/S", L"Choose"}, {L"E", L"Use"}, {L"Esc", L"Close"}}) {
+            keycap(hx, hy, k);
+            const float kw = static_cast<float>(keycap_w(k));
+            text_left(t_hint, hx + kw + 12 * s, hy, label, 240, 240, 244);
+            hx += kw + 12 * s + t_hint.width(label) + 50 * s;
+        }
+        changed = true;
+    }
+
+    void update(const Frame& f) override {
+        if (f.now >= next_ask) {  // the toggle request (the feature: the game's E on its object)
+            next_ask = f.now + 100;
+            const std::wstring req = g_flamekit_dir + request;
+            if (GetFileAttributesW(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                DeleteFileW(req.c_str());
+                if (open) close("E again");
+                else if (f.in_world) {
+                    open = true;
+                    sel = 0;
+                    stamp = 0;  // (read at once)
+                    dirty = true;
+                    FK_LOG(fklog::kInfo, "%s: opened", verb.c_str());
+                }
+            }
+        }
+        if (open && f.now >= next_read) {
+            next_read = f.now + 200;
+            read_file();
+        }
+        if (open && !f.in_world) close("the world was left");
+        const bool want = open && f.gw > 0 && f.gh > 0;
+        if (want != visible) {
+            visible = want;
+            changed = true;
+        }
+        if (!visible) return;
+        const float ns = std::clamp(f.gh / 1423.0f, 0.5f, 1.6f);
+        if (ns != s || w == 0) {
+            s = ns;
+            px0 = static_cast<int>(175 * s), py0 = static_cast<int>(25 * s), pw = static_cast<int>(1620 * s), ph = static_cast<int>(385 * s);
+            w = px0 + pw + static_cast<int>(40 * s), h = py0 + ph + static_cast<int>(80 * s);
+            dirty = true;
+        }
+        if (dirty) {
+            dirty = false;
+            draw();
+        }
+        place((f.gw - pw) / 2 - px0, static_cast<int>(f.gh * (850.0f / 1423.0f)) - py0);
+    }
+
+    void close(const char* how) {
+        open = false;
+        hover = -1;
+        FK_LOG(fklog::kInfo, "%s: closed (%s)", verb.c_str(), how);
+    }
+    void use(int i, const char* how) {
+        if (!window || i < 0 || i >= static_cast<int>(opts.size())) return;
+        window->act(verb, std::to_string(gen) + "/" + std::to_string(opts[i].number) + how);
+    }
+    bool wants_mouse() const override { return open; }
+    bool wants_keys() const override { return open; }
+    void key(WPARAM vk) override {
+        const int n = static_cast<int>(opts.size());
+        if (vk == VK_ESCAPE) close("Esc");
+        else if ((vk == 'W' || vk == VK_UP) && n) sel = (sel + n - 1) % n, dirty = true;
+        else if ((vk == 'S' || vk == VK_DOWN) && n) sel = (sel + 1) % n, dirty = true;
+        else if (vk == 'E' || vk == VK_SPACE || vk == VK_RETURN) use(sel, "");
+        else if ((vk == 'A' || vk == VK_LEFT) && n && opts[sel].adjust) use(sel, "/2d");
+        else if ((vk == 'D' || vk == VK_RIGHT) && n && opts[sel].adjust) use(sel, "/2b");
+    }
+    void mouse_left() override { hover = -1; }
+    void mouse(UINT msg, int x, int y) override {
+        const POINT p{x, y};
+        if (msg == WM_MOUSEMOVE) {
+            for (size_t i = 0; i < row_r.size(); ++i)
+                if (PtInRect(&row_r[i], p) && static_cast<int>(i) != sel) sel = static_cast<int>(i), dirty = true;
+            return;
+        }
+        if (msg != WM_LBUTTONUP) return;
+        if (PtInRect(&key_minus, p)) return use(sel, "/2d");
+        if (PtInRect(&key_plus, p)) return use(sel, "/2b");
+        for (size_t i = 0; i < row_r.size(); ++i)
+            if (PtInRect(&row_r[i], p)) {
+                sel = static_cast<int>(i);
+                if (!opts[i].adjust) use(sel, "");
+                dirty = true;
+            }
+    }
+};
+
 // ---- the update dialog (0.15.83, owner) ----
 // When the updater has a new version ready for the next start (update_status.txt "ready|Update vX is ready: ..."; since
 // 0.15.456 also the Enshrouded Modding Framework's: "ready|Enshrouded Modding Framework (EMF) vY is ready: ..." or
@@ -9134,12 +9512,11 @@ void ui_thread_body() {
     nodes_win.def_x_pt = 120;
     nodes_win.def_y_pt = 1500;
     nodes_win.default_h = 560;
-    // (0.15.659, owner 2026-12-11 13:00 the Juke Box: "Interactive with an E menu?") the Juke Box window: rows from
-    // features/jukebox.lua F.window_rows in ui_jukebox.dat, clicks "jbx ...", shown and hidden by
-    // ui_jukebox_toggle.request (E at a Juke Box); in the middle, small. Its music: fk_audio.cpp.
-    ExperimentalLayer jukebox_win("jukebox_window", L"Juke Box", L"ui_jukebox.dat", "jbx", L"ui_jukebox_toggle.request");
+    // (0.15.659, owner 2026-12-11 13:00 the Juke Box: "Interactive with an E menu?") the Juke Box menu: features/jukebox.lua
+    // F.window_rows through native_ui's menu_lines into ui_jukebox.dat, uses "jbx ...", opened by ui_jukebox_toggle.request
+    // (the game's E on a Juke Box); 0.15.661 drawn in the game's style (GameMenuLayer). Its music: fk_audio.cpp.
+    GameMenuLayer jukebox_win(L"ui_jukebox.dat", "jbx", L"ui_jukebox_toggle.request");  // (0.15.661: in the game's style)
     jukebox_win.window = &window;
-    jukebox_win.default_h = 420;
     fk_audio::start(g_flamekit_dir);
     BoardLayer board;
     LoadScreenLayer load_screen;  // (2026-11-29) the game's first loading screen

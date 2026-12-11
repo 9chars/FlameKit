@@ -99,12 +99,13 @@ local open_msg = sent[1] and sent[1].id == 1 and sent[1].msg
 check(open_msg and open_msg.op == "open" and open_msg.k == key, "E on the box: the server tells that player's game to open it")
 channel.on_player(W, nil, open_msg)
 check(read("ui_jukebox_toggle.request") ~= nil, "E: the window's toggle request")
-local rows = F.window_rows(W)
-check(rows[2] and rows[2].text:find("Playing: Song A", 1, true), "the window: what plays")
+local menu = F.window_rows(W)
+check(menu.title == "JUKE BOX" and menu.caption == "NOW PLAYING" and menu.value == "Song A" and #menu.options == 5
+  and menu.options[4].adjust and menu.options[5].key == "pickup", "the menu: what plays, its five options (the volume with A / D)")
 
 -- a click goes to the server; the server takes it only from a player near the box
 sent = {}
-F.window_click(W, "down")
+F.window_click(W, "vol", "-")
 check(sent[1] and sent[1].up and sent[1].msg.op == "vol" and math.abs(sent[1].msg.v - 0.3) < 1e-9, "Volume -: sent to the server")
 channel.on_server(W, { player = 1 }, sent[1].msg)
 channel.on_server(W, { player = 2 }, { op = "stop", k = key })
