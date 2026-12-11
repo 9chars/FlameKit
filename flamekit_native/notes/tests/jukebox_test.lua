@@ -45,7 +45,13 @@ local kit = {
 local W = {
   entities = function() local t = {} for id in pairs(ents) do t[#t + 1] = id end table.sort(t) return t end,
   position = function(_, id) local p = ents[id] if p then return p[1], p[2], p[3] end end,
-  get = function(_, comp, id) if comp == "UsedItem" and used[id] and ents[id] then return { itemId = used[id] } end return nil end,
+  get = function(_, comp, id)
+    if comp == "UsedItem" and used[id] and ents[id] then
+      return setmetatable({}, { __index = function(_, k) if k == "itemId" then return used[id] end end,
+        __newindex = function(_, k, v) if k == "itemId" then used[id] = v end end })
+    end
+    return nil
+  end,
 }
 -- Windows' paths in the feature ("\\"): on this test's Linux the backslash is a plain character of the name.
 local real_open = io.open
@@ -72,6 +78,7 @@ check(to1 and to1.op == "boxes" and #to1.list == 1 and to1.list[1].k == key and 
 local found = false
 for _, l in ipairs(logs) do if l:find("a new box at 10.0,0.0,10.0 (entity 500)", 1, true) then found = true end end
 check(found, "logged: a new box and its entity")
+check(used[500] == 0x4a554b42, "the box is marked (its UsedItem: the game's own Pick Up leaves it alone)")
 
 -- the player's game: the list, the notice, E, the music file
 channel.on_player(W, nil, to1)
@@ -111,17 +118,21 @@ check(notices["jukebox.near"] == nil, "away: the notice goes")
 package.loaded["features.jukebox"] = nil
 local F2 = require("features.jukebox")
 F2.setup(kit)
-ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x15cfc645, nil
+ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x4a554b42, nil  -- (saved with the world: marked)
 clock = clock + 10
 F2.tick(W)
 F2.tick(W)
 check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.5, "after a restart: the saved box is found again, its volume kept")
 
--- picked up: the entity is gone, the box forgotten (the quick check, between sweeps)
-ents[600] = nil
-clock = clock + 3
+-- the window's Pick Up: the box goes, the item into the player's bag
+local destroyed, given = nil, nil
+emf.destroy = function(w, id) destroyed = id ents[id] = nil return true end
+package.loaded["core.receive"] = { to_bag = function(w, p, item, n, opts, fn) given = { p, item, n } fn(w, n) return true end }
+ents[1] = { 10.5, 0, 10 }
+channel.on_server(W, { player = 1 }, { op = "pickup", k = key })
 F2.tick(W)
-check(next(store.jukebox.boxes) == nil, "its entity gone: the box is forgotten")
+check(destroyed == 600 and given and given[1] == 1 and given[2] == 0x15cfc645 and given[3] == 1, "Pick Up: the box's entity goes, one Juke Box into the player's bag")
+check(next(store.jukebox.boxes) == nil, "Pick Up: the box is forgotten")
 
 print(fails == 0 and "ALL PASSED (jukebox)" or ("FAILED: " .. fails))
 os.exit(fails == 0 and 0 or 1)

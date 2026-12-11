@@ -32,6 +32,12 @@ local kit
 local players = require("core.players")
 
 local ITEM = "Prop_JukeBox_FK"
+-- (2026-12-11 16:21 owner, the game's E on it said "Pick Up": "I just want it to be an E menu") A placed Juke Box's
+-- UsedItem is changed from the item to MARK: the game's own pick-up of things placed from the bag (its E "Pick Up")
+-- is for entities whose UsedItem is an item, so E is free for the Juke Box window, which has its own Pick Up (the
+-- box goes, the item into the bag: core/receive.lua). MARK is no item (checked at the start) and tells the sweep a
+-- Juke Box after a restart (saved with the world). (2026-12-11 16:5x: the first test of this.)
+local MARK = 0x4a554b42  -- "JUKB"
 local CHANNEL = "jukebox"
 local STATIONS = { { id = "christmas", name = "Christmas" } }  -- (the owner's other kinds come later)
 local MOVED_M = 0.5       -- a saved box (before a restart) is the Juke Box entity found within this of its place
@@ -138,6 +144,7 @@ local function list_message()
 end
 
 local receive  -- (the player's side, below)
+local mark     -- (below)
 
 local function send_all(world)
   local text = list_message()
@@ -166,6 +173,17 @@ local function forget(key, why)
   emf.log("juke box: the box at " .. key .. " is forgotten: " .. why)
 end
 
+-- Gives a placed Juke Box the MARK (see MARK): true when its UsedItem is MARK now.
+mark = function(world, id)
+  local ok = pcall(function() world:get("UsedItem", id).itemId = MARK end)
+  if ok and used_item(world, id) == MARK then
+    emf.log(string.format("juke box: entity %d marked (its UsedItem: the game's own Pick Up leaves it to the Juke Box window)", id))
+    return true
+  end
+  emf.log(string.format("juke box: entity %d could NOT be marked: the game's own E stays Pick Up on it", id))
+  return false
+end
+
 -- THE SWEEP: every placed Juke Box is an entity whose UsedItem is the Juke Box item (2026-12-11 16:28: placing it from
 -- the bag sends no BuildingPlaceEvent, and no event tells of its removal). A walk over the world's entities (SCAN_BUDGET
 -- a step) every SWEEP_S finds them all: a new one is a new box, a saved one (from before a restart) is found again by
@@ -180,6 +198,11 @@ local function sweep_start(world)
     end
     S.next_sweep = os.clock() + 2
     return
+  end
+  if S.mark_ok == nil then  -- MARK must be no item of this game (see MARK)
+    local oki, info = pcall(emf.item_info, MARK)
+    S.mark_ok = not (oki and info)
+    if not S.mark_ok then emf.log(string.format("juke box: 0x%08x is an item of this game: Juke Boxes are not marked", MARK)) end
   end
   local ok, ids = pcall(world.entities, world)
   if ok and type(ids) == "table" then S.scan = { ids = ids, i = 1, found = {} } end
@@ -223,7 +246,8 @@ local function sweep_step(world)
     sc.i = sc.i + 1
     local u = used_item(world, id)
     if u then sc.used = (sc.used or 0) + 1 end
-    if u == S.item then
+    if u == S.item and S.mark_ok and mark(world, id) then u = MARK end
+    if u == MARK then
       local ok, x, y, z = pcall(world.position, world, id)
       if ok and x then sc.found[id] = { x, y, z } end
     end
@@ -244,7 +268,7 @@ end
 -- Each known box's entity still a Juke Box (CHECK_S, between sweeps): a picked up one stops at once.
 local function check_boxes(world)
   for key, b in pairs(boxes()) do
-    if b.ent and used_item(world, b.ent) ~= S.item then forget(key, "its entity " .. b.ent .. " is gone") end
+    if b.ent and used_item(world, b.ent) ~= MARK then forget(key, "its entity " .. b.ent .. " is gone") end
   end
 end
 
@@ -268,6 +292,17 @@ local function handle(world, player, msg)
     local start = round * list.total
     for j = 1, i do start = start + list.songs[j].seconds end
     b.pos0, b.clock0 = start, now
+  elseif msg.op == "pickup" then  -- the window's Pick Up: the box goes, the Juke Box into the player's bag
+    if not b.ent then return end
+    local okd = pcall(emf.destroy, world, b.ent)
+    if not okd then emf.log("juke box: the box at " .. msg.k .. " could not be taken up") return end
+    boxes()[msg.k] = nil
+    S.dirty = true
+    pcall(require("core.receive").to_bag, world, player, S.item, 1, nil, function(_, added)
+      if (tonumber(added) or 0) < 1 then emf.log("juke box: player " .. player .. "'s bag took no Juke Box (full?)") end
+    end)
+    emf.log(string.format("juke box: player %d took up the box at %s", player, msg.k))
+    return
   elseif msg.op == "vol" and tonumber(msg.v) then
     b.vol = math.max(0, math.min(1, math.floor(tonumber(msg.v) * 10 + 0.5) / 10))
   else
@@ -450,6 +485,7 @@ function F.window_rows(world)
   rows[#rows + 1] = { label = true, text = string.format("Volume %d%%", math.floor(b.v * 100 + 0.5)) }
   rows[#rows + 1] = { button = "down", text = "-", same_line = true, disabled = b.v <= 0 }
   rows[#rows + 1] = { button = "up", text = "+", same_line = true, disabled = b.v >= 1 }
+  rows[#rows + 1] = { button = "pickup", text = "Pick Up", tooltip = "Puts the Juke Box back into your bag" }
   return rows
 end
 
@@ -458,6 +494,9 @@ function F.window_click(world, key)
   if not b then return end
   local st = key:match("^st:(.+)$")
   if st then to_server({ op = "station", k = C.open, st = st })
+  elseif key == "pickup" then
+    to_server({ op = key, k = C.open })
+    toggle_window()  -- (the window closes: its box goes)
   elseif key == "play" or key == "stop" or key == "skip" then to_server({ op = key, k = C.open })
   elseif key == "up" or key == "down" then
     to_server({ op = "vol", k = C.open, v = b.v + (key == "up" and VOLUME_STEP or -VOLUME_STEP) })
