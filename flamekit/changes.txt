@@ -1,3 +1,6 @@
+0.15.658 Dec 11, 2026
+- New (in testing): the Juke Box, a placeable item that looks like the small Prayer Beacon. For now it is crafted like the beacon; its music and E menu come next.
+
 0.15.657 Dec 11, 2026
 - Everything FlameKit gives you now shows the game's pickup message on your screen, as other pickups do: Auto Loot into your bag or your companions' bags (chopping, mining, kills, a full bag's chest take), reward and test-monster runes, unlimited building blocks and /flamekit.give. All of it goes one shared way now. (The server needs one restart for it.)
 

@@ -174,6 +174,11 @@ struct Block {
     uint8_t default_material = 0;
     const OwnMaterialGuid* own = nullptr;  // its row in kOwnMaterialGuids
     uint32_t sound_id = 0;                 // (F1) the material feedback id it gets (from its sound material, at start)
+    // (2026-12-11, the Juke Box) a placed object, not a block: no material GUID (nullptr) and no material number. It is
+    // made like the blocks (its source item copied with its own id, GUID, name, description, recipe and icon) and
+    // places what its source places (the source's template); none of the block steps (materials, shapes, build lists,
+    // digging, textures) are for it.
+    bool prop() const { return material_guid == nullptr; }
 };
 Block kBlocks[] = {
     {"a15c1573-f6fe-480a-8bc8-36559e160767", "9bc453d8-0c10-4f5a-998d-22af8dff63f7", "7de822f7-cb42-4f34-aab1-966fd06aaffb",
@@ -323,6 +328,14 @@ Block kBlocks[] = {
     {"5a3bc15f-f75b-47de-b854-1129bdb9d364", "5ab23729-e1ce-4b91-88ae-f2c4cf5349e3", "f7dee807-ac98-4d5e-89d7-b89657e7c1e6",
      "Block_T5_Ministry_Magic_FK", "Ministry Magic Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
      "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 246, kMinistryMagicInputs, 2, 28, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-11 13:00 "I'd like to try an add a unique item into the game called a "Juke Box". You would be able to
+    // pick from different kinds of music ... How near you are to it determines how loud it is, but it could have a volume
+    // setting to. Interactive with an E menu?"; 15:09 / 15:44 its look: "#3 -- 17_PrayerBeacon_Small") a placed object (a
+    // prop, see Block::prop): a copy of Prop_Decoration_T7_AncientTemple_PrayerBeacon_Small (item 05c73d8e: it places the
+    // template Prop_Furniture_AncientTemple_PrayerBeacon_Small_01). Its recipe: the beacon's, until the owner names one.
+    {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
+     "Prop_JukeBox_FK", "Juke Box", "05c73d8e-2fea-4402-a554-bf402b08d0a7",
+     nullptr, 0, nullptr, 0, -1, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -804,11 +817,12 @@ uint32_t resource_size(uint8_t* reg, const uint8_t* data) {
 // its debugName a text inside its own data that starts with "Block_" or "Build_", and a material (placeVoxelMaterial,
 // placeVoxelMaterialId). Nothing is cloned otherwise (a clone with fields in the wrong places could break the game later).
 // (2026-12-01) The fields' places come from the game's type data (LY); with any of them unknown, nothing is cloned.
-bool source_layout_ok(const uint8_t* src, uint32_t size) {
+bool source_layout_ok(const uint8_t* src, uint32_t size, bool prop) {
     if (!gl::ok(gl::kItems)) return false;
     const uint8_t* name = rel(src + LY.item_debug_name);
     const uint32_t n = rel_n(src + LY.item_debug_name);
     if (!name || n < 6 || n > 127 || name < src + LY.item_size || name + n > src + size) return false;
+    if (prop) return std::memcmp(name, "Prop_", 5) == 0;  // (a placed object: one of the game's props)
     if (std::memcmp(name, "Block_", 6) != 0 && std::memcmp(name, "Build_", 6) != 0) return false;
     static const uint8_t zero[16] = {};
     return src[LY.eq_place_mat_id] != 0 && std::memcmp(src + LY.eq_place_mat, zero, 16) != 0;
@@ -824,8 +838,10 @@ uint8_t* make_item(const Block& b, const uint8_t* src, uint32_t size) {
     std::memcpy(it + LY.item_name, b.ng, 16);                   // name (a loca tag: FNV-1a of this GUID)
     b.src_desc_id = fnv(src + LY.item_desc, 16);                // (the source's description: the start of this one's)
     std::memcpy(it + LY.item_desc, b.dg, 16);                   // description: its own (the loca hooks below give its text)
-    std::memcpy(it + LY.eq_place_mat, b.has_omg ? b.omg : b.mg, 16);  // equipment.voxelData.placeVoxelMaterial (its own, 22:02)
-    it[LY.eq_place_mat_id] = b.material;                        // equipment.voxelData.placeVoxelMaterialId
+    if (!b.prop()) {  // (a placed object keeps its source's equipment: it places the source's template)
+        std::memcpy(it + LY.eq_place_mat, b.has_omg ? b.omg : b.mg, 16);  // equipment.voxelData.placeVoxelMaterial (its own, 22:02)
+        it[LY.eq_place_mat_id] = b.material;                        // equipment.voxelData.placeVoxelMaterialId
+    }
     std::memcpy(it + at, b.debug_name, name_len + 1);           // debugName (what EMF's "items" and "give" use)
     set_rel(it + LY.item_debug_name, it + at, static_cast<uint32_t>(name_len));
     return it;
@@ -1673,7 +1689,7 @@ void ensure_items(uint8_t* reg) {
                 b.debug_name, size, gm.cap(), gm.count(), gm.limit());
             continue;
         }
-        if (!source_layout_ok(src, size)) {
+        if (!source_layout_ok(src, size, b.prop())) {
             say(fklog::kWarn, "%s: its source item is not laid out as expected (a game update?): not added", b.debug_name);
             continue;
         }
@@ -1683,6 +1699,11 @@ void ensure_items(uint8_t* reg) {
             continue;
         }
         b.item_ok = true;
+        if (b.prop()) {  // a placed object: no material, so no material -> item map entry
+            say(fklog::kInfo, "%s (id 0x%08x) added to an item list (%u items): a placed object (places its source's template)",
+                b.debug_name, b.id, im.count());
+            continue;
+        }
         // the material -> item map: which item a placed block of this material is (only if no item has it)
         bool mat = false;
         if (mm.sane() && !fksw::off("blocks.matmap")) {
@@ -1907,7 +1928,7 @@ void patch_crafting_menu_locked(uint8_t* reg) {
             const Block& b = kBlocks[i];
             const uint8_t* src = source_recipe(rm, b.like_id);
             if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + LY.recipe_station) != station) continue;
-            (b.material >= 128 ? blocks : ground).push_back(b.recipe_id);
+            (b.material >= 128 || b.prop() ? blocks : ground).push_back(b.recipe_id);
             mine[i] = true;
         }
         if (blocks.empty() && ground.empty()) continue;
@@ -2240,7 +2261,7 @@ void ensure_pools(uint8_t* reg) {
         // own lists any more: ground ones into FlameKit's ground list, building ones into FlameKit's building list of
         // the same slot (after this loop). The game's lists keep their own entries only.
         for (Block& b : kBlocks) {
-            if (!b.item_ok.load()) continue;
+            if (!b.item_ok.load() || b.prop()) continue;  // (a placed object is in no block list)
             if (std::find(list.begin(), list.end(), b.src_id) == list.end()) continue;
             const uint32_t slot = *reinterpret_cast<const uint32_t*>(pool);  // equipmentSlot of the game's list
             if (b.material >= 128 && !g_pick_pool) g_pick_pool = const_cast<uint8_t*>(pool);  // (option 2, below)
@@ -2303,7 +2324,7 @@ void ensure_pools(uint8_t* reg) {
     if (ground_seen) {
         std::vector<uint32_t> ids;
         for (const Block& b : kBlocks)
-            if (b.material < 128 && b.item_ok.load()) ids.push_back(b.id);
+            if (!b.prop() && b.material < 128 && b.item_ok.load()) ids.push_back(b.id);
         add_fk_pool(pm, ground_slot, g_ground_pool_id, kGroundPoolName, ids, "ground materials");
     } else {
         say(fklog::kWarn, "build menu: no block list holds the ground sources: FlameKit's ground materials list is not made");
@@ -2396,6 +2417,7 @@ void ensure_digging(uint8_t* reg) {
         if (KQ > sizeof none) return;
         std::vector<const Block*> added;
         for (const Block& b : kBlocks) {
+            if (b.prop()) continue;  // (a placed object: no material, no build menu entry of this kind)
             if (b.material < 128) {
                 // (2026-11-29) a ground material: terrainConfigs (its KnowledgeQueryData, worldKnowledgeQueryData since
                 // 1313305); Coal's, Obsidian's and Amber's have the game's discovery flags (8bfda5a0, c944e0e9, 6f0139e1)
@@ -3489,6 +3511,14 @@ using LocaLookup = void* (*)(void* out, void* pool, uint32_t id);
 LocaLookup g_loca = nullptr, g_loca_en = nullptr, g_loca_tag = nullptr;
 
 constexpr const char* kDescriptionEnd = "Added by FlameKit";
+// (2026-12-11) an item's own description in place of its source's (by its debug name, like kOwnGlow): the Juke Box is
+// not a prayer beacon. "Added by FlameKit" still goes after it.
+struct OwnDesc {
+    const char *debug_name, *text;
+};
+constexpr OwnDesc kOwnDesc[] = {
+    {"Prop_JukeBox_FK", "Plays music for everyone nearby. Press E at it to pick a station and set its volume."},
+};
 
 // One text in the form of the game's text entry (LocaTagResource, 24 bytes: id, text {offset from the field, length},
 // arguments {offset from the field, count}, generic arguments) with its text right after it.
@@ -3629,8 +3659,10 @@ OwnText* own_text(int via, void* pool, uint32_t id) {
     } else if (slot % 2 == 0) {
         text = kBlocks[slot / 2].name;
     } else {
-        const uint32_t src = kBlocks[slot / 2].src_desc_id.load();
-        text = game_text(via, pool, src, &args_of);  // (a description may have arguments: they stay the source's)
+        const Block& b = kBlocks[slot / 2];
+        for (const OwnDesc& od : kOwnDesc)
+            if (std::strcmp(od.debug_name, b.debug_name) == 0) text = od.text;
+        if (text.empty()) text = game_text(via, pool, b.src_desc_id.load(), &args_of);  // (a description may have arguments: they stay the source's)
         if (!text.empty()) text += "\n\n";
         text += kDescriptionEnd;
     }
@@ -5930,7 +5962,7 @@ void read_source_sizes() {
 bool parse_all() {
     for (Block& b : kBlocks) {
         if (!emf::parse_guid(b.guid, b.g) || !emf::parse_guid(b.name_guid, b.ng) || !emf::parse_guid(b.recipe_guid, b.rg) ||
-            !emf::parse_guid(b.clone_of, b.sg) || !emf::parse_guid(b.material_guid, b.mg))
+            !emf::parse_guid(b.clone_of, b.sg) || (!b.prop() && !emf::parse_guid(b.material_guid, b.mg)))
             return false;
         b.id = fnv(b.g, 16);
         b.name_id = fnv(b.ng, 16);
