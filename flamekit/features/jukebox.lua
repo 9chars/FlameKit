@@ -206,7 +206,11 @@ local function sweep_start(world)
     if not S.mark_ok then emf.log(string.format("juke box: 0x%08x is an item of this game: Juke Boxes are not marked", MARK)) end
   end
   local ok, ids = pcall(world.entities, world)
-  if ok and type(ids) == "table" then S.scan = { ids = ids, i = 1, found = {} } end
+  if not (ok and type(ids) == "table" and #ids > 0) then  -- (16:46: the first step after a start has no entities yet:
+    S.next_sweep = os.clock() + 2                         -- a sweep then forgot the saved box, its settings with it)
+    return
+  end
+  S.scan = { ids = ids, i = 1, found = {} }
 end
 
 local function sweep_done(world, found)

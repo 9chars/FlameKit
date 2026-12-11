@@ -66,6 +66,13 @@ check(channel and channel.to == "both" and key_e, "setup: the channel and E")
 local i, into, round = F._song_at({ songs = { { seconds = 100 }, { seconds = 50 } }, total = 150 }, 170)
 check(i == 1 and into == 20 and round == 1, "song_at: 170 s is song 1 at 20 s in the second round")
 
+-- the first step after a start: no entities yet (16:46: the saved box was forgotten): no sweep
+local real_entities = W.entities
+W.entities = function() return {} end
+F.tick(W)
+W.entities = real_entities
+clock = clock + 3
+
 -- placed (from the bag: no event): the sweep finds it by its UsedItem; kept, sent, saved
 used[500] = 0x15cfc645
 F.tick(W)  -- (the sweep starts and, this small, ends in the same step)
@@ -120,6 +127,11 @@ local F2 = require("features.jukebox")
 F2.setup(kit)
 ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x4a554b42, nil  -- (saved with the world: marked)
 clock = clock + 10
+W.entities = function() return {} end
+F2.tick(W)
+W.entities = real_entities
+check(store.jukebox.boxes[key] ~= nil, "after a restart: the first step (no entities yet) forgets no saved box")
+clock = clock + 3
 F2.tick(W)
 F2.tick(W)
 check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.3, "after a restart: the saved box is found again, its volume kept")
