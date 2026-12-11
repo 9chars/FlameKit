@@ -353,7 +353,9 @@ public:
     void chat(uintptr_t world, uint64_t account, uint32_t entity, const std::string& text);
     void event(int id, uintptr_t world, const void* data, uint32_t size);
     // the game's answer to an emf.put / emf.take (Backend::items_put / items_take): how many were put in / taken out
-    void items_done(uintptr_t world, uint64_t token, uint32_t done);
+    // (0.15.657) shown: the game's own PickupEvent went with a put (the pickup on the player's screen): emf.put's callback
+    // gets it as its third argument
+    void items_done(uintptr_t world, uint64_t token, uint32_t done, bool shown = false);
     // the game moved an entity of emf.teleport, or gave up (reason): fn(moved, x, y, z, info, world)
     void teleport_done(uintptr_t world, uint64_t token, bool moved, double x, double y, double z, double distance, bool off_target,
                        const std::string& reason, uint32_t entity);

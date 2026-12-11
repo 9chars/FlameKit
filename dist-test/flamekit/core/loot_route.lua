@@ -17,7 +17,7 @@
 
 local ground = require("core.ground_loot")
 
-local own_puts = require("core.own_puts")
+local receive = require("core.receive")  -- (0.15.657) the one way an item is given to a player (with the pickup on screen)
 local route = {}
 
 route.CHOICES = { "bag", "companion", "ground", "game" }
@@ -98,7 +98,10 @@ function route.deliver(world, player, account, choice, item, count, level, rarit
     if left <= 0 or not hooks.companion then return end
     local okc, n, who = pcall(hooks.companion, world, player, account, item, left, level, rarity)
     n = okc and math.floor(tonumber(n) or 0) or 0
-    if n > 0 then r.companion = r.companion + n left = left - n tally.companion = tally.companion + 1 r.companion_name = who end
+    if n > 0 then
+      r.companion = r.companion + n left = left - n tally.companion = tally.companion + 1 r.companion_name = who
+      receive.stored(world, player, item, n, true)  -- (0.15.657) in his companion's bag: the pickup on his screen too
+    end
   end
   -- What is still left goes on the ground (or back into the body with no_ground, or when the ground refuses it); then the report.
   local function finish(w)
@@ -115,15 +118,14 @@ function route.deliver(world, player, account, choice, item, count, level, rarit
     end
     report(w, r)
   end
-  -- Puts what is left into the killer's bag (emf.put, with level and rarity), then calls after(world).
+  -- Puts what is left into the killer's bag (core/receive.lua: with level and rarity, the pickup on his screen; the
+  -- report below is its Loot tab line), then calls after(world).
   local function bag_then(after)
     if left <= 0 or not player then after(world) return end
-    own_puts.note(player, item, left)  -- (0.15.388) the game reports it as a pickup from 0: the Loot tab has this line already
-    local asked = pcall(emf.put, world, player, item, left, function(w, added)
-      added = math.floor(tonumber(added) or 0)
+    local asked = receive.to_bag(world, player, item, left, { level = level or 0, rarity = rarity or 0, own_line = true }, function(w, added)
       if added > 0 then r.bag = added left = left - added tally.bag = tally.bag + 1 end
       after(w)
-    end, { level = level or 0, rarity = rarity or 0 })
+    end)
     if not asked then after(world) end
   end
   if choice == "companion" then

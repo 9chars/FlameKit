@@ -30,6 +30,7 @@
 local M = {}
 local item_db = require("core.item_db")
 local loot_chest = require("core.loot_chest")
+local receive = require("core.receive")    -- (0.15.657) the runes into the bag: the one way an item is given to a player
 local bag = require("core.bag")
 local spots = require("core.loot_spots")
 local news = require("core.loot_news")      -- (0.15.547) loose drops, the moment the game makes them
@@ -118,11 +119,10 @@ function M.give(world, x, y, z, killer, level, boss)
     local iid = item
     if type(iid) == "string" then local okn, v = pcall(emf.item, iid) iid = okn and v or nil end
     if not killer or not iid then loot_chest.put(world, key, x, y, z, item, n, 0, 0) return end
-    local okp = pcall(emf.put, world, killer, iid, n, function(w, added)
-      added = tonumber(added) or 0
+    local okp, asked = pcall(receive.to_bag, world, killer, iid, n, nil, function(w, added)
       if added < n then loot_chest.put(w, key, x, y, z, iid, n - added, 0, 0) end  -- the bag is full: the rest in the chest
     end)
-    if not okp then loot_chest.put(world, key, x, y, z, iid, n, 0, 0) end
+    if not okp or asked == false then loot_chest.put(world, key, x, y, z, iid, n, 0, 0) end
   end
   to_bag(item_db.RUNE, runes)
   to_bag(item_db.LEGENDARY_RUNE, lrunes)

@@ -463,7 +463,8 @@ public:
         return FK_HAS(give_item) && w ? emf::api()->give_item(raw(w), player, item, count) : 0;
     }
     static void items_cb(EmfWorld* w, uint32_t, uint32_t, uint32_t, uint32_t done, void* user) {
-        if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), reinterpret_cast<uint64_t>(user), done);
+        // (0.15.657) EMF's own put: a put into a player came with the game's PickupEvent from 0 (HANDOFF 2026-12-02 21:26)
+        if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), reinterpret_cast<uint64_t>(user), done, true);
     }
     static EmfItemsRequest request(const fklua::ItemsRequest& r, uint64_t token) {
         EmfItemsRequest q{};
@@ -877,8 +878,8 @@ bool fk_lua_host_load(const std::wstring& flamekit_dir) {
     on_tick([](EmfWorld* world, void*) {
         if (!g_host) return;
         run_deferred(world);  // mod messages, E presses, player events, hits, chat since the last step (spawn allowed here)
-        fkitems::drain(world, [](void* w, uint64_t token, uint32_t done) {  // FlameKit's own put / take answers
-            if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), token, done);
+        fkitems::drain(world, [](void* w, uint64_t token, uint32_t done, bool shown) {  // FlameKit's own put / take answers
+            if (g_host) g_host->items_done(reinterpret_cast<uintptr_t>(w), token, done, shown);
         });
         fkoffers::tick();  // (diagnostic) what an offered entity holds, once
         fktp::drain(world, [](const fktp::Result& r) {  // FlameKit's own teleport answers

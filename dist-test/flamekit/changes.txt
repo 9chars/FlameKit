@@ -1,3 +1,6 @@
+0.15.657 Dec 11, 2026
+- Everything FlameKit gives you now shows the game's pickup message on your screen, as other pickups do: Auto Loot into your bag or your companions' bags (chopping, mining, kills, a full bag's chest take), reward and test-monster runes, unlimited building blocks and /flamekit.give. All of it goes one shared way now. (The server needs one restart for it.)
+
 0.15.656 Dec 10, 2026
 - Fixed: a FlameKit block you had picked in the build menu could go missing from the menu after you left one server and joined another without restarting the game (until the game was restarted).
 

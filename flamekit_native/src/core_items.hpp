@@ -22,6 +22,8 @@ bool available();
 // Queues a request for the next server step; its answer comes through drain().
 bool queue(const Request& r);
 // The answers that came (on the world's step thread, after the program ran): fn(world, token, done).
-void drain(void* world, const std::function<void(void* world, uint64_t token, uint32_t done)>& fn);
+// (0.15.657) `shown`: the game's own PickupEvent went with it (a plain put into a player in a host program that sends
+// it): the pickup is on that player's screen already; false for everything else (core/receive.lua sends one then)
+void drain(void* world, const std::function<void(void* world, uint64_t token, uint32_t done, bool shown)>& fn);
 
 }  // namespace fkitems

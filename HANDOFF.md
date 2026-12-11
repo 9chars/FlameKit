@@ -11,6 +11,11 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   d52ebfeb = 639's). Stable was 0.15.634: players get 635-640 (logging, build menu counts, Chest Finder, gold leaves
   v1 and bigger diamonds of 638, altar areas kept, this fix). G-Portal's Experimental STOPPED 17:57:02 (one 250 ms time stop); 0.15.640 LIVE on G-Portal since 18:15
   (owner's yes 18:12): Experimental back for everyone.
+- 2026-12-11 09:33 0.15.657 (ONE WAY TO GIVE A PLAYER AN ITEM: core/receive.lua, the game's pickup on screen for all of
+  it; see the end) on Development, signed, installed in both, install-checked; DLL 408cd255. NOT yet restarted (the
+  server must restart for PickupEvent to be sendable: emf.emits). Stable and G-Portal stay 0.15.655.
+- 2026-12-11 08:09 the owner's game (fresh start, straight to G-Portal) ran 0.15.656: "load screen: ... the picked building
+  material is taken again" seen. The server-switch case itself not yet seen again.
 - 2026-12-10 14:18 0.15.656 (FIX: a picked FlameKit block left the build menu after a server switch; see the end) on
   Development, signed, installed in both, install-checked; DLL 59d66d34. Not yet in the owner's running game (asked to
   restart). Stable and G-Portal stay 0.15.655 (client-only fix: G-Portal does not need the DLL for it).
@@ -7430,3 +7435,33 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - PC build OK (77 warnings), DLL 59d66d34 in both (ce19 kept; 1b30 to _to_delete\old_dlls_2026-12-06); dist-test
   0.15.656 signed; check_install exact on both. TEST (owner): pick a FlameKit block, leave, join another server (or
   the same) without restarting the game: it must still be in the build menu; the log shows the two new lines.
+
+## 2026-12-11 09:33 0.15.657: core/receive.lua, THE ONE WAY FlameKit gives a player an item (the pickup on screen)
+- 09:19 owner "when items go into my bag from chopping, can it also pop up the graphic display message come up on the
+  screen like other items do? any item that goes into one my bags (or companions bags) should display that graphic pop up
+  message"; 09:24 (after "/flamekit.give Block_T5_Ministry_Magic_FK 10" on G-Portal) "yes it did pop up the message";
+  09:26 "adjust the shared code ... so there is no code duplication happening. anytime I receive an item regardless of
+  whichever bag of mine it goes into or how I get the item: I need to see this graphic message pop up ... please
+  standardize and factor the code accordingly so this doesn't keep happening."
+- CAUSE: the game shows its pickup for its PickupEvent. FlameKit's own put (core_items.cpp) sends it only for a PLAIN put
+  into a player (no level/rarity) in a host program that has the writer (2026-12-02 21:26). Auto Loot (core/loot_route.lua)
+  always put WITH level and rarity: no event. A companion's bag is FlameKit's record (features/companions/05_inventory.lua
+  inv.loot_into): the game never hears of it. G-Portal 2026-12-11: all 31 of the owner's (player 2) breaks went "to player
+  2's companion" (Skull Crusher). Every feature did its own emf.put into a player (loot_route, give, reward_loot,
+  experimental, building).
+- FIX (RULE, written at the top of core/receive.lua): every give to a player goes through core/receive.lua:
+  receive.to_bag(world, player, item, count, opts, fn) (opts.level/rarity -> the put; nil = plain; opts.own_line: the
+  caller has its own Loot tab line -> core/own_puts note/claim done here) and receive.stored(world, player, item, count,
+  own_line) for what FlameKit keeps for him out of the game's sight (a companion's bag). It sends PickupEvent {hideInUi
+  false, itemCount, itemId, pickedUpByEntityId = player, pickedUpFromEntityId = 0} itself (emf.emit; emf.emits at the
+  file's first load = the first run) EXCEPT when the game's own event went with the put: NATIVE: emf.put's callback is
+  now fn(world, added, shown) (core_items Done.shown = to_player && done > 0; drain/items_done carry it; EMF's own put
+  path says true: its puts into a player came with the event). Exactly one pickup per receive.
+  Users: core/loot_route.lua (bag_then -> to_bag own_line; companions() -> stored), features/give.lua, core/reward_loot.lua
+  and features/experimental.lua runes (KEPT SEPARATE as the owner wants; both call core), features/building.lua refills
+  (own_line). NOT receives (emf.put stays): into a chest / body / companion's chest (loot_chest, loot_drop back, chest
+  overflow back, companions' chest), loot_filter's put-back into the same bag (commented there).
+- Tests: flamekit_native/notes/tests/receive_test.lua (new), loot_route_test.lua (pickups per bag/companion, none for
+  ground/junk, none when shown), give_test.lua (stub), tests/lua_host_test.cpp (callback's 3rd arg). PC build 77 warnings,
+  190 host checks passed, all native tests OK. The emitted (not transaction) PickupEvent showing on screen is NOT yet
+  seen in game: test after the server restart (chop with a companion following: Skull Crusher's loot must pop up).

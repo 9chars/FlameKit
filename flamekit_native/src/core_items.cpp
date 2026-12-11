@@ -106,7 +106,7 @@ std::atomic<bool> g_faulted{false};
 
 std::mutex g_mx;
 std::deque<Request> g_queue;
-struct Done { void* world; uint64_t token; uint32_t done; };
+struct Done { void* world; uint64_t token; uint32_t done; bool shown; };  // shown: with the game's PickupEvent
 std::vector<Done> g_done;
 
 // ---- the program descriptor ----
@@ -429,7 +429,7 @@ void post(void* ctx, void* user) {
         }
         tx_note(r.take, r.count, done, r.item, r.entity, H.prog.c_str(), to_player);
         std::lock_guard<std::mutex> l(g_mx);
-        g_done.push_back({r.world, r.token, done});
+        g_done.push_back({r.world, r.token, done, to_player && done > 0});
         if (g_faulted.load()) break;
     }
 }
@@ -514,7 +514,7 @@ bool queue(const Request& r) {
     return true;
 }
 
-void drain(void* world, const std::function<void(void*, uint64_t, uint32_t)>& fn) {
+void drain(void* world, const std::function<void(void*, uint64_t, uint32_t, bool)>& fn) {
     {  // (21:56) which host programs run, and with a view (an entity), once a minute for the first 5 minutes
         static uint64_t first = 0, last = 0;
         static int said = 0;
@@ -539,7 +539,7 @@ void drain(void* world, const std::function<void(void*, uint64_t, uint32_t)>& fn
         std::lock_guard<std::mutex> l(g_mx);
         const uint64_t t = GetTickCount64();
         while (!g_queue.empty() && t - g_queued_at.front() > 2000) {  // no host program ran with a view for 2 s
-            g_done.push_back({g_queue.front().world, g_queue.front().token, 0});
+            g_done.push_back({g_queue.front().world, g_queue.front().token, 0, false});
             g_queue.pop_front();
             g_queued_at.pop_front();
             if (t - g_last_said.load() > 60000) {
@@ -559,7 +559,7 @@ void drain(void* world, const std::function<void(void*, uint64_t, uint32_t)>& fn
             }
         }
     }
-    for (const Done& d : now) fn(d.world, d.token, d.done);
+    for (const Done& d : now) fn(d.world, d.token, d.done, d.shown);
 }
 
 }  // namespace fkitems

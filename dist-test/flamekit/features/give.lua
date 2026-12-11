@@ -1,7 +1,7 @@
 -- features/give.lua (0.15.653, owner 2026-12-10 12:20 "can you give me some Ministry Magic Block into my bag"): an
 -- admin command that puts items straight into a player's bag. EMF's own console "put" is off on this game build ("put
 -- refused": its inventory transaction pattern moved, HANDOFF 2026-12-02 PART 3); emf.put in FlameKit's Lua host is
--- FlameKit's own put, which works.
+-- FlameKit's own put, which works (through core/receive.lua, 0.15.657: the pickup on the player's screen).
 --
 --   /flamekit.give <item debug name> [n] [player entity]   (chat or console; admins only) puts n (default 1, at most
 --     10000) of the item into the player's bag: in chat your own, from the server's console the player entity named
@@ -10,6 +10,7 @@
 -- Nothing else changes. Uses only core modules (HANDOFF rule 0b).
 
 local admins = require("core.admins")
+local receive = require("core.receive")  -- (0.15.657) the one way an item is given to a player
 
 local F = { id = "give", title = "Give" }  -- no panel: not a tab
 local kit
@@ -40,12 +41,12 @@ local function command(world, args)
   if not player or player == 0 then say("which player? From the console: flamekit.give <item> <n> <player entity>.") return end
   local oki, id = pcall(emf.item, name)
   if not oki or not id then say("no item called " .. tostring(name) .. " on this server.") return end
-  local okp, err = pcall(emf.put, world, player, id, n, function(_, added)
-    added = tonumber(added) or 0
+  local okp, asked, why = pcall(receive.to_bag, world, player, id, n, nil, function(_, added)
     if added >= n then say(string.format("%d %s put into player %s's bag.", added, name, tostring(player)))
     else say(string.format("%d of %d %s put into player %s's bag; the bag took no more.", added, n, name, tostring(player))) end
   end)
-  if not okp then say("the put was refused: " .. tostring(err)) end
+  if not okp then say("the put was refused: " .. tostring(asked))
+  elseif asked == false then say("the put was refused: " .. tostring(why)) end
 end
 
 -- Registers the command (chat and console).

@@ -2,7 +2,7 @@
 -- logged in the loot messages also"): the items FlameKit itself puts into a player's bag. The game reports those with
 -- a PickupEvent from entity 0, the same as what a pickaxe mines straight into the bag; the Loot tab already has its own
 -- line for them (Auto Loot), so it claims them here and leaves out only those.
---   puts.note(player, item, count)    before emf.put into a player (kept 10 s)
+--   puts.note(player, item, count)    before a put into a player (kept 10 s; core/receive.lua's own_line does it)
 --   puts.claim(player, item, count)   true when that put is FlameKit's (and forgets that much of it)
 -- Shared core code (HANDOFF rule 0b): any feature may use it; it uses no feature.
 

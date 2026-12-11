@@ -1,8 +1,8 @@
-0.15.656
+0.15.657
 3731 f9394e44 flamekit/README.md
-195228 a7b704a9 flamekit/changes.txt
+195608 fad41f1d flamekit/changes.txt
 5101 035ffc1c flamekit/main.lua
-22056 72defa93 flamekit/mod.json
+22056 f058ae78 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -18,19 +18,20 @@
 12901 1d5b660c flamekit/core/leap.lua
 19347 02e03820 flamekit/core/loot_chest.lua
 5284 24bc34c1 flamekit/core/loot_news.lua
-7204 f2f8de3a flamekit/core/loot_route.lua
+7336 d4523d84 flamekit/core/loot_route.lua
 954 4d4c9c37 flamekit/core/loot_skip.lua
 4820 b1faa260 flamekit/core/loot_spots.lua
 13393 66ba2331 flamekit/core/monster_names.lua
 2866 4dc5ff70 flamekit/core/monster_print.lua
 23486 22490b54 flamekit/core/monsters.lua
 19441 3598eb05 flamekit/core/msg_feed.lua
-1793 bba63004 flamekit/core/own_puts.lua
+1828 ff249260 flamekit/core/own_puts.lua
 3769 efcada73 flamekit/core/pets.lua
 4034 f4b14a84 flamekit/core/player_prefs.lua
 2850 d9b70bb4 flamekit/core/players.lua
 775 971217ca flamekit/core/pvp_state.lua
-13375 6b5302cb flamekit/core/reward_loot.lua
+5246 62514c47 flamekit/core/receive.lua
+13499 4af0f624 flamekit/core/reward_loot.lua
 1580 fbbc6025 flamekit/core/skills.lua
 3616 1f677008 flamekit/core/spawn.lua
 1628 4c6a2186 flamekit/core/store.lua
@@ -40,14 +41,14 @@
 982 348f8404 flamekit/core/wake.lua
 139 942d5e55 flamekit/core/wake_mark.lua
 1682 c64d052f flamekit/features/_template.lua
-47357 0a05fee5 flamekit/features/building.lua
+47602 937a7132 flamekit/features/building.lua
 2925 f31bcd0b flamekit/features/changes.lua
 7671 497c5ce2 flamekit/features/chat.lua
 8526 d675a1d5 flamekit/features/chest_overflow.lua
 17111 de1d2dc2 flamekit/features/chests.lua
 2180 9ece9151 flamekit/features/companions.lua
-172678 c6efe716 flamekit/features/experimental.lua
-2834 7f863802 flamekit/features/give.lua
+172806 a55a9995 flamekit/features/experimental.lua
+3065 661bfc49 flamekit/features/give.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
 13492 95d2284a flamekit/features/list_test.lua
 14197 94d2f54e flamekit/features/loose_loot.lua
@@ -78,7 +79,7 @@
 23630 c692c262 flamekit/features/companions/11_roster_window.lua
 16217 58688e30 flamekit/features/loot_filter/client.lua
 2368 5ff9c53d flamekit/features/loot_filter/init.lua
-21705 83a74544 flamekit/features/loot_filter/server.lua
+21816 6f7194b1 flamekit/features/loot_filter/server.lua
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
@@ -89,5 +90,5 @@
 15728640 10b64a4f flamekit_native/fk_textures_5.bin
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
-10543104 4b22aa93 flamekit_native/flamekit_native.dll
-464 bdb7f874 flamekit_native/mod.json
+10543104 89b11b78 flamekit_native/flamekit_native.dll
+464 24be551b flamekit_native/mod.json

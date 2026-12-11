@@ -25,7 +25,7 @@
 -- player keep using the same block without having to craft more as long is they have some of it in their inventory",
 -- 12:59 "fill them up to a max stack size and keep it there"): per player, saved (building.json "unlimited"). After each
 -- BuildingPlaceEvent of that player whose trackingItemId is a block item (debug name with "Block"), his bag is filled
--- back up to one full stack of that block (items.max_stack: 5000) with emf.put; one fill at a time per player and block.
+-- back up to one full stack of that block (items.max_stack: 5000) through core/receive.lua; one fill at a time per player and block.
 -- (0.15.583-584 also filled the base's magic chests; 0.15.585, owner: only the bag.)
 -- (0.15.584) Built with a shape, the event names the shape: the material is the one picked (SlotSelection).
 --
@@ -38,7 +38,7 @@
 local admins = require("core.admins")
 local bag = require("core.bag")
 local items = require("core.items")
-local own_puts = require("core.own_puts")
+local receive = require("core.receive")  -- (0.15.657) the one way an item is given to a player
 local players = require("core.players")
 local pvp_state = require("core.pvp_state")
 
@@ -214,14 +214,15 @@ local function refill(world, owner, account, e)
   if have >= max then return end
   local n = max - have
   S.filling[key] = os.clock()
-  pcall(own_puts.note, owner, item, n)
-  local okp, err = pcall(emf.put, world, owner, item, n, function(_, added)
+  -- (0.15.657) core/receive.lua: the one way an item is given to a player (the pickup on his screen); own_line: no
+  -- Loot tab line for a refill
+  local okp, asked, why = pcall(receive.to_bag, world, owner, item, n, { own_line = true }, function(_, added)
     S.filling[key] = nil
     emf.log(string.format("building: unlimited blocks: player %d had %d %s, %s added", owner, have, name, tostring(added)))
   end)
-  if not okp then
+  if not okp or asked == false then
     S.filling[key] = nil
-    emf.log(string.format("building: unlimited blocks: player %d: the put of %d %s failed (%s)", owner, n, name, tostring(err)))
+    emf.log(string.format("building: unlimited blocks: player %d: the put of %d %s failed (%s)", owner, n, name, tostring(okp and why or asked)))
   end
 end
 

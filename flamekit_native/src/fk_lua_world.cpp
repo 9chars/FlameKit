@@ -657,7 +657,7 @@ void open_world_calls(lua_State* L) {  // emf is on the top of the stack
 // The game's answer to a put or take (on the server world's thread, after its step). The world may have changed since
 // (a reload, another world): then nothing is done with it (lua.dll's rule: the old world's save decides). A take
 // whose callback fails gives the items back to the entity they came from.
-void Host::items_done(uintptr_t world, uint64_t token, uint32_t done) {
+void Host::items_done(uintptr_t world, uint64_t token, uint32_t done, bool shown) {
     Impl& I = *impl_;
     if (!I.ok) return;
     std::lock_guard<std::recursive_mutex> lock(I.mu);
@@ -680,7 +680,8 @@ void Host::items_done(uintptr_t world, uint64_t token, uint32_t done) {
     luaL_unref(L, LUA_REGISTRYINDEX, p.fn);
     push_world(L, world);
     lua_pushinteger(L, done);
-    const bool good = I.call(2, p.take ? "emf.take's callback" : "emf.put's callback");
+    lua_pushboolean(L, shown && !p.take);  // (0.15.657) emf.put's callback: fn(world, added, shown)
+    const bool good = I.call(3, p.take ? "emf.take's callback" : "emf.put's callback");
     if (!good && p.take && done) {  // the items it did not hand on go back
         ItemsRequest back;
         back.entity = p.entity;

@@ -716,7 +716,7 @@ static void test_world_calls(const fs::path& scratch) {
           eval(h, "r = got.g3").find("the count is 1-65535") != std::string::npos, "emf.give: by name, errors");
     // put, take and their answers
     be.calls.clear();
-    in_tick("got.p = emf.put(world, 5, 'Wood', 10, function(w, added) got.added = added got.pw = w:is_server() end, { level = 30, rarity = 'epic' }) "
+    in_tick("got.p = emf.put(world, 5, 'Wood', 10, function(w, added, shown) got.added = added got.pw = w:is_server() got.ps = shown end, { level = 30, rarity = 'epic' }) "
             "got.t = emf.take(world, 5, 0x1234, 1, { slot = 99, exact = true }, function(w, taken) error('oops') end) "
             "got.t2 = emf.take(world, 5, 0x55, 3) "
             "got.e1 = select(2, pcall(emf.put, world, 5, 'Wood', 1, nil, { rarity = 'shiny' })) "
@@ -729,9 +729,18 @@ static void test_world_calls(const fs::path& scratch) {
     for (auto& w : be.waiting) tokens.push_back(w.first);
     be.calls.clear();
     for (uint64_t t : tokens) h.items_done(0x1000, t, be.waiting[t].count);
-    CHECK(eval(h, "r = got.added .. tostring(got.pw)") == "10true", "the put's callback: fn(world, added)");
+    CHECK(eval(h, "r = got.added .. tostring(got.pw) .. tostring(got.ps)") == "10truefalse", "the put's callback: fn(world, added, shown)");
     CHECK(be.calls.size() == 1 && be.calls[0] == "put 5 4660 1 0 -1" && be.logged("failed in its callback: put back into 5"),
           "a take whose callback fails: the items go back");
+    // (0.15.657) shown: the game's own PickupEvent went with the put (core/receive.lua then sends none of its own)
+    in_tick("emf.put(world, 5, 'Wood', 2, function(w, added, shown) got.pshown = tostring(added) .. tostring(shown) end)");
+    {
+        std::vector<uint64_t> more;
+        for (auto& w : be.waiting)
+            if (std::find(tokens.begin(), tokens.end(), w.first) == tokens.end()) more.push_back(w.first);
+        for (uint64_t t : more) h.items_done(0x1000, t, 2, true);
+        CHECK(!more.empty() && eval(h, "r = got.pshown") == "2true", "the put's callback: shown = true when the game showed it");
+    }
     // tell, time of day, attributes, damage, hit rules
     in_tick("got.tell = tostring(emf.tell(world, 3, 'hi', { system = true })) got.tod = emf.time_of_day() .. ' ' .. emf.time_of_day(world) "
             "got.aa = tostring(emf.attribute_add(world, 3, 'health', 5)) .. ' ' .. tostring(emf.attribute_add(world, 3, 'xp', 5)) "

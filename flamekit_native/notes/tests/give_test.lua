@@ -17,6 +17,8 @@ emf = {
   put = function(w, who, item, n, fn) local added = math.min(n, room) puts[#puts + 1] = { who = who, item = item, n = n } fn(w, added) end,
   log = function() end,
   reply = function(t) replies[#replies + 1] = t end,
+  emits = function() return true end,  -- (0.15.657) core/receive.lua names PickupEvent
+  emit = function() return true end,
 }
 local F = require("features.give")
 F.setup({ guard = function(_, fn) return fn end })
