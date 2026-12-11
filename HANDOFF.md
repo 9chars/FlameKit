@@ -7498,3 +7498,23 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   up still possible (a button in the window, or build mode). Until then FlameKit's own E (emf.on_key "E") must NOT be
   released: one press would also pick the box up.
 - Also not yet seen in game: the music itself (no box was registered yet: the 16:00 box was placed before 0.15.659).
+- 16:28-16:34 LESSON: FlameKit's OWN Lua host has NO hot reload (owner's design, 2026-12-02 "Leave out hot reload"):
+  copying Lua files into a running game/server changes NOTHING (EMF's host logs "Lua mod flamekit reloaded" and its
+  main.lua steps aside: that line does NOT mean FlameKit reloaded). Every Lua change needs a restart of that side. The
+  owner placed the box three times for nothing (16:25-16:30) because of this.
+- 16:30 THE SWEEP (features/jukebox.lua, replaces finding the entity by the place event): a placed Juke Box = an entity
+  whose UsedItem.itemId is the Juke Box item. Budgeted walk over world:entities() every 5 s (52,000 entities, ~15,500
+  with UsedItem on the local world); new ones become boxes, saved ones are found again by place (0.5 m) after a restart,
+  gone ones forgotten (also a quick UsedItem check of known ones every 2 s). No place event is used (BuildingPlaceEvent
+  DOES fire for it, 16:37:39, but the sweep covers restarts and removals too).
+- 16:35 restart (owner "go ahead and restart"). LIVE OK: sweep found the box (entity 21645), the player's game plays
+  christmas/01_jingle_bells.ogg ("XAudio2 ready"), owner 16:40 "I can hear it"; he used the window (FlameKit's E):
+  Next song and Volume -/+ reached the server ("player 1: skip/vol").
+- THE E RESEARCH: the placed entity has only CheckPlayerInRange CurrentTransform DynamicAttachToSurface DynamicOnDestroy
+  UsedItem (game data); its template 009b3322 has AttachToSurface CheckPlayerInRange ColliderResourceComponent
+  CollisionFeedbackMaterialComponent CurrentTransform Debug Destructible ModelComponent ModelRenderHint ModelResource
+  MovementColliderConfig OnDestroy RenderTransform ServerTarget StaticClientCollider StaticCollider StaticTransform
+  (tmpl_dump.py in the PC VM $HOME/gd). NO interaction component, no InteractionOfferRuntime; E "Pick Up" sends NO
+  InteractionAcceptedEvent. So "Pick Up" is the game's built-in pick-up of anything placed from a bag (UsedItem),
+  decided in the game's code: making E open the Juke Box window = a native change in the player's game (the prompt's
+  verb and what E does, for Juke Box entities only). NEXT: find that code (the pick-up prompt / request).

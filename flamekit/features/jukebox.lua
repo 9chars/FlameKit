@@ -7,12 +7,12 @@
 -- Christmas classics station.")
 --
 -- THE ITEM: Prop_JukeBox_FK, made by FlameKit Native (custom_blocks.cpp, a placed object: a copy of the small Prayer
--- Beacon with its own name, description and recipe). Placing it is the game's own BuildingPlaceEvent with that item.
+-- Beacon with its own name, description and recipe). A placed one is an entity whose UsedItem is that item.
 --
 -- THE SERVER (F.tick, the world you host or the dedicated server) keeps every Juke Box: where it is, its station,
--- playing or not, its volume and where in the station's songs it is. Kept in jukebox.json (kit.store). The game has no
--- "removed" event: each box's entity is found by its place (the nearest entity within FIND_M of where it was placed,
--- looked for over a few steps, SCAN_BUDGET each) and a box whose entity is gone, or moved, is forgotten. Every player
+-- playing or not, its volume and where in the station's songs it is. Kept in jukebox.json (kit.store). Neither placing
+-- one from the bag nor taking it up sends an event: THE SWEEP (below) finds every Juke Box entity, and a box whose
+-- entity is gone is forgotten. Every player
 -- gets the list on the channel jukebox (on a change, at a join and every RESEND_S as a time check). A player
 -- within CONTROL_M of a box changes it through the same channel.
 --
@@ -34,10 +34,10 @@ local players = require("core.players")
 local ITEM = "Prop_JukeBox_FK"
 local CHANNEL = "jukebox"
 local STATIONS = { { id = "christmas", name = "Christmas" } }  -- (the owner's other kinds come later)
-local FIND_M = 1.5        -- a placed box's entity: the nearest within this of where it was placed
-local MOVED_M = 0.5       -- a box's entity further than this from the box: gone (its id went to something else)
+local MOVED_M = 0.5       -- a saved box (before a restart) is the Juke Box entity found within this of its place
 local SCAN_BUDGET = 0.02  -- seconds of entity walk per step
-local CHECK_S = 3         -- the boxes' entities looked at every this many seconds
+local CHECK_S = 2         -- the known boxes' entities looked at every this many seconds
+local SWEEP_S = 5         -- a new sweep this long after the last one ended
 local RESEND_S = 30       -- every player gets the list again (the time check)
 local CONTROL_M = 8       -- how near a player must be to change a box
 local NEAR_M = 4          -- the "press E" notice
@@ -91,10 +91,11 @@ end
 
 -- ---- the server ----
 local S = {
-  boxes = nil,     -- key -> { x, y, z, station, playing, vol, pos0, clock0, gen, ent, misses }
+  boxes = nil,     -- key -> { x, y, z, station, playing, vol, pos0, clock0, gen, ent }
   world = nil,     -- the server world of the last step (a game you host: the player's clicks go straight to it)
-  scan = nil,      -- { ids, i, best = { key -> {ent, d} } } a walk over the world's entities
+  scan = nil,      -- { ids, i, found = { entity -> {x, y, z} } } the sweep under way
   next_check = 0,
+  next_sweep = 0,
   next_send = 0,
   dirty = false,   -- send the list (and save) at the next step
   item = nil,
@@ -121,7 +122,7 @@ local function boxes()
     for key, b in pairs(t.boxes) do
       if type(b) == "table" and tonumber(b.x) and tonumber(b.y) and tonumber(b.z) then
         S.boxes[key] = { x = b.x, y = b.y, z = b.z, station = b.station or STATIONS[1].id, playing = b.playing ~= false,
-          vol = tonumber(b.vol) or 0.6, pos0 = tonumber(b.pos) or 0, clock0 = os.clock(), gen = 0, misses = 0 }
+          vol = tonumber(b.vol) or 0.6, pos0 = tonumber(b.pos) or 0, clock0 = os.clock(), gen = 0 }
       end
     end
   end
@@ -150,88 +151,101 @@ local function send_all(world)
   end
 end
 
--- A walk over the world's entities for the boxes without one (a few steps, SCAN_BUDGET each).
-local function scan_start(world)
-  if S.scan then return end
-  local any = false
-  for _, b in pairs(boxes()) do if not b.ent then any = true end end
-  if not any then return end
-  local ok, ids = pcall(world.entities, world)
-  if not (ok and type(ids) == "table") then return end
-  local skip = {}
-  for _, p in ipairs(players.ids(world)) do skip[p] = true end
-  S.scan = { ids = ids, i = 1, best = {}, skip = skip }
+-- The item a placed entity was made from (its UsedItem), or nil.
+local function used_item(world, id)
+  local ok, u = pcall(world.get, world, "UsedItem", id)
+  if not (ok and u ~= nil) then return nil end
+  local okv, v = pcall(function() return u.itemId end)
+  if okv and type(v) ~= "number" then okv, v = pcall(function() return v.value end) end
+  return okv and tonumber(v) or nil
 end
 
-local function scan_step(world)
+local function forget(key, why)
+  boxes()[key] = nil
+  S.dirty = true
+  emf.log("juke box: the box at " .. key .. " is forgotten: " .. why)
+end
+
+-- THE SWEEP: every placed Juke Box is an entity whose UsedItem is the Juke Box item (2026-12-11 16:28: placing it from
+-- the bag sends no BuildingPlaceEvent, and no event tells of its removal). A walk over the world's entities (SCAN_BUDGET
+-- a step) every SWEEP_S finds them all: a new one is a new box, a saved one (from before a restart) is found again by
+-- its place, a box whose entity is not there any more is forgotten.
+local function sweep_start(world)
+  S.item = S.item or require("core.items").id(ITEM)
+  if not S.item then  -- (FlameKit Native adds the item while the world loads: asked again every 2 s; said once after a minute)
+    S.no_item_since = S.no_item_since or os.clock()
+    if not S.no_item_said and os.clock() - S.no_item_since > 60 then
+      S.no_item_said = true
+      emf.log("juke box: the item " .. ITEM .. " is not in this game: no Juke Boxes")
+    end
+    S.next_sweep = os.clock() + 2
+    return
+  end
+  local ok, ids = pcall(world.entities, world)
+  if ok and type(ids) == "table" then S.scan = { ids = ids, i = 1, found = {} } end
+end
+
+local function sweep_done(world, found)
+  local known = {}
+  for key, b in pairs(boxes()) do
+    if b.ent then
+      if found[b.ent] then known[b.ent] = true else forget(key, "its entity " .. b.ent .. " is gone") end
+    end
+  end
+  for ent, p in pairs(found) do
+    if not known[ent] then
+      local match
+      for key, b in pairs(boxes()) do
+        if not b.ent and dist(p[1], p[2], p[3], b.x, b.y, b.z) <= MOVED_M then match = key end
+      end
+      if match then
+        boxes()[match].ent = ent
+        emf.log(string.format("juke box: the box at %s is entity %d again", match, ent))
+      else
+        local key = string.format("%.1f,%.1f,%.1f", p[1], p[2], p[3])
+        boxes()[key] = { x = p[1], y = p[2], z = p[3], station = STATIONS[1].id, playing = true, vol = 0.6, pos0 = 0,
+          clock0 = os.clock(), gen = 0, ent = ent }
+        S.dirty = true
+        emf.log(string.format("juke box: a new box at %s (entity %d)", key, ent))
+      end
+    end
+  end
+  for key, b in pairs(boxes()) do
+    if not b.ent then forget(key, "no Juke Box stands there any more") end
+  end
+end
+
+local function sweep_step(world)
   local sc = S.scan
-  if not sc then return end
   local stop = os.clock() + SCAN_BUDGET
-  local want = {}
-  for key, b in pairs(boxes()) do if not b.ent then want[key] = b end end
   while sc.i <= #sc.ids and os.clock() < stop do
     local id = sc.ids[sc.i]
     sc.i = sc.i + 1
-    if not sc.skip[id] then
+    local u = used_item(world, id)
+    if u then sc.used = (sc.used or 0) + 1 end
+    if u == S.item then
       local ok, x, y, z = pcall(world.position, world, id)
-      if ok and x then
-        for key, b in pairs(want) do
-          local d = dist(x, y, z, b.x, b.y, b.z)
-          if d <= FIND_M and (not sc.best[key] or d < sc.best[key].d) then sc.best[key] = { ent = id, d = d } end
-        end
-      end
+      if ok and x then sc.found[id] = { x, y, z } end
     end
   end
   if sc.i <= #sc.ids then return end
   S.scan = nil
-  for key, b in pairs(want) do
-    local hit = sc.best[key]
-    if hit then
-      b.ent, b.misses = hit.ent, 0
-      emf.log(string.format("juke box: the box at %s is entity %d (%.2f m from where it was placed)", key, hit.ent, hit.d))
-    else
-      b.misses = (b.misses or 0) + 1
-      emf.log(string.format("juke box: no entity within %.1f m of the box at %s (walk %d of 2)", FIND_M, key, b.misses))
-      if b.misses >= 2 then
-        boxes()[key] = nil
-        S.dirty = true
-        emf.log("juke box: the box at " .. key .. " is forgotten: nothing stands there")
-      end
-    end
+  S.next_sweep = os.clock() + SWEEP_S
+  local n = 0
+  for _ in pairs(sc.found) do n = n + 1 end
+  local line = string.format("%d entities, %d of them made from an item, %d Juke Box(es) (item 0x%08x)", #sc.ids, sc.used or 0, n, S.item)
+  if line:gsub("^%d+ entities, %d+", "") ~= (S.last_sweep or ""):gsub("^%d+ entities, %d+", "") then
+    emf.log("juke box: sweep: " .. line)
   end
+  S.last_sweep = line
+  sweep_done(world, sc.found)
 end
 
--- Each box's entity still there (CHECK_S): a gone one (picked up, destroyed) forgets the box.
+-- Each known box's entity still a Juke Box (CHECK_S, between sweeps): a picked up one stops at once.
 local function check_boxes(world)
   for key, b in pairs(boxes()) do
-    if b.ent then
-      local ok, x, y, z = pcall(world.position, world, b.ent)
-      if not (ok and x and dist(x, y, z, b.x, b.y, b.z) <= MOVED_M) then
-        boxes()[key] = nil
-        S.dirty = true
-        emf.log(string.format("juke box: the box at %s (entity %d) is gone: forgotten", key, b.ent))
-      end
-    end
+    if b.ent and used_item(world, b.ent) ~= S.item then forget(key, "its entity " .. b.ent .. " is gone") end
   end
-end
-
--- A BuildingPlaceEvent: a Juke Box placed is a new box (playing the first station).
-local function on_place(world, e)
-  S.item = S.item or require("core.items").id(ITEM)
-  local okv, v = pcall(function() return e.trackingItemId end)  -- (a number, or a view with .value)
-  if okv and type(v) ~= "number" then okv, v = pcall(function() return v.value end) end
-  local item = okv and tonumber(v) or 0
-  if item == 0 or item ~= S.item then return end
-  local x, y, z
-  pcall(function() local q = e.position x, y, z = tonumber(q.x), tonumber(q.y), tonumber(q.z) end)
-  if not (x and y and z) then
-    emf.log("juke box: a Juke Box was placed, but the event has no position: not kept")
-    return
-  end
-  local key = string.format("%.1f,%.1f,%.1f", x, y, z)
-  boxes()[key] = { x = x, y = y, z = z, station = STATIONS[1].id, playing = true, vol = 0.6, pos0 = 0, clock0 = os.clock(), gen = 0, misses = 0 }
-  S.dirty = true
-  emf.log(string.format("juke box: placed at %s by player %s", key, tostring(e.ownerId)))
 end
 
 -- A player's change: { op = "station"|"play"|"stop"|"skip"|"vol", k = box key, st = station, v = volume }.
@@ -368,9 +382,6 @@ function F.setup(k)
     on_player = kit.guard(F, function(world, from, data) receive(world, data) end, "the Juke Boxes from the server"),
   })
   if not ok then emf.log("juke box: the channel " .. CHANNEL .. " was refused: no Juke Box music") end
-  local okr = require("core.game_events").on("BuildingPlaceEvent", function(world, e) pcall(on_place, world, e) end)
-  if not okr then emf.log("juke box: BuildingPlaceEvent cannot be heard: a placed Juke Box is not noticed") end
-  pcall(emf.on_player_joined, function() S.next_send = 0 end)
   local okk = pcall(emf.on_key, "E", kit.guard(F, on_e, "the Juke Box's E"), "client")
   if not okk then emf.log("juke box: the E key cannot be heard: no Juke Box window") end
 end
@@ -380,11 +391,13 @@ function F.tick(world)
   boxes()
   local now = os.clock()
   if S.scan then
-    scan_step(world)
-  elseif now >= S.next_check then
+    sweep_step(world)
+  elseif now >= S.next_sweep then
+    sweep_start(world)
+  end
+  if now >= S.next_check then
     S.next_check = now + CHECK_S
-    check_boxes(world)
-    scan_start(world)
+    if S.item then check_boxes(world) end
   end
   if S.dirty or now >= S.next_send then
     if S.dirty then save() end

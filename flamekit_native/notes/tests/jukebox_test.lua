@@ -1,5 +1,5 @@
--- features/jukebox.lua (the Juke Box): a placed box is kept and found by its entity, a gone one forgotten, players'
--- changes (only near it), the list sent, the music file for FlameKit Native (the box heard loudest, by distance), the
+-- features/jukebox.lua (the Juke Box): the sweep finds a placed box (its entity's UsedItem), a gone one is forgotten,
+-- a saved one is found again after a restart, players' changes (only near it), the list sent, the music file for FlameKit Native (the box heard loudest, by distance), the
 -- window's rows and clicks, songs counted through the playlist.
 -- texlua flamekit_native/notes/tests/jukebox_test.lua flamekit
 local mod = arg[1] or "flamekit"
@@ -14,9 +14,10 @@ pl:write("01_a.ogg\t100.000\tSong A\n02_b.ogg\t50.000\tSong B\n") pl:close()
 
 local clock = 1000
 os.clock = function() return clock end
-local channel, place, key_e, sent, store, logs = nil, nil, nil, {}, {}, {}
+local channel, key_e, sent, store, logs = nil, nil, {}, {}, {}
 local ents = { [500] = { 10, 0, 10 }, [501] = { 30, 0, 30 }, [1] = { 10.5, 0, 10 }, [2] = { 100, 0, 100 } }
-package.loaded["core.game_events"] = { on = function(name, fn) if name == "BuildingPlaceEvent" then place = fn end return true end }
+local used = { [501] = 0x1234 }  -- entity -> its UsedItem (501: another placed item)
+package.loaded["core.game_events"] = { on = function() return true end }
 package.loaded["core.items"] = { id = function(n) return n == "Prop_JukeBox_FK" and 0x15cfc645 or nil end }
 package.loaded["core.players"] = { setup = function() end, ids = function() return { 1, 2 } end }
 local me = 1
@@ -44,6 +45,7 @@ local kit = {
 local W = {
   entities = function() local t = {} for id in pairs(ents) do t[#t + 1] = id end table.sort(t) return t end,
   position = function(_, id) local p = ents[id] if p then return p[1], p[2], p[3] end end,
+  get = function(_, comp, id) if comp == "UsedItem" and used[id] and ents[id] then return { itemId = used[id] } end return nil end,
 }
 -- Windows' paths in the feature ("\\"): on this test's Linux the backslash is a plain character of the name.
 local real_open = io.open
@@ -52,28 +54,24 @@ local function read(name) local f = real_open(dir .. "/" .. name, "r") if not f 
 
 local F = require("features.jukebox")
 F.setup(kit)
-check(channel and channel.to == "both" and place and key_e, "setup: the channel, the place event and E")
+check(channel and channel.to == "both" and key_e, "setup: the channel and E")
 
 -- a song's place in the list
 local i, into, round = F._song_at({ songs = { { seconds = 100 }, { seconds = 50 } }, total = 150 }, 170)
 check(i == 1 and into == 20 and round == 1, "song_at: 170 s is song 1 at 20 s in the second round")
 
--- placed: kept, sent, saved
-place(W, { trackingItemId = 0x15cfc645, ownerId = 1, position = { x = 10, y = 0, z = 10 } })
-place(W, { trackingItemId = 0x1234, ownerId = 1, position = { x = 20, y = 0, z = 20 } })
+-- placed (from the bag: no event): the sweep finds it by its UsedItem; kept, sent, saved
+used[500] = 0x15cfc645
+F.tick(W)  -- (the sweep starts and, this small, ends in the same step)
 F.tick(W)
 local key = "10.0,0.0,10.0"
-check(store.jukebox and store.jukebox.boxes[key] and not store.jukebox.boxes["20.0,0.0,20.0"], "a placed Juke Box is kept (another item is not)")
+check(store.jukebox and store.jukebox.boxes[key] and not store.jukebox.boxes["30.0,0.0,30.0"], "the sweep finds the placed Juke Box (not another placed item)")
 local to1
 for _, s in ipairs(sent) do if s.id == 1 then to1 = s.msg end end
 check(to1 and to1.op == "boxes" and #to1.list == 1 and to1.list[1].k == key and to1.list[1].pl == true, "every player gets the list")
-
--- its entity found (the nearest within 1.5 m, players skipped), then gone: forgotten
-clock = clock + 4
-for _ = 1, 3 do F.tick(W) end
 local found = false
-for _, l in ipairs(logs) do if l:find("is entity 500", 1, true) then found = true end end
-check(found, "its entity is found by its place (not the player standing 0.5 m away)")
+for _, l in ipairs(logs) do if l:find("a new box at 10.0,0.0,10.0 (entity 500)", 1, true) then found = true end end
+check(found, "logged: a new box and its entity")
 
 -- the player's game: the list, the notice, E, the music file
 channel.on_player(W, nil, to1)
@@ -109,10 +107,20 @@ local v = tonumber(play:match("vol ([%d%.]+)"))
 check(play:find("02_b.ogg", 1, true) and v and v > 0 and v < 0.5, "22 m away: song B, quieter (" .. tostring(v) .. ")")
 check(notices["jukebox.near"] == nil, "away: the notice goes")
 
--- picked up: the entity is gone, the box forgotten
-ents[500] = nil
-clock = clock + 4
-F.tick(W)
+-- a restart: the saved box is found again by its place (a new entity id), keeping its settings
+package.loaded["features.jukebox"] = nil
+local F2 = require("features.jukebox")
+F2.setup(kit)
+ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x15cfc645, nil
+clock = clock + 10
+F2.tick(W)
+F2.tick(W)
+check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.5, "after a restart: the saved box is found again, its volume kept")
+
+-- picked up: the entity is gone, the box forgotten (the quick check, between sweeps)
+ents[600] = nil
+clock = clock + 3
+F2.tick(W)
 check(next(store.jukebox.boxes) == nil, "its entity gone: the box is forgotten")
 
 print(fails == 0 and "ALL PASSED (jukebox)" or ("FAILED: " .. fails))
