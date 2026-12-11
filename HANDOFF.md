@@ -7465,3 +7465,36 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   ground/junk, none when shown), give_test.lua (stub), tests/lua_host_test.cpp (callback's 3rd arg). PC build 77 warnings,
   190 host checks passed, all native tests OK. The emitted (not transaction) PickupEvent showing on screen is NOT yet
   seen in game: test after the server restart (chop with a companion following: Skull Crusher's loot must pop up).
+
+## 2026-12-11 16:25 THE JUKE BOX (0.15.658 item, 0.15.659 music + window; local only, committed; G-Portal/Stable NOT updated)
+- Owner 13:00 "I'd like to try an add a unique item into the game called a "Juke Box". ... pick from different kinds of
+  music: Christmas, Classical, Techno, Rock, Dance, etc. How near you are to it determines how loud it is, but it could
+  have a volume setting to. Interactive with an E menu?" Form: music "Make original music, but use as much royalty public
+  free material as you can. Primarily focus on Christmas classics station."; everyone nearby hears it (synced); a borrowed
+  look; crafted with a recipe (STATION AND INGREDIENTS NOT ANSWERED YET: placeholder = the beacon's own recipe, the
+  decorations station 0x8996a8c4, about 318 decoration recipes: most likely the Carpenter). Look: owner 15:44 "lets just go
+  with #3 -- 17_PrayerBeacon_Small" (Prop_Decoration_T7_AncientTemple_PrayerBeacon_Small, item 05c73d8e-2fea-4402-a554-
+  bf402b08d0a7; template 009b3322-78e5-4461-a962-7618e563c266). 16:03 owner asked whether the prop pages were all: NO,
+  724 of 1214 Prop_ items (the rest had no extracted icon); offered to render the other 491 (no answer yet).
+- MUSIC: container /home/claude/jukebox (NOT in git; lost with the container): sampler.py/insts.py (VSCO-2-CE CC0 samples),
+  song.py, arr.py, carols.py, jb2.py (Jingle Bells v3), carol_of_the_bells.py. The 10 approved carols are in git as OGG:
+  flamekit/music/christmas/NN_name.ogg (libvorbis q4, acompressor + loudnorm I=-16, ~19 MB) + playlist.txt
+  ("file<TAB>seconds<TAB>title"). Held back: Away in a Manger, Hark the Herald, O Come All Ye Faithful.
+- ITEM (custom_blocks.cpp, 0.15.658): a kBlocks row with material_guid nullptr = a PLACED OBJECT (Block::prop()): the same
+  item copy as the blocks (id, GUID, name, own description kOwnDesc, recipe via make_recipe, crafting tab) and it skips
+  every block-material step (matmap, build lists, removal list, place material). Prop_JukeBox_FK id 0x15cfc645, GUID
+  6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3, recipe 0x40d68cb2. LIVE OK 16:00: given (/flamekit.give Prop_JukeBox_FK 1), placed
+  (BuildingPlaceEvent trackingItemId = 0x15cfc645), picked up and placed again (owner).
+- 0.15.659: features/jukebox.lua (header explains it all): server keeps boxes (jukebox.json), finds each box's entity by
+  place (nearest within 1.5 m, budgeted walk), forgets a gone one (no removal event exists); channel "jukebox" (both);
+  client: notice near a box, the window (rows/click), jukebox_play.dat for fk_audio.cpp (XAudio2 via LoadLibrary
+  xaudio2_9.dll + stb_vorbis.c, own thread, beat/play/vol/stop/end). native_ui.lua: Companion Roster, Spawn Nodes and Juke
+  Box windows now ONE path (WINDOWS table, write_window, window_act). DLL 9540a510 installed both (backups .37f0_before_659,
+  .408c_before_658, .59d6_before_657); client restarted 16:18; server only Lua-reloaded 16:16 (still runs DLL 37f0 in
+  memory: fine, the server needs no audio). Tests: jukebox_test.lua (new), run.lua host/joined.
+- 16:21 OWNER: the game's own E on the placed beacon copy is "Pick Up" (E conflicts). AskUserQuestion: "I just want it to
+  be an E menu" -> NEXT: make the GAME'S E on a Juke Box open the Juke Box menu (research: its InteractionOfferRuntime
+  defaultVerbId / the accept; core_offers.cpp, HANDOFF "PART 5" 2026-12-02 19:20, the pets' offer hooks), with picking it
+  up still possible (a button in the window, or build mode). Until then FlameKit's own E (emf.on_key "E") must NOT be
+  released: one press would also pick the box up.
+- Also not yet seen in game: the music itself (no box was registered yet: the 16:00 box was placed before 0.15.659).
