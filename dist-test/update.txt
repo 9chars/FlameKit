@@ -1,8 +1,8 @@
-0.15.657
+0.15.661
 3731 f9394e44 flamekit/README.md
-195608 fad41f1d flamekit/changes.txt
-5101 035ffc1c flamekit/main.lua
-22056 f058ae78 flamekit/mod.json
+196647 15a89075 flamekit/changes.txt
+5208 f63d4ff3 flamekit/main.lua
+22056 76ea19a9 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -49,6 +49,7 @@
 2180 9ece9151 flamekit/features/companions.lua
 172806 a55a9995 flamekit/features/experimental.lua
 3065 661bfc49 flamekit/features/give.lua
+22936 e1740e26 flamekit/features/jukebox.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
 13492 95d2284a flamekit/features/list_test.lua
 14197 94d2f54e flamekit/features/loose_loot.lua
@@ -56,7 +57,7 @@
 15730 039faebb flamekit/features/minimap.lua
 20892 6d1d7c77 flamekit/features/monster_bars.lua
 6090 f1bea6b3 flamekit/features/msg_tabs.lua
-20354 2eb553c8 flamekit/features/native_ui.lua
+20840 6ef00a19 flamekit/features/native_ui.lua
 172390 7e8462bd flamekit/features/npc_fields.lua
 15155 f3532909 flamekit/features/npc_wheel_probe.lua
 13768 18dd8959 flamekit/features/party.lua
@@ -80,6 +81,25 @@
 16217 58688e30 flamekit/features/loot_filter/client.lua
 2368 5ff9c53d flamekit/features/loot_filter/init.lua
 21816 6f7194b1 flamekit/features/loot_filter/server.lua
+270216 5e7ecbfc flamekit/fonts/FK-Alegreya-Italic.ttf
+268420 01e43261 flamekit/fonts/FK-Alegreya.ttf
+264304 24f030ad flamekit/fonts/FK-AlegreyaSans.ttf
+77044 e455d245 flamekit/fonts/FK-Cinzel.ttf
+4395 7bdfd5a8 flamekit/fonts/OFL_Alegreya.txt
+4405 c3d8bf47 flamekit/fonts/OFL_AlegreyaSans.txt
+4383 15173681 flamekit/fonts/OFL_Cinzel.txt
+821 1b190417 flamekit/fonts/README.txt
+2829472 4031cb2c flamekit/music/christmas/01_jingle_bells.ogg
+3371157 0f4fc65e flamekit/music/christmas/02_silent_night.ogg
+1890136 7350df85 flamekit/music/christmas/03_deck_the_halls.ogg
+1224057 38ba4f26 flamekit/music/christmas/04_we_wish_you.ogg
+1434114 c4c9c8cb flamekit/music/christmas/05_o_christmas_tree.ogg
+1365291 34101adc flamekit/music/christmas/06_joy_to_the_world.ogg
+1696483 6b2921fc flamekit/music/christmas/07_first_noel.ogg
+2106304 f774b270 flamekit/music/christmas/08_good_king.ogg
+2335316 9ccea86c flamekit/music/christmas/09_god_rest_ye.ogg
+1143889 22ec144b flamekit/music/christmas/10_carol_of_the_bells.ogg
+473 b041b5ba flamekit/music/christmas/playlist.txt
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
@@ -90,5 +110,5 @@
 15728640 10b64a4f flamekit_native/fk_textures_5.bin
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
-10543104 89b11b78 flamekit_native/flamekit_native.dll
-464 24be551b flamekit_native/mod.json
+10648576 5fbc41f5 flamekit_native/flamekit_native.dll
+464 2621ad06 flamekit_native/mod.json

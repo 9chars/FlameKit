@@ -1,3 +1,16 @@
+0.15.661 Dec 11, 2026
+- Juke Box: its menu now looks like the game's own menus (the villager menu's style): W / S choose, E uses, A / D change the volume, Esc closes; the mouse works too.
+- Juke Box: one far from every player is no longer forgotten (the server only has the world near players).
+
+0.15.660 Dec 11, 2026
+- Juke Box: the game's own E now opens its menu ("E Juke Box"); its Pick Up button in the menu puts it back into your bag. The server finds every Juke Box by itself, also after a restart, and a new one starts at 40% volume.
+
+0.15.659 Dec 11, 2026
+- Juke Box (in testing): place it and it plays Christmas music that everyone nearby hears, in time with each other, louder the closer you are. Press E at it for its menu: what is playing, Play / Stop, Next song and its volume. Ten carols, arranged for this mod from public domain music.
+
+0.15.658 Dec 11, 2026
+- New (in testing): the Juke Box, a placeable item that looks like the small Prayer Beacon. For now it is crafted like the beacon; its music and E menu come next.
+
 0.15.657 Dec 11, 2026
 - Everything FlameKit gives you now shows the game's pickup message on your screen, as other pickups do: Auto Loot into your bag or your companions' bags (chopping, mining, kills, a full bag's chest take), reward and test-monster runes, unlimited building blocks and /flamekit.give. All of it goes one shared way now. (The server needs one restart for it.)
 

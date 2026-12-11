@@ -1,0 +1,10 @@
+01_jingle_bells.ogg	169.500	Jingle Bells
+02_silent_night.ogg	202.300	Silent Night
+03_deck_the_halls.ogg	116.200	Deck the Halls
+04_we_wish_you.ogg	77.300	We Wish You a Merry Christmas
+05_o_christmas_tree.ogg	89.100	O Christmas Tree
+06_joy_to_the_world.ogg	85.700	Joy to the World
+07_first_noel.ogg	104.500	The First Noel
+08_good_king.ogg	130.300	Good King Wenceslas
+09_god_rest_ye.ogg	144.800	God Rest Ye Merry, Gentlemen
+10_carol_of_the_bells.ogg	73.600	Carol of the Bells

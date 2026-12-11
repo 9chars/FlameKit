@@ -76,6 +76,7 @@ kit.start(only_on({
   "features.water_debug",      -- (0.15.450) /flamekit.water [radius]: the water entities near you into the server's log (admins)
   "features.list_test",        -- (0.15.580) /flamekit.listtest [n]: every building block and ground material into chests beside you (admins; the list test)
   "features.give",             -- (0.15.653) /flamekit.give <item> [n] [player]: items straight into a player's bag (admins)
+  "features.jukebox",          -- (0.15.659) the Juke Box: its music, its E window (fk_audio.cpp plays it)
   "features.monster_bars",     -- (0.15.593) every monster near you: its name, level and a red health bar in FlameKit's overlay
   "features.chests",           -- (0.15.618) Chest Finder: the gold and blue chests you have been near, on the minimap and in the overlay
   "features.companions",       -- the companion system, the server end (0.15.362; in the release since 0.15.368, owner
