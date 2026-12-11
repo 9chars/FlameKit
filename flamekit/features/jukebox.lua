@@ -50,6 +50,7 @@ local NEAR_M = 4          -- the "press E" notice
 local FULL_M = 4          -- full volume within this
 local HEAR_M = 40         -- nothing beyond this
 local VOLUME_STEP = 0.1
+local DEFAULT_VOLUME = 0.4  -- a new box (owner 2026-12-11 16:46 "maybe default volume to 40% ?")
 
 -- ---- the stations' songs (both sides read the same files) ----
 local lists = {}  -- station id -> { songs = { {file, seconds, title} }, total = seconds } (false: none)
@@ -128,7 +129,7 @@ local function boxes()
     for key, b in pairs(t.boxes) do
       if type(b) == "table" and tonumber(b.x) and tonumber(b.y) and tonumber(b.z) then
         S.boxes[key] = { x = b.x, y = b.y, z = b.z, station = b.station or STATIONS[1].id, playing = b.playing ~= false,
-          vol = tonumber(b.vol) or 0.6, pos0 = tonumber(b.pos) or 0, clock0 = os.clock(), gen = 0 }
+          vol = tonumber(b.vol) or DEFAULT_VOLUME, pos0 = tonumber(b.pos) or 0, clock0 = os.clock(), gen = 0 }
       end
     end
   end
@@ -226,7 +227,7 @@ local function sweep_done(world, found)
         emf.log(string.format("juke box: the box at %s is entity %d again", match, ent))
       else
         local key = string.format("%.1f,%.1f,%.1f", p[1], p[2], p[3])
-        boxes()[key] = { x = p[1], y = p[2], z = p[3], station = STATIONS[1].id, playing = true, vol = 0.6, pos0 = 0,
+        boxes()[key] = { x = p[1], y = p[2], z = p[3], station = STATIONS[1].id, playing = true, vol = DEFAULT_VOLUME, pos0 = 0,
           clock0 = os.clock(), gen = 0, ent = ent }
         S.dirty = true
         emf.log(string.format("juke box: a new box at %s (entity %d)", key, ent))

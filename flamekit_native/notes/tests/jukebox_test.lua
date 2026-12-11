@@ -85,7 +85,7 @@ channel.on_player(W, nil, to1)
 F.client_tick(W)
 check(notices["jukebox.near"] ~= nil, "near it: the press E notice")
 local play = read("jukebox_play.dat") or ""
-check(play:find("play %d+ christmas/01_a.ogg") and play:find("vol 0.600") and play:find("end\n$"), "music: song A at full volume (0.6) near it: " .. play)
+check(play:find("play %d+ christmas/01_a.ogg") and play:find("vol 0.400") and play:find("end\n$"), "music: song A at full volume (0.4) near it: " .. play)
 key_e(W)
 check(read("ui_jukebox_toggle.request") ~= nil, "E: the window's toggle request")
 local rows = F.window_rows(W)
@@ -94,11 +94,11 @@ check(rows[2] and rows[2].text:find("Playing: Song A", 1, true), "the window: wh
 -- a click goes to the server; the server takes it only from a player near the box
 sent = {}
 F.window_click(W, "down")
-check(sent[1] and sent[1].up and sent[1].msg.op == "vol" and math.abs(sent[1].msg.v - 0.5) < 1e-9, "Volume -: sent to the server")
+check(sent[1] and sent[1].up and sent[1].msg.op == "vol" and math.abs(sent[1].msg.v - 0.3) < 1e-9, "Volume -: sent to the server")
 channel.on_server(W, { player = 1 }, sent[1].msg)
 channel.on_server(W, { player = 2 }, { op = "stop", k = key })
 F.tick(W)
-check(store.jukebox.boxes[key].vol == 0.5 and store.jukebox.boxes[key].playing == true, "the near player's volume taken; the far player's stop refused")
+check(store.jukebox.boxes[key].vol == 0.3 and store.jukebox.boxes[key].playing == true, "the near player's volume taken; the far player's stop refused")
 channel.on_server(W, { player = 1 }, { op = "skip", k = key })
 F.tick(W)
 check(math.abs(store.jukebox.boxes[key].pos - 100) < 1e-6, "Next song: song B's start")
@@ -122,7 +122,7 @@ ents[600], used[600], ents[500] = { 10.1, 0, 10 }, 0x4a554b42, nil  -- (saved wi
 clock = clock + 10
 F2.tick(W)
 F2.tick(W)
-check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.5, "after a restart: the saved box is found again, its volume kept")
+check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.3, "after a restart: the saved box is found again, its volume kept")
 
 -- the window's Pick Up: the box goes, the item into the player's bag
 local destroyed, given = nil, nil
