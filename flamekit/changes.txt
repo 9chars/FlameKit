@@ -1,3 +1,6 @@
+0.15.662 Dec 11, 2026
+- Juke Box music: no more trumpet in the Christmas songs (too harsh): the oboe and the flute with the violins lead instead. Jingle Bells is faster.
+
 0.15.661 Dec 11, 2026
 - Juke Box: its menu now looks like the game's own menus (the villager menu's style): W / S choose, E uses, A / D change the volume, Esc closes; the mouse works too.
 - Juke Box: one far from every player is no longer forgotten (the server only has the world near players).

@@ -1,4 +1,4 @@
-01_jingle_bells.ogg	169.500	Jingle Bells
+01_jingle_bells.ogg	142.100	Jingle Bells
 02_silent_night.ogg	202.300	Silent Night
 03_deck_the_halls.ogg	116.200	Deck the Halls
 04_we_wish_you.ogg	77.300	We Wish You a Merry Christmas

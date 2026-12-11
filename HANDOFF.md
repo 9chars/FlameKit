@@ -7557,3 +7557,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   fontTools, README there), loaded with AddFontResourceEx FR_PRIVATE. native_ui.lua menu_lines (WINDOWS entry menu=true);
   jukebox.lua window_rows returns the menu table, window_click(world, key, typed "-"/"+"). Also in 661: a box out of the
   loaded world (no player within 48 m) is kept (lost()), a saved box is forgotten only after 2 sweeps with a player near.
+- 17:46-17:54 MUSIC: owner "Jingle Bells needs a rework... its too slow and the trumpet part was too loud" -> v4 160 bpm,
+  softer trumpet; 17:48 "the trumpet is too harsh still" -> v5 no trumpet (oboe chorus 1, flute 8va last chorus); 17:53
+  "thats good" + Good King harsh at 1:45; 17:54 "yeah I would remove trumpet, its just too harsh": arr.py has NO trumpet
+  (march warm = oboe, every full last time = violins+flute), carol_of_the_bells trumpet figure -> clarinet. The music
+  scripts are now in git: tools/content/jukebox (README: samples and how to render). 0.15.662 (music only; DLL f6d76013
+  unchanged; Silent Night's OGG kept byte for byte) INSTALLED both + Development; the playlist's lengths changed
+  (Jingle Bells 142.1 s): needs a restart of the server and the game to be in time.
+- 17:38 also found: 0.15.658-0.15.660 were committed WITHOUT dist-test (Development stayed at 657); fixed at 661
+  (commit 6e04de5). Every release commit must include dist-test.

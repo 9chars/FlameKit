@@ -1,8 +1,8 @@
-0.15.661
+0.15.662
 3731 f9394e44 flamekit/README.md
-196647 15a89075 flamekit/changes.txt
+196818 b97a4b86 flamekit/changes.txt
 5208 f63d4ff3 flamekit/main.lua
-22056 76ea19a9 flamekit/mod.json
+22056 e9ba0004 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -89,17 +89,17 @@
 4405 c3d8bf47 flamekit/fonts/OFL_AlegreyaSans.txt
 4383 15173681 flamekit/fonts/OFL_Cinzel.txt
 821 1b190417 flamekit/fonts/README.txt
-2829472 4031cb2c flamekit/music/christmas/01_jingle_bells.ogg
+2338630 5b22ae42 flamekit/music/christmas/01_jingle_bells.ogg
 3371157 0f4fc65e flamekit/music/christmas/02_silent_night.ogg
-1890136 7350df85 flamekit/music/christmas/03_deck_the_halls.ogg
-1224057 38ba4f26 flamekit/music/christmas/04_we_wish_you.ogg
-1434114 c4c9c8cb flamekit/music/christmas/05_o_christmas_tree.ogg
-1365291 34101adc flamekit/music/christmas/06_joy_to_the_world.ogg
-1696483 6b2921fc flamekit/music/christmas/07_first_noel.ogg
-2106304 f774b270 flamekit/music/christmas/08_good_king.ogg
-2335316 9ccea86c flamekit/music/christmas/09_god_rest_ye.ogg
-1143889 22ec144b flamekit/music/christmas/10_carol_of_the_bells.ogg
-473 b041b5ba flamekit/music/christmas/playlist.txt
+1871554 ae15988c flamekit/music/christmas/03_deck_the_halls.ogg
+1214786 01359f19 flamekit/music/christmas/04_we_wish_you.ogg
+1431202 61adbb0b flamekit/music/christmas/05_o_christmas_tree.ogg
+1360946 56ab8a15 flamekit/music/christmas/06_joy_to_the_world.ogg
+1704595 470760c5 flamekit/music/christmas/07_first_noel.ogg
+2095306 39f8bd9b flamekit/music/christmas/08_good_king.ogg
+2308985 5c14964c flamekit/music/christmas/09_god_rest_ye.ogg
+1131296 8118c345 flamekit/music/christmas/10_carol_of_the_bells.ogg
+473 f1ab29e9 flamekit/music/christmas/playlist.txt
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
@@ -111,4 +111,4 @@
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
 10648576 5fbc41f5 flamekit_native/flamekit_native.dll
-464 2621ad06 flamekit_native/mod.json
+464 1d6c3587 flamekit_native/mod.json
