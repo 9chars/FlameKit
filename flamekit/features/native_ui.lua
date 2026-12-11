@@ -216,66 +216,72 @@ local function write_exp(world)
   kit.debug("debug", "native ui: ui_exp.dat: %d row(s), generation %d", #rows, exp_gen)
 end
 
--- (0.15.309, owner 2026-11-20 10:00: "Companion Roster needs to be its own complete window") the Companion Roster
--- window: the same kind of window as the Experimental one, its rows from features/npc_wheel_probe.lua F.roster_rows in
--- ui_roster.dat; a click comes back as "ros <generation>/<button number>[/<typed text as hex>]" and goes to
--- F.roster_click(world, key, text). The DLL shows and hides it when ui_roster_toggle.request appears (written by the
--- feature's button).
-local ros_gen, ros_keys, last_ros, ros_now = 0, {}, nil, true
--- Writes ui_roster.dat: the Companion Roster window's rows, when they changed.
-local function write_ros(world)
-  local f = feature("npc_wheel_probe")
-  local rows = f and kit.enabled(f) and f.roster_rows and kit.call(f, "roster_rows", world)
-  if type(rows) ~= "table" then rows = {} end
-  local text, map = rows_lines(rows)
-  if text == last_ros then return end
-  last_ros = text
-  ros_gen = ros_gen + 1
-  ros_keys[ros_gen] = map
-  ros_keys[ros_gen - 3] = nil
-  local out = io.open(emf.dir .. "\\ui_roster.dat", "w")
-  if not out then
-    kit.debug("warn", "native ui: ui_roster.dat could not be written")
-    last_ros = nil
-    return
-  end
-  out:write("gen\t" .. ros_gen .. "\n" .. text .. (text ~= "" and "\n" or "") .. "end\n")
-  out:close()
-  kit.debug("debug", "native ui: ui_roster.dat: %d row(s), generation %d", #rows, ros_gen)
-end
-
--- (0.15.539, owner 2026-11-24 07:16 "We need to move a lot of this out to its own window so its easier to create and
--- manage nodes as I'm moving around the map") the Spawn Nodes window: the same kind of window as the Companion Roster,
--- its rows from features/spawn_nodes.lua F.window_rows in ui_nodes.dat; a click comes back as "nod <generation>/<button
--- number>" and goes to F.window_click(world, key). The DLL shows and hides it when ui_nodes_toggle.request appears
--- (the Spawn Nodes tab's "Spawn Nodes window" button).
-local nod_gen, nod_keys, last_nod, nod_now = 0, {}, nil, true
--- Writes ui_nodes.dat: the Spawn Nodes window's rows, when they changed.
-local function write_nod(world)
-  local f = feature("spawn_nodes")
-  local rows = f and kit.enabled(f) and f.window_rows and kit.call(f, "window_rows", world)
-  if type(rows) ~= "table" then rows = {} end
-  local text, map = rows_lines(rows)
-  if text == last_nod then return end
-  last_nod = text
-  nod_gen = nod_gen + 1
-  nod_keys[nod_gen] = map
-  nod_keys[nod_gen - 3] = nil
-  local out = io.open(emf.dir .. "\\ui_nodes.dat", "w")
-  if not out then
-    kit.debug("warn", "native ui: ui_nodes.dat could not be written")
-    last_nod = nil
-    return
-  end
-  out:write("gen\t" .. nod_gen .. "\n" .. text .. (text ~= "" and "\n" or "") .. "end\n")
-  out:close()
-  kit.debug("debug", "native ui: ui_nodes.dat: %d row(s), generation %d", #rows, nod_gen)
-end
-
 -- Text from hex digits (what a player typed, sent by FlameKit Native).
 local function unhex(h)
   return (tostring(h or ""):gsub("%x%x", function(c) return string.char(tonumber(c, 16)) end))
 end
+
+-- FEATURE WINDOWS (0.15.658: one way for all of them; 0.15.309 and 0.15.539 had a copy each). A feature's own window:
+-- the same kind of window as the Experimental one (the DLL's ExperimentalLayer made with the same file, verb and request,
+-- flamekit_native.cpp), its rows from the feature's `rows` function written to `file` when they changed ("gen <n>",
+-- the rows, "end"); a click comes back as "<verb> <generation>/<button number>[/<typed text as hex>]" and goes to the
+-- feature's `click` function as (world, key, typed text or nil). The DLL shows and hides the window when its
+-- toggle request file appears (written by the feature: a button, or the Juke Box's E).
+--   (0.15.309, owner 2026-11-20 10:00: "Companion Roster needs to be its own complete window")
+--   (0.15.539, owner 2026-11-24 07:16 "We need to move a lot of this out to its own window so its easier to create and
+--   manage nodes as I'm moving around the map")
+--   (0.15.658, owner 2026-12-11 13:00 the Juke Box "Interactive with an E menu?")
+local WINDOWS = {
+  { verb = "ros", file = "ui_roster.dat", feature = "npc_wheel_probe", rows = "roster_rows", click = "roster_click",
+    title = "Companion Roster", slot = 3 },
+  { verb = "nod", file = "ui_nodes.dat", feature = "spawn_nodes", rows = "window_rows", click = "window_click",
+    title = "Spawn Nodes", slot = 9 },
+  { verb = "jbx", file = "ui_jukebox.dat", feature = "jukebox", rows = "window_rows", click = "window_click",
+    title = "Juke Box", slot = 1 },
+}
+local WINDOW_OF = {}  -- verb -> its entry
+for _, w in ipairs(WINDOWS) do
+  w.gen, w.keys, w.last, w.now = 0, {}, nil, true
+  WINDOW_OF[w.verb] = w
+end
+
+-- Writes a feature window's file: its rows, when they changed.
+local function write_window(world, w)
+  local f = feature(w.feature)
+  local rows = f and kit.enabled(f) and f[w.rows] and kit.call(f, w.rows, world)
+  if type(rows) ~= "table" then rows = {} end
+  local text, map = rows_lines(rows)
+  if text == w.last then return end
+  w.last = text
+  w.gen = w.gen + 1
+  w.keys[w.gen] = map
+  w.keys[w.gen - 3] = nil
+  local out = io.open(emf.dir .. "\\" .. w.file, "w")
+  if not out then
+    kit.debug("warn", "native ui: %s could not be written", w.file)
+    w.last = nil
+    return
+  end
+  out:write("gen\t" .. w.gen .. "\n" .. text .. (text ~= "" and "\n" or "") .. "end\n")
+  out:close()
+  kit.debug("debug", "native ui: %s: %d row(s), generation %d", w.file, #rows, w.gen)
+end
+
+-- A click in a feature window: to its feature (nil when the rows changed before it arrived).
+local function window_act(world, w, arg)
+  local gen, number, typed = tostring(arg):match("^(%d+)/(%d+)/?(%x*)$")
+  local map = gen and w.keys[tonumber(gen)]
+  local key = map and map[tonumber(number)]
+  local f = feature(w.feature)
+  if f and key and f[w.click] then
+    kit.call(f, w.click, world, key, typed ~= "" and unhex(typed) or nil)
+  else
+    kit.debug("info", "native ui: a click in the %s window on %s was dropped (it changed before it arrived)", w.title, tostring(arg))
+  end
+  w.now = true
+  tabs_now = true
+end
+
 
 -- One click or typed value from FlameKit's window: hands it to the feature it belongs to.
 local function act(world, what, arg)
@@ -318,29 +324,8 @@ local function act(world, what, arg)
     end
     exp_now = true
     tabs_now = true
-  elseif what == "ros" then  -- a click in the Companion Roster window (a text box's Enter carries the text)
-    local gen, number, typed = tostring(arg):match("^(%d+)/(%d+)/?(%x*)$")
-    local map = gen and ros_keys[tonumber(gen)]
-    local key = map and map[tonumber(number)]
-    local f = feature("npc_wheel_probe")
-    if f and key and f.roster_click then
-      kit.call(f, "roster_click", world, key, typed ~= "" and unhex(typed) or nil)
-    else
-      kit.debug("info", "native ui: a click in the Companion Roster window on %s was dropped (it changed before it arrived)", tostring(arg))
-    end
-    ros_now = true
-  elseif what == "nod" then  -- (0.15.539) a click in the Spawn Nodes window
-    local gen, number = tostring(arg):match("^(%d+)/(%d+)")
-    local map = gen and nod_keys[tonumber(gen)]
-    local key = map and map[tonumber(number)]
-    local f = feature("spawn_nodes")
-    if f and key and f.window_click then
-      kit.call(f, "window_click", world, key)
-    else
-      kit.debug("info", "native ui: a click in the Spawn Nodes window on %s was dropped (it changed before it arrived)", tostring(arg))
-    end
-    nod_now = true
-    tabs_now = true
+  elseif WINDOW_OF[what] then  -- a click in a feature window (the Companion Roster, Spawn Nodes, the Juke Box)
+    window_act(world, WINDOW_OF[what], arg)
   elseif what == "key" then  -- a key pressed in the window: the setting waiting for a key (any tab's Change) takes it
     local settings = feature("settings")
     if settings and require("features.settings").capturing() then
@@ -379,7 +364,7 @@ local function read_actions(world)
   if first or highest > done then done = highest end
 end
 
--- Every step of the player's game: reads the clicks, and writes the list, tabs, Experimental, roster and Spawn Nodes files in turn (each every 10 steps, or at once when asked).
+-- Every step of the player's game: reads the clicks, and writes the list, tabs, Experimental and feature window files in turn (each every 10 steps, or at once when asked).
 function F.client_tick(world)
   steps = steps + 1
   if steps % 3 == 0 then read_actions(world) end
@@ -392,13 +377,11 @@ function F.client_tick(world)
     exp_now = false
     write_exp(world)
   end
-  if steps % 10 == 3 or ros_now then
-    ros_now = false
-    write_ros(world)
-  end
-  if steps % 10 == 9 or nod_now then  -- (0.15.539) the Spawn Nodes window
-    nod_now = false
-    write_nod(world)
+  for _, w in ipairs(WINDOWS) do  -- the feature windows, each on its own step
+    if steps % 10 == w.slot or w.now then
+      w.now = false
+      write_window(world, w)
+    end
   end
 end
 

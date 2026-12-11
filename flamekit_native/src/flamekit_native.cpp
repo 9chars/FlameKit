@@ -54,6 +54,7 @@ bool fk_blocks_item_picture(unsigned int item_id, const unsigned char** bc7_256,
 namespace gen = emf::gen::ecs;
 
 #include "loadscreen_art.h"
+namespace fk_audio { void start(const std::wstring& flamekit_dir); }  // fk_audio.cpp: the Juke Box's music (0.15.659)
 #include "fk_status.hpp"
 #include "fk_hook.hpp"
 #include "fk_sig.hpp"
@@ -9133,13 +9134,20 @@ void ui_thread_body() {
     nodes_win.def_x_pt = 120;
     nodes_win.def_y_pt = 1500;
     nodes_win.default_h = 560;
+    // (0.15.659, owner 2026-12-11 13:00 the Juke Box: "Interactive with an E menu?") the Juke Box window: rows from
+    // features/jukebox.lua F.window_rows in ui_jukebox.dat, clicks "jbx ...", shown and hidden by
+    // ui_jukebox_toggle.request (E at a Juke Box); in the middle, small. Its music: fk_audio.cpp.
+    ExperimentalLayer jukebox_win("jukebox_window", L"Juke Box", L"ui_jukebox.dat", "jbx", L"ui_jukebox_toggle.request");
+    jukebox_win.window = &window;
+    jukebox_win.default_h = 420;
+    fk_audio::start(g_flamekit_dir);
     BoardLayer board;
     LoadScreenLayer load_screen;  // (2026-11-29) the game's first loading screen
     UpdateDialog update_dialog;
     ChangeLogDialog change_log;
     g_act = [&window](const std::string& what, const std::string& arg) { window.act(what, arg); };
     WorldMarkLayer world_marks;  // (2026-12-04) FlameKit's own markers over the 3D view, under all of FlameKit's windows
-    g_compositor.layers = {&load_screen, &world_marks, &hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
+    g_compositor.layers = {&load_screen, &world_marks, &hud, &backdrop, &minimap, &party, &messages, &notices, &experimental, &board, &window, &roster, &nodes_win, &jukebox_win, &change_log, &update_dialog};  // bottom first (the minimap and the pinned windows over the backdrop: they take the mouse)
     Watchdog watchdog;
     HWND game = nullptr;
     uint64_t looked = 0, ordered = 0, stats_at = 0;

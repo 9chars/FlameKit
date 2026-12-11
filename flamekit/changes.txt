@@ -1,3 +1,6 @@
+0.15.659 Dec 11, 2026
+- Juke Box (in testing): place it and it plays Christmas music that everyone nearby hears, in time with each other, louder the closer you are. Press E at it for its menu: what is playing, Play / Stop, Next song and its volume. Ten carols, arranged for this mod from public domain music.
+
 0.15.658 Dec 11, 2026
 - New (in testing): the Juke Box, a placeable item that looks like the small Prayer Beacon. For now it is crafted like the beacon; its music and E menu come next.
 
