@@ -38,6 +38,7 @@ local players = require("core.players")
 local ITEM = "Prop_JukeBox_FK"
 local CHANNEL = "jukebox"
 local STATIONS = { { id = "christmas", name = "Christmas" } }  -- (the owner's other kinds come later)
+local LOADED_M = 48       -- the world around a box is loaded while a player is this near (the server streams it)
 local MOVED_M = 0.5       -- a saved box (before a restart) is the Juke Box entity found within this of its place
 local SCAN_BUDGET = 0.02  -- seconds of entity walk per step
 local CHECK_S = 2         -- the known boxes' entities looked at every this many seconds
@@ -172,6 +173,26 @@ local function forget(key, why)
   emf.log("juke box: the box at " .. key .. " is forgotten: " .. why)
 end
 
+-- Whether a player is within `r` of box `b` (the world there is loaded: a missing entity then means it is gone).
+local function player_near(world, b, r)
+  for _, id in ipairs(players.ids(world)) do
+    local ok, x, y, z = pcall(world.position, world, id)
+    if ok and x and dist(x, y, z, b.x, b.y, b.z) <= r then return true end
+  end
+  return false
+end
+
+-- A box whose entity is not there: gone (picked up, broken) when a player is near; only unloaded (17:12: the server
+-- streams the world around the players) when none is: kept, found again by the next sweep that sees it.
+local function lost(world, key, b, why)
+  if player_near(world, b, LOADED_M) then
+    forget(key, why)
+  elseif b.ent then
+    b.ent, b.offered = nil, nil
+    emf.log("juke box: the box at " .. key .. " is out of the loaded world (no player near): kept")
+  end
+end
+
 -- The game's E on a box: FlameKit's offer (see THE GAME'S E); `b.offered` once it was asked for.
 local function open_for(world, player, ent)
   for key, b in pairs(boxes()) do
@@ -221,7 +242,7 @@ local function sweep_done(world, found)
   local known = {}
   for key, b in pairs(boxes()) do
     if b.ent then
-      if found[b.ent] then known[b.ent] = true else forget(key, "its entity " .. b.ent .. " is gone") end
+      if found[b.ent] then known[b.ent] = true else lost(world, key, b, "its entity " .. b.ent .. " is gone") end
     end
   end
   for ent, p in pairs(found) do
@@ -231,7 +252,7 @@ local function sweep_done(world, found)
         if not b.ent and dist(p[1], p[2], p[3], b.x, b.y, b.z) <= MOVED_M then match = key end
       end
       if match then
-        boxes()[match].ent = ent
+        boxes()[match].ent, boxes()[match].misses = ent, 0
         emf.log(string.format("juke box: the box at %s is entity %d again", match, ent))
         offer(world, boxes()[match])
       else
@@ -244,8 +265,11 @@ local function sweep_done(world, found)
       end
     end
   end
-  for key, b in pairs(boxes()) do
-    if not b.ent then forget(key, "no Juke Box stands there any more") end
+  for key, b in pairs(boxes()) do  -- a saved box not found: gone only where the world is loaded, after two sweeps
+    if not b.ent and player_near(world, b, LOADED_M) then
+      b.misses = (b.misses or 0) + 1
+      if b.misses >= 2 then forget(key, "no Juke Box stands there any more") end
+    end
   end
 end
 
@@ -279,7 +303,7 @@ end
 local function check_boxes(world)
   for key, b in pairs(boxes()) do
     if b.ent and used_item(world, b.ent) ~= S.item then
-      forget(key, "its entity " .. b.ent .. " is gone")
+      lost(world, key, b, "its entity " .. b.ent .. " is gone")
     elseif b.ent then
       local ok, on = pcall(emf.offered, world, b.ent)
       if not (ok and on) then offer(world, b) end  -- (dropped, or refused before: asked again)

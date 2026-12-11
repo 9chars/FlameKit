@@ -140,6 +140,18 @@ F2.tick(W)
 check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.3, "after a restart: the saved box is found again, its volume kept")
 check(offers[600] ~= nil, "after a restart: its E prompt again")
 
+-- out of the loaded world: every player far away, its entity unloaded: the box is kept, found again later
+ents[1], ents[2] = { 500, 0, 500 }, { 600, 0, 600 }
+ents[600] = nil
+clock = clock + 3
+F2.tick(W)
+clock = clock + 6
+for _ = 1, 4 do F2.tick(W) clock = clock + 6 end
+check(store.jukebox.boxes[key] ~= nil, "no player near: its entity unloaded, the box is kept")
+ents[1], ents[700], used[700] = { 10.5, 0, 10 }, { 10, 0, 10 }, 0x15cfc645
+for _ = 1, 2 do F2.tick(W) clock = clock + 6 end
+check(store.jukebox.boxes[key] and offers[700] ~= nil, "a player back: the box is found again (its new entity, its E prompt)")
+
 -- the window's Pick Up: the box goes, the item into the player's bag
 local destroyed, given = nil, nil
 emf.destroy = function(w, id) destroyed = id ents[id] = nil return true end
@@ -147,7 +159,7 @@ package.loaded["core.receive"] = { to_bag = function(w, p, item, n, opts, fn) gi
 ents[1] = { 10.5, 0, 10 }
 channel.on_server(W, { player = 1 }, { op = "pickup", k = key })
 F2.tick(W)
-check(destroyed == 600 and given and given[1] == 1 and given[2] == 0x15cfc645 and given[3] == 1, "Pick Up: the box's entity goes, one Juke Box into the player's bag")
+check(destroyed == 700 and given and given[1] == 1 and given[2] == 0x15cfc645 and given[3] == 1, "Pick Up: the box's entity goes, one Juke Box into the player's bag")
 check(next(store.jukebox.boxes) == nil, "Pick Up: the box is forgotten")
 
 print(fails == 0 and "ALL PASSED (jukebox)" or ("FAILED: " .. fails))
