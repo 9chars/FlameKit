@@ -574,7 +574,7 @@ public:
         o.text = text.empty() ? nullptr : keep(text);
         o.sequence = sequence == 1 ? EMF_SEQUENCE_BUTTON : EMF_SEQUENCE_TOUCH;
         o.range_m = static_cast<uint8_t>(range);
-        o.flags = static_cast<uint8_t>(flags);
+        o.flags = static_cast<uint8_t>(flags & 3u);  // (EMF knows bits 1 and 2 only; takes_e is FlameKit's own)
         return emf::api()->offer(raw(w), entity, &o, [](EmfWorld* ww, uint32_t player, uint32_t ent, void*) {
             defer(ww, [ww, player, ent] {
                 if (g_host) g_host->offer_used(reinterpret_cast<uintptr_t>(ww), player, ent);

@@ -14,7 +14,7 @@ pl:write("01_a.ogg\t100.000\tSong A\n02_b.ogg\t50.000\tSong B\n") pl:close()
 
 local clock = 1000
 os.clock = function() return clock end
-local channel, key_e, sent, store, logs = nil, nil, {}, {}, {}
+local channel, sent, store, logs, offers = nil, {}, {}, {}, {}
 local ents = { [500] = { 10, 0, 10 }, [501] = { 30, 0, 30 }, [1] = { 10.5, 0, 10 }, [2] = { 100, 0, 100 } }
 local used = { [501] = 0x1234 }  -- entity -> its UsedItem (501: another placed item)
 package.loaded["core.game_events"] = { on = function() return true end }
@@ -26,7 +26,8 @@ emf = {
   log = function(t) logs[#logs + 1] = t end,
   local_player = function() return me end,
   on_player_joined = function() end,
-  on_key = function(k, fn, side) if k == "E" and side == "client" then key_e = fn end return true end,
+  offer = function(w, id, opts, fn) offers[id] = { opts = opts, fn = fn } return true end,
+  offered = function(w, id) return offers[id] ~= nil end,
   json = { encode = function(t) return t end, decode = function(t) return t end },  -- (tables straight through)
   net = {
     channel = function(name, def) channel = def return true end,
@@ -60,7 +61,7 @@ local function read(name) local f = real_open(dir .. "/" .. name, "r") if not f 
 
 local F = require("features.jukebox")
 F.setup(kit)
-check(channel and channel.to == "both" and key_e, "setup: the channel and E")
+check(channel and channel.to == "both", "setup: the channel")
 
 -- a song's place in the list
 local i, into, round = F._song_at({ songs = { { seconds = 100 }, { seconds = 50 } }, total = 150 }, 170)
@@ -85,14 +86,18 @@ check(to1 and to1.op == "boxes" and #to1.list == 1 and to1.list[1].k == key and 
 local found = false
 for _, l in ipairs(logs) do if l:find("a new box at 10.0,0.0,10.0 (entity 500)", 1, true) then found = true end end
 check(found, "logged: a new box and its entity")
+check(offers[500] and offers[500].opts.takes_e == true and offers[500].opts.verb == 0xf2f937e1, "the game's E on it: FlameKit's offer (\"Juke Box\", takes E from the game's Pick Up)")
 
 -- the player's game: the list, the notice, E, the music file
 channel.on_player(W, nil, to1)
 F.client_tick(W)
-check(notices["jukebox.near"] ~= nil, "near it: the press E notice")
 local play = read("jukebox_play.dat") or ""
 check(play:find("play %d+ christmas/01_a.ogg") and play:find("vol 0.400") and play:find("end\n$"), "music: song A at full volume (0.4) near it: " .. play)
-key_e(W)
+sent = {}
+offers[500].fn(W, 1, 500)
+local open_msg = sent[1] and sent[1].id == 1 and sent[1].msg
+check(open_msg and open_msg.op == "open" and open_msg.k == key, "E on the box: the server tells that player's game to open it")
+channel.on_player(W, nil, open_msg)
 check(read("ui_jukebox_toggle.request") ~= nil, "E: the window's toggle request")
 local rows = F.window_rows(W)
 check(rows[2] and rows[2].text:find("Playing: Song A", 1, true), "the window: what plays")
@@ -118,7 +123,6 @@ F.client_tick(W)
 play = read("jukebox_play.dat") or ""
 local v = tonumber(play:match("vol ([%d%.]+)"))
 check(play:find("02_b.ogg", 1, true) and v and v > 0 and v < 0.5, "22 m away: song B, quieter (" .. tostring(v) .. ")")
-check(notices["jukebox.near"] == nil, "away: the notice goes")
 
 -- a restart: the saved box is found again by its place (a new entity id), keeping its settings
 package.loaded["features.jukebox"] = nil
@@ -134,6 +138,7 @@ clock = clock + 3
 F2.tick(W)
 F2.tick(W)
 check(store.jukebox.boxes[key] and store.jukebox.boxes[key].vol == 0.3, "after a restart: the saved box is found again, its volume kept")
+check(offers[600] ~= nil, "after a restart: its E prompt again")
 
 -- the window's Pick Up: the box goes, the item into the player's bag
 local destroyed, given = nil, nil

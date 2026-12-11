@@ -7530,3 +7530,17 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Dismantle) and what E then sends; for a Juke Box (UsedItem = 0x15cfc645) show "Juke Box" (an own loca id, own_text)
   and on E open the Juke Box window instead (write ui_jukebox_toggle.request / tell the Lua). Lead: programs whose
   descriptor reads UsedItem (hash 0x0b02361d, internal 0xa56cafae) in the client exe (tools/re/prog.py).
+- 16:51 owner "yes go ahead" (make the game's own E open the Juke Box menu). FOUND (client exe, tools/re prog.py lists):
+  player_building_dismantle (reads PlayerInput, UsedItem, DismantleOverride; emits BuildingPickUpEvent/PickupEvent) and
+  server_cursor_no_prediction (reads DismantleOverride, UsedItem) decide the placed object's E. keen::ecs::
+  DismantleOverride {overrideMethod +0, method +1 (DismantleMethod None 0 / PickUp 1 / TearDown 2), overrideVolumeClass,
+  volumeClass, ignoreBuildZoneChecks, preventDismantlingWithFilledInventory} (6 B).
+- 0.15.660 BUILT + INSTALLED both (DLL ad4c2d8c; backups .9540_before_660, .37f0_before_659, .408c_before_658), NOT
+  restarted yet: core_offers.cpp kTakesE (flag 4; Lua emf.offer opts.takes_e): the offer also adds DismantleOverride
+  {overrideMethod 1, method None} through the job's buffer (generic add_component / remove_component: kind 3/4,
+  hash +0xc, size +0x4c, bytes +0x6c); an entity that still has that exact override (if the world saved it) is taken
+  over, any other DismantleOverride refuses. custom_blocks kMenuTexts + "Juke Box" (GUID a7c41e3b-5d29-4f86-b1e0-
+  6c93d2f84a17, id 0xf2f937e1 = the offer's verb). features/jukebox.lua: offer on every box (found/new; re-offered by
+  check_boxes when emf.offered says false), E -> server open_for -> {op="open"} -> client toggles the window;
+  FlameKit's own E key and the "press E" notice are GONE. Tests: jukebox_test.lua (offer, open, after restart).
+  TO SEE LIVE: "E Juke Box" instead of Pick Up/Dismantle; E opens the window; the window's Pick Up; after a restart.

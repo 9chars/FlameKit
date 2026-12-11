@@ -16,8 +16,12 @@
 -- gets the list on the channel jukebox (on a change, at a join and every RESEND_S as a time check). A player
 -- within CONTROL_M of a box changes it through the same channel.
 --
--- THE PLAYER'S GAME (F.client_tick): within NEAR_M of a box a notice says "press E"; E opens or closes the Juke Box
--- window (FlameKit Native's window, rows from F.window_rows: features/native_ui.lua). The music: the box heard loudest
+-- THE GAME'S E (0.15.660, owner 2026-12-11 16:21 "I just want it to be an E menu"): the server puts FlameKit's offer
+-- on every box (emf.offer with takes_e: core_offers.cpp takes the game's own Pick Up / Dismantle off it; the prompt
+-- says "E Juke Box", FlameKit Native's own text VERB). A player's E comes back to the server, which tells that player's
+-- game to open the window. The window's Pick Up puts the box back into the bag.
+--
+-- THE PLAYER'S GAME (F.client_tick): the Juke Box (FlameKit Native's window, rows from F.window_rows: features/native_ui.lua). The music: the box heard loudest
 -- (its volume times the distance: full within FULL_M, nothing beyond HEAR_M) goes to jukebox_play.dat, which FlameKit
 -- Native plays (fk_audio.cpp: the file's lines are explained there). Everyone near the same box hears the same place in
 -- the same song: the server sends where each box is in its songs, and each game counts on from there.
@@ -40,7 +44,8 @@ local CHECK_S = 2         -- the known boxes' entities looked at every this many
 local SWEEP_S = 5         -- a new sweep this long after the last one ended
 local RESEND_S = 30       -- every player gets the list again (the time check)
 local CONTROL_M = 8       -- how near a player must be to change a box
-local NEAR_M = 4          -- the "press E" notice
+local OFFER_M = 6         -- the E prompt shows within this
+local VERB = 0xf2f937e1   -- "Juke Box": FlameKit Native's own text (custom_blocks.cpp kMenuTexts, GUID a7c41e3b-...)
 local FULL_M = 4          -- full volume within this
 local HEAR_M = 40         -- nothing beyond this
 local VOLUME_STEP = 0.1
@@ -167,6 +172,28 @@ local function forget(key, why)
   emf.log("juke box: the box at " .. key .. " is forgotten: " .. why)
 end
 
+-- The game's E on a box: FlameKit's offer (see THE GAME'S E); `b.offered` once it was asked for.
+local function open_for(world, player, ent)
+  for key, b in pairs(boxes()) do
+    if b.ent == ent then
+      local text = emf.json.encode({ op = "open", k = key })
+      if player == emf.local_player() and kit.is_host() then receive(world, text)
+      else pcall(emf.net.send_to, world, player, CHANNEL, text) end
+      emf.log(string.format("juke box: player %d pressed E on the box at %s", player, key))
+      return
+    end
+  end
+end
+
+local function offer(world, b)
+  local ok, res = pcall(emf.offer, world, b.ent, { verb = VERB, takes_e = true, range = OFFER_M },
+    function(w, player, ent) open_for(w, player, ent) end)
+  b.offered = ok and res == true
+  if not b.offered then
+    emf.log(string.format("juke box: the E prompt could not be put on entity %d (%s)", b.ent, tostring(ok and res or res)))
+  end
+end
+
 -- THE SWEEP: every placed Juke Box is an entity whose UsedItem is the Juke Box item (2026-12-11 16:28: placing it from
 -- the bag sends no BuildingPlaceEvent, and no event tells of its removal). A walk over the world's entities (SCAN_BUDGET
 -- a step) every SWEEP_S finds them all: a new one is a new box, a saved one (from before a restart) is found again by
@@ -206,12 +233,14 @@ local function sweep_done(world, found)
       if match then
         boxes()[match].ent = ent
         emf.log(string.format("juke box: the box at %s is entity %d again", match, ent))
+        offer(world, boxes()[match])
       else
         local key = string.format("%.1f,%.1f,%.1f", p[1], p[2], p[3])
         boxes()[key] = { x = p[1], y = p[2], z = p[3], station = STATIONS[1].id, playing = true, vol = DEFAULT_VOLUME, pos0 = 0,
           clock0 = os.clock(), gen = 0, ent = ent }
         S.dirty = true
         emf.log(string.format("juke box: a new box at %s (entity %d)", key, ent))
+        offer(world, boxes()[key])
       end
     end
   end
@@ -249,7 +278,12 @@ end
 -- Each known box's entity still a Juke Box (CHECK_S, between sweeps): a picked up one stops at once.
 local function check_boxes(world)
   for key, b in pairs(boxes()) do
-    if b.ent and used_item(world, b.ent) ~= S.item then forget(key, "its entity " .. b.ent .. " is gone") end
+    if b.ent and used_item(world, b.ent) ~= S.item then
+      forget(key, "its entity " .. b.ent .. " is gone")
+    elseif b.ent then
+      local ok, on = pcall(emf.offered, world, b.ent)
+      if not (ok and on) then offer(world, b) end  -- (dropped, or refused before: asked again)
+    end
   end
 end
 
@@ -298,14 +332,24 @@ end
 local C = {
   boxes = {},      -- key -> { x, y, z, st, pl, v, pos0, clock0, g }
   open = nil,      -- the box the window is for
-  near = nil,      -- the box within NEAR_M (the notice)
   next_look = 0,
   beat = 0, next_beat = 0,
   playing = nil,   -- { id, file, vol } as last written
 }
 
+-- Opens or closes the Juke Box window (FlameKit Native shows or hides it when this file appears).
+local function toggle_window()
+  local f = emf.dir and io.open(emf.dir .. "\\ui_jukebox_toggle.request", "w")
+  if f then f:write("toggle\n") f:close() end
+end
+
 receive = function(world, data)
   local ok, msg = pcall(emf.json.decode, data)
+  if ok and type(msg) == "table" and msg.op == "open" and msg.k then  -- the game's E on a box (THE GAME'S E)
+    C.open = msg.k
+    toggle_window()
+    return
+  end
   if not (ok and type(msg) == "table" and msg.op == "boxes" and type(msg.list) == "table") then return end
   local now = os.clock()
   local got = {}
@@ -372,17 +416,6 @@ local function music(world, px, py, pz)
   C.playing = { id = id, vol = best_vol }
 end
 
-local function toggle_window()
-  local f = emf.dir and io.open(emf.dir .. "\\ui_jukebox_toggle.request", "w")
-  if f then f:write("toggle\n") f:close() end
-end
-
--- E: the window of the box you stand at (and closes it again).
-local function on_e(world)
-  if not C.near and not C.open then return end
-  if C.near then C.open = C.near end
-  toggle_window()
-end
 
 -- ---- the feature ----
 function F.setup(k)
@@ -398,8 +431,6 @@ function F.setup(k)
     on_player = kit.guard(F, function(world, from, data) receive(world, data) end, "the Juke Boxes from the server"),
   })
   if not ok then emf.log("juke box: the channel " .. CHANNEL .. " was refused: no Juke Box music") end
-  local okk = pcall(emf.on_key, "E", kit.guard(F, on_e, "the Juke Box's E"), "client")
-  if not okk then emf.log("juke box: the E key cannot be heard: no Juke Box window") end
 end
 
 function F.tick(world)
@@ -430,18 +461,6 @@ function F.client_tick(world)
   local me = emf.local_player()
   local ok, px, py, pz = pcall(world.position, world, me)
   if not (ok and px) then return end
-  local near, nd = nil, NEAR_M
-  for key, b in pairs(C.boxes) do
-    if b.x then
-      local d = dist(px, py, pz, b.x, b.y, b.z)
-      if d <= nd then near, nd = key, d end
-    end
-  end
-  if near ~= C.near then
-    C.near = near
-    if near then kit.notice("jukebox.near", "Juke Box: press E for its menu", "8cd2ff", nil, { noted = true })
-    else kit.notice("jukebox.near") end
-  end
   music(world, px, py, pz)
 end
 

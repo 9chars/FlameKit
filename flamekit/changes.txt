@@ -1,3 +1,6 @@
+0.15.660 Dec 11, 2026
+- Juke Box: the game's own E now opens its menu ("E Juke Box"); its Pick Up button in the menu puts it back into your bag. The server finds every Juke Box by itself, also after a restart, and a new one starts at 40% volume.
+
 0.15.659 Dec 11, 2026
 - Juke Box (in testing): place it and it plays Christmas music that everyone nearby hears, in time with each other, louder the closer you are. Press E at it for its menu: what is playing, Play / Stop, Next song and its volume. Ten carols, arranged for this mod from public domain music.
 

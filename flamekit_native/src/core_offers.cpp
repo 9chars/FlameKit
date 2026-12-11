@@ -51,11 +51,13 @@ bool g_ok = false;
 std::atomic<bool> g_faulted{false};
 std::function<void(void*, uint32_t, uint32_t)> g_used;
 
-uint32_t g_h_ior = 0, g_h_cio = 0, g_h_range = 0, g_h_player = 0, g_h_ct = 0;
+uint32_t g_h_ior = 0, g_h_cio = 0, g_h_range = 0, g_h_player = 0, g_h_ct = 0, g_h_dismantle = 0;
+int o_dm_override = -1, o_dm_method = -1;
+uint32_t g_dm_size = 0;  // DismantleOverride (6 bytes on 1313305)
 int o_default_seq = -1, o_default_verb = -1, o_override_seq = -1, o_override_verb = -1, o_reduce = -1, o_build = -1, o_range = -1, o_guest = -1, o_host = -1;
 constexpr uint32_t kIorSize = 0x38, kCioSize = 0xc;
 
-struct Offer { Options opts; bool added_range = false; bool pushed = false; uint64_t pushed_ms = 0; bool looked = false; };
+struct Offer { Options opts; bool added_range = false; bool added_dismantle = false; bool pushed = false; uint64_t pushed_ms = 0; bool looked = false; };
 uint32_t g_h_inrange = 0;
 int g_ct_pos = -1;  // CurrentTransform.transform.position.x
 std::mutex g_mx;
@@ -67,33 +69,43 @@ void* comp(uint32_t hash, uint32_t entity) {
     return w && hash && entity && emf::api()->get_component ? emf::api()->get_component(w, hash, entity, nullptr) : nullptr;
 }
 
-int add_parts(void* buf, uint32_t e, const uint8_t* ior, const uint8_t* cio, bool range, uint8_t meters, bool* ok) {  // 0 ok, 1 a fault
+// A component added through the job's buffer (the alloc's add, kind 3: hash at +0xc, size at +0x4c, the bytes at +0x6c), as
+// the game's own helpers do it; false: the buffer is full.
+bool add_component(void* buf, uint32_t e, uint32_t hash, const uint8_t* data, uint16_t size) {
+    uint8_t* entry = g_alloc(buf, static_cast<uint8_t*>(buf) + 0x10, 3, 0x6c + size, e);
+    if (!entry) return false;
+    std::memcpy(entry + 0xc, &hash, 4);
+    std::memcpy(entry + 0x4c, &size, 2);
+    std::memcpy(entry + 0x6c, data, size);
+    return true;
+}
+// A component removed (kind 4: the hash at +0xc).
+void remove_component(void* buf, uint32_t e, uint32_t hash) {
+    uint8_t* entry = g_alloc(buf, static_cast<uint8_t*>(buf) + 0x10, 4, 0x4c, e);
+    if (entry) std::memcpy(entry + 0xc, &hash, 4);
+}
+
+int add_parts(void* buf, uint32_t e, const uint8_t* ior, const uint8_t* cio, bool range, uint8_t meters, bool dismantle, bool* ok) {  // 0 ok, 1 a fault
     __try {
         *ok = g_add_ior(buf, e, ior) && g_add_cio(buf, e, cio);
-        if (*ok && range) {
-            uint8_t* entry = g_alloc(buf, static_cast<uint8_t*>(buf) + 0x10, 3, 0x6c + 1, e);
-            if (entry) {
-                std::memcpy(entry + 0xc, &g_h_range, 4);
-                const uint16_t size = 1;
-                std::memcpy(entry + 0x4c, &size, 2);
-                entry[0x6c] = meters;
-            } else {
-                *ok = false;
-            }
+        if (*ok && range) *ok = add_component(buf, e, g_h_range, &meters, 1);
+        if (*ok && dismantle) {  // (kTakesE) the game's Pick Up / Dismantle off: method None
+            uint8_t dm[16] = {};
+            dm[o_dm_override] = 1;
+            dm[o_dm_method] = 0;
+            *ok = add_component(buf, e, g_h_dismantle, dm, static_cast<uint16_t>(g_dm_size));
         }
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
 }
-int remove_parts(void* buf, uint32_t e, bool range) {
+int remove_parts(void* buf, uint32_t e, bool range, bool dismantle) {
     __try {
         g_rm_ior(buf, e);
         g_rm_cio(buf, e);
-        if (range) {
-            uint8_t* entry = g_alloc(buf, static_cast<uint8_t*>(buf) + 0x10, 4, 0x4c, e);
-            if (entry) std::memcpy(entry + 0xc, &g_h_range, 4);
-        }
+        if (range) remove_component(buf, e, g_h_range);
+        if (dismantle) remove_component(buf, e, g_h_dismantle);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -171,6 +183,15 @@ bool install(const std::function<void(void* world, uint32_t player, uint32_t ent
     g_h_ct = gt::hash(ct);
     g_h_inrange = gt::hash(gt::find("keen::ecs::PlayerInRange"));
     g_ct_pos = gt::field("keen::ecs::CurrentTransform", "transform.position.x");
+    // (0.15.660, kTakesE) DismantleOverride {overrideMethod, method (DismantleMethod: 0 None), ...}: without it an offer
+    // with kTakesE is refused, the rest works
+    if (const gt::Type dm = gt::find("keen::ecs::DismantleOverride")) {
+        o_dm_override = gt::field("keen::ecs::DismantleOverride", "overrideMethod");
+        o_dm_method = gt::field("keen::ecs::DismantleOverride", "method");
+        g_dm_size = gt::size(dm);
+        if (o_dm_override >= 0 && o_dm_method >= 0 && g_dm_size > 0 && g_dm_size <= 16) g_h_dismantle = gt::hash(dm);
+    }
+    if (!g_h_dismantle) EMF_LOG(kMod, "offers: keen::ecs::DismantleOverride is not as on 1313305: an offer cannot take E from the game's Pick Up");
     const gt::Type ev = gt::find("keen::ecs::InteractionAcceptedEvent");
     if (!ev || !emf::api() || !emf::api()->on_event || !emf::api()->on_event(EMF_WORLD_SERVER, "InteractionAcceptedEvent", gt::size(ev), on_accepted, nullptr)) {
         fkstat::set("E prompts", false, "an event cannot be heard");
@@ -201,9 +222,20 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
         }
     }
     if (comp(g_h_ior, entity)) { *why = "the entity has an offer of the game's own (or of another mod)"; return false; }
+    if ((o.flags & kTakesE) && !g_h_dismantle) { *why = "the game's DismantleOverride is not known on this build"; return false; }
+    // an entity with a DismantleOverride already: refused, unless it is the one this flag puts on (method None), still
+    // there from before (if the world kept it: then it is taken over, not added twice)
+    bool dm_there = false;
+    if (o.flags & kTakesE) {
+        if (const auto* dm = static_cast<const uint8_t*>(comp(g_h_dismantle, entity))) {
+            if (!(dm[o_dm_override] == 1 && dm[o_dm_method] == 0)) { *why = "the entity has a DismantleOverride of its own"; return false; }
+            dm_there = true;
+        }
+    }
     Offer off;
     off.opts = o;
     off.added_range = comp(g_h_range, entity) == nullptr;
+    off.added_dismantle = (o.flags & kTakesE) != 0;
     alignas(16) uint8_t ior[0x80] = {}, cio[0x80] = {};
     const uint32_t seq = o.sequence ? o.sequence : 0x3E5189BFu;  // Interaction_TouchDevice
     const uint32_t verb = o.verb ? o.verb : 0x26437C13u;         // "Use"
@@ -214,20 +246,20 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
     ior[o_reduce] = (o.flags & 1) ? 1 : 0;
     ior[o_build] = (o.flags & 2) ? 1 : 0;
     const uint8_t meters = static_cast<uint8_t>(o.range ? o.range : 32);
-    const bool range = off.added_range;
+    const bool range = off.added_range, dismantle = off.added_dismantle && !dm_there;
     std::vector<uint8_t> a(ior, ior + sizeof ior), b(cio, cio + sizeof cio);
     {
         std::lock_guard<std::mutex> l(g_mx);
         g_offers[entity] = off;
     }
-    const bool queued = fktp::queue_command([entity, a, b, range, meters](void* buf) {
+    const bool queued = fktp::queue_command([entity, a, b, range, meters, dismantle](void* buf) {
         {
             std::lock_guard<std::mutex> l(g_mx);
             if (!g_offers.count(entity)) return true;  // removed before it was pushed
         }
         if (comp(g_h_ior, entity)) return true;  // one came meanwhile (not ours): nothing
         bool ok = false;
-        if (add_parts(buf, entity, a.data(), b.data(), range, meters, &ok) != 0) {
+        if (add_parts(buf, entity, a.data(), b.data(), range, meters, dismantle, &ok) != 0) {
             g_faulted = true;
             EMF_LOG(kMod, "offers: the game's offer helpers FAULTED: FlameKit's E prompts are off until the game restarts");
             return true;
@@ -241,7 +273,9 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
                 it->second.pushed_ms = GetTickCount64();
             }
         }
-        if (g_logged.fetch_add(1) < 12) EMF_LOG(kMod, "offers: E prompt put on %u%s", entity, range ? " (with CheckPlayerInRange)" : "");
+        if (g_logged.fetch_add(1) < 12)
+            EMF_LOG(kMod, "offers: E prompt put on %u%s%s", entity, range ? " (with CheckPlayerInRange)" : "",
+                    dismantle ? " (the game's own Pick Up / Dismantle taken off: DismantleOverride, method None)" : "");
         return true;
     });
     if (!queued) {
@@ -254,18 +288,19 @@ bool offer(uint32_t entity, const Options& o, std::string* why) {
 }
 
 bool remove(uint32_t entity) {
-    bool range = false;
+    bool range = false, dismantle = false;
     {
         std::lock_guard<std::mutex> l(g_mx);
         auto it = g_offers.find(entity);
         if (it == g_offers.end()) return false;
         range = it->second.added_range;
+        dismantle = it->second.added_dismantle;
         g_offers.erase(it);
     }
     if (!available()) return true;
-    fktp::queue_command([entity, range](void* buf) {
+    fktp::queue_command([entity, range, dismantle](void* buf) {
         if (!comp(g_h_ior, entity)) return true;  // gone already
-        if (remove_parts(buf, entity, range) != 0) {
+        if (remove_parts(buf, entity, range, dismantle) != 0) {
             g_faulted = true;
             EMF_LOG(kMod, "offers: the game's offer remove FAULTED: FlameKit's E prompts are off until the game restarts");
         }

@@ -521,7 +521,7 @@ uint32_t verb_of(lua_State* L, int idx) {  // a verb's name or a loca id
     return static_cast<uint32_t>(luaL_error(L, "emf.offer: unknown verb '%s' (Use, Open, Talk, Read, Sit, Sleep, Pet, Touch, Activate, "
                                                "Press, Enter, Inspect, Take, Collect, Rest, Release or a loca id)", s));
 }
-int l_offer(lua_State* L) {  // offer(world, id [, opts] [, fn]): true / false
+int l_offer(lua_State* L) {  // offer(world, id [, opts {verb, text, sequence, range, low_priority, build_mode, takes_e}] [, fn]): true / false
     const uintptr_t w = opt_world(L, 1);
     if (!w) luaL_checkudata(L, 1, "fklua.world");
     const uint32_t id = check_entity(L, 2);
@@ -559,6 +559,11 @@ int l_offer(lua_State* L) {  // offer(world, id [, opts] [, fn]): true / false
         lua_pop(L, 1);
         lua_getfield(L, opts, "build_mode");
         if (lua_toboolean(L, -1)) flags |= 2u;
+        lua_pop(L, 1);
+        // (0.15.660, the Juke Box) on something placed from the bag: E is this offer's, not the game's own Pick Up /
+        // Dismantle (core_offers.hpp kTakesE)
+        lua_getfield(L, opts, "takes_e");
+        if (lua_toboolean(L, -1)) flags |= 4u;
         lua_pop(L, 1);
     }
     Host::Impl* I = impl(L);

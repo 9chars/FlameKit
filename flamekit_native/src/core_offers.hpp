@@ -7,11 +7,17 @@
 
 namespace fkoffers {
 
+// (0.15.660, the Juke Box: owner 2026-12-11 16:21 "I just want it to be an E menu") an offer on something placed from
+// the bag: the game's own E there is its Pick Up / Dismantle (the server's cursor, DismantleOverride). With this flag the
+// offer also adds keen::ecs::DismantleOverride {overrideMethod true, method None}: that E is gone and FlameKit's offer
+// has it (removed again with the offer).
+constexpr uint32_t kTakesE = 4;
+
 struct Options {
     uint32_t verb = 0;      // a loca tag id (0: "Use")
     uint32_t sequence = 0;  // an action sequence hash (0: Interaction_TouchDevice)
     uint32_t range = 0;     // metres (0: 32)
-    uint32_t flags = 0;     // 1 low priority, 2 build mode
+    uint32_t flags = 0;     // 1 low priority, 2 build mode, 4 takes E from the game's own Pick Up / Dismantle (kTakesE)
 };
 
 // Once, from the mod's load (after fktp::install): `used(world, player, entity)` when a player presses E on one of

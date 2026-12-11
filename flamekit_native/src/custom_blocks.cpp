@@ -450,7 +450,10 @@ struct MenuText {
 };
 MenuText kMenuTexts[] = {{"5f09e159-3874-4e00-91de-caf0e48981c3", "FlameKit", {}, 0},
                          {"4317dd73-ba7a-421b-a0d8-0b6a8306cdf1", "Blocks", {}, 0},
-                         {"0b9ec9dd-25f3-48b4-99f6-2e1ac3507ab2", "Ground Materials", {}, 0}};
+                         {"0b9ec9dd-25f3-48b4-99f6-2e1ac3507ab2", "Ground Materials", {}, 0},
+                         // (0.15.660) the game's E prompt on a Juke Box ("E Juke Box", features/jukebox.lua's offer verb:
+                         // id 0xf2f937e1 = FNV-1a of this GUID in the game's layout)
+                         {"a7c41e3b-5d29-4f86-b1e0-6c93d2f84a17", "Juke Box", {}, 0}};
 constexpr int kMenuTextCount = sizeof(kMenuTexts) / sizeof(kMenuTexts[0]);
 const char* const kTabGroupGuid = "3e715ebb-c3b1-4472-b68f-a3c2b36f6d24";
 const char* const kTabIconGuid = "fc635f43-dec6-4605-9b95-e425f46c9ebc";
