@@ -7707,3 +7707,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   preview message. Offered: keep (the Juke Box on / in a cabinet of the block) or research "the block is the radio"
   (placement heard by BuildingPlaceEvent, a hidden object with the offer; touching speaker blocks = one radio; unproven:
   the game may not show E on a hidden object). Waiting for his choice.
+- 19:46 owner "are you sure you can't just inject your own object?"; 19:48 "yes" to the load-order test. TEST BUILD (not a
+  release): game_sigs.inc kResSysCreate (client, 0x1410a5e70, called once from 0x140911193) + flamekit_native.cpp
+  res_test (hooks it, logs only: "resource test: ..."). DLL ea632cda in the GAME folder only (c94d kept as
+  .c94d_before_restest_0150; 9540_before_660 to _to_delete\old_dlls_2026-12-06); the server keeps c94d19ec. Client
+  restart 19:51. RESULT: "hook ... in (2.14 s after the game started)" and NO "sets up its resource system NOW" line:
+  the resource system is set up BEFORE FlameKit loads (EMF loads mods ~2 s in). So own resources cannot simply be
+  appended to the resource table before the setup. Remaining routes (research, not tried): (1) grow the running system:
+  a bigger table copy + reallocated per-resource state arrays ((count + 1) * 0x38 at 0x1410a77b0, count [system+0x50])
+  and whatever else is sized by the count; risky (threads, cached pointers); (2) how the game adds content later (DLC
+  packages?) if it mounts packages after start, its own path grows these arrays; (3) load earlier than EMF (FlameKit's
+  own early loader): a big change. The test hook stays in the source until the owner decides (logs only).

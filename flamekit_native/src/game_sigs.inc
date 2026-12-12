@@ -94,6 +94,11 @@ FK_SIG(kStreamLookup, kClient, "renderer texture lookup (own textures)",
        "40 53 48 83 EC 20 41 8B 58 08 4D 8B C8 4C 8B D2 4C 8B D9 85 DB 75 0B 89 19 48 8B C1 48 83 C4 20", 0, false)
 FK_SIG(kContentTable, kClient, "content index (new textures)",
        "48 89 54 24 10 53 57 41 54 41 56 41 57 48 81 EC A0 00 00 00 4C 8B 31 48 8B F9 48 8B DA 49 8B 4E 08 E8", 0x22, true)
+// (2026-12-11, owner 19:48 "yes": the own-object test) the game's resource system setup (client 1313305: 0x1410a5e70,
+// called once from 0x140911193): FlameKit's own resources (a model, a material, a template) must be records of the
+// resource table before this runs, because it sizes per-resource state arrays by the record count. The test only logs.
+FK_SIG(kResSysCreate, kClient, "resource system setup (own objects test)",
+       "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 20 48 8B DA 48 8B F9 33 D2 48 8B 0B E8 ?? ?? ?? ?? 33 ED 48 8B F0 48 85 C0", 0, false)
 FK_SIG(kItemIcons, kClient, "item icons (blocks)",
        "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 B9 [9C 35 00 00] 00", 0, false)
 // the UI texture list's "own keys in" byte (+0x36c0) and its entries (+0x3538, 80 B each)
