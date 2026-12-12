@@ -1,3 +1,6 @@
+0.15.676 Dec 12, 2026
+- Music Orb: a long song title now wraps onto a second line in the menu (and is cut short with "…" if it still does not fit) instead of running over the options.
+
 0.15.675 Dec 12, 2026
 - Music Orb: three more live radio stations from 181.FM: Christmas Radio (Christmas Classics), Rock (The Eagle, classic rock) and Country (Kickin' Country). Our own Christmas songs stay as the Christmas station.
 

@@ -7575,7 +7575,30 @@ struct GameMenuLayer : Layer {
         text_mid(t_sub, lc, y0 + 128 * s, subtitle, 190, 192, 205);
         fill(lc - 210 * s, y0 + 167 * s, lc + 210 * s, y0 + 169 * s, 170, 172, 190, 0.8f);
         text_mid(t_caption, lc, y0 + 215 * s, caption, 215, 215, 225);
-        text_mid(t_value, lc, y0 + 262 * s, value, 126, 220, 140);
+        {  // the value (what plays): (0.15.676, owner 2026-12-12 12:25 "this needs to handle long song names better": a
+           // radio title ran out of the column over the options) wrapped to the column, two lines at most (one above a
+           // song's progress bar); what is left over is cut with "…"
+            const int room = static_cast<int>(400 * s);
+            std::vector<std::wstring> lines = wrap_words(t_value, value, room);
+            const size_t most = progress >= 0 ? 1 : 2;
+            if (lines.size() > most) {
+                std::wstring rest = lines[most - 1];
+                for (size_t i = most; i < lines.size(); ++i) rest += L" " + lines[i];
+                lines.resize(most);
+                lines.back() = rest;
+            }
+            for (std::wstring& l : lines) {
+                if (t_value.width(l) <= room) continue;
+                while (!l.empty() && t_value.width(l + L"\u2026") > room) {
+                    l.pop_back();
+                    if (!l.empty() && l.back() >= 0xD800 && l.back() <= 0xDBFF) l.pop_back();  // (not half a character)
+                }
+                while (!l.empty() && l.back() == L' ') l.pop_back();
+                l += L"\u2026";
+            }
+            const float vy = y0 + (lines.size() > 1 ? 243 : 262) * s;
+            for (size_t i = 0; i < lines.size(); ++i) text_mid(t_value, lc, vy + i * 42 * s, lines[i], 126, 220, 140);
+        }
         if (progress >= 0) {
             const float bx = lc - 215 * s;
             for (int i = 0; i < 8; ++i) {
