@@ -1,3 +1,6 @@
+0.15.679 Dec 12, 2026
+- Music Orb: no more burst of music while the game starts (the music player took the last session's song as a new one for a few seconds).
+
 0.15.678 Dec 12, 2026
 - Music Orb: now crafted at the Workbench, in the FlameKit tab's new "Objects" section, from Celestium Bar x3, Gold Bar x1, Charcoal x3 and Lapis Lazuli x5. One craft makes one Music Orb. (Before, it borrowed the Ancient Temple Prayer Beacon's recipe with the decorations.)
 

@@ -9,6 +9,8 @@
 // THE CONTROL FILE emf\mods\flamekit\jukebox_play.dat (one writer: the Lua part; read here every 100 ms):
 //   beat <n>                         n grows every second while the player is in a world; when it has not changed for
 //                                    3 s (the world was left, FlameKit's Lua stopped) the music fades out
+//                                    (0.15.679) the first beat read only starts the count: a file left by
+//                                    the last game plays nothing until the beat moves
 //   play <id> <file> <seconds>       the song to play: a new id starts <file> (under emf\mods\flamekit\music\, letters,
 //                                    digits, _ - . and / only) at <seconds> into it; the same id goes on as it is
 //   radio <id> <address>             the radio station to play: a new id tunes in to <address> (https:// only,
@@ -523,7 +525,10 @@ void run(std::wstring dir) {
     uint64_t playing_id = 0, last_beat = 0;
     std::string playing_file, now_written = "-";
     auto beat_seen = std::chrono::steady_clock::now();
-    bool beat_lost = false, stopped = true;
+    // (0.15.679, owner 2026-12-12 13:23 "I still hear music playing for a brief moment before the title screen loads")
+    // the file as the last game left it says "play" with some beat: that is no word from this game's Lua part. The first
+    // beat read is only where counting starts; the music waits for the beat to move.
+    bool read_once = false, beat_lost = true, stopped = true;
     float want = 0;
     int tick = 0;
     const std::wstring control = dir + L"jukebox_play.dat", now_file = dir + L"jukebox_now.dat";
@@ -549,16 +554,19 @@ void run(std::wstring dir) {
             const Command c = read_command(control);
             const auto now = std::chrono::steady_clock::now();
             if (c.ok) {
-                if (c.beat != last_beat) {
+                if (!read_once) {
+                    read_once = true;
+                    last_beat = c.beat;
+                } else if (c.beat != last_beat) {
                     last_beat = c.beat;
                     beat_seen = now;
                     beat_lost = false;
                 }
-                const bool stale = now - beat_seen > std::chrono::seconds(3);
-                if (stale && !beat_lost) {
+                if (!beat_lost && now - beat_seen > std::chrono::seconds(3)) {
                     beat_lost = true;
                     FK_LOG(fklog::kInfo, "juke box: no word from FlameKit's Lua for 3 s: the music stops");
                 }
+                const bool stale = beat_lost;
                 stopped = c.id == 0;
                 want = stale || stopped ? 0.0f : c.vol;
                 if (!stale && c.id != 0 && c.id != playing_id && (c.radio ? radio_stream::stream_url_ok(c.file) : safe_name(c.file))) {
