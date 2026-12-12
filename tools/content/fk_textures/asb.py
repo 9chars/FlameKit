@@ -183,9 +183,15 @@ def asb_wall(n=2048):
     emi = emi * (1 - dust[..., None] * 0.5) * 0.9
     ao = np.clip(1 - np.clip((sp.blur(h, 8) - h) * 7, 0, 1) * 0.8, 0.25, 1)
     # the normal map: the preview's relief (260 a 1024 tile) at this size
-    return {'albedo': np.clip(alb, 0, 1), 'normal': normal_map(h, 260 * sp.S), 'roughness': np.clip(rough, 0.03, 1),
+    maps = {'albedo': np.clip(alb, 0, 1), 'normal': normal_map(h, 260 * sp.S), 'roughness': np.clip(rough, 0.03, 1),
             'height': np.full((n, n), FLAT_H, np.float32), 'ao': ao, 'emissive': np.clip(emi, 0, 1),
-            'metallic': np.clip(metal, 0, 1)}, h
+            'metallic': np.clip(metal, 0, 1)}
+    # (0.15.665, owner 19:34 with a screenshot "texture is not aligned with the block": the four panels' corner sat in the
+    # middle of a block face) The game lays the texture from the world's origin, a tile per 4 m; a block's 2 m faces
+    # start 1 m into it. So the panels are moved a quarter tile (1 m) on both axes: one whole panel a block face.
+    q = n // 4
+    maps = {k: np.roll(np.roll(v, q, 0), q, 1) for k, v in maps.items()}
+    return maps, np.roll(np.roll(h, q, 0), q, 1)
 
 
 def asb_floor(n=1024):

@@ -7694,3 +7694,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   restart of both (asked first). Then check the logs: "material numbers:", "added in the voxel world", "sounds:",
   "lighting:", "registered with the renderer", the item / recipe lines; then the owner looks in game.
   G-Portal / Stable still 0.15.655 (the batch would be 656-664), only on the owner's word.
+- 19:34 owner (screenshot, a 2 m block: four panel corners met in the middle of its face) "texture is not aligned with the
+  block"; 19:34 "2m". The game lays the texture from the world's origin, a tile per 4 m; 2 m block faces start 1 m into
+  it. 0.15.665: asb.py rolls the wall maps a quarter tile (512 px) on both axes: one whole panel a block face. Textures
+  only (parts 1, 7, 8; DLL c94d19ec unchanged); fk_textures.bin ddb77e53 (113626207 B), check 198 ok; signed; installed
+  in both, check_install exact; work folder rebuilt (ddb77e53). Needs a CLIENT restart (textures are read at start).
+  Also in his screenshot the wood looked olive-green: not explained yet (green light nearby? the Ministry Magic Block's
+  glow?); check on the next screenshot.
+- 19:34 owner "also, theres no E menu on the block once it goes down"; 19:37 "would have been nice to know about the E
+  menu prompt issue up front". LESSON: I said it once inside the concept reply (19:02) but never made it a decision
+  before building: a limit that changes what the owner gets must be its own question BEFORE the work, not a line in a
+  preview message. Offered: keep (the Juke Box on / in a cabinet of the block) or research "the block is the radio"
+  (placement heard by BuildingPlaceEvent, a hidden object with the offer; touching speaker blocks = one radio; unproven:
+  the game may not show E on a hidden object). Waiting for his choice.
