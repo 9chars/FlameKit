@@ -7610,3 +7610,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (materials[0] -> the own material; the geometry content shared), TemplateResource copy (-> the own model), the Juke
   Box's clone_of -> the cupboard item with its +880/+964 -> the copies. NEW RESEARCH NEEDED: adding RESOURCES (GUID
   records) the way content entries are added (the kfc resource index accessor / the resource load path).
+- 18:25 RESOURCE INJECTION LEADS (for the own material / model / template copies): custom_blocks.cpp already hooks the
+  resource system's KEY LOOKUP (kKeyLookup thunk 0x141080b60 + the system's own lookup at system +0x7d8: GUID + type ->
+  a handle = the resource's index; remap_key answers FlameKit GUIDs with a source's GUID: big shapes' previews, own
+  material GUIDs) and knows the RESOLVE (system +0x7e8, called by 0x1410806a0: out {pointer, size (8 B), flags}; the ice
+  table "a bigger copy given instead of the game's": build_ice_table, watched types). New CONTENT (textures) already
+  works (content_table_detour + read_detour, kVirtualBase places). What is missing for new RESOURCES: handles that do
+  not exist in the kfc resource index (new indices -> the resolve must answer them; check the resource system's
+  per-index state arrays first: a new index past the game's count must not be used to index them), or a copy of the
+  resource index with new records (like the content table copy). Borrowing unused game resources is NOT allowed
+  (owner 2026-11-30 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS").
