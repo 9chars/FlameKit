@@ -1,3 +1,6 @@
+0.15.664 Dec 11, 2026
+- New block: Arcane Speaker Block. Its walls are weathered walnut speaker panels with a punched brass grille lit soft blue from behind and glowing blue gems at the corners; its floors and ceilings are weathered walnut planks. Made to build a radio cabinet around the Juke Box (or anything else). Recipe: Wood Logs x3, Copper Ore x1, Aquamarine x1.
+
 0.15.663 Dec 11, 2026
 - Juke Box: eight more Christmas songs on the Christmas station: Hark! The Herald Angels Sing, O Come All Ye Faithful, Jolly Old Saint Nicholas, We Three Kings, What Child Is This, Away in a Manger, In the Bleak Midwinter and Angels We Have Heard on High (18 songs, about 40 minutes).
 

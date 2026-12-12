@@ -85,3 +85,15 @@ mmb_floor normal
 mmb_floor height
 mmb_floor ao
 mmb_floor reflectance
+asb_wall emissive
+asb_wall albedo
+asb_wall roughness
+asb_wall normal
+asb_wall height
+asb_wall ao
+asb_wall metallic
+asb_floor albedo
+asb_floor roughness
+asb_floor normal
+asb_floor height
+asb_floor ao

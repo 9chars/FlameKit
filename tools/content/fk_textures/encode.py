@@ -102,6 +102,9 @@ NEW=[(254,134,'amethyst'),(253,175,'amethyst_obsidian'),(251,134,'jade_marble'),
 # (2026-12-10 owner 11:50 / 12:01) the Ministry Magic Block: glazed green subway tiles on the walls, the edge band and the
 # ceiling (owner: "The ceiling texture can remain the subway tile style"), the dark green checker its floor; no trim
 NEW.append((246,176,{'side':'mmb_wall','top':'mmb_floor','bottom':'mmb_wall','edge':'mmb_wall','edgeTop':'mmb_wall','noise':'mmb_wall'}))
+# (2026-12-11 owner 18:59 / 19:15) the Arcane Speaker Block: weathered walnut speaker panels on the walls, the edge band
+# and the variation; weathered walnut planks on the floors and ceilings
+NEW.append((245,176,{'side':'asb_wall','top':'asb_floor','bottom':'asb_floor','edge':'asb_wall','edgeTop':'asb_wall','noise':'asb_wall'}))
 # the order of the materials section (custom_blocks.cpp OwnMaterial: per set, per map; metallic and reflectance since
 # 2026-12-05, owner 17:18 "a high glossy glass like finish"; each optional, none keeps the template's)
 SETS=['side','top','bottom','edge','edgeTop','noise']

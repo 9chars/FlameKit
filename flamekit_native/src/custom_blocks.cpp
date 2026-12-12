@@ -141,6 +141,10 @@ const Input kBlueArtDecoInputs[] = {{"91843e0e-ca35-40dc-80ab-2b88291bb6ef", 2},
 // Material_T2_Goo: the Toxic Slime, Material_T1_Toxic_Goo, purified at the Ectoplasm Press)
 const Input kMinistryMagicInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 2},   // Obsidian (Material_T5_Obsidian)
                                       {"de6d3d47-dad3-4b1b-be03-afd9e382c261", 2}};  // Purified Slime (Material_T2_Goo)
+// (2026-12-11) the Arcane Speaker Block: wood, brass (copper) and a blue gem, until the owner names a recipe
+const Input kArcaneSpeakerInputs[] = {{"3f4093ae-75ed-4e5d-bd0b-784ba83b88f5", 3},   // Wood Logs (Material_T1_Wood_Logs)
+                                      {"c29a5ecb-1c7a-4dd5-84fc-2fff8cdf0ada", 1},   // Copper Ore (Material_T2_Ore_Copper)
+                                      {"a433ccca-7d3c-45d5-9767-5c2a217e1bbc", 1}};  // Aquamarine (Material_T6_Aquamarine)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -336,6 +340,15 @@ Block kBlocks[] = {
     {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
      "Prop_JukeBox_FK", "Juke Box", "05c73d8e-2fea-4402-a554-bf402b08d0a7",
      nullptr, 0, nullptr, 0, -1, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (owner 2026-12-11 18:59 "I don't like how the in game object looks for the radio. I would like you to build your own
+    // block design that looks magical and could pass for some radio technology"; 19:08 design I "looks cool, but make it
+    // look more realistic?"; 19:10 "a bit weathered look"; 19:15 "looks good") material 245: its walls weathered walnut
+    // speaker panels (a mitred walnut frame, a punched brass grille lit soft blue, blue gems at the corners), its floors
+    // and ceilings weathered walnut planks (asb.py); drawn like the Deepforest Hardwood (176) with its own glow; a copy of
+    // Granite. A building block (the Juke Box keeps its E menu and music).
+    {"bfb2ed19-e0d1-4402-a193-a0efda796af7", "461b87d1-8f2d-4a44-92b2-9b3660fe2628", "8a47a8de-27c9-4ddd-9bcb-b50d16c5b66f",
+     "Block_T5_Arcane_Speaker_FK", "Arcane Speaker Block", "896ab2d5-58f7-4711-a313-a0b975a9a5a2",
+     "6dbedd17-03b4-4c00-9083-72e3c4b654a4", 245, kArcaneSpeakerInputs, 3, 29, nullptr, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -375,6 +388,9 @@ const OwnMaterialGuid kOwnMaterialGuids[] = {
      // (11:50 "a deep strong warm green glow") its glow map's linear mean times its glow strength (kOwnGlow 1.5);
      // (12:29 owner "the dark parts need to be darker, maybe less green area and more black area": the means again)
      {0.057f, 0.087f, 0.055f}, {0.003f, 0.036f, 0.002f}},
+    {"Block_T5_Arcane_Speaker_FK", "8041c68c-2de4-4620-8661-be18bad0d78a", "772ed27f-78a2-4744-a20a-ebe0a3d486eb",  // deepforest hardwood (176): walnut
+     // (2026-12-11) the wall's linear means: the albedo, and the glow map (the grilles' soft blue, the gems) times kOwnGlow 1.0
+     {0.221f, 0.128f, 0.039f}, {0.001f, 0.004f, 0.011f}},
 };
 // (2026-12-05, owner 18:33 / 18:44 on the Marijuana Wallpaper: "the edges around the wall paper need distinct firm wood
 // edges like wood trim would have. the leave should not fade into the wood trim", "no it doesn't look improved at all")
@@ -395,7 +411,10 @@ const OwnSetBlend kOwnSetBlend[] = {{"Block_T5_Marijuana_Wallpaper_FK", 0, {0.f,
                                     {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 5, {0.f, 0.f}},
                                     // (2026-12-10) the Ministry Magic Block: its tiles run to the block's edge, no fade
                                     {"Block_T5_Ministry_Magic_FK", 0, {0.f, 0.f}},
-                                    {"Block_T5_Ministry_Magic_FK", 5, {0.f, 0.f}}};
+                                    {"Block_T5_Ministry_Magic_FK", 5, {0.f, 0.f}},
+                                    // (2026-12-11) the Arcane Speaker Block: its panels run to the block's edge, no fade
+                                    {"Block_T5_Arcane_Speaker_FK", 0, {0.f, 0.f}},
+                                    {"Block_T5_Arcane_Speaker_FK", 5, {0.f, 0.f}}};
 // (2026-12-05, owner 19:11 on the Marijuana Wallpaper "give it a light gentle green backlit glow") the strength of a glow
 // FlameKit adds to a material whose template has none (its glow map in fk_textures.bin; the glowing game blocks: 2 / 4)
 struct OwnGlow {
@@ -407,7 +426,8 @@ const OwnGlow kOwnGlow[] = {{"Block_T5_Marijuana_Wallpaper_FK", 1.0f},
                             {"Block_T5_Blue_Art_Deco_Wallpaper_FK", 1.0f},  // (2026-12-10) its warm blue glow (adw_wall_emissive)
                             // (2026-12-10 11:50 "a deep strong warm green glow"; 11:57 "the neon green is way too strong") stronger than the
                             // wallpapers' (1), below the game's glowing blocks' (2)
-                            {"Block_T5_Ministry_Magic_FK", 1.5f}};
+                            {"Block_T5_Ministry_Magic_FK", 1.5f},
+                            {"Block_T5_Arcane_Speaker_FK", 1.0f}};  // (2026-12-11) the grilles' soft blue and the gems, as the wallpapers' glow
 // (F3) the game materials FlameKit's textures are drawn like (fk_textures.bin names them by their number when the file
 // was made): found by GUID at start, in case an update renumbers the game's own materials
 struct TemplateMaterial {
@@ -3875,6 +3895,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kVictorianWallpaperIcon256, 0, sizeof kVictorianWallpaperIcon256},  // 26: the Victorian Gold Wallpaper
                            {nullptr, kBlueArtDecoIcon256, 0, sizeof kBlueArtDecoIcon256},  // 27: the Blue Art Deco Wallpaper
                            {nullptr, kMinistryMagicIcon256, 0, sizeof kMinistryMagicIcon256},  // 28: the Ministry Magic Block
+                           {nullptr, kArcaneSpeakerIcon256, 0, sizeof kArcaneSpeakerIcon256},  // 29: the Arcane Speaker Block
                            // the FlameKit ground shapes, in kShapes' order (the game's icon with the FlameKit mark)
                            {nullptr, kShapeRamp22aIcon256, 0, sizeof kShapeRamp22aIcon256},
                            {nullptr, kShapeCube2Icon256, 0, sizeof kShapeCube2Icon256},
@@ -3917,7 +3938,7 @@ const IconData kIcons[] = {{kRedIcon512, kRedIcon256, sizeof kRedIcon512, sizeof
                            {nullptr, kBig26Icon256, 0, sizeof kBig26Icon256},
                            {nullptr, kBig27Icon256, 0, sizeof kBig27Icon256}};
 constexpr int kTabIconIndex = 5;     // kIcons: the workbench tab's flame
-constexpr int kShapeIconIndex = 29;  // kIcons: the first FlameKit ground shape's
+constexpr int kShapeIconIndex = 30;  // kIcons: the first FlameKit ground shape's
 constexpr int kBigIconIndex = kShapeIconIndex + kShapeCount;  // kIcons: the first big shape kind's
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == kBigIconIndex + kBigKinds, "one icon per FlameKit ground shape and big kind");
 // The borrowed icon slots: one per block (by its index), then the FlameKit tab's (kTabDonor), then one per FlameKit
