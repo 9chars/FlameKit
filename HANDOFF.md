@@ -7838,4 +7838,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (exit 11). PC build OK (79 warnings: +1 fopen in the test). jukebox_test.lua: the radio part. All tests pass.
   Signed; installed in both; check_install ok; DLL backups now .d52c_before_674_1810, .9686_before_672, .f2af_before_671
   (b960 to _to_delete\old_dlls_2026-12-06). Needs a restart of both (asked). NOT yet heard in the game.
-- NEXT: the owner listens to the three radio stations in the game; Rock and other kinds later if wanted.
+- 12:14 restart of both on 674 (owner's yes 12:13 "lets go ahead and see it in the game"): all three stations tuned in
+  and played (log: Swiss Classic 48 kHz, Technolovers 44.1 kHz, Intense 44.1 kHz). Owner 12:20 "the live channels are
+  good. what about adding one for rock and one for country? are there no live channels for Christmas music?".
+- 0.15.675 (Lua only, DLL 39fa4e6a): STATIONS + "Christmas Radio" (181.FM Christmas Classics
+  https://listen.181fm.com/181-xtraditional_128k.mp3), "Rock" (181.FM The Eagle, classic rock, 181-eagle_128k.mp3),
+  "Country" (181.FM Kickin' Country, 181-kickincountry_128k.mp3); all tried with curl from the owner's PC (MP3, titles).
+  181.FM (Virginia, USA) has short station breaks. Our own carols stay the "Christmas" station. Order: Christmas,
+  Christmas Radio, Classical, Rock, Country, Techno, Dance. Other 181.FM https names that worked: 181-realcountry_128k
+  (Real Country); 404: 181-classicrock_128k, 181-xclassics_128k. Oxygen Classic Rock (Hungary, 320k,
+  https://oxygenmusic.hu:8443/oxygenclassicrock) also worked. All tests pass. Signed; installed in both; check_install
+  ok. Needs a restart of both (asked).
+- NEXT: the owner hears Rock, Country, Christmas Radio.
