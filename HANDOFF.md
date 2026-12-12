@@ -7849,4 +7849,18 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (Real Country); 404: 181-classicrock_128k, 181-xclassics_128k. Oxygen Classic Rock (Hungary, 320k,
   https://oxygenmusic.hu:8443/oxygenclassicrock) also worked. All tests pass. Signed; installed in both; check_install
   ok. Needs a restart of both (asked).
-- NEXT: the owner hears Rock, Country, Christmas Radio.
+- 12:25 owner (screenshot: "Gabriel Fauré - Cantique de Jean Racine für Chor und Orchester" ran out of the left column
+  over the options) "this needs to handle long song names better". 0.15.676 (DLL cc83b003): GameMenuLayer's value is
+  wrapped with wrap_words to 400*s, two lines at most (one when a progress bar is shown), the rest joined into the
+  last line and cut with "…" (no half surrogate pair); two lines at y0+243 and +285, one at +262. PC build OK (79
+  warnings). DLL backups now .39fa_before_676_1827, .d52c_before_674_1810, .9686_before_672_1642 (f2af to
+  _to_delete\old_dlls_2026-12-06).
+- 12:27 owner "can you also find streams for Jazz, Reggae, Rap". 0.15.677 (Lua only, DLL cc83b003): Jazz = Radio Swiss
+  Jazz https://stream.srg-ssr.ch/srgssr/rsj/mp3/128; Reggae = "0 N - Reggae on Radio"
+  https://0n-reggae.radionetz.de/0n-reggae.mp3; Rap = 181.FM The Beat (HipHop/R&B, the titles say [Clean])
+  https://listen.181fm.com/181-beat_128k.mp3. NOT 181.FM Reggae Roots (181-reggae_128k): twice it played the same
+  songs as Power 181 (Top 40). Also worked: Reggae.fr (radioking, HTTP/2), Mountain Reggae Radio (laut.fm), RadioArt
+  Roots Reggae (96k), 181-oldschool_128k (Old School HipHop/RnB), WBGO (no titles). Order now: Christmas, Christmas
+  Radio, Classical, Jazz, Rock, Country, Reggae, Rap, Techno, Dance. All tests pass. 675, 676, 677 signed, installed
+  in both, check_install ok; none loaded yet: needs a restart of both (asked).
+- NEXT: the owner hears the new stations and the wrapped title.
