@@ -7743,3 +7743,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - Scripts: tools/content/catalog/thumbs.py (BC7 icons -> 128 px WEBP, container /tmp/ic, /tmp/ic3, /tmp/ic5x),
   build.py (categories, sprite sheets s00-s14.webp 10 x 10 at 160 px, items.json), index.html. The 202 extra icons by
   PC VM $HOME/gd/icon_dump2.py with $HOME/gd/extra_objects2.txt.
+- 08:24 owner (from the catalog) "lets switch it to "Clutter Globe" Prop_Decoration_T4_Clutter_Globe" (catalog number in
+  items.json). 0.15.667: Prop_JukeBox_FK clone_of -> item f2b67905-87bf-45f2-a566-8a4ca1831c3a (id 0xb17ee2d3; model
+  ecc2e843, template ecb8c794 = the beacon template's components + Health + DamageSusceptibility: it CAN be broken; the
+  sweep's lost() forgets a broken box after 2 sweeps with a player near); recipe still the beacon's (recipe_like). PC
+  build OK (78 warnings), DLL b9608af4 in both (kept .4eac_before_667_1427, .c94d..., .f6d7_before_664; ad4c_before_661
+  to _to_delete\old_dlls_2026-12-06 in both); signed; check_install exact on both. Needs a restart of both (asked).

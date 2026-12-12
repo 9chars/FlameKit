@@ -341,8 +341,11 @@ Block kBlocks[] = {
     // "lets just go back to using an in game object and use #17" = all_objects_page05 #17) its look: a copy of
     // Prop_Decoration_T7_Ancient_Cupboard_Large (item 838c35d0, id 0x52e289ae; template bccfe0ec, a decoration like the
     // beacon's: no storage, only ActiveNpcTarget more). The recipe stays the beacon's (recipe_like).
+    // (owner 2026-12-12 08:24, from the object catalog: "lets switch it to "Clutter Globe" Prop_Decoration_T4_Clutter_Globe")
+    // its look now: a copy of Prop_Decoration_T4_Clutter_Globe (item f2b67905, id 0xb17ee2d3; template ecb8c794: the
+    // beacon template's components + Health and DamageSusceptibility: it can be broken; no storage).
     {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
-     "Prop_JukeBox_FK", "Juke Box", "838c35d0-ec67-4909-a980-eb32e25a6b09",
+     "Prop_JukeBox_FK", "Juke Box", "f2b67905-87bf-45f2-a566-8a4ca1831c3a",
      nullptr, 0, nullptr, 0, -1, "05c73d8e-2fea-4402-a554-bf402b08d0a7", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
     // (owner 2026-12-11 18:59 "I don't like how the in game object looks for the radio. I would like you to build your own
     // block design that looks magical and could pass for some radio technology"; 19:08 design I "looks cool, but make it
