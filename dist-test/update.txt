@@ -1,8 +1,8 @@
-0.15.672
+0.15.673
 3731 f9394e44 flamekit/README.md
-199103 5659e7c7 flamekit/changes.txt
+199344 f3b31f00 flamekit/changes.txt
 5208 f63d4ff3 flamekit/main.lua
-22056 f00afad9 flamekit/mod.json
+22056 403ac066 flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -107,7 +107,13 @@
 2071808 56bd6f79 flamekit/music/christmas/16_away_in_a_manger.ogg
 3237773 e2f88473 flamekit/music/christmas/17_in_the_bleak_midwinter.ogg
 2597277 b2245c2b flamekit/music/christmas/18_angels_we_have_heard.ogg
-921 6891c429 flamekit/music/christmas/playlist.txt
+1796257 d3bfcf43 flamekit/music/christmas/19_it_came_upon.ogg
+2873508 6ab1f780 flamekit/music/christmas/20_o_little_town.ogg
+1442330 81b850ad flamekit/music/christmas/21_the_holly_and_ivy.ogg
+1438648 4f0dcf0b flamekit/music/christmas/22_here_we_come_wassailing.ogg
+2983436 f45c332a flamekit/music/christmas/23_coventry_carol.ogg
+1698744 a0371f44 flamekit/music/christmas/24_up_on_the_housetop.ogg
+1253 9230bf5c flamekit/music/christmas/playlist.txt
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
@@ -119,4 +125,4 @@
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
 10648576 f6de3ce7 flamekit_native/flamekit_native.dll
-464 b2791f32 flamekit_native/mod.json
+464 2d4da191 flamekit_native/mod.json

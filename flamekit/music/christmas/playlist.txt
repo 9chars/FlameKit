@@ -16,3 +16,9 @@
 16_away_in_a_manger.ogg	129.900	Away in a Manger
 17_in_the_bleak_midwinter.ogg	201.200	In the Bleak Midwinter
 18_angels_we_have_heard.ogg	160.700	Angels We Have Heard on High
+19_it_came_upon.ogg	114.500	It Came Upon the Midnight Clear
+20_o_little_town.ogg	177.600	O Little Town of Bethlehem
+21_the_holly_and_ivy.ogg	90.400	The Holly and the Ivy
+22_here_we_come_wassailing.ogg	91.500	Here We Come A-wassailing
+23_coventry_carol.ogg	179.500	Coventry Carol
+24_up_on_the_housetop.ogg	107.100	Up on the Housetop

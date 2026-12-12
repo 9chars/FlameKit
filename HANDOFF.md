@@ -7797,3 +7797,18 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   the front, so not while the menu opens and takes it.) PC build OK (78 warnings), DLL d52ca594 in both (backups
   .9686_before_672_1642, .f2af_before_671, .b960_before_668; 4eac to _to_delete). Signed; check_install ok on both.
   Needs a restart of both (the DLL), asked.
+- 11:12 owner "finish those carols and then we need to add other stations". 0.15.673 (music only, DLL d52ca594):
+  christmas 19-24 (24 songs, 52 min): It Came Upon the Midnight Clear (my.hymnary.org song 164 MusicXML),
+  O Little Town of Bethlehem (song 39, ST. LOUIS), The Holly and the Ivy (Mutopia 644 LilyPond -> MIDI by the pip
+  `lilypond` package), Here We Come A-wassailing (the en.wikipedia article's SATB LilyPond; 6/8 verse + 4/4 refrain),
+  Coventry Carol (Cyber Hymnal #1077 MusicXML, read in the owner's built-in browser with a page-context fetch: the
+  shell gets hymnary.org's bunny-shield bot check, NOT worked around; its bars 6/13/20 had soprano and alto swapped),
+  Up on the Housetop (IMSLP #79413 Hudson piano-vocal score, CC BY 3.0; owner OK'd clicking IMSLP's "I understand";
+  read off the 300-dpi page images, with its printed chord names). Owner 11:34 "those all sound fine", 11:38 "yeah
+  those are good". Wikimedia's upload server rate-limits this container (429 "Too many requests"): use page
+  thumbnails or wait.
+  Tools (tools/content/jukebox): score2carol.py (MusicXML / MIDI -> melody = voice 1 of the top staff + chords that fit
+  all voices per bar / half / beat); carols3.py BATCH5; arr.py: per-bar lengths (bar_lengths: `beats` may be a list),
+  checked: the 16 older carols give identical notes. pip: music21, python-ly, lilypond, pymupdf.
+  Signed; installed in both; check_install ok. Needs a restart of both (playlists are read at start), asked.
+- NEXT: other stations. The owner's first list (2026-12-11 13:00): "Christmas, Classical, Techno, Rock, Dance, etc.".

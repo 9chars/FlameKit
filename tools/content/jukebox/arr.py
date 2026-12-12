@@ -25,12 +25,21 @@ def fit(inst, notes):
     return k
 
 
+def bar_lengths(beats, nbars):
+    """Each bar's length in beats: `beats` is one number for every bar, or (2026-12-12, a song that changes metre, as
+    Here We Come A-wassailing's 6/8 verse and 4/4 refrain) a list with each bar's own."""
+    if isinstance(beats, (list, tuple)):
+        assert len(beats) == nbars, f'{len(beats)} bar lengths for {nbars} bars'
+        return list(beats)
+    return [beats] * nbars
+
+
 def bar_chords(chords, beats):
     """Each bar's chords as (start beat in the bar, length, symbol)."""
     out = []
-    for c in chords:
+    for c, blen in zip(chords, bar_lengths(beats, len(chords))):
         parts = c.split()
-        n = len(parts); d = beats / n
+        n = len(parts); d = blen / n
         out.append([(i * d, d, p) for i, p in enumerate(parts)])
     return out
 
@@ -60,22 +69,23 @@ class Carol:
     def arrange(self, seed=1):
         random.seed(seed)
         S = Song(self.bpm, swing=self.swing)
-        B = self.beats
-        bars = bar_chords(self.chords, B)
-        length = sum(d for _, d in self.melody)
+        bars = bar_chords(self.chords, self.beats)
         nbars = len(bars)
-        assert abs(length - nbars * B) < 1e-6, f'{self.title}: melody {length} beats, chords {nbars} bars x {B}'
+        self.lens = bar_lengths(self.beats, nbars)
+        total = sum(self.lens)
+        length = sum(d for _, d in self.melody)
+        assert abs(length - total) < 1e-6, f'{self.title}: melody {length} beats, chords {nbars} bars, {total} beats'
         t = 0.0
         # intro: the last 4 bars' chords, the accompaniment alone with a soft lead fragment
         intro_bars = bars[-4:]
-        self.accompany(S, t, intro_bars, 'intro', self.key)
-        t += 4 * B
+        self.accompany(S, t, intro_bars, 'intro', self.key, self.lens[-4:])
+        t += sum(self.lens[-4:])
         plan = self.plan()
         for v, (lead, color) in enumerate(plan):
             k = self.key + (self.lift if v == len(plan) - 1 else 0)
-            self.accompany(S, t, bars, color, k)
+            self.accompany(S, t, bars, color, k, self.lens)
             self.lead(S, t, lead, color, k, bars)
-            t += nbars * B
+            t += total
         self.ending(S, t, bars[-1][-1][2], self.key + self.lift)
         return S
 
@@ -118,15 +128,16 @@ class Carol:
                 beat += d
 
     def chord_at(self, bars, beat):
-        bi = int(beat // self.beats); off = beat - bi * self.beats
-        bi = min(bi, len(bars) - 1)
+        bi, start = 0, 0.0
+        while bi < len(bars) - 1 and beat >= start + self.lens[bi] - 1e-6:
+            start += self.lens[bi]; bi += 1
+        off = beat - start
         for s, d, c in bars[bi]:
             if s <= off + 1e-6 < s + d: return c
         return bars[bi][-1][2]
 
-    def accompany(self, S, t, bars, color, k):
-        B = self.beats
-        for b in bars:
+    def accompany(self, S, t, bars, color, k, lens):
+        for b, blen in zip(bars, lens):
             for s, d, c in b:
                 r, iv, bass = chord(c); r = (r + k) % 12; bass = (bass + k) % 12
                 lo = 36 + bass if bass >= 4 else 48 + bass   # E2..D#3
@@ -162,7 +173,7 @@ class Carol:
                     [S.note('violas', at, d * 0.98, p, 50) for p in v[:2]]
                     for i in range(int(d)): S.note('piano', at + i, 0.9, ([lo + 12] + v)[i % 4], 50)
                     if full: [S.note('trombone', at, d * 0.98, p - 12, 52) for p in v[:2]]
-            t += B
+            t += blen
 
     def ending(self, S, t, last, k):
         r, iv, bass = chord(last); r = (r + k) % 12; bass = (bass + k) % 12

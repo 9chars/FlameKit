@@ -1,3 +1,6 @@
+0.15.673 Dec 12, 2026
+- Music Orb: six more Christmas songs: It Came Upon the Midnight Clear, O Little Town of Bethlehem, The Holly and the Ivy, Here We Come A-wassailing, Coventry Carol and Up on the Housetop (24 songs, about 52 minutes).
+
 0.15.672 Dec 12, 2026
 - Music Orb: its menu closes when it loses focus (a click on the game beside it, or Alt+Tab), instead of staying on the screen without taking keys.
 
