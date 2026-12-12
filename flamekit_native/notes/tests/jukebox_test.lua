@@ -214,7 +214,7 @@ channel.on_server(W, { player = 1 }, { op = "skip", k = key })
 check(#logs == skips, "Next Song on a radio station: nothing")
 sent = {}
 F2.window_click(W, "station")
-check(sent[1] and sent[1].msg.op == "station" and sent[1].msg.st == "rock", "Station: after Classical comes Rock")
+check(sent[1] and sent[1].msg.op == "station" and sent[1].msg.st == "jazz", "Station: after Classical comes Jazz")
 channel.on_server(W, { player = 1 }, { op = "station", k = key, st = "dance" })
 channel.on_server(W, { player = 1 }, { op = "station", k = key, st = "nothing" })
 check(store.jukebox.boxes[key] and true, "(the box is there)")

@@ -48,13 +48,19 @@ local CHANNEL = "jukebox"
 -- good. what about adding one for rock and one for country? are there no live channels for Christmas music?". Each was
 -- tried from the owner's PC: MP3 over HTTPS, the song titles sent, no sign-up. Radio Swiss Classic: Swiss public radio,
 -- no ads; Technolovers TECHNO and Intense Radio "We love Dance": listed for any player in the radio-browser.info
--- directory; 181.FM (Virginia, USA; short station breaks): The Eagle (classic rock), Kickin' Country, Christmas Classics.)
+-- directory; 181.FM (Virginia, USA; short station breaks): The Eagle (classic rock), Kickin' Country, Christmas Classics;
+-- 12:27 "can you also find streams for Jazz, Reggae, Rap": Radio Swiss Jazz (Swiss public radio, no ads), "0 N - Reggae
+-- on Radio" (0nlineradio, Germany), 181.FM The Beat (hip hop and R&B, clean versions). 181.FM's own Reggae Roots address
+-- played its Top 40 channel when tried, so not that one.)
 local STATIONS = {
   { id = "christmas", name = "Christmas" },
   { id = "xmasradio", name = "Christmas Radio", stream = "https://listen.181fm.com/181-xtraditional_128k.mp3" },
   { id = "classical", name = "Classical", stream = "https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128" },
+  { id = "jazz", name = "Jazz", stream = "https://stream.srg-ssr.ch/srgssr/rsj/mp3/128" },
   { id = "rock", name = "Rock", stream = "https://listen.181fm.com/181-eagle_128k.mp3" },
   { id = "country", name = "Country", stream = "https://listen.181fm.com/181-kickincountry_128k.mp3" },
+  { id = "reggae", name = "Reggae", stream = "https://0n-reggae.radionetz.de/0n-reggae.mp3" },
+  { id = "rap", name = "Rap", stream = "https://listen.181fm.com/181-beat_128k.mp3" },
   { id = "techno", name = "Techno", stream = "https://stream.technolovers.fm/techno" },
   { id = "dance", name = "Dance", stream = "https://secure.live-streams.nl/main" },
 }
