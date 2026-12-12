@@ -7882,4 +7882,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   .39fa_before_676, .d52c_before_674 (9686 to _to_delete). Signed; installed in both; check_install ok. Needs a restart
   of both (asked). The recipe keeps its GUID 3a7d9e15 (id 0x40d68cb2); it is now at the Workbench, no longer at the
   decorations station 0x8996a8c4.
-- NEXT: the owner checks the Workbench's FlameKit tab > Objects.
+- 13:22 restart of both on 678 (owner 13:21 "go ahead"): log "Prop_JukeBox_FK: recipe 0x40d68cb2 added (station
+  0x4da88f73: listed)", "tab FlameKit added (... 11 blocks, 18 ground materials, 1 objects)", 123 of 123 layout fields.
+- 13:23 owner "the game loads up right away, I still hear music playing for a brief moment before the title screen
+  loads". Cause (also in the 12:14 log): at start fk_audio read jukebox_play.dat as the last game left it ("play ...",
+  some beat), took the beat as new (last_beat 0) and played ~3 s until "no word from FlameKit's Lua for 3 s".
+  0.15.679 (DLL e2e4eb95): the first beat read only starts the count (read_once); beat_lost starts true; music only
+  after the beat moves. PC build OK (79). DLL backups .1fc4_before_679_1926, .cc83_before_678, .39fa_before_676 (d52c
+  to _to_delete). Signed; installed in both; check_install ok. Needs a restart of both (asked).
+- NEXT: the owner checks the Workbench's FlameKit tab > Objects, and a game start with no burst of music.
