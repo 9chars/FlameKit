@@ -7620,3 +7620,17 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   per-index state arrays first: a new index past the game's count must not be used to index them), or a copy of the
   resource index with new records (like the content table copy). Borrowing unused game resources is NOT allowed
   (owner 2026-11-30 17:49 "I DO NOT WANT YOU TO BORROW ANY EXISTING TEXTURE SLOTS").
+- 18:30 RESOURCE SYSTEM, CLIENT 1313305 (enshrouded.exe staged at /mnt/user-data/uploads/Enshrouded/enshrouded.exe;
+  /tmp/re2/pe2.py find()/dis()): the system's function pointers are set at 0x1410a5eef..: +0x7b0 0x1410a7410,
+  +0x7c0 0x1410a6f70, +0x7d0 0x1410a9cf0 (content lookup: kfc +0x60 +0x60 table), +0x7d8 0x1410a90a0 KEY LOOKUP
+  (out, system, key 24 B: GUID + type + part) -> handle = (record index + 1), via the resource table accessor
+  0x14128d760 (kfc = [system+8]; table = [kfc+0x60] + 0x48: {rel buckets +0, bucket count +4, rel keys +8 (32 B
+  records: GUID 16, type +0x10, part +0x14), rel values +0x10 (8 B)}; bucket = FNV-1a over key bytes (see 0x1410a6920)
+  & (count - 1)); +0x7e0 0x1410a7320 KEY OF A HANDLE (keys[handle-1], 32 B); +0x7e8 0x1410a8b90 RESOLVE (out, system,
+  handle): value = values[handle-1] {u32 offset, u32 size (24 bits) | package byte 7}; package < [system+0x58] else
+  null; pointer = [system+0x30][package*16] + offset; out = {pointer, size, u32 0, u32 1}. Resources are IN MEMORY
+  (per package buffers). PLAN for the own copies: answer FlameKit GUID keys in the key lookup with handles past the
+  game's count, answer them in +0x7e0 and +0x7e8 (FlameKit's buffers: the source resource's bytes copied and patched
+  at runtime, no game data shipped). ItemInfo +880 = equipment.cursorModel (ObjectReference<Model>: the placement
+  ghost), +964 = equipment.placedEntity (TemplateReference): the Juke Box's copy points both at the own copies.
+  Risk to test first: other code indexing per-handle arrays with a handle past the count.
