@@ -7863,4 +7863,23 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Roots Reggae (96k), 181-oldschool_128k (Old School HipHop/RnB), WBGO (no titles). Order now: Christmas, Christmas
   Radio, Classical, Jazz, Rock, Country, Reggae, Rap, Techno, Dance. All tests pass. 675, 676, 677 signed, installed
   in both, check_install ok; none loaded yet: needs a restart of both (asked).
-- NEXT: the owner hears the new stations and the wrapped title.
+- 12:34 restart of both on 677 (owner 12:33 "go ahead"); 12:40 owner "seems like it works well" (stations, wrapping).
+- 12:41 owner "we need to fix the crafting recipe and where it can be crafted from"; form 12:49: station "Workbench",
+  "Celestium Bars x3, Gold Bar x1, Charcoal x3, Lapislazuli x5". 0.15.678 (DLL 1fc42a81): kBlocks Prop_JukeBox_FK
+  inputs kMusicOrbInputs (Material_T7_Celesthium_Bar a57cc208-0aeb-4033-a535-0ed2f77dc82d x3, Material_T6_Gold_Bar
+  4effdf27-6e85-42c9-b946-b5669bb3c816 x1, Material_T1_Charcoal 3e08747a-4074-42d2-ba1d-c8a418d46989 x3,
+  Material_T4_Lapislazuli a3888566-0bea-4a9d-911d-cbc039d1a56b x5; GUIDs by bm_itemguid.py on the PC), recipe_like =
+  Granite 896ab2d5 (Workbench 0x4da88f73, as FlameKit's blocks: its time and unlock). make_recipe: a prop's output
+  count = 1 (new layout field out_count = keen::RecipeItemStackResource "count" +0x14, checked with exe_types.py and
+  gt_test layout_main on both exes: all groups ok on the client; the server's "crafting menu" OFF as always). The
+  FlameKit tab got a third section "Objects" (kMenuTexts "Objects" ece8836a-..., set id kSetObjectsGuid c6ca7233-...;
+  kSectionText). RecipeInfo full layout (exe types, build 1313305): recipeGuid 0, recipeId 0x10, workshopGuid 0x14,
+  workshopId 0x24, input 0x28, output 0x30, craftingDuration 0x38, requiredProps 0x40, requiredPropsMask 0x48,
+  knowledgeRequirement 0x50, completionRequirementQuery 0x5c, recipeName 0x68, debugName 0x78, level 0x80, ...,
+  isUpgrade 0xa0 (size 0xa8). Recipes are NOT stored as RecipeInfo resources in the .kfc (none of type
+  keen::RecipeInfo 30cdcbe8; no resource type had workshopId at +0x24): the game builds them. Running exe_types.py on
+  the PC VM takes about 1 s (enshrouded.exe 35.7 MB). PC build OK (79 warnings). DLL backups now .cc83_before_678,
+  .39fa_before_676, .d52c_before_674 (9686 to _to_delete). Signed; installed in both; check_install ok. Needs a restart
+  of both (asked). Old recipe 0x40d68cb2 at the decorations station is gone (the recipe GUID 3a7d9e15 is the same: the
+  recipe id stays 0x40d68cb2, now at the Workbench).
+- NEXT: the owner checks the Workbench's FlameKit tab > Objects.
