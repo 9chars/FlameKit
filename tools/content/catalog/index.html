@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enshrouded object catalog</title>
+<meta name="claude:search" content="A numbered picture catalog of every placeable object in the game Enshrouded, from furniture and lights to doors, plants and seasonal decorations. Search by name, filter by category, star candidates and copy the starred list. Looks like a dark in-game item browser with a grid of icon tiles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe9dd,#171a20);--panel:light-dark(#e2d9c8,#20242c);--ink:light-dark(#22201c,#ece6da);--dim:light-dark(#6b6456,#a39d92);--line:light-dark(#cfc4b0,#30353f);--acc:light-dark(#0f7d72,#5fd4c4);--star:#e8b43a;--tile:#343744}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:28px 16px 8px;max-width:1400px;margin:auto}
+h1{font:600 clamp(30px,5vw,48px)/1.05 Cinzel,serif;margin:0 0 6px;letter-spacing:.01em}
+header p{margin:0;color:var(--dim);max-width:70ch}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.in{max-width:1400px;margin:auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#q{flex:1 1 260px;font-size:16px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);min-height:44px}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+.btn[aria-pressed=true]{background:var(--acc);color:#0b1716;border-color:var(--acc)}
+#count{color:var(--dim);font-size:14px;margin-left:auto}
+.cats{max-width:1400px;margin:auto;padding:0 16px 10px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}
+.cats button{flex:none;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px;white-space:nowrap}
+.cats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cats small{opacity:.65;margin-left:4px}
+</style>
+<header>
+  <h1>Every placeable object</h1>
+  <p>All 1,417 objects you can place in the game, each with its number. Star the ones that could work as the Juke Box, then press <b>Copy starred</b> and paste the list into the chat.</p>
+</header>
+<div class="bar">
+  <div class="in">
+    <input id="q" type="search" placeholder="Search a name or a number, such as cupboard or 491" aria-label="Search objects">
+    <button class="btn" id="onlyStar" aria-pressed="false">★ Starred only</button>
+    <button class="btn" id="copy">Copy starred</button>
+    <span id="count" aria-live="polite"></span>
+  </div>
+  <div class="cats" id="cats" role="toolbar" aria-label="Categories"></div>
+</div>
+
+<style>
+main{max-width:1400px;margin:auto;padding:16px 16px 60px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 250px;position:relative}
+.c.on{border-color:var(--star);box-shadow:0 0 0 1px var(--star)}
+.pic{aspect-ratio:1;background-color:var(--tile);background-size:1000% 1000%;background-repeat:no-repeat}
+.num{position:absolute;top:6px;left:6px;background:rgba(10,12,16,.72);color:#ffe1a0;font-weight:700;font-size:14px;padding:1px 7px;border-radius:6px}
+.st{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;background:none;cursor:pointer;font-size:24px;line-height:1;color:rgba(255,255,255,.55);text-shadow:0 1px 3px #000}
+.c.on .st{color:var(--star)}
+.tag{position:absolute;top:118px;left:6px;background:var(--acc);color:#0b1716;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px}
+.t{padding:7px 9px 9px;font-weight:500;font-size:15px;line-height:1.25}
+.t small{display:block;color:var(--dim);font-weight:400;font-size:13px;margin-top:3px;overflow-wrap:anywhere;user-select:all}
+#empty{color:var(--dim);padding:40px 0;text-align:center}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+#fallback{width:100%;min-height:120px;margin-top:10px;display:none;font-size:14px}
+</style>
+<main>
+  <div id="grid"><p id="empty">Loading the catalog…</p></div>
+  <textarea id="fallback" readonly aria-label="Starred list to copy"></textarea>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const KEY = 'fk-objects-starred';
+const NOW = 'Prop_Decoration_T7_Ancient_Cupboard_Large', BEFORE = 'Prop_Decoration_T7_AncientTemple_PrayerBeacon_Small';
+let items = [], cats = [], cat = -1, onlyStar = false, stars = new Set();
+try { stars = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...stars])); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const grid = document.getElementById('grid'), q = document.getElementById('q'), count = document.getElementById('count');
+const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); };
+
+function card(it) {
+  const [n, nice, raw, c] = it, i = n - 1, s = Math.floor(i / 100), k = i % 100;
+  const x = (k % 10) / 9 * 100, y = Math.floor(k / 10) / 9 * 100;
+  const tag = raw === NOW ? '<span class="tag">Juke Box now</span>' : raw === BEFORE ? '<span class="tag">Juke Box before</span>' : '';
+  return `<div class="c${stars.has(n) ? ' on' : ''}" data-n="${n}">
+    <div class="pic" style="background-image:url(s${String(s).padStart(2, '0')}.webp);background-position:${x}% ${y}%" role="img" aria-label="${esc(nice)}"></div>
+    <span class="num">#${n}</span>${tag}
+    <button class="st" aria-label="Star #${n}" aria-pressed="${stars.has(n)}">★</button>
+    <div class="t">${esc(nice)}<small>${esc(raw)}</small></div></div>`;
+}
+function render() {
+  const t = q.value.trim().toLowerCase().replace(/^#/, '');
+  const num = /^\d+$/.test(t) ? +t : 0;
+  const list = items.filter(it => (cat < 0 || it[3] === cat) && (!onlyStar || stars.has(it[0])) &&
+    (!t || (num ? it[0] === num : (it[1] + ' ' + it[2]).toLowerCase().includes(t))));
+  grid.innerHTML = list.length ? list.map(card).join('') : '<p id="empty">Nothing matches.</p>';
+  count.textContent = `${list.length} shown · ${stars.size} starred`;
+}
+function renderCats() {
+  const n = cats.map((_, i) => items.filter(it => it[3] === i).length);
+  document.getElementById('cats').innerHTML = `<button data-c="-1" aria-pressed="${cat < 0}">All<small>${items.length}</small></button>` +
+    cats.map((c, i) => `<button data-c="${i}" aria-pressed="${cat === i}">${esc(c)}<small>${n[i]}</small></button>`).join('');
+}
+document.getElementById('cats').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; cat = +b.dataset.c; renderCats(); render();
+});
+grid.addEventListener('click', e => {
+  const b = e.target.closest('.st'); if (!b) return;
+  const c = b.closest('.c'), n = +c.dataset.n;
+  stars.has(n) ? stars.delete(n) : stars.add(n); save();
+  c.classList.toggle('on', stars.has(n)); b.setAttribute('aria-pressed', stars.has(n));
+  count.textContent = count.textContent.replace(/\d+ starred/, stars.size + ' starred');
+});
+let timer; q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 120); });
+document.getElementById('onlyStar').addEventListener('click', e => {
+  onlyStar = !onlyStar; e.currentTarget.setAttribute('aria-pressed', onlyStar); render();
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  if (!stars.size) { toast('Star some objects first'); return; }
+  const text = items.filter(it => stars.has(it[0])).map(it => `#${it[0]} ${it[1]} (${it[2]})`).join('\n');
+  try { await navigator.clipboard.writeText(text); toast(`Copied ${stars.size} starred`); }
+  catch (e) { const f = document.getElementById('fallback'); f.style.display = 'block'; f.value = text; f.select(); toast('Select the list below and copy it'); }
+});
+fetch('items.json').then(r => r.json()).then(d => { cats = d.cats; items = d.items; renderCats(); render(); })
+  .catch(() => { grid.innerHTML = '<p id="empty">The catalog could not load. Reload the page.</p>'; });
+}
+</script>
+</body>
+</html>

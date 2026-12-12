@@ -7730,3 +7730,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   .f6d7_before_664; server: 9540 to _to_delete, kept .ad4c .f6d7 .c94d_before_666_0202); signed; check_install exact
   on both. Placed Juke Boxes keep the beacon look until picked up and placed again (saved template). Needs a restart of
   both (asked first). The Arcane Speaker Block stays a building block.
+
+## 2026-12-12 08:09 THE OBJECT CATALOG (for the Juke Box's look)
+- Owner 08:09 "anyway you can give me a complete indexed item listing of every single object in the game for me look
+  through to try and find something that would work better as a radio?". Built a page (artifact "Enshrouded object
+  catalog", https://claude.ai/artifact/F65hppSjguKaFynKkoz5ng, private to the owner): 1417 placeable objects = the 1215
+  Prop_ items (all_objects + more_objects pages) + 202 more of category 6 in item_names_1313305.txt (flower pots, doors,
+  paintings, the winter Props_Decoration, feeders, crafting stations, ...; not blocks, build tools, seedlings, NPCs,
+  animals, tools, materials, toys, quest icons). Numbered #1-#1417 by category then name (NEW numbers, not the old
+  page numbers): the Juke Box now = #491 Ancient Cupboard Large, before = #1062 Prayer Beacon Small. Search, 17
+  categories, stars (localStorage) and "Copy starred" (the owner pastes the list into the chat).
+- Scripts: tools/content/catalog/thumbs.py (BC7 icons -> 128 px WEBP, container /tmp/ic, /tmp/ic3, /tmp/ic5x),
+  build.py (categories, sprite sheets s00-s14.webp 10 x 10 at 160 px, items.json), index.html. The 202 extra icons by
+  PC VM $HOME/gd/icon_dump2.py with $HOME/gd/extra_objects2.txt.
