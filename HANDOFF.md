@@ -33,7 +33,7 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   install-checked. Restarted 12:25 (owner's yes); the owner's chat /flamekit.give 500 and the console's 500 both worked.
 - 2026-12-10 12:16 0.15.652 (NEW BLOCK Ministry Magic Block, material 246; Blue Art Deco seam fix; see the end) on
   Development, signed, install-checked, installed in the owner's game and the local server; restarted 12:17 (owner's yes), clean.
-  Texture room: fk_textures.bin 107.7 MB of 192 (7 parts), blob 312.8 MB of 384. Next free material number: 245.
+  Texture room: fk_textures.bin 113.6 MB of 192 (8 parts), blob 344.1 MB of 384 (2026-12-11, 0.15.664). Next free material number: 244.
 - 2026-12-10 11:25 0.15.651 (FIX: icons garbled by 0.15.650: icon places moved to kVirtualBase + 512 MB) on
   Development, signed, install-checked, installed in the owner's game and the local server, restarted 11:18, owner
   11:21 "it looks good" (the tiles). 0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; caps 192 / 384 MB; 649 the Victorian's cube icon) ran
@@ -7663,3 +7663,34 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Come A-wassailing, The Holly and the Ivy, Up on the Housetop, O Little Town of Bethlehem (American, ST. LOUIS).
   The local server and the game still run 0.15.661 Lua (since the 17:39 restart): 662 + 663 need a restart, asked first.
   G-Portal / Stable still 0.15.655 (the batch would be 0.15.656-0.15.663), only on the owner's word.
+
+## 2026-12-11 19:30 0.15.664: NEW BLOCK Arcane Speaker Block (material 245)
+- 18:59 owner "I don't like how the in game object looks for the radio. I would like you to build your own block design
+  that looks magical and could pass for some radio technology". Told him a block has no E prompt (only placed objects):
+  the block is a BUILDING block to build a radio cabinet around the Juke Box; the Juke Box keeps the E menu and music.
+  Concepts: A-C (flat), 19:04 "try a few more examples" D-G, 19:06 "try again" H-J (with relief, lit: the flat ones
+  looked like clip art), 19:08 "I. looks cool, but make it look more realistic?", 19:10 "maybe give it a bit weathered
+  look so it doesnt look so perfect and clean?", 19:15 "looks good". Concept scripts: tools/content/fk_textures/
+  asb_concepts/ (concepts*.py, concept_i2/i3.py); the approved preview asb_preview.png.
+- tools/content/fk_textures/asb.py: asb_wall (2048: 2 x 2 panels a tile, a panel a 2 m face: mitred walnut frame, raised
+  brass bezel with slotted screws, punched brass grille with speaker cloth lit soft blue, faceted blue gems at the
+  corners; weathered: scratches, dents, faded wood, chipped varnish, tarnish, verdigris in recesses, dust low;
+  _emissive, _metallic) and asb_floor (1024: walnut planks 0.5 m, staggered joints, weathered). Drawn in a 1024-unit
+  design space at any pixel size (class Space). Height FLAT 0.38, relief in the normal map (260 a 1024 tile).
+  encode.py NEW 245 template 176: side / edge / edgeTop / noise asb_wall, top AND bottom asb_floor (no speaker floors).
+- custom_blocks.cpp: kArcaneSpeakerInputs (Wood Logs x3, Copper Ore x1, Aquamarine x1: MY PICK, asked the owner 19:17,
+  no answer yet); kBlocks Block_T5_Arcane_Speaker_FK "Arcane Speaker Block" (item bfb2ed19-e0d1-4402-a193-a0efda796af7,
+  name 461b87d1-8f2d-4a44-92b2-9b3660fe2628, recipe 8a47a8de-27c9-4ddd-9bcb-b50d16c5b66f), APPENDED AFTER the Juke Box
+  row, material 245, icon 29 (kArcaneSpeakerIcon256: cube_icon.py of a 1024 crop = one panel a face, albedo x 0.95 +
+  glow x 0.45; bleed; BC7); kShapeIconIndex 30; OWN MATERIAL GUID 8041c68c-2de4-4620-8661-be18bad0d78a (PERMANENT),
+  sound deepforest hardwood (772ed27f), GI albedo 0.221/0.128/0.039, emissive 0.001/0.004/0.011; kOwnSetBlend side /
+  noise 0 0; kOwnGlow 1.0. list_test.lua.
+- encode.py 5.5 min: fk_textures.bin 113606610 B (b160bb57), blob 344109464, check.py "contents 198 ok" (asb 41-53 dB).
+  PC build OK (78 warnings, tests pass), DLL c94d19ec in both (f6d7_before_664 kept; 37f0_before_659 to
+  _to_delete\old_dlls_2026-12-06; kept now: .9540_before_660, .ad4c_before_661, .f6d7_before_664); 8 texture parts
+  (old 7 in emf\mods\_to_delete\before_0.15.664); dist-test 0.15.664 signed (good); check_install exact on both;
+  work folder fk_textures.bin rebuilt from the parts (b160bb57). Commit 53f8355.
+- NOT LOADED YET: the local server and the game run 0.15.661 since 17:39; 662 (music), 663 (carols), 664 (block) need a
+  restart of both (asked first). Then check the logs: "material numbers:", "added in the voxel world", "sounds:",
+  "lighting:", "registered with the renderer", the item / recipe lines; then the owner looks in game.
+  G-Portal / Stable still 0.15.655 (the batch would be 656-664), only on the owner's word.
