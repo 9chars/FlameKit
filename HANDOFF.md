@@ -7643,3 +7643,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   base ([system+0x30][package*16]; alloc_near). OPEN QUESTION FIRST: does FlameKit Native load before 0x1410a5e70 runs
   (EMF loads mods from its dinput8 proxy)? Next step: a build that only logs whether the system creation / init runs
   after FlameKit's hooks are in.
+- 18:20 OWNER: "I'm thinking we'll just drop the whole idea and leave it how it is": the Juke Box KEEPS the small
+  Prayer Beacon look. The own-model and repaint research above is parked (notes kept for a later day; nothing of it was
+  built into FlameKit). STILL OPEN for the Juke Box: the recipe (station and ingredients; now the beacon's, at the
+  decorations station), the 0.15.662 music needs a restart of the local server and the game, other stations later,
+  G-Portal / Stable only on the owner's word (both still 0.15.655; the batch would be 0.15.656-0.15.662).
