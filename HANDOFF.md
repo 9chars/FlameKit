@@ -7634,3 +7634,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   at runtime, no game data shipped). ItemInfo +880 = equipment.cursorModel (ObjectReference<Model>: the placement
   ghost), +964 = equipment.placedEntity (TemplateReference): the Juke Box's copy points both at the own copies.
   Risk to test first: other code indexing per-handle arrays with a handle past the count.
+- 18:40 FINDING: handles past the game's count are NOT safe: the system keeps per-resource state arrays sized by its
+  count (0x1410a77b0: (count + 1) * 0x38 B, count from [system+0x50]). So own resources must be REAL records of the
+  resource table BEFORE the system sizes its arrays: the system is made by 0x1410a5e70 (sets the function pointers,
+  then 0x1410a7970 = its init: opens the kfc). Idea: a copy of the resource table (accessor 0x14128d760 = [kfc+0x60] +
+  0x48) with FlameKit's records appended, given from the start; their values {u32 offset, u32 size | package << 56}
+  point into an existing package's buffer range: FlameKit's bytes in memory allocated within 4 GB after that package's
+  base ([system+0x30][package*16]; alloc_near). OPEN QUESTION FIRST: does FlameKit Native load before 0x1410a5e70 runs
+  (EMF loads mods from its dinput8 proxy)? Next step: a build that only logs whether the system creation / init runs
+  after FlameKit's hooks are in.
