@@ -40,7 +40,7 @@ struct Layout {
     uint32_t recipe_size;
     int recipe_guid, recipe_id, recipe_station, recipe_in, recipe_out, recipe_props, recipe_debug_name;
     uint32_t in_size, out_size, prop_size;
-    int in_guid, in_id, in_count, in_category, out_guid, out_id;
+    int in_guid, in_id, in_count, in_category, out_guid, out_id, out_count;
     uint32_t in_category_size;
     // keen::VoxelBlueprintMaterialPool, VoxelBlueprintItem, VoxelModelResource
     int pool_slot, pool_id, pool_materials, pool_debug_name;

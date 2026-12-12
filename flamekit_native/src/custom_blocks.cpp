@@ -141,6 +141,11 @@ const Input kBlueArtDecoInputs[] = {{"91843e0e-ca35-40dc-80ab-2b88291bb6ef", 2},
 // Material_T2_Goo: the Toxic Slime, Material_T1_Toxic_Goo, purified at the Ectoplasm Press)
 const Input kMinistryMagicInputs[] = {{"c6283555-6ee3-4e53-91ac-280c316968a5", 2},   // Obsidian (Material_T5_Obsidian)
                                       {"de6d3d47-dad3-4b1b-be03-afd9e382c261", 2}};  // Purified Slime (Material_T2_Goo)
+// (owner 2026-12-12 12:49 "Celestium Bars x3, Gold Bar x1, Charcoal x3, Lapislazuli x5", at the Workbench) the Music Orb
+const Input kMusicOrbInputs[] = {{"a57cc208-0aeb-4033-a535-0ed2f77dc82d", 3},   // Celestium Bar (Material_T7_Celesthium_Bar)
+                                 {"4effdf27-6e85-42c9-b946-b5669bb3c816", 1},   // Gold Bar (Material_T6_Gold_Bar)
+                                 {"3e08747a-4074-42d2-ba1d-c8a418d46989", 3},   // Charcoal (Material_T1_Charcoal)
+                                 {"a3888566-0bea-4a9d-911d-cbc039d1a56b", 5}};  // Lapis Lazuli (Material_T4_Lapislazuli)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -335,11 +340,15 @@ Block kBlocks[] = {
     // template Prop_Furniture_AncientTemple_PrayerBeacon_Small_01). Its recipe: the beacon's, until the owner names one.
     // (owner 2026-12-12 08:24, from the object catalog: "lets switch it to "Clutter Globe" Prop_Decoration_T4_Clutter_Globe")
     // its look: a copy of Prop_Decoration_T4_Clutter_Globe (item f2b67905, id 0xb17ee2d3; template ecb8c794: the beacon
-    // template's components + Health and DamageSusceptibility: it can be broken; no storage). The recipe stays the
-    // beacon's (recipe_like).
+    // template's components + Health and DamageSusceptibility: it can be broken; no storage).
+    // (0.15.678, owner 2026-12-12 12:41 "we need to fix the crafting recipe and where it can be crafted from"; 12:49 the
+    // Workbench, "Celestium Bars x3, Gold Bar x1, Charcoal x3, Lapislazuli x5") its recipe: at the Workbench, in
+    // FlameKit's tab (section "Objects"), on the pattern of Granite (Block_T5_Stone_Granite: the station, its time and
+    // when it is unlocked, as FlameKit's blocks there), making one (a placed object: make_recipe). Until 0.15.677 it was
+    // the Ancient Temple Prayer Beacon's recipe, with the decorations.
     {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
      "Prop_JukeBox_FK", "Music Orb", "f2b67905-87bf-45f2-a566-8a4ca1831c3a",  // (owner 2026-12-12 10:19 "lets rename Juke Box" to "Music Orb"")
-     nullptr, 0, nullptr, 0, -1, "05c73d8e-2fea-4402-a554-bf402b08d0a7", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+     nullptr, 0, kMusicOrbInputs, 4, -1, "896ab2d5-58f7-4711-a313-a0b975a9a5a2", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -457,12 +466,16 @@ MenuText kMenuTexts[] = {{"5f09e159-3874-4e00-91de-caf0e48981c3", "FlameKit", {}
                          {"0b9ec9dd-25f3-48b4-99f6-2e1ac3507ab2", "Ground Materials", {}, 0},
                          // (0.15.660) the game's E prompt on a Juke Box ("E Juke Box", features/jukebox.lua's offer verb:
                          // id 0xf2f937e1 = FNV-1a of this GUID in the game's layout)
-                         {"a7c41e3b-5d29-4f86-b1e0-6c93d2f84a17", "Music Orb", {}, 0}};  // (2026-12-12 10:19: the E prompt "Music Orb")
+                         {"a7c41e3b-5d29-4f86-b1e0-6c93d2f84a17", "Music Orb", {}, 0},  // (2026-12-12 10:19: the E prompt "Music Orb")
+                         // (0.15.678) the tab's third section: placed objects (the Music Orb)
+                         {"ece8836a-14e3-4659-9358-6466774f8237", "Objects", {}, 0}};
+constexpr int kSectionText[3] = {1, 2, 4};  // the tab's sections' texts in kMenuTexts: Blocks, Ground Materials, Objects
 constexpr int kMenuTextCount = sizeof(kMenuTexts) / sizeof(kMenuTexts[0]);
 const char* const kTabGroupGuid = "3e715ebb-c3b1-4472-b68f-a3c2b36f6d24";
 const char* const kTabIconGuid = "fc635f43-dec6-4605-9b95-e425f46c9ebc";
 const char* const kSetBlocksGuid = "d1866bb8-c3cb-42da-9371-bebba9812dad";
 const char* const kSetGroundGuid = "5f09e159-3874-4e00-91de-caf0e48981c4";
+const char* const kSetObjectsGuid = "c6ca7233-3492-406f-9e96-0d4167e12ec4";
 // ---- FlameKit ground shapes (owner 2026-11-29 11:21-11:28: "unacceptable" that only 8 FlameKit ground materials fit;
 // "might as well if you're going to build new lists of them anyways") ----
 // The build menu keeps, for each shape item of ItemRegistry.blueprints (the game's list of shapes, +0x18 of the item
@@ -528,7 +541,7 @@ uint32_t (*g_local_player_id)() = nullptr;
 constexpr bool kShapeCopies = false;
 
 const uint8_t kBlocksTabIcon[16] = {0x25, 0xde, 0x98, 0xf6, 0xb8, 0xdc, 0x6a, 0x44, 0x8c, 0x78, 0xad, 0x1c, 0x9b, 0xfd, 0x90, 0xca};
-uint8_t g_tab_group[16], g_tab_icon[16], g_set_blocks[16], g_set_ground[16];
+uint8_t g_tab_group[16], g_tab_icon[16], g_set_blocks[16], g_set_ground[16], g_set_objects[16];
 
 bool g_dedicated = false;
 std::atomic<bool> g_ok{false};  // the GUIDs parsed and checked
@@ -1789,6 +1802,7 @@ uint8_t* make_recipe(const Block& b, const uint8_t* src) {
     std::memcpy(o, out, out_sz);
     std::memcpy(o + LY.out_guid, b.g, 16);
     *reinterpret_cast<uint32_t*>(o + LY.out_id) = b.id;  // the same count as the source (100)
+    if (b.prop()) *reinterpret_cast<uint32_t*>(o + LY.out_count) = 1;  // (0.15.678) a placed object: one
     p += out_sz;
     uint8_t* pr = p;
     if (props_n) std::memcpy(pr, props, props_n * prop_sz);
@@ -1923,22 +1937,23 @@ void patch_crafting_menu_locked(uint8_t* reg) {
     }
     KMap rm{reg + E.reg_recipes};
     // (owner 2026-11-29 08:33/08:35/08:49) FlameKit's recipes go into a tab of their own, "FlameKit", right after the
-    // station's first tab (Essentials): section "Blocks" (building materials) and section "Ground Materials"; a recipe of another station than the
+    // station's first tab (Essentials): section "Blocks" (building materials), section "Ground Materials" and (0.15.678)
+    // section "Objects" (placed objects: the Music Orb); a recipe of another station than the
     // tab's goes after its source as before. The tab: the station's groups array is copied near its field with one more
     // group (each copied group's sets field points to the same sets as before) and the field is pointed at the copy.
     bool in_section[kBlockCount] = {};
     for (uint32_t w = 0; w < wn; ++w) {
         const uint32_t station = reinterpret_cast<const uint32_t*>(ws)[w];
-        std::vector<uint32_t> blocks, ground;
+        std::vector<uint32_t> blocks, ground, objects;
         bool mine[kBlockCount] = {};
         for (int i = 0; i < kBlockCount; ++i) {
             const Block& b = kBlocks[i];
             const uint8_t* src = source_recipe(rm, b.like_id);
             if (!src || find_key(rm, b.recipe_id) < 0 || *reinterpret_cast<const uint32_t*>(src + LY.recipe_station) != station) continue;
-            (b.material >= 128 || b.prop() ? blocks : ground).push_back(b.recipe_id);
+            (b.prop() ? objects : b.material >= 128 ? blocks : ground).push_back(b.recipe_id);
             mine[i] = true;
         }
-        if (blocks.empty() && ground.empty()) continue;
+        if (blocks.empty() && ground.empty() && objects.empty()) continue;
         uint8_t* field = const_cast<uint8_t*>(trees + w * LY.tree_size + LY.tree_groups);
         const uint8_t* groups = rel(field);
         const uint32_t gn = rel_n(field);
@@ -1952,9 +1967,9 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         }
         // (owner 09:02: the Blocks section showed as "UNASSORTED") the game shows a tab's first section as its unnamed
         // ("Unassorted") one, so the tab starts with an empty section like the game's own tabs (zero label and set id)
-        const uint32_t sn = 1 + (blocks.empty() ? 0 : 1) + (ground.empty() ? 0 : 1);
+        const uint32_t sn = 1 + (blocks.empty() ? 0 : 1) + (ground.empty() ? 0 : 1) + (objects.empty() ? 0 : 1);
         const size_t G = LY.group_size, S = LY.set_size;
-        const size_t bytes = (gn + 1) * G + sn * S + (blocks.size() + ground.size()) * 4;
+        const size_t bytes = (gn + 1) * G + sn * S + (blocks.size() + ground.size() + objects.size()) * 4;
         uint8_t* ng = static_cast<uint8_t*>(alloc_near(field, bytes));
         if (!ng) {
             say(fklog::kWarn, "crafting menu: no memory near the menu data: no FlameKit tab");
@@ -1986,13 +2001,13 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         point(tab + LY.group_sets, sets, sn);
         std::memset(sets, 0, S);  // the empty first section (its entries field: no offset, count 0)
         uint32_t si = 1, li = 0;
-        for (int which = 0; which < 2; ++which) {  // its sections: {label, recipeSetId, entries}
-            const std::vector<uint32_t>& list = which == 0 ? blocks : ground;
+        for (int which = 0; which < 3; ++which) {  // its sections: {label, recipeSetId, entries}
+            const std::vector<uint32_t>& list = which == 0 ? blocks : which == 1 ? ground : objects;
             if (list.empty()) continue;
             uint8_t* d = sets + si * S;
             std::memset(d, 0, S);
-            std::memcpy(d + LY.set_label, kMenuTexts[1 + which].g, 16);
-            std::memcpy(d + LY.set_id, which == 0 ? g_set_blocks : g_set_ground, 16);
+            std::memcpy(d + LY.set_label, kMenuTexts[kSectionText[which]].g, 16);
+            std::memcpy(d + LY.set_id, which == 0 ? g_set_blocks : which == 1 ? g_set_ground : g_set_objects, 16);
             std::memcpy(lists + li, list.data(), list.size() * 4);
             point(d + LY.set_entries, lists + li, static_cast<uint32_t>(list.size()));
             li += static_cast<uint32_t>(list.size());
@@ -2009,8 +2024,8 @@ void patch_crafting_menu_locked(uint8_t* reg) {
         std::memcpy(f, &off32, 4);
         std::memcpy(f + 4, &count, 4);
         const bool ok = emf::api()->write_memory && emf::api()->write_memory(field, f, 8);
-        say(ok ? fklog::kInfo : fklog::kWarn, "crafting menu: tab \"FlameKit\" %s (station 0x%08x, second of %u tabs: %zu blocks, %zu ground materials)",
-            ok ? "added" : "could NOT be added", station, gn + 1, blocks.size(), ground.size());
+        say(ok ? fklog::kInfo : fklog::kWarn, "crafting menu: tab \"FlameKit\" %s (station 0x%08x, second of %u tabs: %zu blocks, %zu ground materials, %zu objects)",
+            ok ? "added" : "could NOT be added", station, gn + 1, blocks.size(), ground.size(), objects.size());
         if (ok)
             for (int i = 0; i < kBlockCount; ++i) in_section[i] = in_section[i] || mine[i];
     }
@@ -6039,7 +6054,8 @@ bool parse_all() {
     }
     g_ground_pool_id = fnv(g_ground_pool, 16);
     if (!emf::parse_guid(kTabGroupGuid, g_tab_group) || !emf::parse_guid(kTabIconGuid, g_tab_icon) ||
-        !emf::parse_guid(kSetBlocksGuid, g_set_blocks) || !emf::parse_guid(kSetGroundGuid, g_set_ground))
+        !emf::parse_guid(kSetBlocksGuid, g_set_blocks) || !emf::parse_guid(kSetGroundGuid, g_set_ground) ||
+        !emf::parse_guid(kSetObjectsGuid, g_set_objects))
         return false;
     return true;
 }

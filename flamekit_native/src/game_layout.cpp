@@ -77,6 +77,7 @@ const Entry kEntries[] = {
     SIZE(kRecipes, out_size, "keen::RecipeItemStackResource", 0x18),
     OFF(kRecipes, out_guid, "keen::RecipeItemStackResource", "itemRef", 0x0),
     OFF(kRecipes, out_id, "keen::RecipeItemStackResource", "item", 0x10),
+    OFF(kRecipes, out_count, "keen::RecipeItemStackResource", "count", 0x14),  // (0.15.678: a placed object's recipe makes one)
     SIZE(kRecipes, prop_size, "keen::CraftingPropId", 0x4),
     // the build menu's material lists, the block shapes and their preview models
     OFF(kShapes, pool_slot, "keen::VoxelBlueprintMaterialPool", "equipmentSlot", 0x0),

@@ -1,3 +1,6 @@
+0.15.678 Dec 12, 2026
+- Music Orb: now crafted at the Workbench, in the FlameKit tab's new "Objects" section, from Celestium Bar x3, Gold Bar x1, Charcoal x3 and Lapis Lazuli x5. One craft makes one Music Orb. (Before, it borrowed the Ancient Temple Prayer Beacon's recipe with the decorations.)
+
 0.15.677 Dec 12, 2026
 - Music Orb: three more live radio stations: Jazz (Radio Swiss Jazz), Reggae (0 N Reggae on Radio) and Rap (181.FM The Beat, hip hop and R&B in clean versions).
 
