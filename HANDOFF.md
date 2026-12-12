@@ -7586,3 +7586,11 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (procedural, the game's own materials: wood, brass, cloth) with UVs; (3) write RenderModel + content, inject them
   (the resource map + the content read hook custom_blocks already has for icons), a TemplateResource copy pointing to
   it, the Juke Box item placing that template; (4) test.
+- 18:20 MODEL RESEARCH, FIRST WALL: the beacon's renderData (content key 2cea0100 9dd413b7 debba815 10f84b28, .dat 53
+  @498774016, 125484 B; PC VM content_get.py) = vertexData 0..86472 (3603 x 24 B) + indexData 86472.. (19506 u16 =
+  the 3 LODs' 9390 + 6102 + 4014 indices, raw, plausible strips: 0 1 2 1 0 3 ...). The VERTEX bytes are NOT a plain
+  layout: no u16/i16/f16/f32 triple, no 10:10:10 / 11:11:10 / 21:21:22 packing, no byte pair gives a coordinate that is
+  smooth along the triangles' edges (best: byte 19 alone, edge/random 0.15; a real coordinate ~0.02-0.05). Each 24 B
+  row looks like three 8 B items {u32, u32} whose second u32 repeats between rows. So the vertices are ENCODED
+  (vertexFormat 4, positionQuantization 1): decoded on load or in the shader. Next step would be the game's code
+  (where RenderModelMesh.vertexFormat is read) or its shaders. Analysis scripts: /home/claude/model (container).
