@@ -1,3 +1,6 @@
+0.15.672 Dec 12, 2026
+- Music Orb: its menu closes when it loses focus (a click on the game beside it, or Alt+Tab), instead of staying on the screen without taking keys.
+
 0.15.671 Dec 12, 2026
 - The Juke Box is now called the Music Orb (its name, its E prompt and its menu). Placed ones and their settings stay.
 - The Music Orb's menu is a quarter smaller on the screen, still just above the action bar.

@@ -7349,7 +7349,8 @@ struct ChangeLogDialog : Layer {
 // keys line under it.) Low on the screen above the action bar, centred, sized to the game window (the look was measured
 // on the owner's 2551 x 1423 screenshot: every size below is at that height). It takes the pointer and the keyboard
 // while open, like the game's own menus: W / S (or the arrows, or the pointer) choose, E / Space / Enter use, A / D
-// change an option that has a bar (the volume), Esc closes; a click uses an option.
+// change an option that has a bar (the volume), Esc closes; a click uses an option; a click beside it (on the game) or
+// Alt+Tab closes it (lost_front, 0.15.672).
 // THE FILE (one writer: features/native_ui.lua menu_lines; read every 200 ms while open):
 //   gen <n>                                       the generation the options' numbers belong to
 //   title <text> | subtitle <text> | caption <text> | value <text>
@@ -7674,6 +7675,14 @@ struct GameMenuLayer : Layer {
             draw();
         }
         place((f.gw - pw) / 2 - px0, static_cast<int>(f.gh * (1235.0f / 1423.0f)) - (py0 + ph));  // the panel's bottom 1235 of 1423 down (850 + 385)
+    }
+
+    // (0.15.672, owner 2026-12-12 10:40 "when the menu loses focus, it just should disappear, because the second you
+    // click with the mouse or tab out and tab back in, the menu loses focus and just doesn't respond to input") another
+    // window took the front (a click on the game beside the menu, Alt+Tab): the menu closes, as the game's own menus do.
+    // (The overlay hears this only when it had the front: never while the menu is opening and taking it.)
+    void lost_front() override {
+        if (open) close("another window took the front");
     }
 
     void close(const char* how) {

@@ -7790,3 +7790,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   lines. Tests updated, all pass. PC build OK (78 warnings), DLL 9686e73e in both; DLL backups kept .4eac_before_667,
   .b960_before_668, .f2af_before_671_1622 (c94d to _to_delete\old_dlls_2026-12-06). Signed; check_install ok on both.
   Needs a restart of both, asked.
+- 10:30 restart of both on 671 (ok: joined, the saved box found again). 10:40 owner "when the menu loses focus, it just
+  should disappear, because the second you click with the mouse or tab out and tab back in, the menu loses focus and just
+  doesn't respond to input". 0.15.672: GameMenuLayer::lost_front() closes the menu ("another window took the front"):
+  the overlay's WM_ACTIVATE WA_INACTIVE already told every layer, the menu ignored it. (Only heard when the overlay had
+  the front, so not while the menu opens and takes it.) PC build OK (78 warnings), DLL d52ca594 in both (backups
+  .9686_before_672_1642, .f2af_before_671, .b960_before_668; 4eac to _to_delete). Signed; check_install ok on both.
+  Needs a restart of both (the DLL), asked.
