@@ -33,7 +33,7 @@ work done (follow these exactly)" and "How to build and publish a version" (sear
   install-checked. Restarted 12:25 (owner's yes); the owner's chat /flamekit.give 500 and the console's 500 both worked.
 - 2026-12-10 12:16 0.15.652 (NEW BLOCK Ministry Magic Block, material 246; Blue Art Deco seam fix; see the end) on
   Development, signed, install-checked, installed in the owner's game and the local server; restarted 12:17 (owner's yes), clean.
-  Texture room: fk_textures.bin 113.6 MB of 192 (8 parts), blob 344.1 MB of 384 (2026-12-11, 0.15.664). Next free material number: 244.
+  Texture room: fk_textures.bin 105.4 MB of 192 (7 parts), blob 314.1 MB of 384 (2026-12-12, 0.15.668: the Arcane Speaker Block removed). Next free material number: 245.
 - 2026-12-10 11:25 0.15.651 (FIX: icons garbled by 0.15.650: icon places moved to kVirtualBase + 512 MB) on
   Development, signed, install-checked, installed in the owner's game and the local server, restarted 11:18, owner
   11:21 "it looks good" (the tiles). 0.15.650 (NEW BLOCK Blue Art Deco Wallpaper, material 247; caps 192 / 384 MB; 649 the Victorian's cube icon) ran
@@ -7749,3 +7749,17 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   sweep's lost() forgets a broken box after 2 sweeps with a player near); recipe still the beacon's (recipe_like). PC
   build OK (78 warnings), DLL b9608af4 in both (kept .4eac_before_667_1427, .c94d..., .f6d7_before_664; ad4c_before_661
   to _to_delete\old_dlls_2026-12-06 in both); signed; check_install exact on both. Needs a restart of both (asked).
+- 08:28 owner "can you completely remove the Arcane Speaker Block, textures, and related meta with that since were not
+  using it?". 0.15.668: REMOVED from custom_blocks.cpp (inputs, kBlocks row, kOwnMaterialGuids row, kOwnSetBlend rows,
+  kOwnGlow row, kIcons 29; kShapeIconIndex back to 29), block_icons.h (kArcaneSpeakerIcon256: the file is byte-identical
+  to before 664), encode.py NEW 245, list_test.lua; git rm tools/content/fk_textures/asb.py, asb_*.png, asb_concepts/.
+  Re-encode: fk_textures.bin 105418115 B, md5 55f4af70 = byte-identical to before 664 (174 contents, check ok), 7 parts
+  again: fk_textures_8.bin moved out of both game folders by hand (the DLL reads parts until one is missing; the
+  updater's remove_stale deletes it for Development players). DLL f2af356b in both (kept .4eac_before_667,
+  .b960_before_668_1437, .c94d...; f6d7_before_664 to _to_delete\old_dlls_2026-12-06); signed; check_install exact on
+  both; work folder fk_textures.bin rebuilt (55f4af70). The Juke Box's comment now names only its current look (the
+  Clutter Globe). Saved Arcane voxels load as Empty (the loader maps an unknown material GUID to Empty).
+  RETIRED, NEVER REUSE: item bfb2ed19-e0d1-4402-a193-a0efda796af7, name 461b87d1-8f2d-4a44-92b2-9b3660fe2628, recipe
+  8a47a8de-27c9-4ddd-9bcb-b50d16c5b66f, material GUID 6dbedd17-03b4-4c00-9083-72e3c4b654a4, own material GUID
+  8041c68c-2de4-4620-8661-be18bad0d78a. Material NUMBER 245 is free again (saves name voxels by GUID, not number).
+  Needs a restart of both (asked; 667 and 668 together).
