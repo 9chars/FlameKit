@@ -7566,3 +7566,23 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (Jingle Bells 142.1 s): needs a restart of the server and the game to be in time.
 - 17:38 also found: 0.15.658-0.15.660 were committed WITHOUT dist-test (Development stayed at 657); fixed at 661
   (commit 6e04de5). Every release commit must include dist-test.
+- 17:59 owner "I would like to explore the other prop items to use for the radio": the other 491 props rendered
+  (more_objects_page08-18.png, more_objects_index.txt #724-#1214; PC VM $HOME/gd/icon_dump2.py, list file; pages made
+  by /home/claude/jukebox/look3/pages.py). 18:03 "no good options. could you create your own radio object that would fit
+  in with the style of the game?"; offered repaint / block; 18:04 "I would say see if you can make your own fully new
+  detailed object".
+- NEW-MODEL RESEARCH (started 18:05): the game's reflection (PC VM $HOME/gd/ctypes.json) has the whole layout:
+  keen::ds::RenderModel (944 B in memory; fields: debugName, boundingBox, boundingSphere, positionScale/Offset,
+  materials DsArray<RenderModelMaterial 20 B: ObjectReference RenderMaterialResource, renderEffectId, flags>, meshlets
+  <RenderModelMeshlet 20 B: center u16x3, radius u16, cone s8x4, dataOffset u32, vertexCount u8, triangleCount u8>,
+  meshes <RenderModelMesh 56 B: sphere, materialIndex, vertexCount, indexOffset/Count, meshletOffset/Count,
+  vertexDataByteOffset, ..., vertexFormat u8, vertexStride u8, positionQuantization u8>, lods <12 B: meshOffset,
+  meshCount, pixelSize>, sdf, collider, renderData ResourceContentReference (+864), indexData/meshletData/vertexData
+  Range32 (+896..)). The beacon's RenderModel 816e0434-a501-428d-8075-b1ab07b41f27 (file 728 B, serialized: DsArray =
+  rel offset + count): 3 meshes (= 3 LODs), first 3603 vertices / 9390 indices, vertex format 4, stride 24,
+  quantization 1; renderData content 0x1ea2c bytes. Its material RenderMaterialResource 2493437d-7d6b-45d0-8258-
+  a4c3ecf1edbb. PC VM tools: rm_dump.py (hex of a resource), res_probe.py, tmpl_dump.py.
+  PLAN: (1) decode the beacon's mesh offline into a picture (proof the format is understood); (2) model the radio
+  (procedural, the game's own materials: wood, brass, cloth) with UVs; (3) write RenderModel + content, inject them
+  (the resource map + the content read hook custom_blocks already has for icons), a TemplateResource copy pointing to
+  it, the Juke Box item placing that template; (4) test.
