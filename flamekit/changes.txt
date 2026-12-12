@@ -1,3 +1,6 @@
+0.15.675 Dec 12, 2026
+- Music Orb: three more live radio stations from 181.FM: Christmas Radio (Christmas Classics), Rock (The Eagle, classic rock) and Country (Kickin' Country). Our own Christmas songs stay as the Christmas station.
+
 0.15.674 Dec 12, 2026
 - Music Orb: three new stations, live internet radio: Classical (Radio Swiss Classic), Techno (Technolovers TECHNO) and Dance (Intense Radio). The menu shows the song on the air. Everyone near the orb hears the same station, a few seconds apart. Next Song is only on the Christmas station. Needs an internet connection.
 

@@ -44,12 +44,17 @@ local players = require("core.players")
 
 local ITEM = "Prop_JukeBox_FK"
 local CHANNEL = "jukebox"
--- (owner 2026-12-12 11:45 picked Classical, Techno and Dance; 11:56 as internet radio. Each was tried from the owner's
--- PC: MP3, the song titles sent, no sign-up. Radio Swiss Classic: Swiss public radio, no ads; Technolovers TECHNO and
--- Intense Radio "We love Dance": listed for any player in the radio-browser.info directory.)
+-- (owner 2026-12-12 11:45 picked Classical, Techno and Dance; 11:56 as internet radio; 12:20 "the live channels are
+-- good. what about adding one for rock and one for country? are there no live channels for Christmas music?". Each was
+-- tried from the owner's PC: MP3 over HTTPS, the song titles sent, no sign-up. Radio Swiss Classic: Swiss public radio,
+-- no ads; Technolovers TECHNO and Intense Radio "We love Dance": listed for any player in the radio-browser.info
+-- directory; 181.FM (Virginia, USA; short station breaks): The Eagle (classic rock), Kickin' Country, Christmas Classics.)
 local STATIONS = {
   { id = "christmas", name = "Christmas" },
+  { id = "xmasradio", name = "Christmas Radio", stream = "https://listen.181fm.com/181-xtraditional_128k.mp3" },
   { id = "classical", name = "Classical", stream = "https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128" },
+  { id = "rock", name = "Rock", stream = "https://listen.181fm.com/181-eagle_128k.mp3" },
+  { id = "country", name = "Country", stream = "https://listen.181fm.com/181-kickincountry_128k.mp3" },
   { id = "techno", name = "Techno", stream = "https://stream.technolovers.fm/techno" },
   { id = "dance", name = "Dance", stream = "https://secure.live-streams.nl/main" },
 }
