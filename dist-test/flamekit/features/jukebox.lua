@@ -45,7 +45,7 @@ local SCAN_BUDGET = 0.02  -- seconds of entity walk per step
 local CHECK_S = 2         -- the known boxes' entities looked at every this many seconds
 local SWEEP_S = 5         -- a new sweep this long after the last one ended
 local RESEND_S = 30       -- every player gets the list again (the time check)
-local CONTROL_M = 8       -- how near a player must be to change a box
+local CONTROL_M = 8       -- how near a player must be to change a box (and the menu shuts beyond it)
 local OFFER_M = 6         -- the E prompt shows within this
 local VERB = 0xf2f937e1   -- "Juke Box": FlameKit Native's own text (custom_blocks.cpp kMenuTexts, GUID a7c41e3b-...)
 local FULL_M = 4          -- full volume within this
@@ -488,6 +488,11 @@ function F.client_tick(world)
   local me = emf.local_player()
   local ok, px, py, pz = pcall(world.position, world, me)
   if not (ok and px) then return end
+  -- (0.15.670, owner 2026-12-12 10:17 "the menu should disappear on its own also if you walk to far away") the menu is
+  -- for its box only as far as the server takes changes from (CONTROL_M): beyond, it is for no box, so its rows say
+  -- close (window_rows) and the menu shuts; walking back does not open it again (that is the next E).
+  local open = C.open and C.boxes[C.open]
+  if open and dist(px, py, pz, open.x, open.y, open.z) > CONTROL_M then C.open = nil end
   music(world, px, py, pz)
 end
 

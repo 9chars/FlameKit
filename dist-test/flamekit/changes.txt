@@ -1,3 +1,6 @@
+0.15.670 Dec 12, 2026
+- Juke Box: its menu closes by itself when you walk more than 8 m from the box (the distance it takes changes from).
+
 0.15.669 Dec 12, 2026
 - Juke Box: the menu opens on the first E (it opened and shut at once, and only the second E showed it). The Companion Roster and Spawn Nodes windows open the same way now: with what they show already in place.
 

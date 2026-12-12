@@ -7774,3 +7774,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   it at once. jukebox_test: the real native_ui; checks the file comes before the request and has the menu, no close
   (fails on the old code, passes now). All tests pass. Signed; installed in both; check_install exact. Needs a restart
   of both (Lua: no hot reload), asked.
+- 10:06 restart of both on 669 (server ok, found the saved box again; the game loaded 669 but waited at the menu).
+  10:17 owner "looks better, but the menu should disappear on its own also if you walk to far away". 0.15.670 (Lua
+  only, DLL f2af356b): jukebox.lua client_tick: beyond CONTROL_M (8 m, the distance the server takes changes from) the
+  menu is for no box (C.open = nil), so window_rows says close and the DLL shuts it; walking back does not reopen it.
+  jukebox_test: "0.5 m: stays", "22 m: shuts" (fails on the old code). All tests pass. Signed; installed in both;
+  check_install ok. Needs a restart of both, asked.

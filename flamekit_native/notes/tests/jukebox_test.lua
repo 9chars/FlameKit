@@ -137,6 +137,11 @@ channel.on_server(W, { player = 1 }, { op = "skip", k = key })
 F.tick(W)
 check(math.abs(store.jukebox.boxes[key].pos - 100) < 1e-6, "Next song: song B's start")
 
+-- near (0.5 m): the menu stays for its box
+clock = clock + 1
+F.client_tick(W)
+check(not F.window_rows(W).close and F.window_rows(W).title == "JUKE BOX", "0.5 m away: the menu stays open for its box")
+
 -- far away: quieter; beyond 40 m: nothing
 for _, s in ipairs(sent) do if s.id == 1 then to1 = s.msg end end
 channel.on_player(W, nil, to1)
@@ -146,6 +151,8 @@ F.client_tick(W)
 play = read("jukebox_play.dat") or ""
 local v = tonumber(play:match("vol ([%d%.]+)"))
 check(play:find("02_b.ogg", 1, true) and v and v > 0 and v < 0.5, "22 m away: song B, quieter (" .. tostring(v) .. ")")
+-- (0.15.670, owner 2026-12-12 10:17) walking away shuts the menu: beyond 8 m (CONTROL_M) its rows say close
+check(F.window_rows(W).close == true, "22 m away: the menu shuts (its rows say close)")
 
 -- a restart: the saved box is found again by its place (a new entity id), keeping its settings
 package.loaded["features.jukebox"] = nil
