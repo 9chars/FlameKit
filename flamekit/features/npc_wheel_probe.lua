@@ -211,8 +211,7 @@ function F.click(world, key)
   if key == "npc:call" then send_call("button") end
   if key == "npc:roster" and not admin then log("roster: not an admin") return end  -- (0.15.359) admins only
   if key == "npc:roster" then  -- the Companion Roster window: the DLL shows or hides it; the roster is asked for again
-    local f = emf.dir and io.open(emf.dir .. "\\ui_roster_toggle.request", "w")
-    if f then f:write("toggle\n") f:close() end
+    require("features.native_ui").toggle_window(world, "ros")
     ros.asked = world:tick()
     roster_send({ op = "get" })
     log("roster: window toggled, roster asked for")

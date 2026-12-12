@@ -56,10 +56,22 @@ local W = {
 }
 -- Windows' paths in the feature ("\\"): on this test's Linux the backslash is a plain character of the name.
 local real_open = io.open
-io.open = function(p, m) return real_open((p:gsub("\\", "/")), m) end
+local written = {}  -- the files opened for writing, in order (the menu's file must come before its toggle request)
+io.open = function(p, m)
+  local name = p:gsub("\\", "/")
+  if m == "w" then written[#written + 1] = name:match("[^/]+$") end
+  return real_open(name, m)
+end
 local function read(name) local f = real_open(dir .. "/" .. name, "r") if not f then return nil end local t = f:read("a") f:close() return t end
 
 local F = require("features.jukebox")
+-- (0.15.669) the real native_ui writes the menu's file: the Juke Box feature is its only feature here
+package.loaded["features.loot_filter.client"] = {}
+local NUI = require("features.native_ui")
+kit.features = { F }
+kit.enabled = function() return true end
+kit.call = function(f, name, ...) return f[name](...) end
+NUI.setup(kit)
 F.setup(kit)
 check(channel and channel.to == "both", "setup: the channel")
 
@@ -97,7 +109,17 @@ sent = {}
 offers[500].fn(W, 1, 500)
 local open_msg = sent[1] and sent[1].id == 1 and sent[1].msg
 check(open_msg and open_msg.op == "open" and open_msg.k == key, "E on the box: the server tells that player's game to open it")
+-- (0.15.669, owner 2026-12-12 09:49: the first E opened the menu and shut it at once) the file as it was while the menu
+-- was shut ("close") must be replaced by the box's menu before the request: the DLL reads the file as the request opens it
+local stale = real_open(dir .. "/ui_jukebox.dat", "w") stale:write("gen\t1\nclose\ntitle\tJuke Box\nend\n") stale:close()
+check(open_msg.b and open_msg.b.k == key and open_msg.b.st == "christmas", "E: the box comes with the open message")
+written = {}
 channel.on_player(W, nil, open_msg)
+local order = table.concat(written, " ")
+check(order == "ui_jukebox.dat ui_jukebox_toggle.request", "E: the menu's file first, then the toggle request: " .. order)
+local dat = read("ui_jukebox.dat") or ""
+check(dat:find("title\tJUKE BOX", 1, true) and not dat:find("close", 1, true) and dat:find("opt\t5\tpickup", 1, true),
+  "E: the menu's file has the box's menu, no close: " .. dat:gsub("\n", " | "))
 check(read("ui_jukebox_toggle.request") ~= nil, "E: the window's toggle request")
 local menu = F.window_rows(W)
 check(menu.title == "JUKE BOX" and menu.caption == "NOW PLAYING" and menu.value == "Song A" and #menu.options == 5

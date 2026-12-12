@@ -7763,3 +7763,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   8a47a8de-27c9-4ddd-9bcb-b50d16c5b66f, material GUID 6dbedd17-03b4-4c00-9083-72e3c4b654a4, own material GUID
   8041c68c-2de4-4620-8661-be18bad0d78a. Material NUMBER 245 is free again (saves name voxels by GUID, not number).
   Needs a restart of both (asked; 667 and 668 together).
+- 09:43 restart of both on 668 (ok; the game joined 668, 7 texture parts, the Juke Box a copy of the globe).
+- 09:49 owner "the first time I hit the 'E' menu it doesn't show up.. I have to hit it E a second time to get it to load
+  up". Log: "jbx: opened" and "jbx: closed (its object is gone)" in the same millisecond, the second E stayed open. Cause:
+  while the menu is shut, window_rows writes {close = true} to ui_jukebox.dat; the E wrote only the toggle request, the
+  DLL opened the menu and read the file at once: the stale "close". 0.15.669 (Lua only, DLL f2af356b unchanged):
+  native_ui.lua F.toggle_window(world, verb): writes the window's file first (forced), then its toggle request (WINDOWS
+  entries got `toggle`); jukebox, npc_wheel_probe (roster) and spawn_nodes call it (their own toggle writers gone);
+  the server's "open" message carries the box (box_message, shared with the list; the client's box_of) so the menu has
+  it at once. jukebox_test: the real native_ui; checks the file comes before the request and has the menu, no close
+  (fails on the old code, passes now). All tests pass. Signed; installed in both; check_install exact. Needs a restart
+  of both (Lua: no hot reload), asked.

@@ -137,11 +137,14 @@ local function boxes()
   return S.boxes
 end
 
+-- A box as the players' games get it (in the list, and with an E).
+local function box_message(key, b)
+  return { k = key, x = b.x, y = b.y, z = b.z, st = b.station, pl = b.playing, v = b.vol, pos = box_pos(b), g = b.gen }
+end
+
 local function list_message()
   local list = {}
-  for key, b in pairs(boxes()) do
-    list[#list + 1] = { k = key, x = b.x, y = b.y, z = b.z, st = b.station, pl = b.playing, v = b.vol, pos = box_pos(b), g = b.gen }
-  end
+  for key, b in pairs(boxes()) do list[#list + 1] = box_message(key, b) end
   return emf.json.encode({ op = "boxes", list = list })
 end
 
@@ -198,7 +201,8 @@ end
 local function open_for(world, player, ent)
   for key, b in pairs(boxes()) do
     if b.ent == ent then
-      local text = emf.json.encode({ op = "open", k = key })
+      -- (0.15.669) the box comes with it: the menu shows it at once, even before the next list arrives
+      local text = emf.json.encode({ op = "open", k = key, b = box_message(key, b) })
       if player == emf.local_player() and kit.is_host() then receive(world, text)
       else pcall(emf.net.send_to, world, player, CHANNEL, text) end
       emf.log(string.format("juke box: player %d pressed E on the box at %s", player, key))
@@ -362,27 +366,25 @@ local C = {
   playing = nil,   -- { id, file, vol } as last written
 }
 
--- Opens or closes the Juke Box window (FlameKit Native shows or hides it when this file appears).
-local function toggle_window()
-  local f = emf.dir and io.open(emf.dir .. "\\ui_jukebox_toggle.request", "w")
-  if f then f:write("toggle\n") f:close() end
+-- A box from the server's message (box_message), as the player's game keeps it.
+local function box_of(b, now)
+  return { x = tonumber(b.x), y = tonumber(b.y), z = tonumber(b.z), st = b.st, pl = b.pl == true, v = tonumber(b.v) or 0,
+    pos0 = tonumber(b.pos) or 0, clock0 = now, g = tonumber(b.g) or 0 }
 end
 
 receive = function(world, data)
   local ok, msg = pcall(emf.json.decode, data)
   if ok and type(msg) == "table" and msg.op == "open" and msg.k then  -- the game's E on a box (THE GAME'S E)
     C.open = msg.k
-    toggle_window()
+    if type(msg.b) == "table" then C.boxes[msg.k] = box_of(msg.b, os.clock()) end
+    require("features.native_ui").toggle_window(world, "jbx")  -- (the menu's file first, then the request)
     return
   end
   if not (ok and type(msg) == "table" and msg.op == "boxes" and type(msg.list) == "table") then return end
   local now = os.clock()
   local got = {}
   for _, b in ipairs(msg.list) do
-    if type(b) == "table" and b.k then
-      got[b.k] = { x = tonumber(b.x), y = tonumber(b.y), z = tonumber(b.z), st = b.st, pl = b.pl == true,
-        v = tonumber(b.v) or 0, pos0 = tonumber(b.pos) or 0, clock0 = now, g = tonumber(b.g) or 0 }
-    end
+    if type(b) == "table" and b.k then got[b.k] = box_of(b, now) end
   end
   C.boxes = got
 end

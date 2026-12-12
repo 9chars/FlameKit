@@ -2795,12 +2795,6 @@ local function switch_row(rows, key, on, text, tip)
   rows[#rows + 1] = { button = key, text = (on and "On    " or "Off   ") .. text, selected = on or nil, tooltip = tip }
 end
 
--- Opens or closes the Spawn Nodes window (FlameKit Native shows or hides it when this file appears).
-local function toggle_window()
-  local f = emf.dir and io.open(emf.dir .. "\\ui_nodes_toggle.request", "w")
-  if f then f:write("toggle\n") f:close() end
-end
-
 -- The tab: the group's setup.
 function F.panel(world)
   local v = my_state(world)
@@ -2993,7 +2987,7 @@ function F.click(world, key)
   local sel = key:match("^sel:(%d+)$")
   if sel then C.sel = tonumber(sel) return end
   if key == "new" then act(world, { op = "new_group" }) return end
-  if key == "window" then toggle_window() return end  -- (0.15.539) the Spawn Nodes window
+  if key == "window" then require("features.native_ui").toggle_window(world, "nod") return end  -- (0.15.539) the Spawn Nodes window
   if key == "show" then
     C.show = not show_on()
     pcall(kit.store.save, "spawn_nodes_client", { show = C.show })

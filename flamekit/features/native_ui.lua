@@ -226,18 +226,18 @@ end
 -- flamekit_native.cpp), its rows from the feature's `rows` function written to `file` when they changed ("gen <n>",
 -- the rows, "end"); a click comes back as "<verb> <generation>/<button number>[/<typed text as hex>]" and goes to the
 -- feature's `click` function as (world, key, typed text or nil). The DLL shows and hides the window when its
--- toggle request file appears (written by the feature: a button, or the Juke Box's E).
+-- toggle request file appears (F.toggle_window: the feature's button, or the Juke Box's E).
 --   (0.15.309, owner 2026-11-20 10:00: "Companion Roster needs to be its own complete window")
 --   (0.15.539, owner 2026-11-24 07:16 "We need to move a lot of this out to its own window so its easier to create and
 --   manage nodes as I'm moving around the map")
 --   (0.15.658, owner 2026-12-11 13:00 the Juke Box "Interactive with an E menu?")
 local WINDOWS = {
-  { verb = "ros", file = "ui_roster.dat", feature = "npc_wheel_probe", rows = "roster_rows", click = "roster_click",
-    title = "Companion Roster", slot = 3 },
-  { verb = "nod", file = "ui_nodes.dat", feature = "spawn_nodes", rows = "window_rows", click = "window_click",
-    title = "Spawn Nodes", slot = 9 },
-  { verb = "jbx", file = "ui_jukebox.dat", feature = "jukebox", rows = "window_rows", click = "window_click",
-    title = "Juke Box", slot = 1, menu = true },  -- (0.15.661) a menu in the game's style: menu_lines
+  { verb = "ros", file = "ui_roster.dat", toggle = "ui_roster_toggle.request", feature = "npc_wheel_probe",
+    rows = "roster_rows", click = "roster_click", title = "Companion Roster", slot = 3 },
+  { verb = "nod", file = "ui_nodes.dat", toggle = "ui_nodes_toggle.request", feature = "spawn_nodes", rows = "window_rows",
+    click = "window_click", title = "Spawn Nodes", slot = 9 },
+  { verb = "jbx", file = "ui_jukebox.dat", toggle = "ui_jukebox_toggle.request", feature = "jukebox", rows = "window_rows",
+    click = "window_click", title = "Juke Box", slot = 1, menu = true },  -- (0.15.661) a menu in the game's style: menu_lines
 }
 local WINDOW_OF = {}  -- verb -> its entry
 for _, w in ipairs(WINDOWS) do
@@ -286,6 +286,20 @@ local function write_window(world, w)
   out:write("gen\t" .. w.gen .. "\n" .. text .. (text ~= "" and "\n" or "") .. "end\n")
   out:close()
   kit.debug("debug", "native ui: %s: %d row(s), generation %d", w.file, #rows, w.gen)
+end
+
+-- Shows or hides a feature window (`verb`: its entry in WINDOWS): its file is written first with the rows as they are
+-- now, then its toggle request, which the DLL acts on by reading the file at once.
+-- (0.15.669, owner 2026-12-12 09:49 "the first time I hit the 'E' menu it doesn't show up.. I have to hit it E a second
+-- time to get it to load up": each feature wrote only the request, so the DLL read the rows written while the window
+-- was shut, the Juke Box's "close": its menu opened and shut at once; the rows for the box came a step later.)
+function F.toggle_window(world, verb)
+  local w = WINDOW_OF[verb]
+  if not (w and emf.dir) then return end
+  w.last = nil  -- written even when unchanged: the DLL takes the file from this moment
+  write_window(world, w)
+  local f = io.open(emf.dir .. "\\" .. w.toggle, "w")
+  if f then f:write("toggle\n") f:close() end
 end
 
 -- A click in a feature window: to its feature (nil when the rows changed before it arrived).
