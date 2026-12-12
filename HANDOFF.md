@@ -7811,4 +7811,31 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   all voices per bar / half / beat); carols3.py BATCH5; arr.py: per-bar lengths (bar_lengths: `beats` may be a list),
   checked: the 16 older carols give identical notes. pip: music21, python-ly, lilypond, pymupdf.
   Signed; installed in both; check_install ok. Needs a restart of both (playlists are read at start), asked.
-- NEXT: other stations. The owner's first list (2026-12-11 13:00): "Christmas, Classical, Techno, Rock, Dance, etc.".
+- 11:45 the owner picked Classical, Techno, Dance (restart "Not yet"). Samples made (container only, NOT in git:
+  /home/claude/stations): Classical = public-domain Mutopia MIDIs through the carol sampler (render_midi.py; Fur Elise
+  piano fine; Eine kleine Nachtmusik "awful": the VSCO strings have only long bows, fast string parts smear, so piano
+  only for anything rendered); Techno "Night Forge" and Dance "Lanterns Up" = original tracks from a small synth
+  (synth/synthc.c + synth.py: polyBLEP oscillators, SVF filter, freeverb, sidechain duck; techno1.py, dance1.py). Owner
+  11:49 "they were all good except for the Classical Mozart". Then 11:52 "instead of downloading music files into the
+  mod, is there anyway to just stream it?"; offered (1) our songs streamed from the repo or (2) live internet radio;
+  11:56 "I would try #2 first".
+- 0.15.674 THE RADIO (DLL 39fa4e6a): a station with `stream` in jukebox.lua STATIONS is live internet radio.
+  Stations (each tried from the owner's PC with curl: MP3, ICY titles, no sign-up): Classical = Radio Swiss Classic
+  https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128 (Swiss public radio, no ads; NOTE: SRG sells Swiss Satellite Radio,
+  Digris to run Swiss Classic from about July 2027: the address may change); Techno = Technolovers TECHNO
+  https://stream.technolovers.fm/techno (redirects to a radiohost.de https address); Dance = Intense Radio "We love
+  Dance" https://secure.live-streams.nl/main (256 kbit/s). NOT SomaFM: it asks not to be linked (royalty thresholds)
+  and closed its API to third parties. Dance Wave! redirects https -> plain http (WinHTTP refuses that by design).
+  How: jukebox_play.dat line "radio <id> <address>" (id = 8e15 + a hash of the address, the same for every box on
+  that station); fk_audio.cpp: one thread per station (WinHTTP, "Icy-MetaData: 1", timeouts 8/8/10/15 s, tried
+  again after 2/5/10/30 s), radio_stream.hpp (IcyReader splits titles from audio; title_text: UTF-8 kept, else
+  Latin-1, no control chars, 120 bytes; Mp3Stream over minimp3.h, CC0, beside it with minimp3-LICENSE.txt;
+  stream_url_ok: https only), plays after 1.5 s decoded (again after running dry), 512 KB behind = skip to now; a
+  stopped station's thread is not waited for (Radio::retired, reaped when done). The DLL writes jukebox_now.dat
+  (radio <id> / state tuning|live|lost / title / end); the menu (window_rows) shows "LIVE RADIO" and the title, no
+  progress bar, no Next Song (skip does nothing on a radio station). stb_vorbis.c defines macros L, C, R: #undef'd
+  after it (L"..." broke). New C++ test tests/radio_stream_test.cpp (+ tests/data/radio_test.mp3) in build.cmd
+  (exit 11). PC build OK (79 warnings: +1 fopen in the test). jukebox_test.lua: the radio part. All tests pass.
+  Signed; installed in both; check_install ok; DLL backups now .d52c_before_674_1810, .9686_before_672, .f2af_before_671
+  (b960 to _to_delete\old_dlls_2026-12-06). Needs a restart of both (asked). NOT yet heard in the game.
+- NEXT: the owner listens to the three radio stations in the game; Rock and other kinds later if wanted.
