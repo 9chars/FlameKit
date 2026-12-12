@@ -7880,6 +7880,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   keen::RecipeInfo 30cdcbe8; no resource type had workshopId at +0x24): the game builds them. Running exe_types.py on
   the PC VM takes about 1 s (enshrouded.exe 35.7 MB). PC build OK (79 warnings). DLL backups now .cc83_before_678,
   .39fa_before_676, .d52c_before_674 (9686 to _to_delete). Signed; installed in both; check_install ok. Needs a restart
-  of both (asked). Old recipe 0x40d68cb2 at the decorations station is gone (the recipe GUID 3a7d9e15 is the same: the
-  recipe id stays 0x40d68cb2, now at the Workbench).
+  of both (asked). The recipe keeps its GUID 3a7d9e15 (id 0x40d68cb2); it is now at the Workbench, no longer at the
+  decorations station 0x8996a8c4.
 - NEXT: the owner checks the Workbench's FlameKit tab > Objects.
