@@ -1,3 +1,6 @@
+0.15.666 Dec 11, 2026
+- Juke Box: it now looks like the Ancients' large cupboard (the dark cabinet with the round dial on top) instead of the small prayer beacon. Its recipe, E menu and music are unchanged. A Juke Box placed before keeps the old look until it is picked up and placed again.
+
 0.15.665 Dec 11, 2026
 - Arcane Speaker Block: its speaker panels now line up with the blocks (one whole panel on each 2 m block face; before, four panel corners met in the middle of a face).
 

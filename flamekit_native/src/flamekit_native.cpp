@@ -9986,38 +9986,6 @@ bool dedicated_server_process() {
     return _wcsicmp(name.c_str(), L"enshrouded_server.exe") == 0;
 }
 
-// (2026-12-11, owner 19:46 "are you sure you can't just inject your own object?", 19:48 "yes" to a test) THE OWN-OBJECT
-// TEST: does FlameKit load before the game sets up its resource system? Own resources (a model, a material, a template
-// for the Juke Box's own look) must be records of the resource table before that setup runs (it sizes per-resource
-// arrays by the record count). This hooks the setup and only logs: "resource test: ..." lines in FlameKit's log. If the
-// hook is in but its line never comes, the setup ran before FlameKit: own resources would need another way.
-namespace res_test {
-using CreateFn = void*(__fastcall*)(void*, void*);
-CreateFn g_create = nullptr;
-std::atomic<int> g_calls{0};
-double uptime_s() {
-    FILETIME c, e, k, u, now;
-    if (!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return -1;
-    GetSystemTimeAsFileTime(&now);
-    const auto v = [](const FILETIME& f) { return (static_cast<uint64_t>(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
-    return static_cast<double>(v(now) - v(c)) / 1e7;
-}
-void* __fastcall create_detour(void* a, void* b) {
-    const int n = ++g_calls;
-    FK_LOG(fklog::kInfo, "resource test: the game sets up its resource system NOW (call %d, %.2f s after the game started): "
-           "FlameKit is in before it, own resources can be added", n, uptime_s());
-    void* r = g_create(a, b);
-    FK_LOG(fklog::kInfo, "resource test: the resource system setup returned (call %d)", n);
-    return r;
-}
-void install() {
-    const bool on = sig::hook(sig::kResSysCreate, reinterpret_cast<void*>(&create_detour), reinterpret_cast<void**>(&g_create));
-    FK_LOG(on ? fklog::kInfo : fklog::kWarn, "resource test: hook on the resource system setup %s (%.2f s after the game started)%s",
-           on ? "in" : "NOT in (its code was not found)", uptime_s(),
-           on ? "; no \"sets up its resource system NOW\" line after this = it ran before FlameKit" : "");
-}
-}  // namespace res_test
-
 extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     g_game_dir = game_dir_of_process();
     g_flamekit_dir = g_game_dir + L"emf\\mods\\flamekit\\";
@@ -10085,7 +10053,6 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
         const auto build = emf::game_build();
         FK_LOG(fklog::kInfo, "start: game build %u%s", build ? build->number : 0u, build && build->known ? "" : " (not known to EMF)");
     }
-    res_test::install();  // (2026-12-11) the own-object test: logs only
     read_settings();
     emf::on_setting_changed(kKit, [](emf::World, const std::string&) { read_settings(); });
     emf::on_tick(on_world_tick);

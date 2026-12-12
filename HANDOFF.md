@@ -7718,3 +7718,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   and whatever else is sized by the count; risky (threads, cached pointers); (2) how the game adds content later (DLC
   packages?) if it mounts packages after start, its own path grows these arrays; (3) load earlier than EMF (FlameKit's
   own early loader): a big change. The test hook stays in the source until the owner decides (logs only).
+- 19:56 owner (all_objects_page05.png) "lets just go back to using an in game object and use #17": page 05 #17 =
+  Prop_Decoration_T7_Ancient_Cupboard_Large (item 838c35d0-ec67-4909-a980-eb32e25a6b09, id 0x52e289ae; RenderModel
+  d328cb8a, template bccfe0ec: the beacon template's components + ActiveNpcTarget, no storage). The page/index files:
+  /mnt/user-data/outputs/jukebox/all_objects_page00-07.png + all_objects_index.txt (container). GUID by
+  $HOME/gd/find_item.py (PC VM) from the id in tools/gamedata/item_names_1313305.txt.
+- 0.15.666: kBlocks Prop_JukeBox_FK clone_of -> the cupboard; recipe_like -> the beacon 05c73d8e (the recipe unchanged:
+  with inputs nullptr the recipe_like item's inputs are copied). The own-object test hook REMOVED again
+  (flamekit_native.cpp / game_sigs.inc as before f444510). PC build OK (78 warnings, tests pass), DLL 4eac0565 in both
+  (game: the test DLL ea63 to _to_delete\old_dlls_2026-12-06, kept .ad4c_before_661 .c94d_before_restest_0150
+  .f6d7_before_664; server: 9540 to _to_delete, kept .ad4c .f6d7 .c94d_before_666_0202); signed; check_install exact
+  on both. Placed Juke Boxes keep the beacon look until picked up and placed again (saved template). Needs a restart of
+  both (asked first). The Arcane Speaker Block stays a building block.
