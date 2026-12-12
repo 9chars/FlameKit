@@ -7594,3 +7594,19 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   row looks like three 8 B items {u32, u32} whose second u32 repeats between rows. So the vertices are ENCODED
   (vertexFormat 4, positionQuantization 1): decoded on load or in the shader. Next step would be the game's code
   (where RenderModelMesh.vertexFormat is read) or its shaders. Analysis scripts: /home/claude/model (container).
+- 18:09 owner "try #2 I guess and see how it looks" (repaint); candidates radio_shape_candidates.png (A-L); 18:11
+  "T7_Ancient_Cupboard_Small might work" (item 9077f084-16a2-4ff2-b8be-5a7202137ef0, id 0x6fa02ce2; its ItemInfo +880
+  RenderModel 138b8cdf-7e5e-4415-b626-f578533bc407 "ancients_props_furniture_cupboard_small_01_crafted", +964
+  TemplateResource 1cf52983-9f4d-453b-ac87-223b1f386648 "Prop_Furniture_Ancients_Cupboard_Small_Crafted" which also
+  names that RenderModel at +868). Its material RenderMaterialResource 2493437d-7d6b-45d0-8258-a4c3ecf1edbb
+  "ancients_templeprops_01" (SHARED with the beacon and other Ancients props: a trim sheet): images inline
+  (RenderMaterialImage 160 B: dataOffset + RenderStreamedTexture): albedo 1024x2048 BC7 (fmt 0x92) content
+  d0aa2a00ac8c0fc6e55ac1a4946400c0 (2,796,240 B, mip 0 first), normal (0x8d) and material map (0x83) after it.
+  The door's double-ring carving = the sheet's band y 660..1000 (rings at x 205 / 820, y 835). Repaint designs:
+  tools/content/jukebox/radio/paint.py (speakers: woven cloth in brass rings with rivets) and dials.py; owner 18:14
+  "that analog tuning box looks a bit goofy" -> A knob / B crystal / C speakers only; 18:14 "c": SPEAKERS ONLY.
+  PLAN: FlameKit's own copies: material (images -> FlameKit's new albedo, and a normal map flattened inside the
+  speakers, as new content: the existing new-content mechanism, content_table_detour/read_detour), RenderModel copy
+  (materials[0] -> the own material; the geometry content shared), TemplateResource copy (-> the own model), the Juke
+  Box's clone_of -> the cupboard item with its +880/+964 -> the copies. NEW RESEARCH NEEDED: adding RESOURCES (GUID
+  records) the way content entries are added (the kfc resource index accessor / the resource load path).
