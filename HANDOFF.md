@@ -7890,4 +7890,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   0.15.679 (DLL e2e4eb95): the first beat read only starts the count (read_once); beat_lost starts true; music only
   after the beat moves. PC build OK (79). DLL backups .1fc4_before_679_1926, .cc83_before_678, .39fa_before_676 (d52c
   to _to_delete). Signed; installed in both; check_install ok. Needs a restart of both (asked).
-- NEXT: the owner checks the Workbench's FlameKit tab > Objects, and a game start with no burst of music.
+- 13:37 owner "I see it in the work bench" (the Music Orb at the Workbench). 13:38 restart of both on 679 (owner's
+  "go ahead"): no "playing" line before the world (first song 13:40:02 in the world). Offered Stable + G-Portal
+  0.15.679; owner 13:41 "update will have to wait until later". Stable and G-Portal stay 0.15.655.
+- NEXT: Stable and G-Portal 0.15.679 when the owner says (run helper logs first: G-Portal's log must end "Close Log file").
