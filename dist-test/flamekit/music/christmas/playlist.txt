@@ -8,3 +8,11 @@
 08_good_king.ogg	130.300	Good King Wenceslas
 09_god_rest_ye.ogg	144.800	God Rest Ye Merry, Gentlemen
 10_carol_of_the_bells.ogg	73.600	Carol of the Bells
+11_hark_the_herald.ogg	167.100	Hark! The Herald Angels Sing
+12_o_come_all_ye.ogg	172.200	O Come, All Ye Faithful
+13_jolly_old_st_nicholas.ogg	115.100	Jolly Old Saint Nicholas
+14_we_three_kings.ogg	109.700	We Three Kings
+15_what_child_is_this.ogg	149.400	What Child Is This
+16_away_in_a_manger.ogg	129.900	Away in a Manger
+17_in_the_bleak_midwinter.ogg	201.200	In the Bleak Midwinter
+18_angels_we_have_heard.ogg	160.700	Angels We Have Heard on High

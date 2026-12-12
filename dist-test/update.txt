@@ -1,8 +1,8 @@
-0.15.662
+0.15.663
 3731 f9394e44 flamekit/README.md
-196818 b97a4b86 flamekit/changes.txt
+197126 b2598c91 flamekit/changes.txt
 5208 f63d4ff3 flamekit/main.lua
-22056 e9ba0004 flamekit/mod.json
+22056 3623c0ff flamekit/mod.json
 1518 633bba5a flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -99,7 +99,15 @@
 2095306 39f8bd9b flamekit/music/christmas/08_good_king.ogg
 2308985 5c14964c flamekit/music/christmas/09_god_rest_ye.ogg
 1131296 8118c345 flamekit/music/christmas/10_carol_of_the_bells.ogg
-473 f1ab29e9 flamekit/music/christmas/playlist.txt
+2836111 45d54f2d flamekit/music/christmas/11_hark_the_herald.ogg
+2878599 654feaa9 flamekit/music/christmas/12_o_come_all_ye.ogg
+1861129 a473e833 flamekit/music/christmas/13_jolly_old_st_nicholas.ogg
+1777668 b7d249c5 flamekit/music/christmas/14_we_three_kings.ogg
+2465660 fa723b35 flamekit/music/christmas/15_what_child_is_this.ogg
+2071808 56bd6f79 flamekit/music/christmas/16_away_in_a_manger.ogg
+3237773 e2f88473 flamekit/music/christmas/17_in_the_bleak_midwinter.ogg
+2597277 b2245c2b flamekit/music/christmas/18_angels_we_have_heard.ogg
+921 6891c429 flamekit/music/christmas/playlist.txt
 52520 c75a5f99 flamekit/sounds/raid_all_clear.wav
 352844 3133a975 flamekit/sounds/raid_siren.wav
 705644 c44ea676 flamekit/sounds/raid_siren_twice.wav
@@ -111,4 +119,4 @@
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
 10648576 5fbc41f5 flamekit_native/flamekit_native.dll
-464 1d6c3587 flamekit_native/mod.json
+464 2f5dff40 flamekit_native/mod.json

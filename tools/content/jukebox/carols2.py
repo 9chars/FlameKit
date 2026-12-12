@@ -92,14 +92,17 @@ in_the_bleak_midwinter = Carol('In the Bleak Midwinter', 66, 4,
     ['C','G C','G','G', 'C','G C','G','C', 'F','F Am','C','G', 'C','G C','G','C'],
     'lullaby', key=0, verses=3, lift=0)
 
-# Angels We Have Heard on High (French, 18th century; English words James Chadwick, 1862). 4/4, F major.
+# Angels We Have Heard on High ("Gloria", French, 18th century; arr. E. S. Barnes). 4/4, F major.
+# Melody checked bar by bar against the my.hymnary.org MusicXML score (song 132).
 _ah_v = [('A4',q),('A4',q),('A4',q),('C5',q), ('C5',dq),('Bb4',e),('A4',h), ('A4',q),('G4',q),('A4',q),('C5',q), ('A4',dq),('G4',e),('F4',h)]
-_ah_g = [('C5',q),('D5',e),('C5',e),('Bb4',e),('A4',e), ('Bb4',q),('C5',e),('Bb4',e),('A4',e),('G4',e),
-         ('A4',q),('Bb4',e),('A4',e),('G4',e),('F4',e), ('G4',dq),('C4',e),('C4',q)]
+_ah_g = [('C5',h),('D5',e),('C5',e),('Bb4',e),('A4',e), ('Bb4',h),('C5',e),('Bb4',e),('A4',e),('G4',e),
+         ('A4',h),('Bb4',e),('A4',e),('G4',e),('F4',e), ('G4',dq),('C4',e),('C4',h)]
 angels_we_have_heard = Carol('Angels We Have Heard on High', 108, 4, _ah_v + _ah_v + _ah_g +
-    [('F4',q),('G4',e),('A4',e),('Bb4',q),('A4',q), ('G4',w)] + _ah_g +
-    [('F4',q),('G4',e),('A4',e),('Bb4',q),('A4',e),('G4',e), ('F4',w)],
-    ['F','C F','F','C F', 'F','C F','F','C F', 'F','C F','C', 'Bb F','C', 'F','C F','C', 'Bb C','F'],
+    [('F4',q),('G4',q),('A4',q),('Bb4',q), ('A4',h),('G4',h)] + _ah_g +
+    [('F4',q),('G4',q),('A4',q),('Bb4',q), ('A4',h),('G4',h), ('F4',w)],
+    ['F','C F','F','C F', 'F','C F','F','C F',
+     'F Dm','Gm C','F Dm','C', 'F','F C',
+     'F Dm','Gm C','F Dm','C', 'F','F C','F'],
     'march', key=0, verses=3, lift=2)
 
 BATCH4 = [('away_in_a_manger', away_in_a_manger), ('in_the_bleak_midwinter', in_the_bleak_midwinter),

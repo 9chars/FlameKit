@@ -1,3 +1,6 @@
+0.15.663 Dec 11, 2026
+- Juke Box: eight more Christmas songs on the Christmas station: Hark! The Herald Angels Sing, O Come All Ye Faithful, Jolly Old Saint Nicholas, We Three Kings, What Child Is This, Away in a Manger, In the Bleak Midwinter and Angels We Have Heard on High (18 songs, about 40 minutes).
+
 0.15.662 Dec 11, 2026
 - Juke Box music: no more trumpet in the Christmas songs (too harsh): the oboe and the flute with the violins lead instead. Jingle Bells is faster.
 
