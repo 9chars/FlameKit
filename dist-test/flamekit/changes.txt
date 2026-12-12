@@ -1,3 +1,6 @@
+0.15.674 Dec 12, 2026
+- Music Orb: three new stations, live internet radio: Classical (Radio Swiss Classic), Techno (Technolovers TECHNO) and Dance (Intense Radio). The menu shows the song on the air. Everyone near the orb hears the same station, a few seconds apart. Next Song is only on the Christmas station. Needs an internet connection.
+
 0.15.673 Dec 12, 2026
 - Music Orb: six more Christmas songs: It Came Upon the Midnight Clear, O Little Town of Bethlehem, The Holly and the Ivy, Here We Come A-wassailing, Coventry Carol and Up on the Housetop (24 songs, about 52 minutes).
 

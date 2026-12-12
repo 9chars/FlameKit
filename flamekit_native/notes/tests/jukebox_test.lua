@@ -182,6 +182,53 @@ ents[1], ents[700], used[700] = { 10.5, 0, 10 }, { 10, 0, 10 }, 0x15cfc645
 for _ = 1, 2 do F2.tick(W) clock = clock + 6 end
 check(store.jukebox.boxes[key] and offers[700] ~= nil, "a player back: the box is found again (its new entity, its E prompt)")
 
+-- (0.15.674, owner 2026-12-12 11:56) the radio: a station with a stream plays live, its title from FlameKit Native
+ents[1] = { 10.5, 0, 10 }
+channel.on_server(W, { player = 1 }, { op = "station", k = key, st = "classical" })
+sent = {}
+F2.tick(W)
+local list_msg
+for _, s in ipairs(sent) do if s.id == 1 then list_msg = s.msg end end
+check(store.jukebox.boxes[key].station == "classical" and list_msg, "Station: Classical (a radio station) taken")
+channel.on_player(W, nil, list_msg)
+clock = clock + 1
+F2.client_tick(W)
+play = read("jukebox_play.dat") or ""
+local rid = play:match("\nradio (%d+) https://stream%.srg%-ssr%.ch/srgssr/rsc_de/mp3/128\n")
+check(rid and play:find("vol 0.300", 1, true) and play:find("end\n$"), "music: the radio line for Classical: " .. play:gsub("\n", " | "))
+channel.on_player(W, nil, { op = "open", k = key, b = list_msg.list[1] })
+menu = F2.window_rows(W)
+check(menu.caption == "LIVE RADIO" and menu.value == "Tuning in..." and not menu.progress and #menu.options == 4
+  and menu.options[2].key == "station" and menu.options[2].text == "Station: Classical", "the radio's menu: tuning in, no Next Song")
+local nf = real_open(dir .. "/jukebox_now.dat", "w") nf:write("radio " .. rid .. "\nstate live\ntitle Bach - Air\nend\n") nf:close()
+clock = clock + 2
+check(F2.window_rows(W).value == "Bach - Air", "the radio's menu: the title on the air")
+nf = real_open(dir .. "/jukebox_now.dat", "w") nf:write("radio " .. rid .. "\nstate lost\ntitle Bach - Air\nend\n") nf:close()
+clock = clock + 2
+check(F2.window_rows(W).value:find("Signal lost", 1, true), "the radio's menu: the signal lost")
+nf = real_open(dir .. "/jukebox_now.dat", "w") nf:write("radio 123\nstate live\ntitle Other\nend\n") nf:close()
+clock = clock + 2
+check(F2.window_rows(W).value == "Tuning in...", "the radio's menu: another station's title is not this one's")
+local skips = #logs
+channel.on_server(W, { player = 1 }, { op = "skip", k = key })
+check(#logs == skips, "Next Song on a radio station: nothing")
+sent = {}
+F2.window_click(W, "station")
+check(sent[1] and sent[1].msg.op == "station" and sent[1].msg.st == "techno", "Station: after Classical comes Techno")
+channel.on_server(W, { player = 1 }, { op = "station", k = key, st = "dance" })
+channel.on_server(W, { player = 1 }, { op = "station", k = key, st = "nothing" })
+check(store.jukebox.boxes[key] and true, "(the box is there)")
+F2.tick(W)
+check(store.jukebox.boxes[key].station == "dance", "Station: Dance taken, an unknown one refused")
+channel.on_server(W, { player = 1 }, { op = "stop", k = key })
+sent = {}
+F2.tick(W)
+for _, s in ipairs(sent) do if s.id == 1 then channel.on_player(W, nil, s.msg) end end
+clock = clock + 2
+F2.client_tick(W)
+play = read("jukebox_play.dat") or ""
+check(play:find("\nstop\n", 1, true) and not play:find("radio", 1, true), "Stop: the radio stops")
+
 -- the window's Pick Up: the box goes, the item into the player's bag
 local destroyed, given = nil, nil
 emf.destroy = function(w, id) destroyed = id ents[id] = nil return true end

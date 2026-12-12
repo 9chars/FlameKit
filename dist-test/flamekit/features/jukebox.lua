@@ -30,6 +30,12 @@
 -- THE MUSIC: emf\mods\flamekit\music\<station>\playlist.txt: "<file>\t<seconds>\t<title>" per song, in order; the OGG
 -- files beside it. Original arrangements of public domain carols, rendered with CC0 instrument samples (VSCO 2 CE) and
 -- the GeneralUser GS sound font's sleigh bells (HANDOFF: the Juke Box).
+--
+-- THE RADIO (0.15.674, owner 2026-12-12 11:52 "instead of downloading music files into the mod, is there anyway to just
+-- stream it?", 11:56 "I would try #2 first"): a station with a `stream` is a live internet radio station (MP3 over
+-- HTTPS). Nothing to count: everyone near the box hears the station as it is now (a few seconds apart). Each game plays
+-- it itself (FlameKit Native, fk_audio.cpp: the "radio" line of jukebox_play.dat) and says what is on the air in
+-- jukebox_now.dat, which the menu shows. No Next Song: a station plays what it plays.
 
 local F = { id = "jukebox", title = "Music Orb" }  -- (owner 2026-12-12 10:19 "lets rename Juke Box" to "Music Orb"": what players see; the ids stay)
 
@@ -38,7 +44,15 @@ local players = require("core.players")
 
 local ITEM = "Prop_JukeBox_FK"
 local CHANNEL = "jukebox"
-local STATIONS = { { id = "christmas", name = "Christmas" } }  -- (the owner's other kinds come later)
+-- (owner 2026-12-12 11:45 picked Classical, Techno and Dance; 11:56 as internet radio. Each was tried from the owner's
+-- PC: MP3, the song titles sent, no sign-up. Radio Swiss Classic: Swiss public radio, no ads; Technolovers TECHNO and
+-- Intense Radio "We love Dance": listed for any player in the radio-browser.info directory.)
+local STATIONS = {
+  { id = "christmas", name = "Christmas" },
+  { id = "classical", name = "Classical", stream = "https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128" },
+  { id = "techno", name = "Techno", stream = "https://stream.technolovers.fm/techno" },
+  { id = "dance", name = "Dance", stream = "https://secure.live-streams.nl/main" },
+}
 local LOADED_M = 48       -- the world around a box is loaded while a player is this near (the server streams it)
 local MOVED_M = 0.5       -- a saved box (before a restart) is the Juke Box entity found within this of its place
 local SCAN_BUDGET = 0.02  -- seconds of entity walk per step
@@ -88,9 +102,28 @@ local function song_at(list, pos)
   return #list.songs, 0, round
 end
 
+local function station(id)
+  for _, s in ipairs(STATIONS) do if s.id == id then return s end end
+  return nil
+end
+
 local function station_name(id)
-  for _, s in ipairs(STATIONS) do if s.id == id then return s.name end end
-  return id
+  local s = station(id)
+  return s and s.name or id
+end
+
+-- Whether a station can be played: a radio station always, one of our own when its songs are there.
+local function playable(id)
+  local s = station(id)
+  return s ~= nil and (s.stream ~= nil or playlist(id) ~= nil)
+end
+
+-- The number a radio station goes by in jukebox_play.dat and jukebox_now.dat (the same for every box on it: walking
+-- from one such box to the next, the station plays on).
+local function radio_id(stream)
+  local h = 0
+  for c in stream:gmatch(".") do h = (h * 31 + c:byte()) % 1000003 end
+  return 8000000000000000 + h
 end
 
 local function dist(ax, ay, az, bx, by, bz)
@@ -323,7 +356,7 @@ local function handle(world, player, msg)
   local ok, px, py, pz = pcall(world.position, world, player)
   if not (ok and px and dist(px, py, pz, b.x, b.y, b.z) <= CONTROL_M) then return end
   local now = os.clock()
-  if msg.op == "station" and playlist(tostring(msg.st)) then
+  if msg.op == "station" and playable(tostring(msg.st)) then
     b.station, b.pos0, b.clock0 = tostring(msg.st), 0, now
   elseif msg.op == "play" then
     b.playing, b.clock0 = true, now
@@ -420,8 +453,12 @@ local function music(world, px, py, pz)
     end
   end
   local line = "stop\n"
-  local id, file, list = 0, nil, best and playlist(best.st)
-  if list then
+  local st = best and station(best.st)
+  local id, file, list = 0, nil, best and not (st and st.stream) and playlist(best.st)
+  if st and st.stream then
+    id, file = radio_id(st.stream), st.stream
+    line = string.format("radio %d %s\n", id, file)
+  elseif list then
     local i, into, round = song_at(list, client_pos(best))
     local h = 0
     for c in best_key:gmatch(".") do h = (h * 31 + c:byte()) % 1000003 end
@@ -496,14 +533,42 @@ function F.client_tick(world)
   music(world, px, py, pz)
 end
 
+-- What FlameKit Native says is on the air (jukebox_now.dat, see THE RADIO) for the radio station `id`: { state, title }, or
+-- nil when it is not playing that station. Read at most once a second.
+local now_cache = { at = -1 }
+local function on_air(id)
+  local t = os.clock()
+  if t - now_cache.at >= 1 then
+    now_cache = { at = t }
+    local f = emf.dir and io.open(emf.dir .. "\\jukebox_now.dat", "r")
+    if f then
+      local text = f:read("a") or ""
+      f:close()
+      if text:find("\nend\n$") then
+        now_cache.id = tonumber(text:match("^radio (%d+)\n"))
+        now_cache.state = text:match("\nstate (%a+)\n")
+        now_cache.title = text:match("\ntitle ([^\n]*)\n") or ""
+      end
+    end
+  end
+  if now_cache.id ~= id then return nil end
+  return { state = now_cache.state, title = now_cache.title }
+end
+
 -- The Juke Box menu (0.15.661: in the game's style, features/native_ui.lua menu_lines): what plays and how far, then
--- Play or Stop, Next Song, the station, the volume (A / D) and Pick Up.
+-- Play or Stop, Next Song (our own songs only), the station, the volume (A / D) and Pick Up.
 function F.window_rows(world)
   local b = C.open and C.boxes[C.open]
   if not b then return { close = true, title = "Music Orb" } end
-  local list = playlist(b.st)
+  local st = station(b.st)
+  local list = not (st and st.stream) and playlist(b.st)
   local m = { title = "MUSIC ORB", subtitle = station_name(b.st) .. " Station", caption = "NOW PLAYING" }
-  if list then
+  if st and st.stream then
+    m.caption = b.pl and "LIVE RADIO" or "STOPPED"
+    local now = b.pl and on_air(radio_id(st.stream))
+    m.value = not b.pl and "" or not now and "Tuning in..." or now.state == "lost" and "Signal lost, tuning in again..."
+      or now.state == "tuning" and "Tuning in..." or now.title ~= "" and now.title or "On the air"
+  elseif list then
     local i, into = song_at(list, client_pos(b))
     local s = list.songs[i]
     m.caption = b.pl and "NOW PLAYING" or "STOPPED"
@@ -512,13 +577,12 @@ function F.window_rows(world)
     m.progress_text = string.format("%d:%02d / %d:%02d", math.floor(into / 60), math.floor(into % 60), math.floor(s.seconds / 60),
       math.floor(s.seconds % 60))
   end
-  m.options = {
-    { key = b.pl and "stop" or "play", text = b.pl and "Stop" or "Play", icon = b.pl and "stop" or "play" },
-    { key = "skip", text = "Next Song", icon = "next" },
-    { key = "station", text = "Station: " .. station_name(b.st), icon = "station" },
-    { key = "vol", text = string.format("Volume  %d%%", math.floor(b.v * 100 + 0.5)), icon = "volume", bar = b.v, adjust = true },
-    { key = "pickup", text = "Pick Up", icon = "pickup" },
-  }
+  m.options = { { key = b.pl and "stop" or "play", text = b.pl and "Stop" or "Play", icon = b.pl and "stop" or "play" } }
+  if not (st and st.stream) then m.options[#m.options + 1] = { key = "skip", text = "Next Song", icon = "next" } end
+  m.options[#m.options + 1] = { key = "station", text = "Station: " .. station_name(b.st), icon = "station" }
+  m.options[#m.options + 1] = { key = "vol", text = string.format("Volume  %d%%", math.floor(b.v * 100 + 0.5)), icon = "volume",
+    bar = b.v, adjust = true }
+  m.options[#m.options + 1] = { key = "pickup", text = "Pick Up", icon = "pickup" }
   return m
 end
 
@@ -526,12 +590,12 @@ end
 function F.window_click(world, key, typed)
   local b = C.open and C.boxes[C.open]
   if not b then return end
-  if key == "station" then  -- the next station that has songs
+  if key == "station" then  -- the next station that can be played
     local at = 1
     for i, st in ipairs(STATIONS) do if st.id == b.st then at = i end end
     for k = 1, #STATIONS do
       local st = STATIONS[(at + k - 1) % #STATIONS + 1]
-      if playlist(st.id) then
+      if playable(st.id) then
         if st.id ~= b.st then to_server({ op = "station", k = C.open, st = st.id }) end
         return
       end
