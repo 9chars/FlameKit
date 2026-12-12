@@ -7377,7 +7377,8 @@ struct GameMenuLayer : Layer {
     float progress = -1.0f;
     std::vector<Opt> opts;
     int sel = 0, hover = -1;
-    float s = 1.0f;  // the scale (the game window's height / 1423)
+    static constexpr float kMenuScale = 0.75f;  // (0.15.671) of the villager menu's size (the measured one: 1423 px high)
+    float s = 1.0f;  // the scale (the game window's height / 1423 x kMenuScale)
     int w = 0, h = 0, px0 = 0, py0 = 0, pw = 0, ph = 0;
     std::vector<RECT> row_r;
     RECT key_minus{}, key_plus{};
@@ -7659,7 +7660,9 @@ struct GameMenuLayer : Layer {
             changed = true;
         }
         if (!visible) return;
-        const float ns = std::clamp(f.gh / 1423.0f, 0.5f, 1.6f);
+        // (0.15.671, owner 2026-12-12 10:19 "the whole UI element can be sized down a bit as well, its a bit too big on
+        // the screen IMO") drawn at kMenuScale of the villager menu's size, its bottom where the villager menu's is
+        const float ns = std::clamp(f.gh / 1423.0f * kMenuScale, 0.4f, 1.2f);
         if (ns != s || w == 0) {
             s = ns;
             px0 = static_cast<int>(175 * s), py0 = static_cast<int>(25 * s), pw = static_cast<int>(1620 * s), ph = static_cast<int>(385 * s);
@@ -7670,7 +7673,7 @@ struct GameMenuLayer : Layer {
             dirty = false;
             draw();
         }
-        place((f.gw - pw) / 2 - px0, static_cast<int>(f.gh * (850.0f / 1423.0f)) - py0);
+        place((f.gw - pw) / 2 - px0, static_cast<int>(f.gh * (1235.0f / 1423.0f)) - (py0 + ph));  // the panel's bottom 1235 of 1423 down (850 + 385)
     }
 
     void close(const char* how) {

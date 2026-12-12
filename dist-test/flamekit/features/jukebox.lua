@@ -31,7 +31,7 @@
 -- files beside it. Original arrangements of public domain carols, rendered with CC0 instrument samples (VSCO 2 CE) and
 -- the GeneralUser GS sound font's sleigh bells (HANDOFF: the Juke Box).
 
-local F = { id = "jukebox", title = "Juke Box" }
+local F = { id = "jukebox", title = "Music Orb" }  -- (owner 2026-12-12 10:19 "lets rename Juke Box" to "Music Orb"": what players see; the ids stay)
 
 local kit
 local players = require("core.players")
@@ -47,7 +47,7 @@ local SWEEP_S = 5         -- a new sweep this long after the last one ended
 local RESEND_S = 30       -- every player gets the list again (the time check)
 local CONTROL_M = 8       -- how near a player must be to change a box (and the menu shuts beyond it)
 local OFFER_M = 6         -- the E prompt shows within this
-local VERB = 0xf2f937e1   -- "Juke Box": FlameKit Native's own text (custom_blocks.cpp kMenuTexts, GUID a7c41e3b-...)
+local VERB = 0xf2f937e1   -- "Music Orb": FlameKit Native's own text (custom_blocks.cpp kMenuTexts, GUID a7c41e3b-...)
 local FULL_M = 4          -- full volume within this
 local HEAR_M = 40         -- nothing beyond this
 local VOLUME_STEP = 0.1
@@ -500,9 +500,9 @@ end
 -- Play or Stop, Next Song, the station, the volume (A / D) and Pick Up.
 function F.window_rows(world)
   local b = C.open and C.boxes[C.open]
-  if not b then return { close = true, title = "Juke Box" } end
+  if not b then return { close = true, title = "Music Orb" } end
   local list = playlist(b.st)
-  local m = { title = "JUKE BOX", subtitle = station_name(b.st) .. " Station", caption = "NOW PLAYING" }
+  local m = { title = "MUSIC ORB", subtitle = station_name(b.st) .. " Station", caption = "NOW PLAYING" }
   if list then
     local i, into = song_at(list, client_pos(b))
     local s = list.songs[i]

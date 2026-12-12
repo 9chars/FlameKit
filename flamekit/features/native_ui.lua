@@ -237,7 +237,7 @@ local WINDOWS = {
   { verb = "nod", file = "ui_nodes.dat", toggle = "ui_nodes_toggle.request", feature = "spawn_nodes", rows = "window_rows",
     click = "window_click", title = "Spawn Nodes", slot = 9 },
   { verb = "jbx", file = "ui_jukebox.dat", toggle = "ui_jukebox_toggle.request", feature = "jukebox", rows = "window_rows",
-    click = "window_click", title = "Juke Box", slot = 1, menu = true },  -- (0.15.661) a menu in the game's style: menu_lines
+    click = "window_click", title = "Music Orb", slot = 1, menu = true },  -- (0.15.661) a menu in the game's style: menu_lines
 }
 local WINDOW_OF = {}  -- verb -> its entry
 for _, w in ipairs(WINDOWS) do

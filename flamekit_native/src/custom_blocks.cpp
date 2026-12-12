@@ -338,7 +338,7 @@ Block kBlocks[] = {
     // template's components + Health and DamageSusceptibility: it can be broken; no storage). The recipe stays the
     // beacon's (recipe_like).
     {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
-     "Prop_JukeBox_FK", "Juke Box", "f2b67905-87bf-45f2-a566-8a4ca1831c3a",
+     "Prop_JukeBox_FK", "Music Orb", "f2b67905-87bf-45f2-a566-8a4ca1831c3a",  // (owner 2026-12-12 10:19 "lets rename Juke Box" to "Music Orb"")
      nullptr, 0, nullptr, 0, -1, "05c73d8e-2fea-4402-a554-bf402b08d0a7", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
@@ -457,7 +457,7 @@ MenuText kMenuTexts[] = {{"5f09e159-3874-4e00-91de-caf0e48981c3", "FlameKit", {}
                          {"0b9ec9dd-25f3-48b4-99f6-2e1ac3507ab2", "Ground Materials", {}, 0},
                          // (0.15.660) the game's E prompt on a Juke Box ("E Juke Box", features/jukebox.lua's offer verb:
                          // id 0xf2f937e1 = FNV-1a of this GUID in the game's layout)
-                         {"a7c41e3b-5d29-4f86-b1e0-6c93d2f84a17", "Juke Box", {}, 0}};
+                         {"a7c41e3b-5d29-4f86-b1e0-6c93d2f84a17", "Music Orb", {}, 0}};  // (2026-12-12 10:19: the E prompt "Music Orb")
 constexpr int kMenuTextCount = sizeof(kMenuTexts) / sizeof(kMenuTexts[0]);
 const char* const kTabGroupGuid = "3e715ebb-c3b1-4472-b68f-a3c2b36f6d24";
 const char* const kTabIconGuid = "fc635f43-dec6-4605-9b95-e425f46c9ebc";

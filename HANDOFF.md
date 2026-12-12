@@ -7780,3 +7780,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   menu is for no box (C.open = nil), so window_rows says close and the DLL shuts it; walking back does not reopen it.
   jukebox_test: "0.5 m: stays", "22 m: shuts" (fails on the old code). All tests pass. Signed; installed in both;
   check_install ok. Needs a restart of both, asked.
+- 10:19 owner "the whole UI element can be sized down a bit as well, its a bit too big on the screen IMO. and lets
+  rename Juke Box" to "Music Orb"". 0.15.671 (with 670's walk-away close, not loaded yet): flamekit_native.cpp
+  GameMenuLayer kMenuScale 0.75 (s = game height / 1423 x 0.75, clamp 0.4-1.2), the panel's bottom kept at 1235/1423
+  of the height (850 + 385, where the villager-size one ended). The rename, WHAT PLAYERS SEE ONLY: kBlocks name
+  "Music Orb", kMenuTexts a7c41e3b "Music Orb" (the E prompt; the verb hash is the GUID's, unchanged), jukebox.lua
+  F.title and the menu title "MUSIC ORB", native_ui WINDOWS title. KEPT (saves, settings, commands): Prop_JukeBox_FK
+  (also the give command's name), feature id "jukebox", channel, jukebox.json, ui_jukebox*.dat, the "juke box:" log
+  lines. Tests updated, all pass. PC build OK (78 warnings), DLL 9686e73e in both; DLL backups kept .4eac_before_667,
+  .b960_before_668, .f2af_before_671_1622 (c94d to _to_delete\old_dlls_2026-12-06). Signed; check_install ok on both.
+  Needs a restart of both, asked.

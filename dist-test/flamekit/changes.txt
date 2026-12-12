@@ -1,3 +1,7 @@
+0.15.671 Dec 12, 2026
+- The Juke Box is now called the Music Orb (its name, its E prompt and its menu). Placed ones and their settings stay.
+- The Music Orb's menu is a quarter smaller on the screen, still just above the action bar.
+
 0.15.670 Dec 12, 2026
 - Juke Box: its menu closes by itself when you walk more than 8 m from the box (the distance it takes changes from).
 

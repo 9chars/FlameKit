@@ -118,11 +118,11 @@ channel.on_player(W, nil, open_msg)
 local order = table.concat(written, " ")
 check(order == "ui_jukebox.dat ui_jukebox_toggle.request", "E: the menu's file first, then the toggle request: " .. order)
 local dat = read("ui_jukebox.dat") or ""
-check(dat:find("title\tJUKE BOX", 1, true) and not dat:find("close", 1, true) and dat:find("opt\t5\tpickup", 1, true),
+check(dat:find("title\tMUSIC ORB", 1, true) and not dat:find("close", 1, true) and dat:find("opt\t5\tpickup", 1, true),
   "E: the menu's file has the box's menu, no close: " .. dat:gsub("\n", " | "))
 check(read("ui_jukebox_toggle.request") ~= nil, "E: the window's toggle request")
 local menu = F.window_rows(W)
-check(menu.title == "JUKE BOX" and menu.caption == "NOW PLAYING" and menu.value == "Song A" and #menu.options == 5
+check(menu.title == "MUSIC ORB" and menu.caption == "NOW PLAYING" and menu.value == "Song A" and #menu.options == 5
   and menu.options[4].adjust and menu.options[5].key == "pickup", "the menu: what plays, its five options (the volume with A / D)")
 
 -- a click goes to the server; the server takes it only from a player near the box
@@ -140,7 +140,7 @@ check(math.abs(store.jukebox.boxes[key].pos - 100) < 1e-6, "Next song: song B's 
 -- near (0.5 m): the menu stays for its box
 clock = clock + 1
 F.client_tick(W)
-check(not F.window_rows(W).close and F.window_rows(W).title == "JUKE BOX", "0.5 m away: the menu stays open for its box")
+check(not F.window_rows(W).close and F.window_rows(W).title == "MUSIC ORB", "0.5 m away: the menu stays open for its box")
 
 -- far away: quieter; beyond 40 m: nothing
 for _, s in ipairs(sent) do if s.id == 1 then to1 = s.msg end end
