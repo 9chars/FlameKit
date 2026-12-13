@@ -8042,3 +8042,38 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   and smooth turns (server: 41 of 41 pieces spawned with NetworkMovementVelocity; turns at 12:49:55 plain, 12:50:15
   smooth, ...). So NetworkMovementVelocity on the pieces changes nothing measurable. (The measure samples at his
   game's ~25 Hz step, not per frame: its spread holds step-time jitter too.)
+
+## 2026-12-13 13:15 0.15.690: ADMINS FILE + /flamekit.admin, map_memory.txt, THE PUBLIC SERVER (in progress)
+- Owner 12:53: "can you setup the new production server first? I want it to use the standard default port, so change
+  the port on the test server if you need to. we also need to update the mod so I can configured who the admins are on
+  the server". Forms: name (13:04, replaces the first) "Dedicated Public Play Server by Ninechars"; "a band-new world
+  with 100% complete game server defaults"; admins "Chat commands + file"; "no password, open to anyone, with default
+  standard settings. there probably should be a password for admins however"; Spawn Nodes "Admins only"; Stable:
+  "yes, go ahead and do an update to stable and G-portal". 13:06: "the new server also has to use the NORMAL memory
+  pool size for the world map so users without the mod can play on it".
+- 0.15.690 (9e6ad1e, DLL f68fbe11, sig good; installed in the owner's game and the local server, check_install ok in
+  both; NOT restarted yet, NOT on Stable/G-Portal yet):
+  - core/admins.lua: admins.txt in emf\mods\flamekit (one account a line, "# name" after it; read again every 10 s).
+    First use: made from npc_admins.json (then renamed npc_admins.json.moved_to_admins_txt) or the owner's account
+    0x485890b753e75ad1 alone. EMF admins (from.admin) and the host (from.is_local) count too. The last admin stays.
+  - features/admins_cmd.lua: /flamekit.admin list | add <player|account> | remove <player|account>, admins only;
+    names any case, exact first, else a unique start. Companions' roster "admin add/remove" uses core.admins.
+  - Spawn Nodes admins only again.
+  - map_memory.txt (emf\mods\flamekit, set up with a server, read once at start by FlameKit Native and the Lua part):
+    "game" = the game's own map chunk memory (38 MiB, the voxel hook still counts chunks; status "Map memory: 38 MiB,
+    the game's") and bigger altar areas forced off (read_factor 1; Lua big_on() false, the Building tab button
+    disabled "(off on this server)", an admin's switch refused). No file / other word: x2 as before. For a server
+    players WITHOUT FlameKit can play on.
+  - fly_test: the client jerk measurement removed (still in the mod: admin-only /flamekit.flytest).
+  - tests: admins_test.lua rewritten (file, hand edit, command, last admin), building_test game-map case; all pass.
+- restart_helper.ps1 (repo tools/restart_helper = the PC's; old copy in _to_delete/helper_before_2026-12-13_public):
+  servers told apart by their exe path (two run on the PC); restart_paths.txt public_server_folder =
+  C:\EnshroudedPublicServer; actions publicinstall (copies only the game's own files from the test server's folder:
+  exe, .kfc*, enshrouded_server_*.dat, steam_appid.txt, readme, DLLs but dinput8; again after a game update, server
+  stopped), publicstart, publicstop (saves via its FlameKit save_now.request), publicrestart. Start-Client asks Steam
+  a second time when the game is not up after 60 s.
+- PLAN (remaining): public folder gets EMF + FlameKit from dist (Stable, no update_channel.txt), map_memory.txt "game",
+  first start makes the default config + new world; then name, queryPort 15637, open group (password "", default
+  permissions), Admin group keeps a generated password (told to the owner privately, never committed). Test server ->
+  queryPort 15647 and client_start_url steam://connect/127.0.0.1:15647 (needs the owner's restart OK). Router: UDP 15637
+  (and 15636). Then Stable + G-Portal 0.15.690 after the owner's local test.
