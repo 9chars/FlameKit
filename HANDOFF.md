@@ -8278,3 +8278,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   white Diamond; the 4th, preview model + material 10, not drawn as before). FlameKit's own cube template WORKS in both
   games. Not yet told: solid (walk into / stand on).
 - 17:31 owner: "I cannot walk through the blocks": FlameKit's cube is SOLID (its 2 m box lines up with the drawn block).
+- 17:33 owner on /flamekit.flytest 20 250 with FlameKit's cubes: "carries me like the deck does". OPEN: textures slide while moving (world-projected); slightly rounded edges; gaps not reported; next big steps: placing / removing these cubes as a player, steering, saving.
