@@ -8141,3 +8141,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 14:57 owner: public server renamed to "Ninechars Public Server" (replaces "Dedicated Public Play"); his yes; publicstop
   14:57:37 (saved), renamed (old file: its _to_delete\config_before_rename_1457), publicstart 14:57:53, the game kept
   it; its console window was shown at the start (the new helper).
+- 15:02-15:14 network checks (owner: "anyway to see if data is passing through the router correctly?"): Steam's
+  GetServersAtAddress lists both servers at the home address (public 15637, test 15647). A2S queries get no answer from
+  ANY Enshrouded server (G-Portal's too): not a test. The container's UDP reaches only DNS (STUN/NTP time out): no
+  outside UDP test possible from here (a helper "udptest" was tried and removed). Players connect over Steam networking
+  (NetworkingMessages, peers by steamid); the owner's own ping to both servers on the SAME PC is 9-14 ms = Steam's
+  Chicago relay (ord 12+1 ms in the listing): his connection appears relayed (inference). Helper action "firewall" (read
+  only): no Windows Firewall rule for either server exe, and Windows Firewall is OFF in all three profiles; Wi-Fi profile
+  Public. The PC's LAN address in Steam's connection log: 10.160.0.63. 15:14 owner: "I guess DMZ was enabled already"
+  -> the whole PC is open to the internet (firewall off + DMZ): told him (MariaDB runs on it).

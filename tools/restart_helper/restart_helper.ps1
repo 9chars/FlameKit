@@ -29,6 +29,7 @@
 #           the game's own files (enshrouded_server.exe, .kfc, .dat, the Steam DLLs), never a world, log, setting or
 #           mod. Run again after a game update to bring the public server's game files up to date (it must be stopped).
 #   show    show both servers' console windows (they are also shown at each start), without taking the keyboard
+#   firewall  log (read only) Windows Firewall's inbound rules for both servers' exes and their UDP ports, and the network profile
 #   status  log whether each server runs and how (window title, responding, memory, CPU time)
 #   publicstart, publicstop, publicrestart  start / save and stop / both, the public server only (players on it are
 #           dropped when it stops; it saves first, the same way as the test server)
@@ -434,6 +435,34 @@ while ($true) {
                     foreach ($srv in @($test, $public)) { if ($srv) { $p = Server-Process $srv; if ($p) { if (Show-Window $p $srv.label) { $any = $true } else { Log "$($srv.label): no console window found" } } } }
                     Finish $any 'show'
                 }
+                'firewall' {
+                    # (2026-12-13, owner 15:11 "not sure it's working") read only: Windows Firewall's inbound rules for each
+                    # server's exe (and for its ports), enabled or not, allow or block, which profiles
+                    foreach ($srv in @($test, $public)) {
+                        if (-not $srv) { continue }
+                        $exe = [System.IO.Path]::GetFullPath($srv.exe)
+                        $n = 0
+                        foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -and ([Environment]::ExpandEnvironmentVariables($_.Program) -ieq $exe) })) {
+                            foreach ($r in @($f | Get-NetFirewallRule -ErrorAction SilentlyContinue)) {
+                                $pf = $r | Get-NetFirewallPortFilter -ErrorAction SilentlyContinue
+                                Log "firewall: $($srv.label): rule '$($r.DisplayName)' $($r.Direction) $($r.Action) enabled $($r.Enabled) profiles $($r.Profile) protocol $($pf.Protocol) ports $($pf.LocalPort)"
+                                $n++
+                            }
+                        }
+                        if ($n -eq 0) { Log "firewall: $($srv.label): NO rule names $exe" }
+                    }
+                    foreach ($pf in @(Get-NetFirewallPortFilter -Protocol UDP -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -match '^(15636|15637|15646|15647)' })) {
+                        $r = $pf | Get-NetFirewallRule -ErrorAction SilentlyContinue
+                        Log "firewall: port rule '$($r.DisplayName)' $($r.Direction) $($r.Action) enabled $($r.Enabled) profiles $($r.Profile) UDP $($pf.LocalPort)"
+                    }
+                    foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -match 'enshrouded' })) {
+                        foreach ($r in @($f | Get-NetFirewallRule -ErrorAction SilentlyContinue)) { Log "firewall: a rule for '$($f.Program)': '$($r.DisplayName)' $($r.Direction) $($r.Action) enabled $($r.Enabled) profiles $($r.Profile)" }
+                    }
+                    foreach ($fp in @(Get-NetFirewallProfile -ErrorAction SilentlyContinue)) { Log "firewall: profile $($fp.Name): on $($fp.Enabled), inbound by default $($fp.DefaultInboundAction)" }
+                    $prof = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { "$($_.InterfaceAlias)=$($_.NetworkCategory)" }) -join ', '
+                    Log "firewall: network profile(s): $prof"
+                    Finish $true 'firewall'
+                }
                 'status' {
                     foreach ($srv in @($test, $public)) { if ($srv) { $p = Server-Process $srv; Log "status: $($srv.label): $(if ($p) { "running, process $($p.Id), $(Process-State $p)" } else { 'not running' })" } }
                     Finish $true 'status'
@@ -443,7 +472,7 @@ while ($true) {
                 'publicstop' { $ok = $public -and (Stop-Server $public); Finish $ok 'public server stopped' }
                 'publicrestart' { $ok = $public -and (Stop-Server $public) -and (Start-Server $public); Finish $ok 'public server restarted' }
                 'stop' { Finish $true 'helper stopped'; exit 0 }
-                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, show, status, publicinstall, publicstart, publicstop, publicrestart, stop)" }
+                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, show, status, firewall, publicinstall, publicstart, publicstop, publicrestart, stop)" }
             }
         } catch {
             Finish $false "error: $($_.Exception.Message)"
