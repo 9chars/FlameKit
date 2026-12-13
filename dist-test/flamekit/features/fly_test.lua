@@ -11,23 +11,29 @@
 --                           floor around it, 2 m apart. 15 s to step on; then they rise 4 m and fly a slow circle of
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --   /flamekit.flytest off   everything it spawned goes.
---   /flamekit.flytest n pos|frame|vel   (0.15.683) the same, the way your game carries you (below; default frame).
+--   /flamekit.flytest n [way]   (0.15.686) the same, carried one way (below); without a way, his game tries them in
+--                           turn, 20 s each, and says which one in the corner.
 --
 -- THE CARRY (owner 08:23, the first try: "it seems smooth, but it wasn't "bound" to the structure so it kept sliding
--- underneath me away"). 0.15.681 wrote the platforms' LastTransform and InertialFrame on the server: no carry (the
--- game resets InertialFrame each step: read back 0). 0.15.682 moved the player in his own game (his movement is worked
--- out there) by his CurrentTransform: his log said "carried 26 of 26 steps", 0.1 m a step, yet 08:55 "it does not carry
--- me along with it" (his movement keeps its own position). Now three ways, in his game, each step he stands on a moving
--- platform (MovementCollider.results.attachmentEntityId with MovingPlatform), by as much as it moved on his screen
--- since his last step (RenderTransform):
---   pos     his CurrentTransform moved (as 0.15.682)
---   frame   his own InertialFrame.lastDeltaPosition = the move (characters have an InertialFrame: their ground's move)
---   vel     the move per second added to his Velocity
--- The server tells the player who started it (channel "flytest": "on <way>" / "off"). Every second a log line in his
--- game: what he stands on, the move, his InertialFrame and Velocity as the game left them, the platform's InertialFrame.
+-- underneath me away"). What did not carry him:
+--   0.15.681 the platforms' LastTransform and InertialFrame written on the server (the game resets InertialFrame);
+--   0.15.682 his CurrentTransform moved in his own game ("carried 26 of 26 steps", 08:55 "it does not carry me": his
+--            movement keeps its own position);
+--   0.15.683-685 his InertialFrame / Velocity in his game: in a player's own game his entity has neither (685's log
+--            "he has InertialFrame false, Velocity false"), and the platforms have no InertialFrame there either.
+-- His game's movement is in its locomotion components (exe types: DynamicLocomotion {inputVelocity, ...},
+-- MovementVector {velocity, movement}, PlayerLocomotion). Each step he stands on something with a collider that moved
+-- on his screen (RenderTransform) since his last step, his game (`way`):
+--   move    MovementVector.movement += the move
+--   mvel    MovementVector.velocity += the move per second
+--   input   DynamicLocomotion.inputVelocity += the move per second
+--   last    the platform's own LastTransform in his game: where it was a step ago, its velocity (a platform's motion as
+--           the game's moving things have it)
+--   pos     his CurrentTransform += the move (as 0.15.682, for comparison)
+-- Once, when it starts, his game logs which movement components his entity and the platform have. The server tells
+-- the player who started it (channel "flytest": "on <way>" or "on cycle", "off"). Every second a log line in his game.
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
--- it sends me ... while I'm on the ship, everything updates cleanly". Every 2 s his game counts the moving platforms
--- within 100 m and how many moved on his screen; 0.15.682 counted every entity, 0.15.683 none: is_platform.)
+-- it sends me ... while I'm on the ship, everything updates cleanly".)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them, RenderTransform's interpolation). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most).
@@ -50,9 +56,13 @@ local STEP_S = 1 / 60
 
 local T = nil  -- the test: { world, who, x0, y0, z0, pieces = {{id, dx, dz}}, todo = {...}, t, stats }
 local CHANNEL = "flytest"
-local C = { way = nil, att = nil, last = nil, at = nil, log_at = 0, moved = 0, steps = 0, count_at = 0, seen = {} }  -- the player's game
+local WAYS = { "move", "mvel", "input", "last", "pos" }
+local WAY_OK = { cycle = true }
+for _, w in ipairs(WAYS) do WAY_OK[w] = true end
+local WAY_S = 20  -- (cycle) seconds a way is tried
+local C = { way = nil, att = nil, last = nil, at = nil, log_at = 0, moved = 0, steps = 0, refused = {} }  -- the player's game
 
--- `way`: "pos", "frame" or "vel" (on), or false (off)
+-- `way`: one of WAYS or "cycle" (on), or false (off)
 local function tell_game(world, id, way)
   pcall(emf.net.send_to, world, id, CHANNEL, way and ("on " .. way) or "off")
 end
@@ -109,8 +119,8 @@ local function command(world, args)
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
   clear(world)
-  local way = args[2] or "frame"
-  if way ~= "pos" and way ~= "frame" and way ~= "vel" then say("the way is pos, frame or vel.") return end
+  local way = args[2] or "cycle"
+  if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (or none: all in turn).") return end
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
   x = x + 6
@@ -184,8 +194,7 @@ end
 
 -- Whether he can be carried by entity `id`: anything with a collider and a RenderTransform; one that does not move
 -- carries him by nothing. (MovingPlatform is a tag of no fields: world:get gives nil for it either way, 0.15.683 found
--- none; and in a player's game the platforms have no InertialFrame, 0.15.684's log "stands on 37648: InertialFrame
--- false, Collider true, ClientCollider true, RenderTransform true", 09:42 "both failed again", never tried.)
+-- none; in a player's game the platforms have no InertialFrame, 0.15.684 found none.)
 local function has(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
   return ok and v ~= nil
@@ -194,89 +203,91 @@ local function is_platform(world, id)
   return has(world, "RenderTransform", id) and (has(world, "Collider", id) or has(world, "ClientCollider", id))
 end
 
--- The player's game: carried by the moving platform he stands on (THE CARRY at the top).
+local LOOK = { "CurrentTransform", "LastTransform", "RenderTransform", "MovementVector", "DynamicLocomotion", "PlayerLocomotion",
+  "Movement", "NetworkMovementVelocity", "Velocity", "InertialFrame", "MovementCollider" }
+local function which(world, id)
+  local out = {}
+  for _, c in ipairs(LOOK) do if has(world, c, id) then out[#out + 1] = c end end
+  return table.concat(out, " ")
+end
+
+-- His game's carry by `way` this step: the platform `att` moved by d (m) in dt s, now at x, y, z (game units).
+local function carry(world, way, me, att, d, dt, raw)
+  if way == "move" then
+    local m = world:get("MovementVector", me).movement
+    m.x, m.y, m.z = m.x + d[1], m.y + d[2], m.z + d[3]
+  elseif way == "mvel" then
+    local v = world:get("MovementVector", me).velocity
+    v.x, v.y, v.z = v.x + d[1] / dt, v.y + d[2] / dt, v.z + d[3] / dt
+  elseif way == "input" then
+    local v = world:get("DynamicLocomotion", me).inputVelocity
+    v.x, v.y, v.z = v.x + d[1] / dt, v.y + d[2] / dt, v.z + d[3] / dt
+  elseif way == "last" then
+    local l = world:get("LastTransform", att)
+    l.transform.position.x, l.transform.position.y, l.transform.position.z = raw[1], raw[2], raw[3]
+    l.velocity.x, l.velocity.y, l.velocity.z = d[1] / dt, d[2] / dt, d[3] / dt
+  else
+    local mine = world:get("CurrentTransform", me).transform.position
+    mine.x, mine.y, mine.z = mine.x + math.floor(d[1] * M), mine.y + math.floor(d[2] * M), mine.z + math.floor(d[3] * M)
+  end
+end
+
+-- The player's game: carried by what he stands on (THE CARRY at the top).
 function F.client_tick(world)
   if not C.way then return end
   local me = emf.local_player()
   if not me or me == 0 then return end
   local now = os.clock()
-  local att, d, info = nil, nil, nil
+  local att, d = nil, nil
   pcall(function()
     local r = world:get("MovementCollider", me).results
     if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then att = r.m_value.attachmentEntityId end
   end)
-  if att and now >= C.log_at then  -- what he stands on, as his game has it
-    emf.log(string.format("fly_test (game): stands on %d: InertialFrame %s, Collider %s, ClientCollider %s, RenderTransform %s; he has InertialFrame %s, Velocity %s",
-      att, tostring(has(world, "InertialFrame", att)), tostring(has(world, "Collider", att)),
-      tostring(has(world, "ClientCollider", att)), tostring(has(world, "RenderTransform", att)),
-      tostring(has(world, "InertialFrame", me)), tostring(has(world, "Velocity", me))))
-  end
   if att and not is_platform(world, att) then att = nil end
+  if att and not C.looked then
+    C.looked = true
+    emf.log("fly_test (game): he has " .. which(world, me) .. "; what he stands on has " .. which(world, att))
+  end
+  -- the way now: fixed, or (cycle) the next every WAY_S from the first move under him
+  local way = C.way
+  if way == "cycle" then
+    local k = C.cycle_at and (math.floor((now - C.cycle_at) / WAY_S) % #WAYS + 1) or 1
+    way = WAYS[k]
+    if C.cycle_at and way ~= C.cycle_way then
+      C.cycle_way = way
+      emf.log("fly_test (game): now trying " .. way)
+      pcall(kit.note, string.format("Fly test: trying way %d of %d (%s)", k, #WAYS, way), "#ffd75f", true)
+    end
+  end
   if att then
-    pcall(function()
+    local okp, x, y, z = pcall(function()
       local pos = world:get("RenderTransform", att).transform.position
-      local x, y, z = pos.x, pos.y, pos.z
+      return pos.x, pos.y, pos.z
+    end)
+    if okp then
       if C.att == att and C.last and C.at and now > C.at then
         local dx, dy, dz = x - C.last[1], y - C.last[2], z - C.last[3]
-        if math.abs(dx) < 5 * M and math.abs(dy) < 5 * M and math.abs(dz) < 5 * M then
+        if math.abs(dx) < 5 * M and math.abs(dy) < 5 * M and math.abs(dz) < 5 * M and (dx ~= 0 or dy ~= 0 or dz ~= 0) then
           d = { dx / M, dy / M, dz / M }
-          if now >= C.log_at then  -- what the game itself has, before this step's write
-            pcall(function()
-              local f = world:get("InertialFrame", me).lastDeltaPosition
-              local v = world:get("Velocity", me).velocity
-              info = string.format("his InertialFrame %.4f %.4f %.4f, Velocity %.3f %.3f %.3f", f.x, f.y, f.z, v.x, v.y, v.z)
-            end)
-          end
-          local dt = now - C.at
-          local okw, why = pcall(function()  -- (its own pcall: a refused write still notes where the platform is)
-            if C.way == "pos" then
-              local mine = world:get("CurrentTransform", me).transform.position
-              mine.x, mine.y, mine.z = mine.x + dx, mine.y + dy, mine.z + dz
-            elseif C.way == "frame" then
-              local f = world:get("InertialFrame", me).lastDeltaPosition
-              f.x, f.y, f.z = d[1], d[2], d[3]
-            else
-              local v = world:get("Velocity", me).velocity
-              v.x, v.y, v.z = v.x + d[1] / dt, v.y + d[2] / dt, v.z + d[3] / dt
-            end
-          end)
-          if okw then C.moved = C.moved + 1 elseif not C.write_said then
-            C.write_said = true
-            emf.log("fly_test (game): the " .. C.way .. " write was refused: " .. tostring(why))
+          if C.way == "cycle" and not C.cycle_at then C.cycle_at = now end
+          local okw, why = pcall(carry, world, way, me, att, d, now - C.at, C.last)
+          if okw then C.moved = C.moved + 1 elseif not C.refused[way] then
+            C.refused[way] = true
+            emf.log("fly_test (game): the " .. way .. " write was refused: " .. tostring(why))
           end
         end
       end
       C.att, C.last = att, { x, y, z }
-    end)
+    end
   else
     C.att, C.last = nil, nil
   end
   C.at = now
   C.steps = C.steps + 1
-  if now >= C.count_at then  -- the moving platforms near him, and how many moved since the last count
-    C.count_at = now + 2
-    pcall(function()
-      local px, py, pz = world:position(me)
-      local near, moved, seen = 0, 0, {}
-      for _, id in ipairs(world:entities()) do
-        if is_platform(world, id) then
-          local x, y, z = world:position(id)
-          if x and px and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 < 100 * 100 then
-            near = near + 1
-            seen[id] = { x, y, z }
-            local was = C.seen[id]
-            if was and (math.abs(was[1] - x) > 0.05 or math.abs(was[2] - y) > 0.05 or math.abs(was[3] - z) > 0.05) then moved = moved + 1 end
-          end
-        end
-      end
-      C.seen = seen
-      emf.log(string.format("fly_test (game): %d things with a collider within 100 m, %d of them moved in the last 2 s", near, moved))
-    end)
-  end
   if now >= C.log_at then
     C.log_at = now + 1
-    emf.log(string.format("fly_test (game, %s): on %s; carried %d of %d steps; last move %s; %s", C.way, tostring(att),
-      C.moved, C.steps, d and string.format("%.4f %.4f %.4f m", d[1], d[2], d[3]) or "-", info or ""))
+    emf.log(string.format("fly_test (game, %s): on %s; carried %d of %d steps; last move %s", way, tostring(att),
+      C.moved, C.steps, d and string.format("%.4f %.4f %.4f m", d[1], d[2], d[3]) or "-"))
     C.moved, C.steps = 0, 0
   end
 end
@@ -287,8 +298,8 @@ function F.setup(k)
     version = 1, to = "players", max = 16, per_10s = 20,
     on_player = kit.guard(F, function(world, from, data)
       local way = type(data) == "string" and data:match("^on (%a+)$")
-      C.way = (way == "pos" or way == "frame" or way == "vel") and way or nil
-      C.att, C.last, C.at = nil, nil, nil
+      C.way = way and WAY_OK[way] and way or nil
+      C.att, C.last, C.at, C.looked, C.cycle_at, C.cycle_way, C.refused = nil, nil, nil, false, nil, nil, {}
       emf.log("fly_test (game): " .. (C.way and ("on: carried (" .. C.way .. ") by the test's platforms") or "off"))
     end, "the fly test's switch"),
   })

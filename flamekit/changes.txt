@@ -1,3 +1,6 @@
+0.15.686 Dec 13, 2026
+- Fly test: five new ways for your game to carry you on the deck, tried in turn (20 seconds each) in one flight; the corner says which one is on.
+
 0.15.685 Dec 13, 2026
 - Fly test: your game now goes by what moves under your feet (in your game the deck has no marker to recognize it by), so the frame and vel ways are finally tried.
 

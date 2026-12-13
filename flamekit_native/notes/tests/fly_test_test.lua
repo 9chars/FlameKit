@@ -45,7 +45,8 @@ local W = {
   end,
 }
 local F = dofile(mod .. "/features/fly_test.lua")
-F.setup({ guard = function(_, fn) return fn end })
+local kit_notes = {}
+F.setup({ guard = function(_, fn) return fn end, note = function(t) kit_notes[#kit_notes + 1] = t end })
 check(cmd ~= nil and chan ~= nil and chan.on_player ~= nil, "the command and the channel are registered")
 
 sender = { chat = true, entity = 7, admin = false }
@@ -55,7 +56,7 @@ check(#spawned == 0 and replies[#replies]:find("admins", 1, true), "not an admin
 sender = { chat = true, entity = 7, admin = true }
 cmd(W, { "10" })
 check(replies[#replies]:find("10 cubes", 1, true), "the answer: a deck and 10 cubes")
-check(net_sent[#net_sent].id == 7 and net_sent[#net_sent].text == "on frame", "his game told: on, carried by frame (the default)")
+check(net_sent[#net_sent].id == 7 and net_sent[#net_sent].text == "on cycle", "his game told: on, every way in turn (the default)")
 F.tick(W)
 check(#spawned == 11 and spawned[1].guid:find("^8e0b45c4") and spawned[2].guid:find("^b3af71d1"), "one step: the deck and 10 cubes spawned (20 a step at most)")
 check(spawned[1].x == 106 and spawned[1].y == 20 and spawned[1].z == -50, "the deck 6 m east of the player, at his feet")
@@ -88,71 +89,86 @@ check(net_sent[#net_sent].text == "off", "his game told: off")
 F.tick(W)
 check(#destroyed == 11, "nothing after off")
 cmd(W, { "4", "fly" })
-check(replies[#replies]:find("pos, frame or vel", 1, true), "an unknown way: refused")
-cmd(W, { "4", "vel" })
-check(replies[#replies]:find("carried: vel", 1, true) and net_sent[#net_sent].text == "on vel", "vel: said, his game told")
+check(replies[#replies]:find("move, mvel, input, last, pos", 1, true), "an unknown way: refused")
+cmd(W, { "4", "mvel" })
+check(replies[#replies]:find("carried: mvel", 1, true) and net_sent[#net_sent].text == "on mvel", "mvel: said, his game told")
 cmd(W, { "off" })
 cmd(W, { "500" })
 check(replies[#replies]:find("0 to 400", 1, true), "more than 400: refused")
 
--- the player's game: carried by the platform he stands on, by its move on his screen, three ways
-local function game(way)
+-- the player's game: carried by what he stands on, by its move on his screen, each way
+local notes = {}
+local function game()
   local comps = {
     MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
     Collider = { [300] = {} },  -- (400: a character: no collider)
     RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } }, [400] = { transform = { position = { x = 0, y = 0, z = 0 } } } },
     CurrentTransform = { [7] = { transform = { position = { x = 10 * M, y = 6 * M, z = 0 } } } },
-    InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }, [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } },
-                      [400] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },  -- (400: a character: no Collider)
-    Velocity = { [7] = { velocity = { x = 1, y = 0, z = 0 } } },
+    LastTransform = { [300] = { transform = { position = { x = 0, y = 0, z = 0 } }, velocity = { x = 0, y = 0, z = 0 } } },
+    MovementVector = { [7] = { velocity = { x = 1, y = 0, z = 0 }, movement = { x = 0, y = 0, z = 0 } } },
+    DynamicLocomotion = { [7] = { inputVelocity = { x = 1, y = 0, z = 0 } } },
   }
-  local cw = {
-    get = function(_, comp, id) local t = comps[comp] return t and t[id] or nil end,  -- (nil: not there, as the game's)
-    entities = function() return { 7, 300, 400 } end,
-    position = function(_, id) if id == 7 then return 10, 6, 0 elseif id == 300 then return comps.RenderTransform[300].transform.position.x / M, 5, 0 end end,
-  }
+  local cw = { get = function(_, comp, id) local t = comps[comp] return t and t[id] or nil end }  -- (nil: not there, as the game's)
   return comps, cw
 end
+local function moved(comps, cw, m)
+  comps.RenderTransform[300].transform.position.x = comps.RenderTransform[300].transform.position.x + math.floor(m * M)
+  F.client_tick(cw)
+end
+
 local comps, cw = game()
 chan.on_player(cw, {}, "off")
-F.client_tick(cw)
+F.client_tick(cw) moved(comps, cw, 0.05)
 check(comps.CurrentTransform[7].transform.position.x == 10 * M, "off: not carried")
+for _, way in ipairs({ "move", "mvel", "input", "last", "pos" }) do
+  comps, cw = game()
+  chan.on_player(cw, {}, "on " .. way)
+  F.client_tick(cw)
+  moved(comps, cw, 0.05)
+  local ok
+  if way == "move" then ok = math.abs(comps.MovementVector[7].movement.x - 0.05) < 1e-6
+  elseif way == "mvel" then ok = comps.MovementVector[7].velocity.x > 1.01
+  elseif way == "input" then ok = comps.DynamicLocomotion[7].inputVelocity.x > 1.01
+  elseif way == "last" then ok = comps.LastTransform[300].transform.position.x == 10 * M and comps.LastTransform[300].velocity.x > 0.01
+  else ok = comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M) end
+  check(ok, way .. ": carried that way")
+end
+comps, cw = game()
 chan.on_player(cw, {}, "on pos")
 F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M, "pos, the first step on it: only where it is noted")
-comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
-F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "pos: moved as far as the platform did")
-comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(9 * M)
-F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "a jump of 9 m: not followed")
+moved(comps, cw, 9)
+check(comps.CurrentTransform[7].transform.position.x == 10 * M, "a jump of 9 m: not followed")
 comps.MovementCollider[7].results.m_value.attachmentEntityId = 400
-comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(9.1 * M)
+comps.RenderTransform[400].transform.position.x = math.floor(0.05 * M)
 F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "standing on something not a moving platform: not carried")
-
+check(comps.CurrentTransform[7].transform.position.x == 10 * M, "standing on something without a collider: not carried")
 comps, cw = game()
-chan.on_player(cw, {}, "on frame")
-F.client_tick(cw)
-comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
-F.client_tick(cw)
-check(math.abs(comps.InertialFrame[7].lastDeltaPosition.x - 0.05) < 1e-6 and comps.CurrentTransform[7].transform.position.x == 10 * M,
-  "frame: his InertialFrame is the platform's move, his position untouched")
+comps.DynamicLocomotion = {}
+chan.on_player(cw, {}, "on input")
+F.client_tick(cw) moved(comps, cw, 0.05)
+local refused = false
+for _, l in ipairs(logs) do if l:find("the input write was refused", 1, true) then refused = true end end
+check(refused, "a way his entity cannot take: logged once, nothing breaks")
 
-comps, cw = game()
-chan.on_player(cw, {}, "on vel")
-F.client_tick(cw)
-comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
-F.client_tick(cw)
-check(comps.Velocity[7].velocity.x > 1.01, "vel: the platform's speed added to his")
-
-local glog, clog = false, false
+local glog, has_log, try_log = false, false, false
 for _, l in ipairs(logs) do
-  if l:find("fly_test (game, pos): on", 1, true) then glog = true end
-  if l:find("1 things with a collider within 100 m", 1, true) then clog = true end
+  if l:find("fly_test (game, ", 1, true) and l:find("; carried ", 1, true) then glog = true end
+  if l:find("he has CurrentTransform", 1, true) then has_log = true end
 end
 check(glog, "his game logs what he stands on")
-check(clog, "his game counts only the moving platforms near him")
+check(has_log, "his game logs which movement components he and the platform have")
+
+-- cycle: the next way every 20 s from the first move under him
+comps, cw = game()
+chan.on_player(cw, {}, "on cycle")
+F.client_tick(cw)
+moved(comps, cw, 0.05)
+check(math.abs(comps.MovementVector[7].movement.x - 0.05) < 1e-6, "cycle: first move")
+clk = clk + 21
+moved(comps, cw, 0.05)
+check(comps.MovementVector[7].velocity.x > 1, "cycle: after 20 s, mvel")
+for _, l in ipairs(logs) do if l:find("now trying mvel", 1, true) then try_log = true end end
+check(try_log and kit_notes[#kit_notes]:find("way 2 of 5 (mvel)", 1, true), "cycle: the way now in the log and in the corner")
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
