@@ -58,6 +58,11 @@
 -- renderBricksHandle} and VoxelModelVolatile {lastModel, lastMaterialOverride, ...} for the drawing). No template uses
 -- it. The game's data has 78 VoxelModelResources; fce81735-... is 4 x 4 x 4 cells all filled (0x12: the build menu's
 -- 2 m Cube preview; a cell is 0.5 m). A cell's byte is a voxel material, and materialOverride one for all of them.
+-- (0.15.694) 16:03 his game's log: standing on look cube 2 it had VoxelModelResourceComponent {d157dfea, material 0}
+-- (so the server sends it) but no VoxelModel and no VoxelModelVolatile: his game never made a drawing; owner 16:06 "they
+-- all look pretty much the same". The game's own code that gives an entity a voxel model (enshrouded.exe 0x14028df20,
+-- build 1313305: the model GUID from its data +0x45c / +0x46c) adds VoxelModelResourceComponent AND VoxelModelVolatile
+-- (36 bytes, all zero) together; VoxelModel is not given there. So the cubes now get VoxelModelVolatile = {} too.
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
@@ -154,7 +159,7 @@ local function command(world, args)
     local names = {}
     for k, l in ipairs(LOOKS) do
       T.todo[#T.todo + 1] = { guid = CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
-        parts = { VoxelModelResourceComponent = { model = l[2], materialOverride = l[3] } } }
+        parts = { VoxelModelResourceComponent = { model = l[2], materialOverride = l[3] }, VoxelModelVolatile = {} } }
       names[#names + 1] = k .. ": " .. l[1]
     end
     say("four cubes east of you, nearest first: " .. table.concat(names, "; ") .. ".")
@@ -293,7 +298,7 @@ function F.tick(world)
       local parts = s.parts or NET0
       if s.cube and T.material then  -- (0.15.692) THE BLOCK LOOK
         parts = { NetworkMovementVelocity = NET0.NetworkMovementVelocity,
-                  VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material } }
+                  VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material }, VoxelModelVolatile = {} }
       end
       local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, parts)
       if ok and id then
@@ -390,8 +395,10 @@ function F.client_tick(world)
   local me = emf.local_player and emf.local_player()
   if not me then return end
   local under = 0
+  local okm, mc = pcall(world.get, world, "MovementCollider", me)
+  if not (okm and mc) then return end  -- (not there yet: the world is still loading)
   pcall(function()
-    local r = world:get("MovementCollider", me).results
+    local r = mc.results
     if r.m_isSet then under = r.m_value.attachmentEntityId end
   end)
   if under == C.under then return end

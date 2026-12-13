@@ -1,3 +1,6 @@
+0.15.694 Dec 13, 2026
+- Fly test: the block-look cubes also get the second part the game itself gives an object it draws as voxels (a research test).
+
 0.15.693 Dec 13, 2026
 - Fly test: /flamekit.flytest look puts four still cubes in a row, each drawn another way, to find the one that looks like a solid block; your game logs what the moving piece you stand on has of the block drawing.
 

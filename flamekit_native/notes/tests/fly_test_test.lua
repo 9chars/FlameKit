@@ -150,7 +150,7 @@ check(replies[#replies]:find("drawn as material 250", 1, true) and replies[#repl
 F.tick(W)
 local deck, cube = spawned[first], spawned[first + 1]
 check(deck.parts.VoxelModelResourceComponent == nil and cube.parts.VoxelModelResourceComponent.model == "fce81735-b3c7-4e56-baf5-8540e0b54a7e" and
-  cube.parts.VoxelModelResourceComponent.materialOverride == 250 and cube.parts.NetworkMovementVelocity ~= nil, "the cubes get the 2 m Cube's voxels in material 250, the deck not")
+  cube.parts.VoxelModelResourceComponent.materialOverride == 250 and cube.parts.NetworkMovementVelocity ~= nil and cube.parts.VoxelModelVolatile ~= nil, "the cubes get the 2 m Cube's voxels in material 250, the deck not")
 local looklog = false
 for _, l in ipairs(logs) do if l:find("first cube's VoxelModelResourceComponent on the server: fce81735-b3c7-4e56-baf5-8540e0b54a7e material 250", 1, true) then looklog = true end end
 check(looklog, "the server's component logged")
@@ -169,7 +169,7 @@ for k = first, #spawned do L[#L + 1] = spawned[k] end
 check(#L == 4 and L[1].x == 106 and L[4].x == 115 and L[1].z == -50, "look: four cubes east, 3 m apart")
 check(L[2].parts.VoxelModelResourceComponent.model:find("^d157dfea") and L[2].parts.VoxelModelResourceComponent.materialOverride == 0 and
   L[3].parts.VoxelModelResourceComponent.materialOverride == 250 and L[4].parts.VoxelModelResourceComponent.model:find("^fce81735") and
-  L[4].parts.VoxelModelResourceComponent.materialOverride == 10, "look: the models and materials")
+  L[4].parts.VoxelModelResourceComponent.materialOverride == 10 and L[1].parts.VoxelModelVolatile ~= nil, "look: the models and materials, with VoxelModelVolatile")
 local y0 = pos(L[1].id).y
 for _ = 1, 60 * 30 do F.tick(W) end
 check(pos(L[1].id).y == y0 and #spawned == first + 3, "look: they stay still, nothing more spawned")
