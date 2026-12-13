@@ -8100,3 +8100,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   mod.json), upload 13:52 "54 file(s) on the server", outbox empty; ftplist: all 129 release files at the release's
   sizes, no stray code files. G-Portal has no map_memory.txt (x2 as before); its admins.txt is made from its
   npc_admins.json at the first admin check. The owner starts G-Portal. The public server already runs 0.15.690.
+- 13:59 owner: rename the public server to "Dedicated Public Play" (replaces "Dedicated Public Play Server by
+  Ninechars"); 14:01 "sure go ahead" (restart + tags). publicstop 14:01:30 (saved), name "Dedicated Public Play", tags
+  ["LookingForPlayers","English"] (old file: its _to_delete\config_before_rename_1401), publicstart 14:01:48, the game
+  kept both, logged on to Steam 14:01:37. Note: there is no "public" switch: every dedicated server is in the game's
+  Join list by name once logged on to Steam; the owner set up his port forwarding at 13:56.
