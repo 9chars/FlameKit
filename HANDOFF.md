@@ -7993,3 +7993,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   value"); pos (682) is overwritten. So no Lua-level way to carry the local player: his movement state lives in the
   game's client locomotion (ClientCharacter3C* / Movement dataStorage?). Next would be native RE of how the client
   applies MovementCollisionResults.attachmentEntityId's motion (asked the owner).
+- 10:20 owner "continue" (deeper research). Exe types for the player's movement: DynamicLocomotion (456 B:
+  inputVelocity 0x0, floorNormal, ..., velocitySpringAcceleration 0x40, rootMotionTranslation 0x4c, state 0x59, ...),
+  MovementVector {velocity 0x0, movement 0xc}, PlayerLocomotion (normals, slope, gravityAscending/Descending),
+  ClientLocomotion (look/lean angles), Locomotion (configs).
+- 0.15.686 (Lua only): /flamekit.flytest n [way]: ways in his game move (MovementVector.movement += d), mvel
+  (MovementVector.velocity += d/dt), input (DynamicLocomotion.inputVelocity += d/dt), last (the platform's LastTransform
+  in his game = where it was, velocity), pos; default "cycle": 20 s each from the first move under him, a corner note
+  "Fly test: trying way k of 5 (way)". Once: "he has <components>; what he stands on has <components>". The 2 s count
+  removed. Signed; installed in both; check_install ok. Needs a restart (asked).
