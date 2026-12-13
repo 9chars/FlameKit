@@ -8125,3 +8125,5 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 14:27 also answered: ports are UDP; this server build has only queryPort (15637), 15636 is from the old gamePort.
 - 0.15.691 (DLL b10c19f6, sig good): installed in the owner's game and the local server, check_install ok. Needs a
   client restart (asked). Not on Stable / G-Portal (client-only fix; owner decides).
+- 14:35 client restart (owner's yes) on 0.15.691. 14:37 owner "that worked": his log 14:37:27 "entering a world", 14:37:29
+  "the game's loading screen was taken down without a world after 2.3 s (the join failed): hidden".
