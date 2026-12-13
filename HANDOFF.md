@@ -7894,3 +7894,25 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   "go ahead"): no "playing" line before the world (first song 13:40:02 in the world). Offered Stable + G-Portal
   0.15.679; owner 13:41 "update will have to wait until later". Stable and G-Portal stay 0.15.655.
 - NEXT: Stable and G-Portal 0.15.679 when the owner says (run helper logs first: G-Portal's log must end "Close Log file").
+
+## 2026-12-13 RESEARCH: RIDEABLE MOVING STRUCTURES (owner 07:40, no code yet)
+
+- Owner 07:40: Fortnite LEGO's "dynamic block" (steer, drive, float, fly; anything built on it moves too). Told him
+  built pieces are terrain voxels (static); options 1 rideable moving object, 2 move a build in steps, 3 player flight.
+  07:43 "yeah we can start with #1 first, the goal is buildable structures we can fly and move around in".
+- Found (exe types, build 1313305; exe_types.py on staged exes): keen::ecs::MovingPlatform (tag, hash c45a5e1e),
+  InertialFrame, EntityAttachment {attachedToEntityId 0x0, offset 0x4; 44 B; hash 73d5ab7d}, ColliderPhysicsSetup
+  {physicsMode Static/Kinematic/Dynamic, restitution, buoyancy, linearDrag, angularDrag, gravityFactor}, Velocity,
+  NetworkMovementVelocity, InteractionAttachment, SlotAttachment. Voxel objects (VoxelObjectDefinition,
+  SceneVoxelObject, PlaceVoxelObjectEvent) are stamped INTO terrain, not movable.
+- Templates with MovingPlatform (TemplateResource 0x39768775, 12454; claude_staging gd2/tpl_scan.py, 8 s per 3000 on
+  the PC): Collider_Prototype_MovingPlatform_2m/4m/8m/round_4m/round_14m/column/jumppad/..., MovingWatermill(_Large),
+  MovingWindmill, movingGrindwheel_*, FallGate, MovingPusher, Moving_lightbarrier_*, Ancient_Debris_02_c,
+  Collider_MovingPlatform_Enemy_AncientConstruct_Heavy, Enemy_Fog_CritterQueen_* (you can stand on them). Components of
+  Collider_Prototype_MovingPlatform_4m: ClientCollider, Collider, ColliderResourceComponent, CollisionFeedbackMaterial,
+  CombatFlags, CurrentTransform, DamageSusceptibility, Debug, DoNotSave, Faction, InertialFrame, LastTransform,
+  LoopedMovementFx, ModelComponent, ModelRenderHint, ModelResource, MovingPlatform, RenderTransform, ScaleComponent,
+  ServerTarget (no mover of its own: moved by its parent / whatever sets its transform).
+- Limit told to the owner: blocks/walls (terrain) cannot ride; placed objects could (EntityAttachment or FlameKit
+  moving them). Unknown: driving the transform smoothly from FlameKit (server, replicated), the prototype models in
+  the shipped game, steering.
