@@ -8199,3 +8199,11 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   system that makes VoxelModel).
 - 0.15.694 (Lua only, DLL 63863dd2): the look cubes and the material flight cubes also get VoxelModelVolatile = {};
   client_tick no longer errors before the player exists. Installed in both, check_install ok. Needs a restart (asked).
+- 16:10 restart of both on 0.15.694 (owner's yes). 16:12 /flamekit.flytest look. BREAKTHROUGH (owner 16:14 screenshot):
+  THREE CUBES DRAWN AS REAL BLOCKS: two white faceted diamond-like cubes (material 250 = FlameKit's Diamond block) and
+  one dark ornate tile cube (material 10, the game's), 2 m, lit like built blocks, sitting low in the grass, the brass
+  lattice still showing at their feet; one of the four not drawn. His game's log: cubes 2 and 3 (d157dfea, materials
+  0 / 250): VoxelModelVolatile {lastModel d157dfea, lastMaterialOverride 0 / 250, isChangePending false} = the game
+  made the drawing; cube 4 (fce81735 preview cells + material 10): lastModel all zero = not drawn. So
+  VoxelModelResourceComponent + VoxelModelVolatile (zero) on a server-spawned entity = a block-looking object in
+  every player's game, drawn by the game itself. Material 0 = the model's own cell materials.
