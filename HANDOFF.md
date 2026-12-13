@@ -8151,3 +8151,28 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Public. The PC's LAN address in Steam's connection log: 10.160.0.63. 15:14 owner: "I guess DMZ was enabled already"
   -> the whole PC is open to the internet (firewall off + DMZ): told him (MariaDB runs on it).
 - 15:15 owner: DMZ switched off (the UDP 15637 rule stays; it must point at 10.160.0.63). Windows Firewall still off.
+
+## 2026-12-13 15:36 THE BLOCK-LOOK CUBE (task: a moving cube that looks like a building block), 0.15.692
+- Owner 15:36 "go ahead" (the research into a cube that looks like a building block, for the flying structures).
+- FOUND (exe types, both exes): keen::ecs::VoxelModelResourceComponent (hash 728ff2b9, 20 B) {model
+  ObjectReference<VoxelModelResource> +0, materialOverride uint8 +16}; keen::ecs::VoxelModel {renderModelHandle,
+  renderBricksHandle}; keen::ecs::VoxelModelVolatile {pendingRenderModelHandle, pendingRenderBricksHandle, lastModel,
+  lastMaterialOverride, isChangePending}: an ENTITY can draw a voxel model, with one voxel material for all its cells.
+  No template uses the component (tpl_scan of all 12454 for 728ff2b9: 0). The game data has 78 VoxelModelResources
+  (type e53afbaf; tools/gamedata/voxdump.py: size, cells, values): fce81735-b3c7-4e56-baf5-8540e0b54a7e = 4 x 4 x 4
+  cells all 0x12 (the build menu's 2 m Cube preview; a cell = 0.5 m); 1573a442 = 2 x 2 x 2 (1 m); 5c62c603 8 x 1 x 8;
+  others are the game's pre-built voxel objects (cell bytes = material numbers). No template names a voxel model
+  (tools/gamedata/voxref.py): they are named by items (equipment.voxelObject +0x354, the aiming preview).
+- 0.15.692 (DLL 63863dd2, sig good; installed in both, check_install ok; NOT restarted yet):
+  - FlameKit's Lua host writes GUID / ObjectReference fields from their text (fk_lua_data.cpp write_value; parse_guid
+    moved out of fk_lua_world.cpp's unnamed namespace, declared in fk_lua_internal.hpp). lua_data_test 66/66 on both exes
+    (new: a spawn with VoxelModelResourceComponent {model, materialOverride = 252}: the GUID's bytes in the game's layout
+    + the byte at +16; a bad GUID text: an error). Its build line now has fk_lua_world.cpp and fk_lua_space.cpp (the old
+    line did not link).
+  - fly_test: /flamekit.flytest [n] [way] [material]: with a material number (1-255) the cubes are spawned with
+    VoxelModelResourceComponent {model = fce81735 (2 m Cube voxels), materialOverride = material} (+ their
+    NetworkMovementVelocity); the deck not. Log: the first cube's component as the server has it; "N with the block
+    look". A refused spawn is logged once and falls back to the plain cube.
+- UNKNOWN until tried: does the server keep/replicate the component, does the player's game draw it (and move it with
+  the entity), is it drawn as a real block (material, lighting) or as the build preview's look, does the lattice model
+  still show around it (ModelResource stays), which material numbers work (FlameKit's 245-254, the game's below 128).
