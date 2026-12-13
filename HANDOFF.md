@@ -8138,3 +8138,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Helper: Show-Window (ShowWindow SW_SHOWNOACTIVATE on the server process's MainWindowHandle: shown in its normal size,
   NOT made active, so the game keeps the keyboard); Start-Server shows the console as soon as it has a window (still
   started minimized first); new action "show" (both servers). 14:55:37 "show": both console windows shown.
+- 14:57 owner: public server renamed to "Ninechars Public Server" (replaces "Dedicated Public Play"); his yes; publicstop
+  14:57:37 (saved), renamed (old file: its _to_delete\config_before_rename_1457), publicstart 14:57:53, the game kept
+  it; its console window was shown at the start (the new helper).
