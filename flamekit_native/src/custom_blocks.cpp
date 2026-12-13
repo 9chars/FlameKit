@@ -3236,9 +3236,27 @@ void world_materials(uint8_t* w, uint64_t size) {
         if (bl.has_omg && bl.material && std::memcmp(w + mg + bl.material * 16, bl.omg, 16) != 0) all = false;
     if (all && !g_world_guids_ok.exchange(true)) say(fklog::kInfo, "safety: FlameKit's material GUIDs are in the world's table");
 }
+// (2026-12-13, owner 16:29 "yes go ahead": FlameKit's own flying cube template) How does an entity template travel?
+// Logged on both sides: each key lookup of the fly test's two game templates (the 2 m and 8 m moving platforms,
+// TemplateResource 0x39768775) with the handle it gave, and each resolve of such a handle with the data's place and size
+// (at most 40 lines of each). Read once a test spawn has been made on the server and seen in a player's game.
+constexpr uint32_t kTypeTemplate = 0x39768775u;
+const uint8_t kProbeTpl[2][16] = {
+    {0xd1, 0x71, 0xaf, 0xb3, 0x95, 0x1b, 0x80, 0x4b, 0xb6, 0x5f, 0xed, 0x35, 0xba, 0x3d, 0x66, 0x45},   // b3af71d1-1b95-4b80-b65f-ed35ba3d6645
+    {0xc4, 0x45, 0x0b, 0x8e, 0x16, 0x3a, 0x59, 0x43, 0x89, 0xef, 0x06, 0x5a, 0xa1, 0x68, 0x90, 0xbb}};  // 8e0b45c4-3a16-4359-89ef-065aa16890bb
+std::atomic<uint32_t> g_probe_handle[2] = {0, 0};
 void* resolve_detour(void* out, void* system, uint32_t handle) {
     void* r = g_resolve(out, system, handle);
     if (!out || !handle) return r;
+    for (int i = 0; i < 2; ++i)
+        if (handle == g_probe_handle[i].load()) {
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 40) {
+                const uint64_t* o = static_cast<const uint64_t*>(out);
+                say(fklog::kInfo, "template probe: resolve of the %s platform's handle %08x: data %p, %llu bytes", i ? "8 m" : "2 m", handle,
+                    reinterpret_cast<void*>(o[0]), static_cast<unsigned long long>(o[1]));
+            }
+        }
     uint64_t* o = static_cast<uint64_t*>(out);
     uint8_t* p = reinterpret_cast<uint8_t*>(o[0]);
     if (!p) return r;
@@ -3291,6 +3309,18 @@ void* resolve_detour(void* out, void* system, uint32_t handle) {
     return r;
 }
 void* key_impl_detour(void* out, void* system, const uint8_t* key) {
+    if (key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeTemplate) {  // (2026-12-13) the template probe
+        for (int i = 0; i < 2; ++i)
+            if (std::memcmp(key, kProbeTpl[i], 16) == 0) {
+                void* r = g_key_impl(out, system, key);
+                const uint32_t h = out ? *static_cast<const uint32_t*>(out) : 0;
+                g_probe_handle[i] = h;
+                static std::atomic<int> said{0};
+                if (said.fetch_add(1) < 40)
+                    say(fklog::kInfo, "template probe: key lookup of the %s platform's template: handle %08x", i ? "8 m" : "2 m", h);
+                return r;
+            }
+    }
     if (key && watched_type(*reinterpret_cast<const uint32_t*>(key + 16))) {
         void* r = g_key_impl(out, system, key);
         const uint32_t h = out ? *static_cast<const uint32_t*>(out) : 0, t = *reinterpret_cast<const uint32_t*>(key + 16);
