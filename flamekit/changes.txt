@@ -1,3 +1,6 @@
+0.15.687 Dec 13, 2026
+- Fly test: the carry is now done on the server (where the game works out your movement), four ways in turn, 20 seconds each; your chat says which one is on.
+
 0.15.686 Dec 13, 2026
 - Fly test: five new ways for your game to carry you on the deck, tried in turn (20 seconds each) in one flight; the corner says which one is on.
 
