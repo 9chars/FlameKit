@@ -7947,3 +7947,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   line has the deck's InertialFrame delta and LastTransform velocity as the game left them. Test extended. Signed;
   installed in both; check_install ok. Needs a restart (asked). If frame mode does not carry either: the client's
   physics likely needs it on the client side (the game computes the carry where the player moves); then RE.
+- 08:27 restart on 681 (owner 08:26 "yes restart"). Frame mode: server log, the deck's InertialFrame read back
+  0,0,0 every 5 s (the game resets it each step), LastTransform.velocity kept what we wrote; Lua ~0.33 ms a step with
+  the frame writes. Owner 08:36 "it did not keep me on it". 08:37 screenshot: the prototype pieces are ornate metal
+  lattice grates (not grey boxes); copies left in the air: "it leaves this artifacts in the air also, but eventually it
+  clear them out?" (suspect: his game did not get every piece's move every step: a network budget for moving entities).
+- 0.15.682 (Lua only): carry in the PLAYER'S game: channel "flytest" (to players) tells the starter on/off; his
+  client_tick: MovementCollider.results (OptionalMovementCollisionResults {m_value, m_isSet}).m_value.attachmentEntityId
+  with MovingPlatform -> his CurrentTransform += the platform's RenderTransform move since the last step (< 5 m). Logs
+  each second "fly_test (game): on <id>; carried n of m steps; last move; its InertialFrame / LastTransform velocity /
+  CurrentTransform - RenderTransform"; every 2 s "N moving platforms within 100 m, M of them moved in the last 2 s".
+  Signed; installed in both; check_install ok. Needs a restart (asked).
