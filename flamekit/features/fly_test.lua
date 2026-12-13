@@ -17,6 +17,16 @@
 --                           the structure so it kept sliding underneath me away".) The 5 s log line also gives the deck's
 --                           InertialFrame and LastTransform.velocity as the game left them before the write.
 --
+-- (0.15.682, owner 08:36 after frame mode: "it did not keep me on it"; the server log: the deck's InertialFrame read
+-- back 0 every time, the game resets it) A player's movement is worked out in his own game, so the carry is done there:
+-- while a test runs, the server tells the player who started it (channel "flytest"), and his game, each step he stands
+-- on a moving platform (MovementCollider.results.attachmentEntityId has MovingPlatform), moves him by as much as that
+-- platform moved on his screen since the last step (RenderTransform: what he sees). Every second a log line in his
+-- game: what he stands on, the platform's move, and what the game itself has in its InertialFrame and LastTransform.
+-- (Owner 08:37, a screenshot: copies of the pieces left in the air, "eventually it clear them out?") Every 2 s his game
+-- also counts the moving platforms near him (100 m) and how many of them moved on his screen in those 2 s: pieces left
+-- behind are ones whose moves his game did not get.
+--
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them, RenderTransform's interpolation). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most).
 -- The pieces are the game's DoNotSave templates: a restart takes them away too. Uses only core modules (rule 0b).
@@ -37,6 +47,12 @@ local SPAWN_PER_STEP = 20
 local STEP_S = 1 / 60
 
 local T = nil  -- the test: { world, who, x0, y0, z0, pieces = {{id, dx, dz}}, todo = {...}, t, stats }
+local CHANNEL = "flytest"
+local C = { on = false, att = nil, last = nil, log_at = 0, moved = 0, steps = 0, count_at = 0, seen = {} }  -- the player's game
+
+local function tell_game(world, id, on)
+  pcall(emf.net.send_to, world, id, CHANNEL, on and "on" or "off")
+end
 
 local function say(text)
   emf.log("fly_test: " .. text)
@@ -50,6 +66,7 @@ end
 
 local function clear(world)
   if not T then return 0 end
+  tell_game(world, T.who, false)
   local n = 0
   for _, p in ipairs(T.pieces) do
     if pcall(emf.destroy, world, p.id) then n = n + 1 end
@@ -95,6 +112,7 @@ local function command(world, args)
   x = x + 6
   T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, pieces = {}, todo = {}, t = -1, stats = { n = 0, sum = 0, most = 0 },
         frame = frame }
+  tell_game(world, who.entity, true)
   T.todo[1] = { guid = DECK, dx = 0, dz = 0, deck = true }
   for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1 } end
   say(string.format("a deck and %d cubes 6 m east of you%s; %d s to step on, then they fly.", n,
@@ -180,8 +198,81 @@ function F.tick(world)
   end
 end
 
+-- The player's game: carried by the moving platform he stands on (see the top).
+function F.client_tick(world)
+  if not C.on then return end
+  local me = emf.local_player()
+  if not me or me == 0 then return end
+  local att, d, info = nil, nil, nil
+  pcall(function()
+    local r = world:get("MovementCollider", me).results
+    if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then att = r.m_value.attachmentEntityId end
+  end)
+  if att and not pcall(world.get, world, "MovingPlatform", att) then att = nil end
+  if att then
+    local pos = world:get("RenderTransform", att).transform.position
+    local x, y, z = pos.x, pos.y, pos.z
+    if C.att == att and C.last then
+      local dx, dy, dz = x - C.last[1], y - C.last[2], z - C.last[3]
+      if math.abs(dx) < 5 * M and math.abs(dy) < 5 * M and math.abs(dz) < 5 * M then
+        local mine = world:get("CurrentTransform", me).transform.position
+        mine.x, mine.y, mine.z = mine.x + dx, mine.y + dy, mine.z + dz
+        d = { dx / M, dy / M, dz / M }
+        C.moved = C.moved + 1
+      end
+    end
+    C.att, C.last = att, { x, y, z }
+    if os.clock() >= C.log_at then
+      pcall(function()
+        local f = world:get("InertialFrame", att).lastDeltaPosition
+        local v = world:get("LastTransform", att).velocity
+        local cur = world:get("CurrentTransform", att).transform.position
+        info = string.format("its InertialFrame %.4f %.4f %.4f, LastTransform velocity %.3f %.3f %.3f, CurrentTransform - RenderTransform %.3f %.3f %.3f m",
+          f.x, f.y, f.z, v.x, v.y, v.z, (cur.x - x) / M, (cur.y - y) / M, (cur.z - z) / M)
+      end)
+    end
+  else
+    C.att, C.last = nil, nil
+  end
+  C.steps = C.steps + 1
+  if os.clock() >= C.count_at then  -- the moving platforms near him, and how many moved since the last count
+    C.count_at = os.clock() + 2
+    pcall(function()
+      local px, py, pz = world:position(me)
+      local near, moved, seen = 0, 0, {}
+      for _, id in ipairs(world:entities()) do
+        if pcall(world.get, world, "MovingPlatform", id) then
+          local x, y, z = world:position(id)
+          if x and px and (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 < 100 * 100 then
+            near = near + 1
+            seen[id] = { x, y, z }
+            local was = C.seen[id]
+            if was and (math.abs(was[1] - x) > 0.05 or math.abs(was[2] - y) > 0.05 or math.abs(was[3] - z) > 0.05) then moved = moved + 1 end
+          end
+        end
+      end
+      C.seen = seen
+      emf.log(string.format("fly_test (game): %d moving platforms within 100 m, %d of them moved in the last 2 s", near, moved))
+    end)
+  end
+  if os.clock() >= C.log_at then
+    C.log_at = os.clock() + 1
+    emf.log(string.format("fly_test (game): on %s; carried %d of %d steps; last move %s; %s", tostring(att),
+      C.moved, C.steps, d and string.format("%.4f %.4f %.4f m", d[1], d[2], d[3]) or "-", info or ""))
+    C.moved, C.steps = 0, 0
+  end
+end
+
 function F.setup(k)
   kit = k
+  pcall(emf.net.channel, CHANNEL, {
+    version = 1, to = "players", max = 16, per_10s = 20,
+    on_player = kit.guard(F, function(world, from, data)
+      C.on = data == "on"
+      C.att, C.last = nil, nil
+      emf.log("fly_test (game): " .. (C.on and "on: carried by the test's platforms" or "off"))
+    end, "the fly test's switch"),
+  })
   pcall(emf.command, "flytest", "[n]|off: a deck and n cubes (the game's moving platforms) that fly a circle (admins; a test)",
     kit.guard(F, command, "the fly test command"), { players = true })
 end
