@@ -8018,3 +8018,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   PlayerLocomotion Movement NetworkMovementVelocity MovementCollider"; pos: on it 300 of 300 steps four 5 s windows
   running (he stayed on); frame / vel / input: written every step, no carry (vel: he fell off, 0 steps on). Lua 0.1 ms
   a step with the carry. THE CARRY WORKS: server-side position move of riders.
+- 11:40 owner: "it was slightly jittery, but not unbearable. it seems to be following the motion of the platform. it
+  would be nice to smooth it out a bit if possible. I did not feel any rubber-banding".
+- 0.15.688 (Lua only): ways now pos / net / all (frame, vel, input removed: no carry). net = pos + his
+  NetworkMovementVelocity {speed, direction} = his own + the platform's speed (what this wrote last step is taken out
+  first when still there, so it does not pile up; taken out again when he steps off); all = net + his LastTransform
+  moved by the same step. Cycle 20 s each. Test updated. Signed; installed in both; check_install ok. Needs a restart.
