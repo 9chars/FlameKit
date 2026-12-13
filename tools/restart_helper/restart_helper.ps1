@@ -28,6 +28,7 @@
 #           folder (public_server_folder) and copy the game's server files into it from the test server's folder: only
 #           the game's own files (enshrouded_server.exe, .kfc, .dat, the Steam DLLs), never a world, log, setting or
 #           mod. Run again after a game update to bring the public server's game files up to date (it must be stopped).
+#   status  log whether each server runs and how (window title, responding, memory, CPU time)
 #   publicstart, publicstop, publicrestart  start / save and stop / both, the public server only (players on it are
 #           dropped when it stops; it saves first, the same way as the test server)
 #   stop    stop this helper
@@ -189,6 +190,14 @@ function Start-Client {
     return $false
 }
 
+# (2026-12-13) what a process is doing, for the log: its window title and whether it answers.
+function Process-State($p) {
+    try {
+        $p.Refresh()
+        return "window '$($p.MainWindowTitle)', $(if ($p.Responding) { 'responding' } else { 'NOT responding' }), $([int]($p.WorkingSet64 / 1MB)) MB, $([int]$p.TotalProcessorTime.TotalSeconds) s CPU"
+    } catch { return 'unknown' }
+}
+
 # Saves and stops server $srv (default: the test server). The test server only stops with the game client closed (the
 # owner's game is on it); the public server's players are dropped.
 function Stop-Server($srv = $test) {
@@ -196,6 +205,15 @@ function Stop-Server($srv = $test) {
     $p = Server-Process $srv
     if (-not $p) { Log "${L}: not running"; return $true }
     if ($srv.label -eq $test.label -and (Get-Process -Name 'enshrouded' -ErrorAction SilentlyContinue)) { Log "${L}: FAILED: the game client still runs (left the server running)"; return $false }
+    # (2026-12-13) a server whose world never loaded (its emf_core.log, new at each start, has no "world loaded") has
+    # nothing to save: it is ended at once (the public server hung once at its second start, before its world)
+    if (-not ((Test-Path $srv.emfLog) -and (Select-String -Path $srv.emfLog -Pattern 'world loaded' -SimpleMatch -Quiet))) {
+        Log "${L}: its world never loaded (nothing to save); ending the server process $($p.Id)"
+        Stop-Process -Id $p.Id -Force
+        if (-not $p.WaitForExit(30000)) { Log "${L}: FAILED: still running 30 s after it was ended"; return $false }
+        Log "${L}: stopped"
+        return $true
+    }
     $number = [string][DateTimeOffset]::Now.ToUnixTimeSeconds()
     $asked = Get-Date
     $before = Newest-Save $srv
@@ -230,14 +248,15 @@ function Start-Server($srv = $test) {
     if (Server-Process $srv) { Log "${L}: FAILED: already running"; return $false }
     $started = Get-Date
     Log "${L}: starting (its window opens minimized)"
-    Start-Process -FilePath $srv.exe -WorkingDirectory $srv.dir -WindowStyle Minimized
+    $proc = Start-Process -FilePath $srv.exe -WorkingDirectory $srv.dir -WindowStyle Minimized -PassThru
     for ($i = 0; $i -lt 150; $i++) {
         Start-Sleep -Seconds 2
+        if ($proc.HasExited) { Log "${L}: FAILED: the server process ended by itself before its world loaded (exit code $($proc.ExitCode))"; return $false }
         if ((Test-Path $srv.emfLog) -and (Get-Item $srv.emfLog).LastWriteTime -gt $started) {
             if (Select-String -Path $srv.emfLog -Pattern 'world loaded' -SimpleMatch -Quiet) { Log "${L}: world loaded"; return $true }
         }
     }
-    Log "${L}: FAILED: no ""world loaded"" in emf_core.log within 5 minutes"
+    Log "${L}: FAILED: no ""world loaded"" in emf_core.log within 5 minutes (process $($proc.Id) left running: $(Process-State $proc))"
     return $false
 }
 
@@ -392,12 +411,16 @@ while ($true) {
                 'logs' { $ok = Upload -LogsOnly; Finish $ok 'logs' }
                 'serverstop' { $ok = (Close-Client) -and (Stop-Server); Finish $ok 'client and server stopped' }
                 'serverstart' { $ok = (Start-Server) -and (Wait-ForServer) -and (Start-Client); Finish $ok 'server and client started' }
+                'status' {
+                    foreach ($srv in @($test, $public)) { if ($srv) { $p = Server-Process $srv; Log "status: $($srv.label): $(if ($p) { "running, process $($p.Id), $(Process-State $p)" } else { 'not running' })" } }
+                    Finish $true 'status'
+                }
                 'publicinstall' { $ok = Public-Install; Finish $ok 'public server files installed' }
                 'publicstart' { $ok = $public -and (Start-Server $public); Finish $ok 'public server started' }
                 'publicstop' { $ok = $public -and (Stop-Server $public); Finish $ok 'public server stopped' }
                 'publicrestart' { $ok = $public -and (Stop-Server $public) -and (Start-Server $public); Finish $ok 'public server restarted' }
                 'stop' { Finish $true 'helper stopped'; exit 0 }
-                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, publicinstall, publicstart, publicstop, publicrestart, stop)" }
+                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, status, publicinstall, publicstart, publicstop, publicrestart, stop)" }
             }
         } catch {
             Finish $false "error: $($_.Exception.Message)"

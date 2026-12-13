@@ -8072,8 +8072,25 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   exe, .kfc*, enshrouded_server_*.dat, steam_appid.txt, readme, DLLs but dinput8; again after a game update, server
   stopped), publicstart, publicstop (saves via its FlameKit save_now.request), publicrestart. Start-Client asks Steam
   a second time when the game is not up after 60 s.
-- PLAN (remaining): public folder gets EMF + FlameKit from dist (Stable, no update_channel.txt), map_memory.txt "game",
-  first start makes the default config + new world; then name, queryPort 15637, open group (password "", default
-  permissions), Admin group keeps a generated password (told to the owner privately, never committed). Test server ->
-  queryPort 15647 and client_start_url steam://connect/127.0.0.1:15647 (needs the owner's restart OK). Router: UDP 15637
-  (and 15636). Then Stable + G-Portal 0.15.690 after the owner's local test.
+- 13:15-13:43 DONE (owner's restart yes + "Open group: Friend" at ~13:30):
+  - Public server C:\EnshroudedPublicServer (device folder EnshroudedPublicServer): game files by publicinstall; EMF 0.6.19
+    (every emf-dist file, sha256 checked against emf.txt, copied from the local installs); FlameKit 0.15.690 (dist-test
+    files; check_install ok; NO update_channel.txt = Stable, which is older, so it keeps 690 until Stable passes it);
+    emf\mods\flamekit\map_memory.txt "game" (log: "bigger pool off (map_memory.txt: the game's 38 MiB)", containers 38
+    MiB, altar_size_server.txt 1). New world made by the game at its first start (13:31). admins.txt is made at the
+    first admin check (the owner alone).
+  - enshrouded_server.json: the game's generated file (copy: _to_delete\config_as_generated) with name "Dedicated Public
+    Play Server by Ninechars", queryPort 15637 (default), gameSettingsPreset Default, enableTextChat TRUE (needed for the
+    chat commands; the game's default is false), userGroups Admin (its generated password, never printed or committed;
+    the owner reads it in the file) + Friend with password "" (open join). GAME BUG FOUND (build of 2026-12-09): the
+    server exits at once (exit code -1, before its own log) when a password group has FEWER rights than the open
+    (passwordless) group: [Friend open, Guest] and [Friend open, Visitor] exit, [Admin, Friend open] runs, Guest with
+    canEditBase + canAccessInventories next to an open Friend runs. So Guest and Visitor were left out (they could not be
+    reached by anyone anyway).
+  - Test server: queryPort 15647 (old file in its _to_delete\config_before_port_15647); restart_paths.txt
+    client_start_url steam://connect/127.0.0.1:15647. Both servers run at 13:43; the owner's game joined 15647.
+  - Helper additions: Start-Server notices a server that ends by itself (exit code logged) and logs the process state on
+    a timeout; Stop-Server ends a server whose world never loaded without waiting for a save; action "status".
+- STILL TO DO: router UDP 15637 (+15636) to the PC, Windows Firewall allow for C:\EnshroudedPublicServer\
+  enshrouded_server.exe; the owner tests 0.15.690 locally; then Stable + G-Portal (approved). Later: the helper's
+  publicinstall after each game update (public server stopped).
