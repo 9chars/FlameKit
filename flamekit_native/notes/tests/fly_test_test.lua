@@ -8,6 +8,8 @@ local fails = 0
 local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not ok then fails = fails + 1 end end
 
 local M = 2 ^ 32
+local clk = 0
+os.clock = function() clk = clk + 0.01 return clk end  -- (each call a little later: the game's steps)
 local logs, replies, tells, spawned, destroyed, sender = {}, {}, {}, {}, {}, nil
 local trans, lasts, frames = {}, {}, {}  -- id -> CurrentTransform / LastTransform / InertialFrame views
 local next_id = 100
@@ -53,7 +55,7 @@ check(#spawned == 0 and replies[#replies]:find("admins", 1, true), "not an admin
 sender = { chat = true, entity = 7, admin = true }
 cmd(W, { "10" })
 check(replies[#replies]:find("10 cubes", 1, true), "the answer: a deck and 10 cubes")
-check(net_sent[#net_sent].id == 7 and net_sent[#net_sent].text == "on", "his game told: on")
+check(net_sent[#net_sent].id == 7 and net_sent[#net_sent].text == "on frame", "his game told: on, carried by frame (the default)")
 F.tick(W)
 check(#spawned == 11 and spawned[1].guid:find("^8e0b45c4") and spawned[2].guid:find("^b3af71d1"), "one step: the deck and 10 cubes spawned (20 a step at most)")
 check(spawned[1].x == 106 and spawned[1].y == 20 and spawned[1].z == -50, "the deck 6 m east of the player, at his feet")
@@ -85,42 +87,41 @@ check(#destroyed == 11 and replies[#replies]:find("11 pieces removed", 1, true),
 check(net_sent[#net_sent].text == "off", "his game told: off")
 F.tick(W)
 check(#destroyed == 11, "nothing after off")
-check(frames[101].lastDeltaPosition.x == 0 and lasts[101].velocity.x == 0, "plain: the frame not written")
-cmd(W, { "4", "frame" })
-check(replies[#replies]:find("for riders", 1, true), "frame: the answer says so")
-for _ = 1, 60 * 15 + 1 + 60 * 20 do F.tick(W) end
-local d = spawned[#spawned - 4]
-local before = { x = trans[d.id].transform.position.x, y = trans[d.id].transform.position.y, z = trans[d.id].transform.position.z }
-F.tick(W)
-local f, l, now = frames[d.id].lastDeltaPosition, lasts[d.id], trans[d.id].transform.position
-check(l.transform.position.x == before.x and l.transform.position.y == before.y, "frame: LastTransform is where it was")
-check(math.abs(f.x - (now.x - before.x) / M) < 1e-3 and math.abs(f.z - (now.z - before.z) / M) < 1e-3, "frame: InertialFrame's delta is the step's move")
-check(math.abs(l.velocity.x - f.x * 60) < 1e-3, "frame: LastTransform's velocity is the delta a second")
+cmd(W, { "4", "fly" })
+check(replies[#replies]:find("pos, frame or vel", 1, true), "an unknown way: refused")
+cmd(W, { "4", "vel" })
+check(replies[#replies]:find("carried: vel", 1, true) and net_sent[#net_sent].text == "on vel", "vel: said, his game told")
 cmd(W, { "off" })
 cmd(W, { "500" })
 check(replies[#replies]:find("0 to 400", 1, true), "more than 400: refused")
 
--- the player's game: carried by the platform he stands on, by its move on his screen
-local cw = {}
-local comps = {
-  MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
-  MovingPlatform = { [300] = {} },
-  RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } } },
-  CurrentTransform = { [7] = { transform = { position = { x = 10 * M, y = 6 * M, z = 0 } } }, [300] = { transform = { position = { x = 0, y = 0, z = 0 } } } },
-  InertialFrame = { [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },
-  LastTransform = { [300] = { velocity = { x = 0, y = 0, z = 0 } } },
-}
-cw.entities = function() return { 7, 300, 400 } end
-cw.position = function(_, id) if id == 7 then return 10, 6, 0 elseif id == 300 then return comps.RenderTransform[300].transform.position.x / M, 5, 0 end end
-cw.get = function(_, comp, id) local t = comps[comp] and comps[comp][id] if not t then error("no " .. comp) end return t end
+-- the player's game: carried by the platform he stands on, by its move on his screen, three ways
+local function game(way)
+  local comps = {
+    MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
+    MovingPlatform = { [300] = {} },
+    RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } } },
+    CurrentTransform = { [7] = { transform = { position = { x = 10 * M, y = 6 * M, z = 0 } } } },
+    InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }, [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },
+    Velocity = { [7] = { velocity = { x = 1, y = 0, z = 0 } } },
+  }
+  local cw = {
+    get = function(_, comp, id) local t = comps[comp] return t and t[id] or nil end,  -- (nil: not there, as the game's)
+    entities = function() return { 7, 300, 400 } end,
+    position = function(_, id) if id == 7 then return 10, 6, 0 elseif id == 300 then return comps.RenderTransform[300].transform.position.x / M, 5, 0 end end,
+  }
+  return comps, cw
+end
+local comps, cw = game()
+chan.on_player(cw, {}, "off")
 F.client_tick(cw)
 check(comps.CurrentTransform[7].transform.position.x == 10 * M, "off: not carried")
-chan.on_player(cw, {}, "on")
+chan.on_player(cw, {}, "on pos")
 F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M, "on, the first step on it: only where it is noted")
+check(comps.CurrentTransform[7].transform.position.x == 10 * M, "pos, the first step on it: only where it is noted")
 comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
 F.client_tick(cw)
-check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "on: moved as far as the platform did")
+check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "pos: moved as far as the platform did")
 comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(9 * M)
 F.client_tick(cw)
 check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "a jump of 9 m: not followed")
@@ -128,12 +129,29 @@ comps.MovementCollider[7].results.m_value.attachmentEntityId = 400
 comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(9.1 * M)
 F.client_tick(cw)
 check(comps.CurrentTransform[7].transform.position.x == 10 * M + math.floor(0.05 * M), "standing on something not a moving platform: not carried")
-local glog = false
-for _, l in ipairs(logs) do if l:find("fly_test (game): on", 1, true) then glog = true end end
+
+comps, cw = game()
+chan.on_player(cw, {}, "on frame")
+F.client_tick(cw)
+comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
+F.client_tick(cw)
+check(math.abs(comps.InertialFrame[7].lastDeltaPosition.x - 0.05) < 1e-6 and comps.CurrentTransform[7].transform.position.x == 10 * M,
+  "frame: his InertialFrame is the platform's move, his position untouched")
+
+comps, cw = game()
+chan.on_player(cw, {}, "on vel")
+F.client_tick(cw)
+comps.RenderTransform[300].transform.position.x = 10 * M + math.floor(0.05 * M)
+F.client_tick(cw)
+check(comps.Velocity[7].velocity.x > 1.01, "vel: the platform's speed added to his")
+
+local glog, clog = false, false
+for _, l in ipairs(logs) do
+  if l:find("fly_test (game, pos): on", 1, true) then glog = true end
+  if l:find("1 moving platforms within 100 m", 1, true) then clog = true end
+end
 check(glog, "his game logs what he stands on")
-local clog = false
-for _, l in ipairs(logs) do if l:find("1 moving platforms within 100 m", 1, true) then clog = true end end
-check(clog, "his game counts the moving platforms near him")
+check(clog, "his game counts only the moving platforms near him")
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
