@@ -8247,3 +8247,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   a template by GUID into a holder {system, data, size, handle}; one caller 0x14098ea50) and 0x1409d9c60.
 - 0.15.696 (DLL b5e5ccb1): the probe's key lookup line also has the call stack (exe addresses). Installed in both,
   check_install ok. Needs a restart (asked) to find the world load's template list (where FlameKit's own template goes).
+- 16:56 restart on 0.15.696 (owner "sure"). Stacks: client 0x1410a9146 (lookup thunk 0x1410a9120) < 0x1409d2a4b in
+  0x1409d2910 (THE WORLD LOAD'S TEMPLATE LOOP) < 0x1409dc0fd (0x1409dc0d0) ...; server 0x140834666 < 0x14066b9db in
+  0x14066b8a0. The loop (world = rcx/r13): list of all TemplateResource keys (32 B each) from the resource system
+  (world +0xe19568); each: lookup, resolve, then add (client 0x1409d1ed0 / server 0x14066ae60: (world +0xe195c0 = the
+  template list, data, key, 0)): GUID map at list +0x745810, 0xa8-byte template entries at list +0x280.
+- 0.15.697 (DLL 6431a700): NEW fk_cube_template.cpp: signatures kTplLoadAll (the loop) and kTplAdd (the add, from the
+  loop's call; capture = the list's offset 0xe195c0) in game_sigs.inc, both unique in both exes; the loop hooked; after
+  the game's templates FlameKit adds its cube a9789d6e-e8d5-428b-a001-63460855e254 = a copy of the 2 m platform's data
+  (from custom_blocks.cpp's resolve: fk_blocks_platform_template) with its box half 1,1,1 centred at (1,1,1) (checked
+  first: the source must be the 1 x 0.15 x 1 box) and ModelResource / ModelComponent / ModelRenderHint taken out of its
+  component list (entries moved up, offsets recounted). Status "Flying cube"; switch "off cube_template". fly_test:
+  material flights and the looks spawn FK_CUBE (corner of the cell, a flight's cubes 2 m down: a floor level with the
+  deck), else the game's 2 m platform (logged once). Tests pass. Installed in both, check_install ok. Needs a restart.
