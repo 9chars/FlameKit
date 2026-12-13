@@ -1,3 +1,6 @@
+0.15.696 Dec 13, 2026
+- Research for FlameKit's own flying cube: the log also notes where in the game the moving platforms' templates are loaded.
+
 0.15.695 Dec 13, 2026
 - Research for FlameKit's own flying cube: the log notes how the game finds the moving platforms' templates (server and your game).
 

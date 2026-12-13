@@ -3316,8 +3316,23 @@ void* key_impl_detour(void* out, void* system, const uint8_t* key) {
                 const uint32_t h = out ? *static_cast<const uint32_t*>(out) : 0;
                 g_probe_handle[i] = h;
                 static std::atomic<int> said{0};
-                if (said.fetch_add(1) < 40)
-                    say(fklog::kInfo, "template probe: key lookup of the %s platform's template: handle %08x", i ? "8 m" : "2 m", h);
+                if (said.fetch_add(1) < 40) {
+                    // (0.15.696) who looks it up: the call stack as offsets in the game's exe (the world load's template
+                    // loading, 0.15.695: both games look the templates up only once, as the world loads, never at a spawn)
+                    void* fr[16] = {};
+                    const USHORT nf = RtlCaptureStackBackTrace(0, 16, fr, nullptr);
+                    const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+                    std::string st;
+                    char b[24];
+                    for (USHORT f = 0; f < nf; ++f) {
+                        const uintptr_t a = reinterpret_cast<uintptr_t>(fr[f]);
+                        if (a < exe || a - exe > 0x10000000) continue;  // FlameKit's own frames, EMF's
+                        std::snprintf(b, sizeof b, " %llx", static_cast<unsigned long long>(0x140000000ull + (a - exe)));
+                        st += b;
+                    }
+                    say(fklog::kInfo, "template probe: key lookup of the %s platform's template: handle %08x; called from%s", i ? "8 m" : "2 m", h,
+                        st.c_str());
+                }
                 return r;
             }
     }
