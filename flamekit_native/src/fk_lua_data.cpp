@@ -175,6 +175,17 @@ std::string write_value(lua_State* L, int idx, uint8_t* p, gt::Type t) {
         }
         return "";
     }
+    // (2026-12-13, the block-look cube research) a GUID or an ObjectReference (a resource named by its GUID, e.g.
+    // VoxelModelResourceComponent.model) from its text, as reads give it
+    if (k == gt::kGuid || k == gt::kObjectReference) {
+        size_t n = 0;
+        const char* s = lua_type(L, idx) == LUA_TSTRING ? lua_tolstring(L, idx, &n) : nullptr;
+        uint8_t g[16];
+        if (!s || !parse_guid(s, n, g)) return "needs a GUID text (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)";
+        if (size != 16) return " field cannot be written from a script";
+        std::memcpy(p, g, 16);
+        return "";
+    }
     if (k == gt::kStruct && plain_struct(t)) {
         uint32_t off = 0;
         gt::Type ft = 0;

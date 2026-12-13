@@ -16,11 +16,8 @@
 #include "fk_lua_internal.hpp"
 
 namespace fklua {
-namespace {
 
-Host::Impl* impl(lua_State* L) { return Host::Impl::of(L); }
-
-// "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" -> 16 bytes in the game's (Windows) layout: the first three groups reversed
+// (declared in fk_lua_internal.hpp: also emf.spawn's GUID fields, fk_lua_data.cpp) "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" -> 16 bytes in the game's (Windows) layout: the first three groups reversed
 bool parse_guid(const char* s, size_t n, uint8_t out[16]) {
     if (n != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-') return false;
     auto hex = [](char c) -> int {
@@ -48,6 +45,11 @@ bool parse_guid(const char* s, size_t n, uint8_t out[16]) {
     std::memcpy(out, b, 16);
     return true;
 }
+
+namespace {
+
+Host::Impl* impl(lua_State* L) { return Host::Impl::of(L); }
+
 std::string guid_text(const uint8_t g[16]) {  // the inverse of parse_guid
     uint8_t b[16];
     std::memcpy(b, g, 16);

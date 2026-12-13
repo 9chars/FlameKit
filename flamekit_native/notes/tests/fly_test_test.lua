@@ -26,7 +26,11 @@ emf = {
     if parts and parts.NetworkMovementVelocity then
       comps.NetworkMovementVelocity[next_id] = { speed = 0, direction = { x = 0, y = 0, z = 1 } }
     end
-    spawned[#spawned + 1] = { id = next_id, guid = guid, x = x, y = y, z = z }
+    if parts and parts.VoxelModelResourceComponent then
+      comps.VoxelModelResourceComponent = comps.VoxelModelResourceComponent or {}
+      comps.VoxelModelResourceComponent[next_id] = parts.VoxelModelResourceComponent
+    end
+    spawned[#spawned + 1] = { id = next_id, guid = guid, x = x, y = y, z = z, parts = parts }
     comps.CurrentTransform[next_id] = { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) } } }
     return next_id
   end,
@@ -137,6 +141,22 @@ local b3 = pos(7).y
 for _ = 1, 60 do F.tick(W) end
 check(pos(7).y == b3, "standing on something not the test's: not carried")
 cmd(W, { "off" })
+
+-- (0.15.692) THE BLOCK LOOK: a material number gives the cubes the voxel model, not the deck
+player(nil)
+local first = #spawned + 1
+cmd(W, { "3", "250" })
+check(replies[#replies]:find("drawn as material 250", 1, true) and replies[#replies]:find("carried: net", 1, true), "a material: said, the way stays net")
+F.tick(W)
+local deck, cube = spawned[first], spawned[first + 1]
+check(deck.parts.VoxelModelResourceComponent == nil and cube.parts.VoxelModelResourceComponent.model == "fce81735-b3c7-4e56-baf5-8540e0b54a7e" and
+  cube.parts.VoxelModelResourceComponent.materialOverride == 250 and cube.parts.NetworkMovementVelocity ~= nil, "the cubes get the 2 m Cube's voxels in material 250, the deck not")
+local looklog = false
+for _, l in ipairs(logs) do if l:find("first cube's VoxelModelResourceComponent on the server: fce81735-b3c7-4e56-baf5-8540e0b54a7e material 250", 1, true) then looklog = true end end
+check(looklog, "the server's component logged")
+cmd(W, { "off" })
+cmd(W, { "3", "pos", "0" })
+check(replies[#replies]:find("1 to 255", 1, true), "material 0: refused")
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

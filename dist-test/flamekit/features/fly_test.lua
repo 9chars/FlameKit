@@ -12,6 +12,9 @@
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --                           `way`: how you are carried (THE CARRY: pos, net, all; default net).
 --   /flamekit.flytest off   everything it spawned goes.
+--   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes also get the game's
+--                           VoxelModelResourceComponent {model = the 2 m Cube's voxel model, materialOverride = the
+--                           material}: do they then look like a building block in that material? (THE BLOCK LOOK)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them: 08:23 "it seems smooth"). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most). The pieces
@@ -47,6 +50,12 @@
 --   smooth  each step every piece's NetworkMovementVelocity = the structure's speed
 -- And his game measured the jerk (0.15.689, removed in 0.15.690 before Stable): mean step 0.124 m, spread 0.16-0.23,
 -- the same plain and smooth: the pieces' NetworkMovementVelocity changes nothing (owner 12:52 "I dont seen much change").
+-- THE BLOCK LOOK (owner 2026-12-13 15:36 "go ahead": the research into a cube that looks like a building block). The
+-- game has an entity component that draws a voxel model: keen::ecs::VoxelModelResourceComponent {model
+-- ObjectReference<VoxelModelResource> +0, materialOverride uint8 +16} (both exes; with VoxelModel {renderModelHandle,
+-- renderBricksHandle} and VoxelModelVolatile {lastModel, lastMaterialOverride, ...} for the drawing). No template uses
+-- it. The game's data has 78 VoxelModelResources; fce81735-... is 4 x 4 x 4 cells all filled (0x12: the build menu's
+-- 2 m Cube preview; a cell is 0.5 m). A cell's byte is a voxel material, and materialOverride one for all of them.
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
@@ -69,6 +78,7 @@ local WAY_OK = {}
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
 local PHASE_S = 20  -- seconds of each piece mode (plain, smooth) in turn
 local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
+local CUBE_VOXELS = "fce81735-b3c7-4e56-baf5-8540e0b54a7e"  -- VoxelModelResource 4 x 4 x 4 cells (2 m), all filled
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
 -- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
@@ -125,17 +135,25 @@ local function command(world, args)
   if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
-  local way = args[2] or "net"
+  local way, material = "net", nil
+  for k = 2, 3 do  -- the way and the material, in any order
+    local a = args[k]
+    if a and tonumber(a) then material = math.floor(tonumber(a))
+    elseif a then way = a end
+  end
   if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (none: net).") return end
+  if material and (material < 1 or material > 255) then say("the material is a number 1 to 255.") return end
   clear(world)
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
   x = x + 6
   T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = way, pieces = {}, mine = {}, todo = {}, t = -1,
-        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0 }
+        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, material = material,
+        look_parts = 0 }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
-  for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1 } end
-  say(string.format("a deck and %d cubes 6 m east of you (carried: %s); %d s to step on, then they fly.", n, way, BOARD_S))
+  for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true } end
+  say(string.format("a deck and %d cubes 6 m east of you (carried: %s%s); %d s to step on, then they fly.", n, way,
+    material and (", the cubes drawn as material " .. material) or "", BOARD_S))
 end
 
 -- Where the structure's middle is at time t (s from the end of boarding): rise, a circle with a bob, then back down.
@@ -245,9 +263,26 @@ function F.tick(world)
     for _ = 1, SPAWN_PER_STEP do
       local s = table.remove(T.todo, 1)
       if not s then break end
-      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, NET0)
-      if ok and id then T.net_parts = T.net_parts + 1
-      else ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz) end  -- (without it)
+      local parts = NET0
+      if s.cube and T.material then  -- (0.15.692) THE BLOCK LOOK
+        parts = { NetworkMovementVelocity = NET0.NetworkMovementVelocity,
+                  VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material } }
+      end
+      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, parts)
+      if ok and id then
+        T.net_parts = T.net_parts + 1
+        if parts ~= NET0 then
+          T.look_parts = T.look_parts + 1
+          if T.look_parts == 1 then  -- what the server's entity has now
+            local okv, v = pcall(world.get, world, "VoxelModelResourceComponent", id)
+            emf.log(string.format("fly_test: the first cube's VoxelModelResourceComponent on the server: %s",
+              okv and v and (tostring(v.model) .. " material " .. tostring(v.materialOverride)) or ("none (" .. tostring(v) .. ")")))
+          end
+        end
+      else
+        if parts ~= NET0 and not T.look_said then T.look_said = true emf.log("fly_test: a spawn with the block look failed: " .. tostring(id)) end
+        ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz)  -- (without them)
+      end
       if ok and id then
         T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dz = s.dz }
         T.mine[id] = true
@@ -256,7 +291,8 @@ function F.tick(world)
     if #T.todo == 0 then
       T.t = -BOARD_S
       tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
-      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity", T.net_parts, #T.pieces))
+      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity, %d with the block look (material %s)",
+        T.net_parts, #T.pieces, T.look_parts, tostring(T.material)))
     end
     return
   end

@@ -2,7 +2,7 @@
 // type data: the exe is mapped at its image base (as tools/gamedata/gt_test does) and game_types.cpp reads its
 // reflection; the components and events are buffers laid out by those types. Linux only (mmap):
 //   g++ -std=c++20 -O1 -DGT_TEST -I tools/gamedata/gt_test -I flamekit_native/src flamekit_native/tests/lua_data_test.cpp
-//       flamekit_native/src/fk_lua_{host,game,data,json}.cpp flamekit_native/src/game_types.cpp fk_lua_all.o -o lua_data_test
+//       flamekit_native/src/fk_lua_{host,game,data,json,world,space}.cpp flamekit_native/src/game_types.cpp fk_lua_all.o -o lua_data_test
 //   ./lua_data_test <enshrouded_server.exe or enshrouded.exe> <scratch folder> [<a COPY of the flamekit folder>]
 #include <sys/mman.h>
 
@@ -279,6 +279,21 @@ emf.on_tick(function(world) if tick_fn then local f = tick_fn tick_fn = nil f(wo
     eval(h, "tick_fn = function(world) r_c = tostring(emf.attribute(world, 5, 'stamina')) .. ' ' .. tostring((emf.health(world, 5))) end");
     h.tick(0x2000);
     CHECK(eval(h, "r = r_c") == "nil 734", "on a client world: attribute nil (host only), health given");
+
+    std::printf("-- a GUID field (2026-12-13: VoxelModelResourceComponent.model, an ObjectReference)\n");
+    {
+        const std::string r = tick_r("local id = emf.spawn(world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, "
+                                     "{ VoxelModelResourceComponent = { model = 'fce81735-b3c7-4e56-baf5-8540e0b54a7e', materialOverride = 252 } }) return id");
+        const gt::Type t = gt::find("VoxelModelResourceComponent");
+        const bool one = be.spawned.size() == 1 && t && be.spawned[0].hash == gt::hash(t) && be.spawned[0].bytes.size() == 20;
+        // the GUID in the game's layout (its first three groups little-endian), then the material byte at +16
+        CHECK(r == "4242" && one &&
+                  std::memcmp(be.spawned[0].bytes.data(), "\x35\x17\xe8\xfc\xc7\xb3\x56\x4e\xba\xf5\x85\x40\xe0\xb5\x4a\x7e\xfc", 17) == 0,
+              "a spawn with an ObjectReference field from its GUID text and a material byte");
+        CHECK(has(tick_r("emf.spawn(world, 'a56d2777-daf1-4164-90d4-b7b12749c723', 1, 2, 3, { VoxelModelResourceComponent = { model = 'nope' } })"),
+                  "VoxelModelResourceComponent.model needs a GUID text (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)"),
+              "a GUID field: not a GUID text, an error");
+    }
 
     std::printf("-- loose items (game build 1313305: DynamicRuntimePickupItem.data)\n");
     {

@@ -1,3 +1,7 @@
+0.15.692 Dec 13, 2026
+- Fly test: /flamekit.flytest 40 250 draws the cubes as building blocks of material 250 (a research test: can a moving cube look like a block?).
+- FlameKit's Lua host can now give GUID fields when spawning (such as a voxel model).
+
 0.15.691 Dec 13, 2026
 - The FlameKit load screen goes away when joining a server fails (a wrong password, a refused join): before, it stayed over the game's server list.
 

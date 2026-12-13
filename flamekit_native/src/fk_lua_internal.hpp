@@ -33,6 +33,9 @@ constexpr char kSep = '/';
 
 constexpr const char* kStopText = "the script ran longer than ";
 
+// "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" -> 16 bytes in the game's layout (fk_lua_world.cpp); false: not a GUID text
+bool parse_guid(const char* s, size_t n, uint8_t out[16]);
+
 enum class Kind { Bool, Int, Float, Text };
 
 struct Host::Impl {
