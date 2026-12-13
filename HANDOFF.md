@@ -8260,3 +8260,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   component list (entries moved up, offsets recounted). Status "Flying cube"; switch "off cube_template". fly_test:
   material flights and the looks spawn FK_CUBE (corner of the cell, a flight's cubes 2 m down: a floor level with the
   deck), else the game's 2 m platform (logged once). Tests pass. Installed in both, check_install ok. Needs a restart.
+- 17:05 restart on 0.15.697 (owner's yes). Server 17:05:27 "FlameKit's cube ... added to the world's templates"; his
+  game did not join by itself (sat in the menu; the boot connect was accepted but nothing followed); he joined by hand;
+  17:10:01 his game added the cube too. 17:13:35 /flamekit.flytest look: "spawn_ex refused: the game created no entity"
+  for FlameKit's GUID: fallback to the game's platforms (owner 17:14 screenshot: three blocks drawn, the brass grates
+  beside them, each plate offset towards +x/+z of its block's... i.e. the block is drawn from the origin, the plate
+  centred). At that spawn a key lookup of the 2 m template came from server 0x1405f768e in 0x1405f7590 (the template
+  HOLDER: (holder {system +0, data +8, (resolve out +0x10) +0x10, handle +0x18}, system, GUID), from the spawn
+  0x1406278c0): spawns take the template data from the resource system by GUID, not from the world's list.
+- 0.15.698 (DLL 1d69786c): kTplHolder (client 0x14095ea60 / server 0x1405f7590, unique in both) hooked: for FlameKit's
+  GUID the original runs with the 2 m platform's GUID (its handle, release as the game's), then the holder's data
+  becomes FlameKit's copy if the platform's data is the one the copy was made from. Installed in both, check_install ok.
+  Needs a restart.
