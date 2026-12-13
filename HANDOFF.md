@@ -8187,3 +8187,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   "fly_test (game): standing on <id>: VoxelModelResourceComponent {...}; VoxelModel {...}; VoxelModelVolatile {...}" or
   "none of the voxel model parts" (at most 12 lines a game). Tests pass. Installed in both, check_install ok. Needs a
   restart of both (asked).
+- 15:57 restart of both on 0.15.693 (owner's yes). 16:02-16:04 /flamekit.flytest look (four still cubes; owner 16:04
+  "they're sitting a bit low in the grass"). His game's log: standing on 37997 (look cube 2):
+  "VoxelModelResourceComponent {d157dfea-..., material 0}" and NO VoxelModel, NO VoxelModelVolatile: the server SENDS
+  the component, his game never makes a drawing. Owner 16:06: "they all look pretty much the same". Template scan for
+  VoxelModel 536c93d2 / VoxelModelVolatile 2040a8ee: 0 templates (FogVoxelModel + FogVoxelModelResourceComponent: 53
+  Scatter_Loot tree templates). Code (tools/re/disasm.py): component descriptors 0x14028c580 (728ff2b9, 0x14 B) and
+  0x14028c5a0 (2040a8ee, 0x24 B); 0x14028df20 makes an entity with CurrentTransform (027ac564) + ... +
+  VoxelModelResourceComponent {model = a GUID from its data +0x45c / +0x46c, materialOverride = arg byte} +
+  VoxelModelVolatile (all zero); VoxelModel not given there. Third reference: 0x14029f8a0 (not read yet; maybe the
+  system that makes VoxelModel).
+- 0.15.694 (Lua only, DLL 63863dd2): the look cubes and the material flight cubes also get VoxelModelVolatile = {};
+  client_tick no longer errors before the player exists. Installed in both, check_install ok. Needs a restart (asked).
