@@ -1,0 +1,163 @@
+-- features/fly_test.lua (0.15.680, a TEST, not a feature): can a structure of cubes fly smoothly, and at what cost?
+--
+-- (owner 2026-12-13 07:40 Fortnite LEGO's "dynamic block": a block you steer and fly, and what is built on it comes
+-- along; 07:43 "the goal is buildable structures we can fly and move around in"; 08:05 "why couldnt you build with small
+-- cubes?"; 08:08 "yeah I guess and test to see if its possible performance wise".) The game's built pieces are terrain
+-- and cannot move; the game's own moving platforms can (HANDOFF 2026-12-13 RESEARCH: keen::ecs::MovingPlatform +
+-- InertialFrame: who stands on one is carried). This spawns the game's own test platforms and moves them:
+--
+--   /flamekit.flytest [n]   (admins, chat) a deck (Collider_Prototype_MovingPlatform_8m) 6 m east of you at your feet,
+--                           and n cubes (Collider_Prototype_MovingPlatform_2m, default 40, at most 400) laid out as a
+--                           floor around it, 2 m apart. 15 s to step on; then they rise 4 m and fly a slow circle of
+--                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
+--   /flamekit.flytest off   everything it spawned goes.
+--
+-- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
+-- them, RenderTransform's interpolation). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most).
+-- The pieces are the game's DoNotSave templates: a restart takes them away too. Uses only core modules (rule 0b).
+
+local admins = require("core.admins")
+
+local F = { id = "fly_test", title = "Fly Test" }  -- no panel
+local kit
+
+local DECK = "8e0b45c4-3a16-4359-89ef-065aa16890bb"  -- Collider_Prototype_MovingPlatform_8m
+local CUBE = "b3af71d1-1b95-4b80-b65f-ed35ba3d6645"  -- Collider_Prototype_MovingPlatform_2m
+local M = 2 ^ 32           -- the game's position unit per metre
+local BOARD_S = 15         -- seconds to step on
+local RISE_S, RISE_M = 8, 4
+local RADIUS, SPEED = 15, 3
+local FLY_S = 180
+local SPAWN_PER_STEP = 20
+local STEP_S = 1 / 60
+
+local T = nil  -- the test: { world, who, x0, y0, z0, pieces = {{id, dx, dz}}, todo = {...}, t, stats }
+
+local function say(text)
+  emf.log("fly_test: " .. text)
+  pcall(emf.reply, "flamekit.flytest: " .. text)
+end
+
+local function tell(text)
+  emf.log("fly_test: " .. text)
+  if T and T.who then pcall(emf.tell, T.world, T.who, "Fly test: " .. text) end
+end
+
+local function clear(world)
+  if not T then return 0 end
+  local n = 0
+  for _, p in ipairs(T.pieces) do
+    if pcall(emf.destroy, world, p.id) then n = n + 1 end
+  end
+  T = nil
+  return n
+end
+
+-- The cells of the cube floor around the deck (2 m cells; the 8 m deck takes the middle 4 x 4: cells -2..1), nearest
+-- first: n of {i, j}, the cell's middle at (2i + 1, 2j + 1) m from the deck's.
+local function cells(n)
+  local all = {}
+  local r = 2
+  while (2 * r) ^ 2 - 16 < n do r = r + 1 end
+  for i = -r, r - 1 do
+    for j = -r, r - 1 do
+      if not (i >= -2 and i <= 1 and j >= -2 and j <= 1) then
+        all[#all + 1] = { i, j, math.max(math.abs(i + 0.5), math.abs(j + 0.5)) + 0.01 * (math.abs(i + 0.5) + math.abs(j + 0.5)) }
+      end
+    end
+  end
+  table.sort(all, function(a, b) return a[3] < b[3] end)
+  local cut = {}
+  for k = 1, n do cut[k] = { all[k][1], all[k][2] } end
+  return cut
+end
+
+local function command(world, args)
+  local who = emf.sender()
+  local chat = type(who) == "table" and who.chat == true
+  if not admins.is(chat and who.account or nil, who) then say("only FlameKit admins can use it.") return end
+  if args[1] == "off" then
+    say(string.format("%d pieces removed.", clear(world)))
+    return
+  end
+  if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
+  local n = math.floor(tonumber(args[1]) or 40)
+  if n < 0 or n > 400 then say("n must be 0 to 400.") return end
+  clear(world)
+  local x, y, z = world:position(who.entity)
+  if not x then say("where are you? (no position)") return end
+  x = x + 6
+  T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, pieces = {}, todo = {}, t = -1, stats = { n = 0, sum = 0, most = 0 } }
+  T.todo[1] = { guid = DECK, dx = 0, dz = 0, deck = true }
+  for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1 } end
+  say(string.format("a deck and %d cubes 6 m east of you; %d s to step on, then they fly.", n, BOARD_S))
+end
+
+-- Where the structure's middle is at time t (s from the end of boarding): rise, a circle with a bob, then back down.
+local function path(t)
+  if t <= 0 then return 0, 0, 0 end
+  if t < RISE_S then return 0, RISE_M * (t / RISE_S), 0 end
+  local f = t - RISE_S
+  if f < FLY_S then
+    local a = f * SPEED / RADIUS
+    return RADIUS * math.sin(a), RISE_M + 2 * math.sin(f * 0.4), RADIUS * (1 - math.cos(a))
+  end
+  local back = f - FLY_S  -- down where it started, in RISE_S
+  local a = FLY_S * SPEED / RADIUS
+  local k = math.max(0, 1 - back / RISE_S)
+  return RADIUS * math.sin(a) * k, (RISE_M + 2 * math.sin(FLY_S * 0.4)) * k, RADIUS * (1 - math.cos(a)) * k
+end
+
+function F.tick(world)
+  if not T or T.world ~= world then return end
+  -- spawning, a few a step
+  if #T.todo > 0 then
+    for _ = 1, SPAWN_PER_STEP do
+      local s = table.remove(T.todo, 1)
+      if not s then break end
+      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz)
+      if ok and id then T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dz = s.dz }
+      else emf.log("fly_test: a spawn failed: " .. tostring(id)) end
+    end
+    if #T.todo == 0 then
+      T.t = -BOARD_S
+      tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
+    end
+    return
+  end
+  T.t = T.t + STEP_S
+  if T.t < 0 then return end
+  if T.t > RISE_S * 2 + FLY_S + 1 then
+    if not T.landed then T.landed = true tell("back down; /flamekit.flytest off removes it.") end
+    return
+  end
+  local c0 = os.clock()
+  local ox, oy, oz = path(T.t)
+  local bx, by, bz = T.x0 + ox, T.y0 + oy, T.z0 + oz
+  local lost = 0
+  for _, p in ipairs(T.pieces) do
+    local ok = pcall(function()
+      local pos = world:get("CurrentTransform", p.id).transform.position
+      pos.x = math.floor((bx + p.dx) * M)
+      pos.y = math.floor(by * M)
+      pos.z = math.floor((bz + p.dz) * M)
+    end)
+    if not ok then lost = lost + 1 end
+  end
+  local ms = (os.clock() - c0) * 1000
+  local st = T.stats
+  st.n, st.sum, st.most = st.n + 1, st.sum + ms, math.max(st.most, ms)
+  if st.n >= 300 then
+    emf.log(string.format("fly_test: %d pieces (%d not moved): Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f",
+      #T.pieces, lost, st.sum / st.n, st.most, st.n, bx, by, bz))
+    T.stats = { n = 0, sum = 0, most = 0 }
+  end
+end
+
+function F.setup(k)
+  kit = k
+  pcall(emf.command, "flytest", "[n]|off: a deck and n cubes (the game's moving platforms) that fly a circle (admins; a test)",
+    kit.guard(F, command, "the fly test command"), { players = true })
+end
+
+return F

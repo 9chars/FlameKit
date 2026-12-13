@@ -1,3 +1,6 @@
+0.15.680 Dec 13, 2026
+- A test for admins: /flamekit.flytest [n] puts a deck and n cubes (the game's own moving platforms) beside you; 15 seconds later they rise and fly a slow circle with you on board, so we can see whether a flying structure is smooth and what it costs. /flamekit.flytest off removes them.
+
 0.15.679 Dec 12, 2026
 - Music Orb: no more burst of music while the game starts (the music player took the last session's song as a new one for a few seconds).
 
