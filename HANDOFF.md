@@ -8277,3 +8277,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   cubes"; his game the same x4. Owner 17:29 screenshot: THREE BLOCKS, NO BRASS GRATE (white Diamond, dark material 10,
   white Diamond; the 4th, preview model + material 10, not drawn as before). FlameKit's own cube template WORKS in both
   games. Not yet told: solid (walk into / stand on).
+- 17:31 owner: "I cannot walk through the blocks": FlameKit's cube is SOLID (its 2 m box lines up with the drawn block).
