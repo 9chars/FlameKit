@@ -8272,3 +8272,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   GUID the original runs with the 2 m platform's GUID (its handle, release as the game's), then the holder's data
   becomes FlameKit's copy if the platform's data is the one the copy was made from. Installed in both, check_install ok.
   Needs a restart.
+- 17:19 restart on 0.15.698 (owner "yes"); his game again sat in the menu, joined by hand (17:28:20 cube added in his
+  game). 17:29:11 /flamekit.flytest look: server "FlameKit's cube asked for: its own data given" x4, "4 FlameKit's
+  cubes"; his game the same x4. Owner 17:29 screenshot: THREE BLOCKS, NO BRASS GRATE (white Diamond, dark material 10,
+  white Diamond; the 4th, preview model + material 10, not drawn as before). FlameKit's own cube template WORKS in both
+  games. Not yet told: solid (walk into / stand on).
