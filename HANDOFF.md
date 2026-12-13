@@ -8127,3 +8127,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   client restart (asked). Not on Stable / G-Portal (client-only fix; owner decides).
 - 14:35 client restart (owner's yes) on 0.15.691. 14:37 owner "that worked": his log 14:37:27 "entering a world", 14:37:29
   "the game's loading screen was taken down without a world after 2.3 s (the join failed): hidden".
+- 14:38 owner on Stable 0.15.691: "is not that critical a fix right now" (Stable stays 0.15.690). 14:41-14:52 public
+  server questions: Friend = build/remove/dig in EVERY base + open base containers + edit the world; no kick/ban, no
+  altars (so a new player cannot start an own base). The game has no per-player base ownership (per-group switches
+  only). Idea offered (NOT started, owner 14:52 "lets leave it how it is for now"): FlameKit base ownership on the
+  server (altar placer owns the base; /flamekit.base invite|remove|list in chat for players without FlameKit; a Base
+  section in the FlameKit window; admins override); first step would be testing whether the server can refuse a
+  build / remove / container use of a non-invited player.
