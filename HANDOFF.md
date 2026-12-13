@@ -8024,3 +8024,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   NetworkMovementVelocity {speed, direction} = his own + the platform's speed (what this wrote last step is taken out
   first when still there, so it does not pile up; taken out again when he steps off); all = net + his LastTransform
   moved by the same step. Cycle 20 s each. Test updated. Signed; installed in both; check_install ok. Needs a restart.
+- 11:52 restart on 688 (owner 11:51 "go ahead"): the client did not start through Steam (helper FAILED after 3 min);
+  helper "client" at 11:56 started it at once. Owner 11:51 side question: a second, public dedicated server on his
+  PC (fiber), kept on the latest mod like G-Portal: told him yes (own folder, world, ports to forward, Stable channel,
+  helper actions, admin-only commands, building permissions, backups); after the fly test. NOT started.
+- 12:20 owner: "all tests seem to suffer from the same small jerk type motion. the character and the platform are in
+  sync, so the platform is jerking too. test #2 seemed the best if I had to pick one".
+- 0.15.689 (Lua only): way default net (cycle removed); pieces spawned with {NetworkMovementVelocity = speed 0} (plain
+  spawn if refused; logged "N of M pieces spawned with a NetworkMovementVelocity"); turns of 20 s from the flight's
+  start told in his chat: plain (speed 0) / smooth (every piece's speed + direction = the structure's); his game
+  (client_tick, always: only while he stands on something that moves) logs every 2 s "on <id>: n steps, mean m,
+  spread (sd/mean), k over 1.8x the mean". Signed; installed in both; check_install ok. Needs a restart (asked).
