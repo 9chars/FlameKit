@@ -8108,3 +8108,20 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 14:22 owner: Admin password of the public server changed to his own (in its enshrouded_server.json only; never
   write it into this repository). publicstop 14:22:34 (saved), changed, publicstart 14:22:50, the game kept it. Old
   file: its _to_delete\config_before_adminpw_1422.
+
+## 2026-12-13 14:28 0.15.691: LOAD SCREEN AFTER A FAILED JOIN (owner 14:25)
+- Owner 14:25 (screenshot: FlameKit's load screen over the game's server list): "the load screen should make sure the
+  password has been accepted before displaying as it causes this situation when a password is rejected, it kicks back to
+  the server screen, but FlameKit still shows the load screen".
+- His enshrouded.log (00:38:14-16): "start creation step LoadingScreenStart", "Started User Interaction:
+  JoinGameFailed_WrongPassword", "[Session] finished transition from 'Lobby' to 'Lobby'", "[E] [play] Failed to join
+  session.", "start destruction step LoadingScreenStart" (no LoadingScreenDone). A normal world: LoadingScreenDone, and
+  the destruction of LoadingScreenStart only when the world is left.
+- Fix (flamekit_native.cpp LoadScreenLayer): "start destruction step LoadingScreenStart" with no LoadingScreenDone for
+  that loading screen = the join failed (ev_failed = that loading screen's number): the load screen is hidden at once
+  (log "load screen: the game's loading screen was taken down without a world after N s (the join failed): hidden"),
+  ready for the next try. Any failed join, not only a wrong password. The build menu's pick stays held until a world
+  is loaded (correct: no world). Not shown first (the owner's request decides the behaviour; nothing new to look at).
+- 13:27 also answered: ports are UDP; this server build has only queryPort (15637), 15636 is from the old gamePort.
+- 0.15.691 (DLL b10c19f6, sig good): installed in the owner's game and the local server, check_install ok. Needs a
+  client restart (asked). Not on Stable / G-Portal (client-only fix; owner decides).
