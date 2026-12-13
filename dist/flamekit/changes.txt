@@ -1,3 +1,113 @@
+0.15.690 Dec 13, 2026
+- Admins: a server's FlameKit admins are now kept in admins.txt (in emf\mods\flamekit, one account per line, a name after #; it can be edited by hand) and changed in the chat with /flamekit.admin list, /flamekit.admin add <player or account> and /flamekit.admin remove <player or account> (admins only; a player's name can be just its start; the last admin stays). The companions' old admin list moves into it by itself.
+- Spawn Nodes are admins only again.
+- A server can keep the game's own map memory and altar areas so players without FlameKit can play on it: the word game in map_memory.txt (in emf\mods\flamekit). Bigger altar areas then stay off there.
+- Fly test: your game no longer measures the deck's movement.
+
+0.15.689 Dec 13, 2026
+- Fly test: carried the "net" way (the smoothest); the deck and cubes now take turns, 20 seconds each, between plain and "smooth" (they tell your game their speed), and your game measures how evenly the deck moves under you.
+
+0.15.688 Dec 13, 2026
+- Fly test: the carry that works (the server moves you with the deck) now in three versions, 20 seconds each, to find the smoothest ride: pos (as before), net (your game is also told the deck's speed) and all.
+
+0.15.687 Dec 13, 2026
+- Fly test: the carry is now done on the server (where the game works out your movement), four ways in turn, 20 seconds each; your chat says which one is on.
+
+0.15.686 Dec 13, 2026
+- Fly test: five new ways for your game to carry you on the deck, tried in turn (20 seconds each) in one flight; the corner says which one is on.
+
+0.15.685 Dec 13, 2026
+- Fly test: your game now goes by what moves under your feet (in your game the deck has no marker to recognize it by), so the frame and vel ways are finally tried.
+
+0.15.684 Dec 13, 2026
+- Fly test: your game now recognizes the deck and cubes you stand on (0.15.683 never did, so its frame and vel ways were never tried).
+
+0.15.683 Dec 13, 2026
+- Fly test: three ways for your game to carry you on the deck: /flamekit.flytest 40 frame (the default), 40 vel or 40 pos. The count of moving pieces near you in the log is fixed.
+
+0.15.682 Dec 13, 2026
+- Fly test: your own game now carries you along with the deck or cube you stand on (a player's movement is worked out in his own game, so the server alone could not).
+
+0.15.681 Dec 13, 2026
+- Fly test: /flamekit.flytest <n> frame also tells the game how the deck and cubes move, so that whoever stands on them may be carried along (the first try slid out from under the player).
+
+0.15.680 Dec 13, 2026
+- A test for admins: /flamekit.flytest [n] puts a deck and n cubes (the game's own moving platforms) beside you; 15 seconds later they rise and fly a slow circle with you on board, so we can see whether a flying structure is smooth and what it costs. /flamekit.flytest off removes them.
+
+0.15.679 Dec 12, 2026
+- Music Orb: no more burst of music while the game starts (the music player took the last session's song as a new one for a few seconds).
+
+0.15.678 Dec 12, 2026
+- Music Orb: now crafted at the Workbench, in the FlameKit tab's new "Objects" section, from Celestium Bar x3, Gold Bar x1, Charcoal x3 and Lapis Lazuli x5. One craft makes one Music Orb. (Before, it borrowed the Ancient Temple Prayer Beacon's recipe with the decorations.)
+
+0.15.677 Dec 12, 2026
+- Music Orb: three more live radio stations: Jazz (Radio Swiss Jazz), Reggae (0 N Reggae on Radio) and Rap (181.FM The Beat, hip hop and R&B in clean versions).
+
+0.15.676 Dec 12, 2026
+- Music Orb: a long song title now wraps onto a second line in the menu (and is cut short with "…" if it still does not fit) instead of running over the options.
+
+0.15.675 Dec 12, 2026
+- Music Orb: three more live radio stations from 181.FM: Christmas Radio (Christmas Classics), Rock (The Eagle, classic rock) and Country (Kickin' Country). Our own Christmas songs stay as the Christmas station.
+
+0.15.674 Dec 12, 2026
+- Music Orb: three new stations, live internet radio: Classical (Radio Swiss Classic), Techno (Technolovers TECHNO) and Dance (Intense Radio). The menu shows the song on the air. Everyone near the orb hears the same station, a few seconds apart. Next Song is only on the Christmas station. Needs an internet connection.
+
+0.15.673 Dec 12, 2026
+- Music Orb: six more Christmas songs: It Came Upon the Midnight Clear, O Little Town of Bethlehem, The Holly and the Ivy, Here We Come A-wassailing, Coventry Carol and Up on the Housetop (24 songs, about 52 minutes).
+
+0.15.672 Dec 12, 2026
+- Music Orb: its menu closes when it loses focus (a click on the game beside it, or Alt+Tab), instead of staying on the screen without taking keys.
+
+0.15.671 Dec 12, 2026
+- The Juke Box is now called the Music Orb (its name, its E prompt and its menu). Placed ones and their settings stay.
+- The Music Orb's menu is a quarter smaller on the screen, still just above the action bar.
+
+0.15.670 Dec 12, 2026
+- Juke Box: its menu closes by itself when you walk more than 8 m from the box (the distance it takes changes from).
+
+0.15.669 Dec 12, 2026
+- Juke Box: the menu opens on the first E (it opened and shut at once, and only the second E showed it). The Companion Roster and Spawn Nodes windows open the same way now: with what they show already in place.
+
+0.15.668 Dec 12, 2026
+- Removed the Arcane Speaker Block (its item, recipe, textures and icon). Any placed Arcane Speaker Blocks turn to air.
+
+0.15.667 Dec 12, 2026
+- Juke Box: it now looks like the Clutter Globe. Its recipe, E menu and music are unchanged. A Juke Box placed before keeps its old look until it is picked up and placed again.
+
+0.15.666 Dec 11, 2026
+- Juke Box: it now looks like the Ancients' large cupboard (the dark cabinet with the round dial on top) instead of the small prayer beacon. Its recipe, E menu and music are unchanged. A Juke Box placed before keeps the old look until it is picked up and placed again.
+
+0.15.665 Dec 11, 2026
+- Arcane Speaker Block: its speaker panels now line up with the blocks (one whole panel on each 2 m block face; before, four panel corners met in the middle of a face).
+
+0.15.664 Dec 11, 2026
+- New block: Arcane Speaker Block. Its walls are weathered walnut speaker panels with a punched brass grille lit soft blue from behind and glowing blue gems at the corners; its floors and ceilings are weathered walnut planks. Made to build a radio cabinet around the Juke Box (or anything else). Recipe: Wood Logs x3, Copper Ore x1, Aquamarine x1.
+
+0.15.663 Dec 11, 2026
+- Juke Box: eight more Christmas songs on the Christmas station: Hark! The Herald Angels Sing, O Come All Ye Faithful, Jolly Old Saint Nicholas, We Three Kings, What Child Is This, Away in a Manger, In the Bleak Midwinter and Angels We Have Heard on High (18 songs, about 40 minutes).
+
+0.15.662 Dec 11, 2026
+- Juke Box music: no more trumpet in the Christmas songs (too harsh): the oboe and the flute with the violins lead instead. Jingle Bells is faster.
+
+0.15.661 Dec 11, 2026
+- Juke Box: its menu now looks like the game's own menus (the villager menu's style): W / S choose, E uses, A / D change the volume, Esc closes; the mouse works too.
+- Juke Box: one far from every player is no longer forgotten (the server only has the world near players).
+
+0.15.660 Dec 11, 2026
+- Juke Box: the game's own E now opens its menu ("E Juke Box"); its Pick Up button in the menu puts it back into your bag. The server finds every Juke Box by itself, also after a restart, and a new one starts at 40% volume.
+
+0.15.659 Dec 11, 2026
+- Juke Box (in testing): place it and it plays Christmas music that everyone nearby hears, in time with each other, louder the closer you are. Press E at it for its menu: what is playing, Play / Stop, Next song and its volume. Ten carols, arranged for this mod from public domain music.
+
+0.15.658 Dec 11, 2026
+- New (in testing): the Juke Box, a placeable item that looks like the small Prayer Beacon. For now it is crafted like the beacon; its music and E menu come next.
+
+0.15.657 Dec 11, 2026
+- Everything FlameKit gives you now shows the game's pickup message on your screen, as other pickups do: Auto Loot into your bag or your companions' bags (chopping, mining, kills, a full bag's chest take), reward and test-monster runes, unlimited building blocks and /flamekit.give. All of it goes one shared way now. (The server needs one restart for it.)
+
+0.15.656 Dec 10, 2026
+- Fixed: a FlameKit block you had picked in the build menu could go missing from the menu after you left one server and joined another without restarting the game (until the game was restarted).
+
 0.15.655 Dec 10, 2026
 - Blue Art Deco Wallpaper: one clean, even gold on every fan and one even blue (no more darker or brownish patches across the wall).
 

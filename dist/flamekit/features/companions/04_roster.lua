@@ -38,21 +38,19 @@ ent_of = {}     -- name -> entity (this session only)
 name_of = {}    -- entity -> name
 
 -- who may command a companion: its controllers (a list of accounts: one for a personal companion,
--- several for a shared one) and FlameKit's admins (their own list of accounts, npc_admins.json beside the mod on the
--- server; the shared server password says nothing about who is who, the account does). Anyone else: a notice only.
+-- several for a shared one) and FlameKit's admins (core/admins.lua: admins.txt beside the mod on the server, since
+-- 0.15.690 the one list; the shared server password says nothing about who is who, the account does). Anyone else: a
+-- notice only.
 store = require("core.store")
 players = require("core.players")
-OWNER_ACCOUNT = "0x485890b753e75ad1"  -- the server owner, the first admin
-admins = store.load("npc_admins", nil)
-if type(admins) ~= "table" then admins = { OWNER_ACCOUNT } store.save("npc_admins", admins) end
+core_admins = require("core.admins")
 -- (0.15.368, the release: other servers and hosted games) also an admin: EMF's own admins (the server's console, its
 -- [chat] admins, a user group that may kick and ban: from.admin) and the host of a hosted game (from.is_local, F.hosts)
 F.hosts = F.hosts or {}
 function is_admin(account, from)
   if from and (from.admin == true or from.is_local == true) then return true end
   if account and F.hosts[account] then return true end
-  for _, a in ipairs(admins) do if a == account then return true end end
-  return false
+  return core_admins.is(account)
 end
 -- Whether `account` is one of roster entry r's controllers.
 function controls(r, account)
@@ -394,7 +392,11 @@ function roster_cmd(world, args)
     end
     local mains = {}
     for a, n in pairs(roster.main) do mains[#mains + 1] = a .. " -> " .. n end
-    log(string.format("roster: %d NPC(s); main companions %s; admins %s", #roster.list, table.concat(mains, ", "), table.concat(admins, ", ")))
+    log(string.format("roster: %d NPC(s); main companions %s; admins %s", #roster.list, table.concat(mains, ", "), table.concat((function()
+      local a = {}
+      for _, e in ipairs(core_admins.list()) do a[#a + 1] = e.account end
+      return a
+    end)(), ", ")))
     emf.reply("roster: listed in the log")
   elseif what == "away" or what == "delete" then  -- away <name>: body gone, kept on the list; delete: gone for good
     local r, i = find(args[3] or "")
@@ -485,11 +487,10 @@ function roster_cmd(world, args)
     local p = not tostring(args[4]):match("^0x") and tonumber(args[4]) or nil
     local acc = (p and world:account(p)) or args[4]
     if not (acc and acc:match("^0x%x+$")) then emf.reply("roster: no player/account " .. tostring(args[4])) return end
-    for i = #admins, 1, -1 do if admins[i] == acc then table.remove(admins, i) end end
-    if args[3] == "add" then admins[#admins + 1] = acc end
-    store.save("npc_admins", admins)
-    log("roster: admins now " .. table.concat(admins, ", "))
-    emf.reply("roster: admins changed")
+    local ok, why  -- (0.15.690) the one admin list, core/admins.lua (also /flamekit.admin)
+    if args[3] == "add" then ok, why = core_admins.add(acc) else ok, why = core_admins.remove(acc) end
+    log("roster: admin " .. tostring(args[3]) .. " " .. acc .. ": " .. (ok and "done" or tostring(why)))
+    emf.reply(ok and "roster: admins changed" or ("roster: admins not changed: " .. tostring(why)))
   else
     emf.reply("roster: new <player> [guid] | list | away <name> | back <name> <player> | delete <name> | give/share/unshare <name> <player|account> | admin add|remove <player|account>")
   end

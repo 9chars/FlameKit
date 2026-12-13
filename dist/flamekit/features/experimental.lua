@@ -669,6 +669,7 @@ local MONSTERS = require("core.monsters")
 local item_db = require("core.item_db")      -- (0.15.142) the items test monsters drop
 local ground = require("core.ground_loot")
 local loot_chest = require("core.loot_chest")  -- (0.15.154) test monsters' loot in chests
+local receive = require("core.receive")        -- (0.15.657) the runes into the bag: the one way an item is given to a player
 local bag = require("core.bag")
 local MONSTER_BY_GUID, MONSTER_GROUPS = {}, {}
 for _, m in ipairs(MONSTERS) do
@@ -1011,11 +1012,10 @@ local function drop_test_loot(world, id, b)
     local iid = item
     if type(iid) == "string" then local okn, v = pcall(emf.item, iid) iid = okn and v or nil end
     if not killer or not iid then loot_chest.put(world, key, x, y, z, item, n, 0, 0) return end
-    local okp = pcall(emf.put, world, killer, iid, n, function(w, added)
-      added = tonumber(added) or 0
+    local okp, asked = pcall(receive.to_bag, world, killer, iid, n, nil, function(w, added)
       if added < n then loot_chest.put(w, key, x, y, z, iid, n - added, 0, 0) end  -- the bag is full: the rest in the chest
     end)
-    if not okp then loot_chest.put(world, key, x, y, z, iid, n, 0, 0) end
+    if not okp or asked == false then loot_chest.put(world, key, x, y, z, iid, n, 0, 0) end
   end
   to_bag(item_db.RUNE, runes)
   to_bag(item_db.LEGENDARY_RUNE, lrunes)

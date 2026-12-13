@@ -265,6 +265,7 @@ local function on_taken(world, st, stack, taken, action, run)
         -- it could not be dropped: back into the bag (nothing is lost), with its level and quality, and this kind is
         -- left out of the sweeps for a while: the put-back is a pickup too, and must not start the next sweep's same drop
         own_puts.note(st.entity, stack.item, taken)  -- never left the bag for the player: no Loot tab line for it
+        -- (0.15.657) not a receive (core/receive.lua's rule): no pickup on screen for what never left the bag
         emf.put(world, st.entity, stack.item, taken, nil, { level = stack.level or 0, rarity = stack.rarity or 0 })
         st.stuck[stack.item] = now + STUCK_STEPS
         emf.log(string.format("junk list (server): player %s: %s x%d could not be dropped (%s): back in the bag, left alone for %d s",
