@@ -8176,3 +8176,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - UNKNOWN until tried: does the server keep/replicate the component, does the player's game draw it (and move it with
   the entity), is it drawn as a real block (material, lighting) or as the build preview's look, does the lattice model
   still show around it (ModelResource stays), which material numbers work (FlameKit's 245-254, the game's below 128).
+- 15:47 restart of both on 0.15.692 (owner's yes). 15:50 /flamekit.flytest 10 250: server "the first cube's
+  VoxelModelResourceComponent on the server: fce81735-... material 250", "10 with the block look". Owner 15:52: "they
+  look like the see-through build preview ... they don't look like blocks, its flying like it did before"; 15:53
+  screenshot: the 2 m pieces look exactly like the lattice grates (no block visible). So probably NOT drawn at all
+  (the "see-through" = the lattice). Unknown: sent to his game or not.
+- 0.15.693 (Lua only; DLL 63863dd2 = 692's): /flamekit.flytest look: four STILL cubes in a row east, 3 m apart,
+  nearest first: 1 fce81735 (0x12 preview cells) + material 250; 2 d157dfea (4x4x4, all 0x0a = material 10) + override
+  0; 3 d157dfea + 250; 4 fce81735 + 10. In the player's game (client_tick): when he steps onto another piece, log
+  "fly_test (game): standing on <id>: VoxelModelResourceComponent {...}; VoxelModel {...}; VoxelModelVolatile {...}" or
+  "none of the voxel model parts" (at most 12 lines a game). Tests pass. Installed in both, check_install ok. Needs a
+  restart of both (asked).
