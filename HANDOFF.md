@@ -8207,3 +8207,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   made the drawing; cube 4 (fce81735 preview cells + material 10): lastModel all zero = not drawn. So
   VoxelModelResourceComponent + VoxelModelVolatile (zero) on a server-spawned entity = a block-looking object in
   every player's game, drawn by the game itself. Material 0 = the model's own cell materials.
+- 16:16-16:18 owner on the flying block cubes (/flamekit.flytest 20 250): "the textures are moving over the blocks as
+  the platform moves" (voxel materials are projected from WORLD position: triplanar; the texture stays with the world);
+  "yes they keep shape and move with the platform. I can walk through these blocks currently" (the collider is the 2 m
+  prototype's flat plate, not a 2 m box). OPEN for the block-look pieces: (1) hide the brass lattice model (ModelResource
+  -> an empty model; GUID fields can now be written at spawn), (2) a 2 m box collider (ColliderResourceComponent from
+  another template) and the block lined up with it (it sits low), (3) the sliding textures (look for a texture origin /
+  offset in the voxel object drawing; else the shader), (4) rounded edges of the drawn model.
