@@ -7976,3 +7976,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (vel); log adds his InertialFrame and Velocity as the game left them and the platform's InertialFrame. Server frame
   writes (681) removed. is_platform checks the value. Signed; installed in both; check_install ok. Needs a restart
   (asked).
+- 09:20 restart on 683 (owner 09:19 "go ahead"; the client waited at the main menu). 09:26 owner "both tests failed to
+  carry me": his log "0 moving platforms within 100 m" and "on nil" throughout: world:get("MovingPlatform", id) (a tag,
+  no fields) is nil whether the entity has it or not, so frame/vel were never applied. 0.15.684 (Lua only):
+  is_platform = InertialFrame and (Collider or ClientCollider) non-nil; a log line of what he stands on (InertialFrame,
+  Collider, ClientCollider, RenderTransform present?). Signed; installed in both; check_install ok. Needs a restart.
