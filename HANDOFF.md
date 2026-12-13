@@ -8002,3 +8002,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   in his game = where it was, velocity), pos; default "cycle": 20 s each from the first move under him, a corner note
   "Fly test: trying way k of 5 (way)". Once: "he has <components>; what he stands on has <components>". The 2 s count
   removed. Signed; installed in both; check_install ok. Needs a restart (asked).
+- 10:35 restart on 686 (owner 10:34 "restart"). 10:40 owner "none of them worked". His game's log: "he has
+  CurrentTransform RenderTransform NetworkMovementVelocity MovementCollider; what he stands on has CurrentTransform
+  RenderTransform": in a player's own game his entity has no locomotion components at all: his movement is worked out
+  on the SERVER and sent (NetworkMovementVelocity). All writes in his game failed or were overwritten.
+- 0.15.687 (Lua only): the carry moved to the server: each step the starter's MovementCollider.results (server)
+  attachmentEntityId is one of the test's pieces: way frame (his InertialFrame.lastDeltaPosition = the step's move),
+  vel (Velocity += move/STEP_S), input (DynamicLocomotion.inputVelocity += ...), pos (CurrentTransform += move);
+  default cycle 20 s each from when he first stands on it, told in his chat ("trying way k of 4"); once "on the server
+  he has <components>"; the 5 s line adds "on it N steps, carried (way) M". The channel and client_tick removed.
+  Test rewritten. Signed; installed in both; check_install ok. Needs a restart (asked).
