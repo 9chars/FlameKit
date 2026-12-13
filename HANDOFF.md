@@ -8122,6 +8122,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (log "load screen: the game's loading screen was taken down without a world after N s (the join failed): hidden"),
   ready for the next try. Any failed join, not only a wrong password. The build menu's pick stays held until a world
   is loaded (correct: no world). Not shown first (the owner's request decides the behaviour; nothing new to look at).
-- 13:27 also answered: ports are UDP; this server build has only queryPort (15637), 15636 is from the old gamePort.
+- 14:27 also answered: ports are UDP; this server build has only queryPort (15637), 15636 is from the old gamePort.
 - 0.15.691 (DLL b10c19f6, sig good): installed in the owner's game and the local server, check_install ok. Needs a
   client restart (asked). Not on Stable / G-Portal (client-only fix; owner decides).
