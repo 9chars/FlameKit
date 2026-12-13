@@ -8150,3 +8150,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   only): no Windows Firewall rule for either server exe, and Windows Firewall is OFF in all three profiles; Wi-Fi profile
   Public. The PC's LAN address in Steam's connection log: 10.160.0.63. 15:14 owner: "I guess DMZ was enabled already"
   -> the whole PC is open to the internet (firewall off + DMZ): told him (MariaDB runs on it).
+- 15:15 owner: DMZ switched off (the UDP 15637 rule stays; it must point at 10.160.0.63). Windows Firewall still off.
