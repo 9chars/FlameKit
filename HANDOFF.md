@@ -8012,3 +8012,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   default cycle 20 s each from when he first stands on it, told in his chat ("trying way k of 4"); once "on the server
   he has <components>"; the 5 s line adds "on it N steps, carried (way) M". The channel and client_tick removed.
   Test rewritten. Signed; installed in both; check_install ok. Needs a restart (asked).
+- 11:23 restart on 687 (owner 11:22 "yes"). 11:33 owner "the last way seemed to be the only way that worked": pos =
+  the SERVER moving the player's CurrentTransform by the structure's step move each step he stands on a piece. Server
+  log: "on the server he has CurrentTransform LastTransform Velocity InertialFrame MovementVector DynamicLocomotion
+  PlayerLocomotion Movement NetworkMovementVelocity MovementCollider"; pos: on it 300 of 300 steps four 5 s windows
+  running (he stayed on); frame / vel / input: written every step, no carry (vel: he fell off, 0 steps on). Lua 0.1 ms
+  a step with the carry. THE CARRY WORKS: server-side position move of riders.
