@@ -1,3 +1,6 @@
+0.15.685 Dec 13, 2026
+- Fly test: your game now goes by what moves under your feet (in your game the deck has no marker to recognize it by), so the frame and vel ways are finally tried.
+
 0.15.684 Dec 13, 2026
 - Fly test: your game now recognizes the deck and cubes you stand on (0.15.683 never did, so its frame and vel ways were never tried).
 

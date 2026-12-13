@@ -99,8 +99,8 @@ check(replies[#replies]:find("0 to 400", 1, true), "more than 400: refused")
 local function game(way)
   local comps = {
     MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
-    Collider = { [300] = {} },
-    RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } } },
+    Collider = { [300] = {} },  -- (400: a character: no collider)
+    RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } }, [400] = { transform = { position = { x = 0, y = 0, z = 0 } } } },
     CurrentTransform = { [7] = { transform = { position = { x = 10 * M, y = 6 * M, z = 0 } } } },
     InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }, [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } },
                       [400] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },  -- (400: a character: no Collider)
@@ -149,7 +149,7 @@ check(comps.Velocity[7].velocity.x > 1.01, "vel: the platform's speed added to h
 local glog, clog = false, false
 for _, l in ipairs(logs) do
   if l:find("fly_test (game, pos): on", 1, true) then glog = true end
-  if l:find("1 moving platforms within 100 m", 1, true) then clog = true end
+  if l:find("1 things with a collider within 100 m", 1, true) then clog = true end
 end
 check(glog, "his game logs what he stands on")
 check(clog, "his game counts only the moving platforms near him")

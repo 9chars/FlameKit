@@ -182,16 +182,16 @@ function F.tick(world)
   end
 end
 
--- Whether entity `id` is a moving platform. (0.15.684: MovingPlatform is a tag of no fields, and world:get gives nil for
--- it whether the entity has it or not: 683's check found none, 09:26 "both tests failed to carry me", never tried. A
--- moving platform has a collider (Collider, or ClientCollider in a player's game) and an InertialFrame; characters have
--- an InertialFrame and no collider.)
+-- Whether he can be carried by entity `id`: anything with a collider and a RenderTransform; one that does not move
+-- carries him by nothing. (MovingPlatform is a tag of no fields: world:get gives nil for it either way, 0.15.683 found
+-- none; and in a player's game the platforms have no InertialFrame, 0.15.684's log "stands on 37648: InertialFrame
+-- false, Collider true, ClientCollider true, RenderTransform true", 09:42 "both failed again", never tried.)
 local function has(world, comp, id)
   local ok, v = pcall(world.get, world, comp, id)
   return ok and v ~= nil
 end
 local function is_platform(world, id)
-  return has(world, "InertialFrame", id) and (has(world, "Collider", id) or has(world, "ClientCollider", id))
+  return has(world, "RenderTransform", id) and (has(world, "Collider", id) or has(world, "ClientCollider", id))
 end
 
 -- The player's game: carried by the moving platform he stands on (THE CARRY at the top).
@@ -206,9 +206,10 @@ function F.client_tick(world)
     if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then att = r.m_value.attachmentEntityId end
   end)
   if att and now >= C.log_at then  -- what he stands on, as his game has it
-    emf.log(string.format("fly_test (game): stands on %d: InertialFrame %s, Collider %s, ClientCollider %s, RenderTransform %s",
+    emf.log(string.format("fly_test (game): stands on %d: InertialFrame %s, Collider %s, ClientCollider %s, RenderTransform %s; he has InertialFrame %s, Velocity %s",
       att, tostring(has(world, "InertialFrame", att)), tostring(has(world, "Collider", att)),
-      tostring(has(world, "ClientCollider", att)), tostring(has(world, "RenderTransform", att))))
+      tostring(has(world, "ClientCollider", att)), tostring(has(world, "RenderTransform", att)),
+      tostring(has(world, "InertialFrame", me)), tostring(has(world, "Velocity", me))))
   end
   if att and not is_platform(world, att) then att = nil end
   if att then
@@ -220,24 +221,29 @@ function F.client_tick(world)
         if math.abs(dx) < 5 * M and math.abs(dy) < 5 * M and math.abs(dz) < 5 * M then
           d = { dx / M, dy / M, dz / M }
           if now >= C.log_at then  -- what the game itself has, before this step's write
-            local f = world:get("InertialFrame", me).lastDeltaPosition
-            local v = world:get("Velocity", me).velocity
-            local pf = world:get("InertialFrame", att).lastDeltaPosition
-            info = string.format("his InertialFrame %.4f %.4f %.4f, Velocity %.3f %.3f %.3f; the platform's InertialFrame %.4f %.4f %.4f",
-              f.x, f.y, f.z, v.x, v.y, v.z, pf.x, pf.y, pf.z)
+            pcall(function()
+              local f = world:get("InertialFrame", me).lastDeltaPosition
+              local v = world:get("Velocity", me).velocity
+              info = string.format("his InertialFrame %.4f %.4f %.4f, Velocity %.3f %.3f %.3f", f.x, f.y, f.z, v.x, v.y, v.z)
+            end)
           end
-          if C.way == "pos" then
-            local mine = world:get("CurrentTransform", me).transform.position
-            mine.x, mine.y, mine.z = mine.x + dx, mine.y + dy, mine.z + dz
-          elseif C.way == "frame" then
-            local f = world:get("InertialFrame", me).lastDeltaPosition
-            f.x, f.y, f.z = d[1], d[2], d[3]
-          else
-            local v = world:get("Velocity", me).velocity
-            local dt = now - C.at
-            v.x, v.y, v.z = v.x + d[1] / dt, v.y + d[2] / dt, v.z + d[3] / dt
+          local dt = now - C.at
+          local okw, why = pcall(function()  -- (its own pcall: a refused write still notes where the platform is)
+            if C.way == "pos" then
+              local mine = world:get("CurrentTransform", me).transform.position
+              mine.x, mine.y, mine.z = mine.x + dx, mine.y + dy, mine.z + dz
+            elseif C.way == "frame" then
+              local f = world:get("InertialFrame", me).lastDeltaPosition
+              f.x, f.y, f.z = d[1], d[2], d[3]
+            else
+              local v = world:get("Velocity", me).velocity
+              v.x, v.y, v.z = v.x + d[1] / dt, v.y + d[2] / dt, v.z + d[3] / dt
+            end
+          end)
+          if okw then C.moved = C.moved + 1 elseif not C.write_said then
+            C.write_said = true
+            emf.log("fly_test (game): the " .. C.way .. " write was refused: " .. tostring(why))
           end
-          C.moved = C.moved + 1
         end
       end
       C.att, C.last = att, { x, y, z }
@@ -264,7 +270,7 @@ function F.client_tick(world)
         end
       end
       C.seen = seen
-      emf.log(string.format("fly_test (game): %d moving platforms within 100 m, %d of them moved in the last 2 s", near, moved))
+      emf.log(string.format("fly_test (game): %d things with a collider within 100 m, %d of them moved in the last 2 s", near, moved))
     end)
   end
   if now >= C.log_at then
