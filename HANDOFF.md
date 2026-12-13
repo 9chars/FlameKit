@@ -8227,3 +8227,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   => a solid moving 2 m cube needs FlameKit's OWN template (a copy of the 2 m platform with its box made 1,1,1, the
   lattice model left out, the voxel parts in it). Players without FlameKit would get an unknown template: keep it off
   servers open to players without FlameKit (map_memory.txt game).
+- 16:29 owner: "yes go ahead" (FlameKit's own cube template). How a template travels is unknown (resource system: key
+  lookup GUID+type -> handle (system +0x7d8), resolve handle -> {data, size} (+0x7e8); both already hooked in
+  custom_blocks.cpp on BOTH sides; resolve_detour already hands out FlameKit's own copies of game resources: the building
+  drawing table, BuildingMaterialParametersResource). Plan: a template of FlameKit's own = a copy of the 2 m platform's
+  TemplateResource (box half 1,1,1 at y +1 or as the block is drawn, no ModelResource/ModelComponent/ModelRenderHint,
+  VoxelModelResourceComponent + VoxelModelVolatile in it), named by a FlameKit GUID, given by key lookup + resolve on
+  both sides IF the template travels by GUID (else by handle: then the handle must be the same in both games).
+- 0.15.695 (DLL 32eb622e; probe only): custom_blocks.cpp logs "template probe: key lookup of the 2 m / 8 m platform's
+  template: handle X" and "resolve of ... handle X: data, bytes" (40 lines each) on both sides. Installed in both,
+  check_install ok. Needs a restart, then /flamekit.flytest 2 on the server, and both logs read.
+- tools/gamedata/guidrefs.py (which resources hold a GUID) started on the server archive at ~16:31 (kfc_server.py);
+  slow (zstd per chunk), result in claude_staging/gd/guidrefs_server.txt if it finished.
