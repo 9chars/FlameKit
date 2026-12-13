@@ -7938,3 +7938,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   a step (most Y)". Test notes/tests/fly_test_test.lua. All tests pass. Signed; installed in both; check_install ok.
   Needs a restart of both (asked). Unknown until tried: do the games see it move (smoothly), does it carry the player,
   what the prototype models look like, frame rate with 40 / 200 / 400 cubes.
+- 08:16 restart of both on 680 (owner 08:15 "yeah lets test it"). 08:21 /flamekit.flytest 40: 41 pieces out, all moved
+  every step, Lua 0.06-0.12 ms a step (most 1-2 ms). Owner 08:22 "you flew into the side of a mountain" (the path does
+  not look at the ground); 08:23 "it seems smooth, but it wasn't "bound" to the structure so it kept sliding underneath
+  me away". So: the games see the move, smooth; the rider is NOT carried.
+- 0.15.681 (Lua only): /flamekit.flytest n frame: each step also LastTransform (position = where it was, velocity =
+  delta per s) and InertialFrame.lastDeltaPosition (the step's delta, m) written before CurrentTransform; the 5 s log
+  line has the deck's InertialFrame delta and LastTransform velocity as the game left them. Test extended. Signed;
+  installed in both; check_install ok. Needs a restart (asked). If frame mode does not carry either: the client's
+  physics likely needs it on the client side (the game computes the carry where the player moves); then RE.
