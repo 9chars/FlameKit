@@ -8105,3 +8105,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   ["LookingForPlayers","English"] (old file: its _to_delete\config_before_rename_1401), publicstart 14:01:48, the game
   kept both, logged on to Steam 14:01:37. Note: there is no "public" switch: every dedicated server is in the game's
   Join list by name once logged on to Steam; the owner set up his port forwarding at 13:56.
+- 14:22 owner: Admin password of the public server changed to his own (in its enshrouded_server.json only; never
+  write it into this repository). publicstop 14:22:34 (saved), changed, publicstart 14:22:50, the game kept it. Old
+  file: its _to_delete\config_before_adminpw_1422.
