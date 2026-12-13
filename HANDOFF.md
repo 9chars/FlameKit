@@ -7981,3 +7981,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   no fields) is nil whether the entity has it or not, so frame/vel were never applied. 0.15.684 (Lua only):
   is_platform = InertialFrame and (Collider or ClientCollider) non-nil; a log line of what he stands on (InertialFrame,
   Collider, ClientCollider, RenderTransform present?). Signed; installed in both; check_install ok. Needs a restart.
+- 09:35 restart on 684 (owner 09:33 "yes. why the mistake": told him I assumed what world:get gives for a field-less
+  tag and the test's mock assumed the same). 09:42 owner "both failed again": his log "stands on 37648: InertialFrame
+  false, Collider true, ClientCollider true, RenderTransform true": in a player's game the platforms have NO
+  InertialFrame. 0.15.685 (Lua only): is_platform = RenderTransform and (Collider or ClientCollider) (a still one
+  carries by nothing); the "stands on" line adds whether HE has InertialFrame and Velocity; the carry write in its own
+  pcall, a refusal logged once ("the <way> write was refused: ..."). Signed; installed in both; check_install ok.
