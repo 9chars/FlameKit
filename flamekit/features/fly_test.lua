@@ -12,6 +12,8 @@
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --                           `way`: how you are carried (THE CARRY: pos, net, all; default net).
 --   /flamekit.flytest off   everything it spawned goes.
+--   /flamekit.flytest look  (0.15.693) four still cubes in a row east of you, 3 m apart, nearest first, each drawn
+--                           another way (LOOKS below), to see which draws a solid block
 --   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes also get the game's
 --                           VoxelModelResourceComponent {model = the 2 m Cube's voxel model, materialOverride = the
 --                           material}: do they then look like a building block in that material? (THE BLOCK LOOK)
@@ -79,6 +81,16 @@ for _, w in ipairs(WAYS) do WAY_OK[w] = true end
 local PHASE_S = 20  -- seconds of each piece mode (plain, smooth) in turn
 local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
 local CUBE_VOXELS = "fce81735-b3c7-4e56-baf5-8540e0b54a7e"  -- VoxelModelResource 4 x 4 x 4 cells (2 m), all filled
+-- (0.15.693) owner 15:52 on 0.15.692's cubes (fce81735, material 250): "they look like the see-through build preview".
+-- fce81735's cells are all 0x12, the build menu preview's value; the game's own voxel objects have real material
+-- numbers in their cells. d157dfea-... is 4 x 4 x 4 cells too, all 0x0a (material 10). The four looks, nearest first:
+local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
+local LOOKS = {
+  { "preview cube, material 250 (as 0.15.692)", CUBE_VOXELS, 250 },
+  { "material-10 cube, no override", STONE_VOXELS, 0 },
+  { "material-10 cube, material 250", STONE_VOXELS, 250 },
+  { "preview cube, material 10", CUBE_VOXELS, 10 },
+}
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
 -- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
@@ -133,6 +145,21 @@ local function command(world, args)
     return
   end
   if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
+  if args[1] == "look" then  -- (0.15.693) the four looks, still
+    clear(world)
+    local x, y, z = world:position(who.entity)
+    if not x then say("where are you? (no position)") return end
+    T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = "net", pieces = {}, mine = {}, todo = {}, t = -1,
+          stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
+    local names = {}
+    for k, l in ipairs(LOOKS) do
+      T.todo[#T.todo + 1] = { guid = CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
+        parts = { VoxelModelResourceComponent = { model = l[2], materialOverride = l[3] } } }
+      names[#names + 1] = k .. ": " .. l[1]
+    end
+    say("four cubes east of you, nearest first: " .. table.concat(names, "; ") .. ".")
+    return
+  end
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
   local way, material = "net", nil
@@ -263,7 +290,7 @@ function F.tick(world)
     for _ = 1, SPAWN_PER_STEP do
       local s = table.remove(T.todo, 1)
       if not s then break end
-      local parts = NET0
+      local parts = s.parts or NET0
       if s.cube and T.material then  -- (0.15.692) THE BLOCK LOOK
         parts = { NetworkMovementVelocity = NET0.NetworkMovementVelocity,
                   VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material } }
@@ -288,6 +315,10 @@ function F.tick(world)
         T.mine[id] = true
       else emf.log("fly_test: a spawn failed: " .. tostring(id)) end
     end
+    if #T.todo == 0 and T.still then  -- (0.15.693) the looks stay where they are
+      emf.log(string.format("fly_test: the %d look cubes are out (%d with the voxel model)", #T.pieces, T.look_parts))
+      return
+    end
     if #T.todo == 0 then
       T.t = -BOARD_S
       tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
@@ -296,6 +327,7 @@ function F.tick(world)
     end
     return
   end
+  if T.still then return end
   T.t = T.t + STEP_S
   if T.t < 0 then return end
   if T.t > RISE_S * 2 + FLY_S + 1 then
@@ -345,6 +377,38 @@ function F.tick(world)
     T.stats = { n = 0, sum = 0, most = 0 }
     T.steps_on, T.carried = 0, 0
   end
+end
+
+-- (0.15.693) In the player's game: what the moving piece he stands on has of the voxel model drawing (is the server's
+-- VoxelModelResourceComponent sent to his game, and does his game make the drawing for it?). Owner 15:53, a screenshot
+-- of 0.15.692's cubes: they still look like the lattice pieces. Logged when he steps onto another moving piece that
+-- has one of them, at most 12 lines a game.
+local C = { under = nil, said = 0 }
+local VOXEL_PARTS = { "VoxelModelResourceComponent", "VoxelModel", "VoxelModelVolatile" }
+function F.client_tick(world)
+  if C.said >= 12 then return end
+  local me = emf.local_player and emf.local_player()
+  if not me then return end
+  local under = 0
+  pcall(function()
+    local r = world:get("MovementCollider", me).results
+    if r.m_isSet then under = r.m_value.attachmentEntityId end
+  end)
+  if under == C.under then return end
+  C.under = under
+  if under == 0 then return end
+  local out = {}
+  for _, c in ipairs(VOXEL_PARTS) do
+    local ok, v = pcall(world.get, world, c, under)
+    if ok and v then
+      if c == "VoxelModelResourceComponent" then out[#out + 1] = c .. " {" .. tostring(v.model) .. ", material " .. tostring(v.materialOverride) .. "}"
+      elseif c == "VoxelModelVolatile" then out[#out + 1] = c .. " {lastModel " .. tostring(v.lastModel) .. ", lastMaterialOverride " ..
+        tostring(v.lastMaterialOverride) .. ", isChangePending " .. tostring(v.isChangePending) .. "}"
+      else out[#out + 1] = c .. " {renderModelHandle " .. tostring(v.renderModelHandle) .. ", renderBricksHandle " .. tostring(v.renderBricksHandle) .. "}" end
+    end
+  end
+  C.said = C.said + 1
+  emf.log(string.format("fly_test (game): standing on %d: %s", under, #out > 0 and table.concat(out, "; ") or "none of the voxel model parts"))
 end
 
 function F.setup(k)

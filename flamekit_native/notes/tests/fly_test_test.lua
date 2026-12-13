@@ -158,5 +158,35 @@ cmd(W, { "off" })
 cmd(W, { "3", "pos", "0" })
 check(replies[#replies]:find("1 to 255", 1, true), "material 0: refused")
 
+-- (0.15.693) the four looks: still cubes in a row, each its voxel model and material
+player(nil)
+first = #spawned + 1
+cmd(W, { "look" })
+check(replies[#replies]:find("1: preview cube, material 250", 1, true) and replies[#replies]:find("4: preview cube, material 10", 1, true), "look: the four told, nearest first")
+F.tick(W)
+local L = {}
+for k = first, #spawned do L[#L + 1] = spawned[k] end
+check(#L == 4 and L[1].x == 106 and L[4].x == 115 and L[1].z == -50, "look: four cubes east, 3 m apart")
+check(L[2].parts.VoxelModelResourceComponent.model:find("^d157dfea") and L[2].parts.VoxelModelResourceComponent.materialOverride == 0 and
+  L[3].parts.VoxelModelResourceComponent.materialOverride == 250 and L[4].parts.VoxelModelResourceComponent.model:find("^fce81735") and
+  L[4].parts.VoxelModelResourceComponent.materialOverride == 10, "look: the models and materials")
+local y0 = pos(L[1].id).y
+for _ = 1, 60 * 30 do F.tick(W) end
+check(pos(L[1].id).y == y0 and #spawned == first + 3, "look: they stay still, nothing more spawned")
+cmd(W, { "off" })
+
+-- (0.15.693) the player's game: what the piece he stands on has of the voxel drawing, once per piece
+emf.local_player = function() return 7 end
+comps.VoxelModelResourceComponent = { [500] = { model = "fce81735-b3c7-4e56-baf5-8540e0b54a7e", materialOverride = 250 } }
+comps.VoxelModelVolatile = { [500] = { lastModel = "fce81735-b3c7-4e56-baf5-8540e0b54a7e", lastMaterialOverride = 250, isChangePending = false } }
+comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 500 } }
+local nlogs = #logs
+F.client_tick(W) F.client_tick(W)
+check(#logs == nlogs + 1 and logs[#logs]:find("standing on 500: VoxelModelResourceComponent {fce81735-b3c7-4e56-baf5-8540e0b54a7e, material 250}; VoxelModelVolatile {lastModel", 1, true),
+  "game: the piece's voxel parts logged once: " .. tostring(logs[#logs]))
+comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 501 } }
+F.client_tick(W)
+check(logs[#logs]:find("standing on 501: none of the voxel model parts", 1, true), "game: a piece without them")
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
