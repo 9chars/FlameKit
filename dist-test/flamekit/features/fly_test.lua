@@ -27,7 +27,7 @@
 -- game: what he stands on, the move, his InertialFrame and Velocity as the game left them, the platform's InertialFrame.
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly". Every 2 s his game counts the moving platforms
--- within 100 m and how many moved on his screen; 0.15.682 counted every entity: a tag component reads as no error.)
+-- within 100 m and how many moved on his screen; 0.15.682 counted every entity, 0.15.683 none: is_platform.)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them, RenderTransform's interpolation). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most).
@@ -182,10 +182,16 @@ function F.tick(world)
   end
 end
 
--- Whether entity `id` is a moving platform (a tag component: world:get gives a view when it has one, nil when not)
-local function is_platform(world, id)
-  local ok, v = pcall(world.get, world, "MovingPlatform", id)
+-- Whether entity `id` is a moving platform. (0.15.684: MovingPlatform is a tag of no fields, and world:get gives nil for
+-- it whether the entity has it or not: 683's check found none, 09:26 "both tests failed to carry me", never tried. A
+-- moving platform has a collider (Collider, or ClientCollider in a player's game) and an InertialFrame; characters have
+-- an InertialFrame and no collider.)
+local function has(world, comp, id)
+  local ok, v = pcall(world.get, world, comp, id)
   return ok and v ~= nil
+end
+local function is_platform(world, id)
+  return has(world, "InertialFrame", id) and (has(world, "Collider", id) or has(world, "ClientCollider", id))
 end
 
 -- The player's game: carried by the moving platform he stands on (THE CARRY at the top).
@@ -199,6 +205,11 @@ function F.client_tick(world)
     local r = world:get("MovementCollider", me).results
     if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then att = r.m_value.attachmentEntityId end
   end)
+  if att and now >= C.log_at then  -- what he stands on, as his game has it
+    emf.log(string.format("fly_test (game): stands on %d: InertialFrame %s, Collider %s, ClientCollider %s, RenderTransform %s",
+      att, tostring(has(world, "InertialFrame", att)), tostring(has(world, "Collider", att)),
+      tostring(has(world, "ClientCollider", att)), tostring(has(world, "RenderTransform", att))))
+  end
   if att and not is_platform(world, att) then att = nil end
   if att then
     pcall(function()

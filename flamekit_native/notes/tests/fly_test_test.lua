@@ -99,10 +99,11 @@ check(replies[#replies]:find("0 to 400", 1, true), "more than 400: refused")
 local function game(way)
   local comps = {
     MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
-    MovingPlatform = { [300] = {} },
+    Collider = { [300] = {} },
     RenderTransform = { [300] = { transform = { position = { x = 10 * M, y = 5 * M, z = 0 } } } },
     CurrentTransform = { [7] = { transform = { position = { x = 10 * M, y = 6 * M, z = 0 } } } },
-    InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }, [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },
+    InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }, [300] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } },
+                      [400] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } },  -- (400: a character: no Collider)
     Velocity = { [7] = { velocity = { x = 1, y = 0, z = 0 } } },
   }
   local cw = {
