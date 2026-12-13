@@ -76,6 +76,7 @@ kit.start(only_on({
   "features.water_debug",      -- (0.15.450) /flamekit.water [radius]: the water entities near you into the server's log (admins)
   "features.list_test",        -- (0.15.580) /flamekit.listtest [n]: every building block and ground material into chests beside you (admins; the list test)
   "features.give",             -- (0.15.653) /flamekit.give <item> [n] [player]: items straight into a player's bag (admins)
+  "features.admins_cmd",       -- (0.15.690) /flamekit.admin list|add|remove: FlameKit's admins on the server (admins.txt)
   "features.jukebox",          -- (0.15.659) the Juke Box: its music, its E window (fk_audio.cpp plays it)
   "features.fly_test",         -- (0.15.680) /flamekit.flytest [n]|off: a deck and n cubes that fly a circle (admins; a test)
   "features.monster_bars",     -- (0.15.593) every monster near you: its name, level and a red health bar in FlameKit's overlay

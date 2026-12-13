@@ -1,9 +1,9 @@
-0.15.689
+0.15.690
 3731 f9394e44 flamekit/README.md
-202842 701308f1 flamekit/changes.txt
-5334 b694a6f2 flamekit/main.lua
-22056 1cc63d77 flamekit/mod.json
-1518 633bba5a flamekit/core/admins.lua
+203587 ab114b04 flamekit/changes.txt
+5457 07706779 flamekit/main.lua
+22056 757911ad flamekit/mod.json
+4912 3b3f7496 flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
 1130 22433876 flamekit/core/companion_notices.lua
@@ -41,14 +41,15 @@
 982 348f8404 flamekit/core/wake.lua
 139 942d5e55 flamekit/core/wake_mark.lua
 1682 c64d052f flamekit/features/_template.lua
-47602 937a7132 flamekit/features/building.lua
+3914 e90563ac flamekit/features/admins_cmd.lua
+48898 bbf2b97d flamekit/features/building.lua
 2925 f31bcd0b flamekit/features/changes.lua
 7671 497c5ce2 flamekit/features/chat.lua
 8526 d675a1d5 flamekit/features/chest_overflow.lua
 17111 de1d2dc2 flamekit/features/chests.lua
 2180 9ece9151 flamekit/features/companions.lua
 172806 a55a9995 flamekit/features/experimental.lua
-17583 31f0b76b flamekit/features/fly_test.lua
+16071 0b9f0d9d flamekit/features/fly_test.lua
 3065 661bfc49 flamekit/features/give.lua
 28330 3c8feee0 flamekit/features/jukebox.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
@@ -65,13 +66,13 @@
 1954 eaeca7a7 flamekit/features/server_save.lua
 8787 1a32b3ce flamekit/features/server_version.lua
 11423 bc08041e flamekit/features/settings.lua
-183210 7f70df1c flamekit/features/spawn_nodes.lua
+183023 c358c265 flamekit/features/spawn_nodes.lua
 6684 e63ed246 flamekit/features/travel_hide.lua
 6443 37b879dd flamekit/features/water_debug.lua
 4619 7bc42353 flamekit/features/companions/01_base.lua
 4110 3b3c2f03 flamekit/features/companions/02_fullrec.lua
 64057 3bab4469 flamekit/features/companions/03_follow.lua
-27189 98e58c33 flamekit/features/companions/04_roster.lua
+27217 5842283c flamekit/features/companions/04_roster.lua
 33439 9d81a37b flamekit/features/companions/05_inventory.lua
 10724 fc9d0452 flamekit/features/companions/06_wheel.lua
 25836 c97edf6b flamekit/features/companions/07_fight.lua
@@ -125,5 +126,5 @@
 15728640 10b64a4f flamekit_native/fk_textures_5.bin
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
-10709504 f8ed308b flamekit_native/flamekit_native.dll
-464 c1bdf12c flamekit_native/mod.json
+10710528 b690d82f flamekit_native/flamekit_native.dll
+464 054674ba flamekit_native/mod.json

@@ -20,10 +20,16 @@
 #           -NoDesktopShortcut; the output goes to installtest\old.log or installtest\new.log
 #   serverstop   (2026-11-22, owner 20:10 "yes test the fresh map") close the client, save and stop the server, and
 #           leave both stopped (for work on the world files while nothing runs)
-#   serverstart  start the server, wait until its world is loaded and 30 s more, then start the client
+#   serverstart  start the server, wait until its world is loaded and 5 s more (owner 2026-12-02 12:09: was 30 s), then start the client
 #   logs    (2026-11-22, owner 19:35 "yes read the logs") only fetch the production server's logs into
 #           ..\production_stable_logs (upload.ps1 -LogsOnly, as the nightly fetch): nothing is uploaded, whatever the
 #           outbox holds
+#   publicinstall  (2026-12-13, owner 12:53 "can you setup the new production server first?") make the public server's
+#           folder (public_server_folder) and copy the game's server files into it from the test server's folder: only
+#           the game's own files (enshrouded_server.exe, .kfc, .dat, the Steam DLLs), never a world, log, setting or
+#           mod. Run again after a game update to bring the public server's game files up to date (it must be stopped).
+#   publicstart, publicstop, publicrestart  start / save and stop / both, the public server only (players on it are
+#           dropped when it stops; it saves first, the same way as the test server)
 #   stop    stop this helper
 # Whenever a file chime.request appears, it plays a chime: Claude is done and waits for the owner.
 #
@@ -33,6 +39,8 @@
 # exists; without one within 90 s nothing is stopped and the request fails. The game client is never ended by force.
 # The places are in restart_paths.txt next to this file (on this PC only; never in the public repository):
 #   server_folder = <the local dedicated server's folder>
+#   public_server_folder = <the public server's folder> (2026-12-13; optional)
+#   client_start_url = steam://connect/127.0.0.1:<the test server's query port>
 #   game_app_id = 1203620
 #   chime_sound = <a .wav file>          (optional; default C:\Windows\Media\Alarm01.wav, else chimes.wav)
 # When this file changes, the helper exits with code 10 and restart_watch.cmd starts it again.
@@ -99,10 +107,21 @@ public static class FkWindows {
     }
 }
 "@
-$serverExe = if ($serverDir) { Join-Path $serverDir 'enshrouded_server.exe' } else { $null }
-$emfLog = if ($serverDir) { Join-Path $serverDir 'emf\emf_core.log' } else { $null }
-$saveDir = if ($serverDir) { Join-Path $serverDir 'savegame' } else { $null }
-$modDir = if ($serverDir) { Join-Path $serverDir 'emf\mods\flamekit' } else { $null }
+# (2026-12-13) a server: its folder and its files. Two run on this PC (the test server and the public one), so each is
+# told apart by its process's own path, never by the process name alone.
+function Server-Of([string]$dir, [string]$label) {
+    if (-not $dir) { return $null }
+    return @{
+        label = $label; dir = $dir
+        exe = Join-Path $dir 'enshrouded_server.exe'
+        emfLog = Join-Path $dir 'emf\emf_core.log'
+        saveDir = Join-Path $dir 'savegame'
+        modDir = Join-Path $dir 'emf\mods\flamekit'
+    }
+}
+$test = Server-Of $serverDir 'server'
+$public = Server-Of $cfg['public_server_folder'] 'public server'
+$serverExe = if ($test) { $test.exe } else { $null }
 
 function Chime {
     try {
@@ -117,9 +136,20 @@ function Chime {
     }
 }
 
-function Newest-Save {
-    if (-not $saveDir -or -not (Test-Path $saveDir)) { return $null }
-    Get-ChildItem -Path $saveDir -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+function Newest-Save($srv) {
+    if (-not $srv -or -not (Test-Path $srv.saveDir)) { return $null }
+    Get-ChildItem -Path $srv.saveDir -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+
+# The running process of server $srv (by its exe's path), or $null.
+function Server-Process($srv) {
+    $want = [System.IO.Path]::GetFullPath($srv.exe)
+    foreach ($p in @(Get-Process -Name 'enshrouded_server' -ErrorAction SilentlyContinue)) {
+        $path = $null
+        try { $path = $p.Path } catch { }
+        if ($path -and ([System.IO.Path]::GetFullPath($path) -ieq $want)) { return $p }
+    }
+    return $null
 }
 
 function Close-Client {
@@ -136,67 +166,102 @@ function Close-Client {
 }
 
 function Wait-ForServer {
-    Log 'server: waiting 30 s for it to finish coming up before the client starts'
-    Start-Sleep -Seconds 30
+    Log 'server: waiting 5 s for it to finish coming up before the client starts'
+    Start-Sleep -Seconds 5
     return $true
 }
 
 function Start-Client {
-    Log "client: starting through Steam ($clientUrl)"
-    Start-Process $clientUrl
-    for ($i = 0; $i -lt 90; $i++) {
-        Start-Sleep -Seconds 2
-        $p = Get-Process -Name 'enshrouded' -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($p) { Log "client: running (process $($p.Id))"; return $true }
+    # (2026-12-13) twice in a row Steam did not start the game the first time after a server restart, and a second
+    # start a moment later worked at once: so after 60 s without the game it is asked once more
+    for ($try = 1; $try -le 2; $try++) {
+        Log "client: starting through Steam ($clientUrl)$(if ($try -gt 1) { ', again' })"
+        Start-Process $clientUrl
+        $wait = if ($try -eq 1) { 30 } else { 60 }
+        for ($i = 0; $i -lt $wait; $i++) {
+            Start-Sleep -Seconds 2
+            $p = Get-Process -Name 'enshrouded' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($p) { Log "client: running (process $($p.Id))"; return $true }
+        }
+        Log "client: not started after $($wait * 2) s"
     }
-    Log 'client: FAILED: the game did not start within 3 minutes'
+    Log 'client: FAILED: the game did not start (asked twice)'
     return $false
 }
 
-function Stop-Server {
-    $p = Get-Process -Name 'enshrouded_server' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $p) { Log 'server: not running'; return $true }
-    if (Get-Process -Name 'enshrouded' -ErrorAction SilentlyContinue) { Log 'server: FAILED: the game client still runs (left the server running)'; return $false }
+# Saves and stops server $srv (default: the test server). The test server only stops with the game client closed (the
+# owner's game is on it); the public server's players are dropped.
+function Stop-Server($srv = $test) {
+    $L = $srv.label
+    $p = Server-Process $srv
+    if (-not $p) { Log "${L}: not running"; return $true }
+    if ($srv.label -eq $test.label -and (Get-Process -Name 'enshrouded' -ErrorAction SilentlyContinue)) { Log "${L}: FAILED: the game client still runs (left the server running)"; return $false }
     $number = [string][DateTimeOffset]::Now.ToUnixTimeSeconds()
     $asked = Get-Date
-    $before = Newest-Save
-    Log "server: asking FlameKit on the server to save the world (request $number); newest save before: $(if ($before) { '{0} {1:HH:mm:ss}' -f $before.Name, $before.LastWriteTime } else { 'none found' })"
-    Set-Content -Path (Join-Path $modDir 'save_now.request') -Value $number -Encoding ASCII -NoNewline
+    $before = Newest-Save $srv
+    Log "${L}: asking FlameKit on the server to save the world (request $number); newest save before: $(if ($before) { '{0} {1:HH:mm:ss}' -f $before.Name, $before.LastWriteTime } else { 'none found' })"
+    Set-Content -Path (Join-Path $srv.modDir 'save_now.request') -Value $number -Encoding ASCII -NoNewline
     $answered = $false
     for ($i = 0; $i -lt 45; $i++) {
         Start-Sleep -Seconds 2
-        $doneNow = Join-Path $modDir 'save_now.done'
+        $doneNow = Join-Path $srv.modDir 'save_now.done'
         if (-not $answered -and (Test-Path $doneNow) -and ((Get-Content $doneNow -Raw) -as [string]).Trim() -eq $number) {
             $answered = $true
-            Log 'server: FlameKit on the server asked the game to save'
+            Log "${L}: FlameKit on the server asked the game to save"
         }
-        $now = Newest-Save
+        $now = Newest-Save $srv
         if ($now -and $now.LastWriteTime -gt $asked) {
-            Log ("server: world saved ({0} {1:HH:mm:ss}); ending the server process" -f $now.Name, $now.LastWriteTime)
+            Log ("${L}: world saved ({0} {1:HH:mm:ss}); ending the server process" -f $now.Name, $now.LastWriteTime)
             Start-Sleep -Seconds 2  # the save files are closed
             Stop-Process -Id $p.Id -Force
-            if (-not $p.WaitForExit(30000)) { Log 'server: FAILED: still running 30 s after it was ended'; return $false }
-            Log 'server: stopped'
+            if (-not $p.WaitForExit(30000)) { Log "${L}: FAILED: still running 30 s after it was ended"; return $false }
+            Log "${L}: stopped"
             return $true
         }
     }
-    Log "server: FAILED: no new save within 90 s ($(if ($answered) { 'FlameKit answered' } else { 'FlameKit did not answer: is the server on 0.15.23?' })); the server was left running"
+    Log "${L}: FAILED: no new save within 90 s ($(if ($answered) { 'FlameKit answered' } else { 'FlameKit did not answer: is FlameKit on it?' })); the server was left running"
     return $false
 }
 
-function Start-Server {
-    if (-not $serverExe -or -not (Test-Path $serverExe)) { Log "server: FAILED: enshrouded_server.exe not found (server_folder in restart_paths.txt)"; return $false }
+# Starts server $srv (default: the test server) and waits for "world loaded" in its emf_core.log.
+function Start-Server($srv = $test) {
+    $L = $srv.label
+    if (-not $srv -or -not (Test-Path $srv.exe)) { Log "${L}: FAILED: enshrouded_server.exe not found (restart_paths.txt)"; return $false }
+    if (Server-Process $srv) { Log "${L}: FAILED: already running"; return $false }
     $started = Get-Date
-    Log 'server: starting (its window opens minimized)'
-    Start-Process -FilePath $serverExe -WorkingDirectory $serverDir -WindowStyle Minimized
+    Log "${L}: starting (its window opens minimized)"
+    Start-Process -FilePath $srv.exe -WorkingDirectory $srv.dir -WindowStyle Minimized
     for ($i = 0; $i -lt 150; $i++) {
         Start-Sleep -Seconds 2
-        if ($emfLog -and (Test-Path $emfLog) -and (Get-Item $emfLog).LastWriteTime -gt $started) {
-            if (Select-String -Path $emfLog -Pattern 'world loaded' -SimpleMatch -Quiet) { Log 'server: world loaded'; return $true }
+        if ((Test-Path $srv.emfLog) -and (Get-Item $srv.emfLog).LastWriteTime -gt $started) {
+            if (Select-String -Path $srv.emfLog -Pattern 'world loaded' -SimpleMatch -Quiet) { Log "${L}: world loaded"; return $true }
         }
     }
-    Log 'server: FAILED: no "world loaded" in emf_core.log within 5 minutes'
+    Log "${L}: FAILED: no ""world loaded"" in emf_core.log within 5 minutes"
     return $false
+}
+
+# (2026-12-13) The public server's game files from the test server's folder (see publicinstall at the top). Only the
+# game's own files at the top of the folder; nothing else is copied, nothing in the public folder is removed.
+function Public-Install {
+    if (-not $public) { Log 'publicinstall: FAILED: no public_server_folder in restart_paths.txt'; return $false }
+    if (Server-Process $public) { Log 'publicinstall: FAILED: the public server is running (stop it first)'; return $false }
+    if (-not (Test-Path $test.exe)) { Log 'publicinstall: FAILED: the test server''s files are not there'; return $false }
+    if (-not (Test-Path $public.dir)) { New-Item -ItemType Directory -Path $public.dir | Out-Null; Log "publicinstall: made $($public.dir)" }
+    $n = 0
+    foreach ($f in Get-ChildItem -Path $test.dir -File) {
+        $x = $f.Extension.ToLowerInvariant()
+        $game = ($f.Name -ieq 'enshrouded_server.exe') -or ($f.Name -like 'enshrouded_server.kfc*') -or ($f.Name -like 'enshrouded_server_*.dat') -or
+                ($f.Name -ieq 'steam_appid.txt') -or ($f.Name -ieq 'enshrouded_server_readme.txt') -or
+                ($x -eq '.dll' -and $f.Name -notlike 'dinput8*')
+        if (-not $game) { continue }
+        $to = Join-Path $public.dir $f.Name
+        if ((Test-Path $to) -and (Get-Item $to).Length -eq $f.Length -and (Get-Item $to).LastWriteTime -eq $f.LastWriteTime) { continue }
+        Copy-Item -Path $f.FullName -Destination $to -Force
+        $n++
+    }
+    Log "publicinstall: $n game file(s) copied into $($public.dir)"
+    return $true
 }
 
 function Build([string]$folder = 'flamekit_native') {
@@ -286,7 +351,7 @@ function Finish([bool]$ok, [string]$text) {
     Log "done: $(if ($ok) { 'ok' } else { 'FAILED' }): $text"
 }
 
-Log "restart helper started; server folder: $(if ($serverDir) { if (Test-Path $serverExe) { 'found' } else { 'enshrouded_server.exe NOT found' } } else { 'not set' }); game app id $appId; chime: $(if (Test-Path $chimeSound) { Split-Path $chimeSound -Leaf } else { 'Windows exclamation sound' })"
+Log "restart helper started; server folder: $(if ($serverDir) { if (Test-Path $serverExe) { 'found' } else { 'enshrouded_server.exe NOT found' } } else { 'not set' }); public server folder: $(if ($public) { if (Test-Path $public.exe) { 'found' } else { 'no server files yet' } } else { 'not set' }); game app id $appId; chime: $(if (Test-Path $chimeSound) { Split-Path $chimeSound -Leaf } else { 'Windows exclamation sound' })"
 # (owner, 2026-11-15) every night at 3:55 (this PC's time; G-Portal restarts the production server at about 4:10, and
 # emf_core.log starts anew then) the production logs are fetched, nothing uploaded. Needs this PC on and this window open.
 $nightlyDone = ''
@@ -327,8 +392,12 @@ while ($true) {
                 'logs' { $ok = Upload -LogsOnly; Finish $ok 'logs' }
                 'serverstop' { $ok = (Close-Client) -and (Stop-Server); Finish $ok 'client and server stopped' }
                 'serverstart' { $ok = (Start-Server) -and (Wait-ForServer) -and (Start-Client); Finish $ok 'server and client started' }
+                'publicinstall' { $ok = Public-Install; Finish $ok 'public server files installed' }
+                'publicstart' { $ok = $public -and (Start-Server $public); Finish $ok 'public server started' }
+                'publicstop' { $ok = $public -and (Stop-Server $public); Finish $ok 'public server stopped' }
+                'publicrestart' { $ok = $public -and (Stop-Server $public) -and (Start-Server $public); Finish $ok 'public server restarted' }
                 'stop' { Finish $true 'helper stopped'; exit 0 }
-                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, stop)" }
+                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, publicinstall, publicstart, publicstop, publicrestart, stop)" }
             }
         } catch {
             Finish $false "error: $($_.Exception.Message)"

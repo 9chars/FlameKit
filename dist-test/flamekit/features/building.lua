@@ -20,6 +20,9 @@
 -- BIGGER ALTAR AREAS (the world's option, admins only, on unless switched off): every altar's area 1.5 times as big.
 -- Kept in experimental_world.json ({ bigaltars = false } when off; the same file as before the move); FlameKit Native
 -- reads the factor from altar_size_server.txt (the server) / altar_size_client.txt (a player's own game).
+-- (0.15.690, owner 2026-12-13 13:06 "the new server also has to use the NORMAL memory pool size for the world map so users
+-- without the mod can play on it") A server with "game" in map_memory.txt (beside this Lua part, set up with the server)
+-- keeps the game's map memory and altar areas: Bigger altar areas stay off there and cannot be switched on.
 --
 -- UNLIMITED BLOCKS (0.15.563, owner 2026-11-28 12:56 "an "Unlimited Block" under the "Building" tab which just lets the
 -- player keep using the same block without having to craft more as long is they have some of it in their inventory",
@@ -360,8 +363,22 @@ local function needs_altar()
   return way ~= nil and way:match("^%s*altar") ~= nil
 end
 
--- The world's Bigger altar areas: on unless an admin switched it off (experimental_world.json).
+-- (0.15.690) true on a world kept for players without FlameKit (map_memory.txt says "game"; read once, as FlameKit Native
+-- reads it once at its start).
+local function game_map()
+  if S.game_map == nil then
+    local f = io.open(emf.dir .. "\\map_memory.txt", "r")
+    local word = f and f:read("*l")
+    if f then f:close() end
+    S.game_map = word ~= nil and word:match("^%s*(%a+)") == "game"
+  end
+  return S.game_map
+end
+
+-- The world's Bigger altar areas: on unless an admin switched it off (experimental_world.json); (0.15.690) never on a
+-- world kept for players without FlameKit.
 local function big_on()
+  if game_map() then return false end
   if S.world == nil then
     local ok, w = pcall(kit.store.load, "experimental_world", {})
     S.world = (ok and type(w) == "table") and w or {}
@@ -505,7 +522,7 @@ local function state(world, account, entity, from)
   local st = { op = "state", freebuild = saved()[account] == true or nil, pvp = pvp_state.on(account) or nil,
                altars = S.altars[account] == true or nil, altars_on = altars_on(account) or nil,
                unlimited = unlimited_on(account) or nil,
-               bigaltars = big_on() or nil, admin = admin or nil, spot = spot_info(world, account, entity),
+               bigaltars = big_on() or nil, gamemap = game_map() or nil, admin = admin or nil, spot = spot_info(world, account, entity),
                noaltars = (S.no_altar_since ~= nil and os.time() - S.no_altar_since >= 60) or nil, note = S.notes[account],
                pool = S.pool }
   S.notes[account] = nil
@@ -550,6 +567,7 @@ local function handle(world, account, entity, msg, from)
     end
   elseif msg.op == "set" and msg.key == "bigaltars" then
     if not is_admin(account, from) then return refused("Only FlameKit admins can switch Bigger altar areas.") end
+    if game_map() then return refused("This server keeps the game's own altar areas, so players without FlameKit can play here.") end
     big_on()
     if msg.on == true then S.world.bigaltars = nil else S.world.bigaltars = false end  -- only "off" is kept
     pcall(kit.store.save, "experimental_world", S.world)
@@ -707,12 +725,15 @@ function F.panel(world)
       .. "up to a full stack of it (5000), as long as you still have some. Only for you. Needs FlameKit on the server too." }
   local on = v.bigaltars == true
   rows[#rows + 1] = { heading = "Flame altars" }
-  rows[#rows + 1] = { button = "b:big", text = (on and "On    " or "Off   ") .. "Bigger altar areas (1.5x)" .. only,
-    selected = on, disabled = (not admin) or nil,
+  rows[#rows + 1] = { button = "b:big", text = (on and "On    " or "Off   ") .. "Bigger altar areas (1.5x)"
+      .. (v.gamemap and " (off on this server)" or only),
+    selected = on, disabled = (not admin or v.gamemap) or nil,
     tooltip = "Every flame altar's building area is 1.5 times as wide, high and deep; an altar's level still sets its size (40 m becomes "
       .. "60 m, 160 m becomes 240 m). For the whole server: everyone's altars. What you build in the bigger area is kept like anything "
       .. "inside an altar's area. Players need this FlameKit version in their own game to see and use the bigger area. On unless an "
-      .. "admin switches it off. Only FlameKit admins can switch it; everyone on the server is told." }
+      .. "admin switches it off. Only FlameKit admins can switch it; everyone on the server is told."
+      .. (v.gamemap and " This server keeps the game's own altar areas and map memory (map_memory.txt), so players without "
+        .. "FlameKit can play here: it stays off." or "") }
   -- (0.15.566, owner 2026-12-01 #2) how full the map's chunk memory is, on the server and in this game
   rows[#rows + 1] = { heading = "Map memory" }
   local okm, mine = pcall(pool_read)

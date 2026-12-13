@@ -198,4 +198,19 @@ do
     "voxels: the world's own and a player's blocks of one material told apart")
   check(vall:find("terrain WORLD'S OWN material 3: ", 1, true) ~= nil and vall:find("health 10", 1, true) ~= nil, "voxels: terrain, with its health")
 end
+-- (0.15.690) a world kept for players without FlameKit (map_memory.txt "game"): bigger altar areas stay off
+do
+  package.loaded["features.building"] = nil
+  files["map_memory.txt"] = "game\n"
+  store.experimental_world = nil
+  local G = require("features.building")
+  G.setup(kit)
+  for _ = 1, 30 do G.tick(W) end
+  check(files["altar_size_server.txt"] == "1\n", "game map: altar_size_server.txt 1 although nobody switched it off")
+  local gs = G._state(W, "0xa1", 1, nil)
+  check(gs.bigaltars == nil and gs.gamemap == true, "game map: the tab shows it off, for this server")
+  local r = G._handle(W, "0xa1", 1, { op = "set", key = "bigaltars", on = true })
+  check(r and r.note and r.note:find("players without FlameKit", 1, true) ~= nil and files["altar_size_server.txt"] == "1\n", "game map: an admin cannot switch it on")
+  files["map_memory.txt"] = nil
+end
 print(fails == 0 and "ALL PASSED (building)" or (fails .. " FAILED"))

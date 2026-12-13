@@ -38,8 +38,8 @@
 -- While a raid runs: THE ANIMAL HOLD (below), Raid monster markers on every player's game (mark_tick, at most
 -- K.MARK_BUDGET messages per check), the raid lock / protection / spare files for FlameKit Native.
 --
--- WHO: since 0.15.546 (owner 2026-11-24 08:43 "remove all the admin restrictions ... so other players can test it out")
--- EVERY PLAYER counts as an admin here (is_admin returns true; admins.is is named there to restrict it again).
+-- WHO: FlameKit's admins only (core/admins.lua). (0.15.546-0.15.689 every player counted as one here, owner 2026-11-24
+-- "so other players can test it out"; back to admins only in 0.15.690, owner 2026-12-13 13:00, for the public server.)
 -- WHERE IT IS SHOWN: the Spawn Nodes tab (F.panel: the group's settings) and, since 0.15.539, the Spawn Nodes window
 -- (F.window_rows: group, Start / Stop / Remove, Add node here, Show nodes, Put trip wire here, the nearest nodes), drawn by
 -- FlameKit Native from features/native_ui.lua. "Show nodes" (this game's own switch, spawn_nodes_client.json) shows
@@ -2339,13 +2339,11 @@ local function status(gid)
   return "Waiting for its trigger." .. a
 end
 
--- Whether this player is an admin (core/admins: EMF's admins, the host, npc_admins.json).
--- (0.15.546, owner 2026-11-24 08:43 "lets remove all the admin restrictions on the Spawn Nodes system for now so other
--- players can test it out") EVERY PLAYER COUNTS AS AN ADMIN HERE FOR NOW: they all get the groups and nodes, the tab, the
--- window and every action. To restrict it again: return admins.is(account, from) == true (the line below).
+-- Whether this player is an admin (core/admins: EMF's admins, the host, admins.txt). (0.15.546 to 0.15.689 every
+-- player counted as one here, owner 2026-11-24 08:43 "so other players can test it out"; 0.15.690, owner 2026-12-13
+-- 13:00, before the public server: "Admins only".)
 local function is_admin(account, from)
-  local _ = admins.is  -- kept for when it is restricted again
-  return true
+  return admins.is(account, from) == true
 end
 
 -- The state for one player's game: the groups and nodes only for an admin.

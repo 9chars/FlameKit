@@ -3,8 +3,7 @@
 -- pieces keeping their places; a log line every 300 steps; on the server, the player who stands on a piece is carried
 -- by the way asked (pos, net, all: his position moved; net also his NetworkMovementVelocity, all also his
 -- LastTransform; default net); not when he stands elsewhere; the pieces spawned with a NetworkMovementVelocity, which
--- is their speed in the smooth turns (20 s plain, 20 s smooth); his game measures how evenly what he stands on moves;
--- "off" removes them all.
+-- is their speed in the smooth turns (20 s plain, 20 s smooth); "off" removes them all.
 -- texlua flamekit_native/notes/tests/fly_test_test.lua flamekit
 local mod = arg[1] or "flamekit"
 package.path = mod .. "/?.lua;" .. package.path
@@ -138,25 +137,6 @@ local b3 = pos(7).y
 for _ = 1, 60 do F.tick(W) end
 check(pos(7).y == b3, "standing on something not the test's: not carried")
 cmd(W, { "off" })
-
--- his game: the jerk measured on what he stands on
-local clk = 0
-os.clock = function() return clk end
-local gc = {
-  MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
-  RenderTransform = { [300] = { transform = { position = { x = 0, y = 0, z = 0 } } } },
-}
-emf.local_player = function() return 7 end
-local GW = { get = function(_, comp, id) local t = gc[comp] return t and t[id] or nil end }
-F.client_tick(GW)  -- (the first: the log window starts)
-for k = 1, 50 do
-  gc.RenderTransform[300].transform.position.x = gc.RenderTransform[300].transform.position.x + math.floor((k % 10 == 0 and 0.3 or 0.1) * M)
-  clk = clk + 0.04
-  F.client_tick(GW)
-end
-local jl
-for _, l in ipairs(logs) do if l:find("fly_test (game): on 300:", 1, true) then jl = l end end
-check(jl and jl:find("over 1.8x the mean", 1, true) and not jl:find(" 0 over", 1, true), "his game logs the jerk: " .. tostring(jl))
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

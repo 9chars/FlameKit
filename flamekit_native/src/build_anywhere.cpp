@@ -202,7 +202,22 @@ void read_spots(const char* side) {
     EMF_LOG(kMod, "free build (%s): %zu remembered spot(s)", side, g_spots.size());
 }
 
-// Reads the bigger altar factor from file `name` (1 to kMaxFactor; `missing` when there is no file) into g_factor; logged when it changed.
+// (0.15.690, owner 2026-12-13 13:06 "the new server also has to use the NORMAL memory pool size for the world map so users
+// without the mod can play on it") A world that players WITHOUT FlameKit can play on: "game" in map_memory.txt (beside
+// the Lua part; set up with the server, never changed by FlameKit) keeps the game's own map chunk memory (38 MiB, see
+// kPoolBytes) and the game's altar areas (bigger altar areas stay off, see read_factor). No file or any other word: x2.
+std::atomic<bool> g_game_map{false};
+bool read_game_map() {
+    FILE* f = _wfopen(lua_file(L"map_memory.txt").c_str(), L"rb");
+    if (!f) return false;
+    char word[16] = {};
+    const bool game = std::fscanf(f, "%15s", word) == 1 && std::strcmp(word, "game") == 0;
+    std::fclose(f);
+    return game;
+}
+
+// Reads the bigger altar factor from file `name` (1 to kMaxFactor; `missing` when there is no file) into g_factor; logged
+// when it changed. (0.15.690) Always 1 on a world kept for players without FlameKit (g_game_map).
 void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
     float f = missing;  // (0.15.423) no file yet: the server's default is on (kMaxFactor), a player's game waits for the server
     if (FILE* file = _wfopen(lua_file(name).c_str(), L"rb")) {
@@ -211,6 +226,7 @@ void read_factor(const wchar_t* name, const char* side, float missing = 1.0f) {
         if (std::fscanf(file, "%f", &v) == 1 && v >= 1.0f && v <= kMaxFactor) f = v;
         std::fclose(file);
     }
+    if (g_game_map.load()) f = 1.0f;
     const float old = g_factor.exchange(f);
     if (old != f) EMF_LOG(kMod, "bigger altar areas (%s): %s", side, f > 1.001f ? (f > 1.49f ? "on, 1.5x" : "on") : "off");
 }
@@ -392,7 +408,8 @@ void* altar_size_detour(void* out, void* ctx, uint64_t level, void* a4) {
 // with bigger altar areas need more (the owner's: 45,167): random parts of every base went missing, placed blocks
 // vanished (measured 2026-12-01 19:33: client 36,864 nodes, server 34,816 nodes and 64,633 dropped at load). FlameKit
 // gives the pool kPoolBytes (2x) and counts dropped chunks: fk_pool_status.txt (Lua folder) every 10 s, for the
-// Building tab and the admins' warning.
+// Building tab and the admins' warning. (0.15.690) A world kept for players without FlameKit (g_game_map) keeps the
+// game's pool; its chunks are still counted.
 constexpr uint64_t kPoolGame = 0x2600000, kPoolBytes = 0x4C00000;
 constexpr uint64_t kNodesAtGamePool = 34816;   // measured on the server (the client: 36,864) with the game's pool
 constexpr uint64_t kBlockBytes = 1024 * 312;   // one block of 1024 nodes
@@ -402,7 +419,7 @@ VoxelCreateFn g_voxel_create = nullptr;
 void* voxel_create_detour(void* p, void* a2, void* a3, void* a4) {
     uint64_t* size = p ? reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(p) + 0x38) : nullptr;
     const uint64_t before = size ? *size : 0;
-    if (size && before == kPoolGame) {
+    if (size && before == kPoolGame && !g_game_map.load()) {
         *size = kPoolBytes;
         g_pool_bytes = kPoolBytes;
     }
@@ -2025,13 +2042,17 @@ bool fk_build_anywhere_load(bool dedicated) {
     g_dedicated = dedicated;  // (0.15.562) the wake runs only on a dedicated server
     // (0.15.423) the factor is read now, before the world loads (the game decides what to keep then)
     if (dedicated) read_spots("server, at start");  // (0.15.440) before the world loads
+    g_game_map = read_game_map();  // (0.15.690) before the factor and the pool
+    if (g_game_map.load()) EMF_LOG(kMod, "map_memory.txt says game: the game's own map memory and altar areas (players without FlameKit can play here)");
     if (dedicated) read_factor(L"altar_size_server.txt", "server, at start", kMaxFactor);
     else read_factor(L"altar_size_client.txt", "this game, at start");
     if (!fksw::off("ba.pool")) {  // (0.15.566) the map's chunk memory (see kPoolBytes)
         const bool vc = sig::hook(sig::kVoxelCreate, reinterpret_cast<void*>(&voxel_create_detour), reinterpret_cast<void**>(&g_voxel_create));
         const bool sl = sig::hook(sig::kChunkSlot, reinterpret_cast<void*>(&slot_detour), reinterpret_cast<void**>(&g_slot));
-        fkstat::set("Map memory x2", vc, vc ? std::string("76 MiB") : std::string(fkstat::kNotFound));
-        EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s", vc ? "on" : "NOT on (the game's 38 MiB)", sl ? "on" : "NOT on");
+        const bool game = g_game_map.load();
+        fkstat::set("Map memory", vc, !vc ? std::string(fkstat::kNotFound) : game ? std::string("38 MiB, the game's (map_memory.txt)") : std::string("76 MiB"));
+        EMF_LOG(kMod, "map chunk memory: bigger pool %s, dropped-chunk watch %s",
+                !vc ? "NOT on (the game's 38 MiB)" : game ? "off (map_memory.txt: the game's 38 MiB)" : "on", sl ? "on" : "NOT on");
         if (sl) start_pool_status();
         g_voxel_hook = vc;  // (0.15.568) before the altar size search starts (it waits for a world)
     }

@@ -45,8 +45,8 @@
 -- NetworkMovementVelocity, and the flight takes turns, 20 s each from the start of the flight, told in his chat:
 --   plain   the pieces' NetworkMovementVelocity left at 0 (as before)
 --   smooth  each step every piece's NetworkMovementVelocity = the structure's speed
--- And his game MEASURES the jerk: each step it stands him on something that moved, the length of that move; every 2 s
--- a line in his game's log: mean step, its spread (standard deviation / mean) and the steps over 1.8 x the mean.
+-- And his game measured the jerk (0.15.689, removed in 0.15.690 before Stable): mean step 0.124 m, spread 0.16-0.23,
+-- the same plain and smooth: the pieces' NetworkMovementVelocity changes nothing (owner 12:52 "I dont seen much change").
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
@@ -69,7 +69,6 @@ local WAY_OK = {}
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
 local PHASE_S = 20  -- seconds of each piece mode (plain, smooth) in turn
 local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
-local G = { last = nil, att = nil, steps = {}, log_at = 0 }  -- the player's game: the jerk measured
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
 -- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
@@ -309,43 +308,6 @@ function F.tick(world)
       #T.pieces, lost, phase, st.sum / st.n, st.most, st.n, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))
     T.stats = { n = 0, sum = 0, most = 0 }
     T.steps_on, T.carried = 0, 0
-  end
-end
-
--- The player's game: how evenly what he stands on moves on his screen (the jerk, measured; see the top). Only while he
--- stands on something that moves.
-function F.client_tick(world)
-  local me = emf.local_player()
-  if not me or me == 0 then return end
-  local att, x, y, z
-  pcall(function()
-    local r = world:get("MovementCollider", me).results
-    if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then
-      att = r.m_value.attachmentEntityId
-      local p = world:get("RenderTransform", att).transform.position
-      x, y, z = p.x, p.y, p.z
-    end
-  end)
-  if not x then G.att, G.last = nil, nil return end
-  if G.att == att and G.last then
-    local l = math.sqrt(((x - G.last[1]) / M) ^ 2 + ((y - G.last[2]) / M) ^ 2 + ((z - G.last[3]) / M) ^ 2)
-    if l > 0 and l < 5 then G.steps[#G.steps + 1] = l end
-  end
-  G.att, G.last = att, { x, y, z }
-  local now = os.clock()
-  if now >= G.log_at then
-    G.log_at = now + 2
-    local n = #G.steps
-    if n >= 10 then
-      local sum, big = 0, 0
-      for _, v in ipairs(G.steps) do sum = sum + v end
-      local mean = sum / n
-      local var = 0
-      for _, v in ipairs(G.steps) do var = var + (v - mean) ^ 2 if v > 1.8 * mean then big = big + 1 end end
-      emf.log(string.format("fly_test (game): on %d: %d steps, mean %.4f m, spread %.2f, %d over 1.8x the mean",
-        att, n, mean, math.sqrt(var / n) / mean, big))
-    end
-    G.steps = {}
   end
 end
 
