@@ -8279,3 +8279,15 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   games. Not yet told: solid (walk into / stand on).
 - 17:31 owner: "I cannot walk through the blocks": FlameKit's cube is SOLID (its 2 m box lines up with the drawn block).
 - 17:33 owner on /flamekit.flytest 20 250 with FlameKit's cubes: "carries me like the deck does". OPEN: textures slide while moving (world-projected); slightly rounded edges; gaps not reported; next big steps: placing / removing these cubes as a player, steering, saving.
+- 17:35 owner: "sliding textures" next; 17:40 "your answers are too long. fix the sliding textures" (KEEP REPLIES SHORT).
+  The build preview draws no texture (owner 17:39): no comparison. Shaders: Vulkan SPIR-V, 4440 modules uncompressed in
+  enshrouded_054.dat (tools/gamedata/spv_index.py; names stripped; entry points cs_main/fs_main/vs_main/...; two
+  "vs_main_brick" @956106140 (5812 B) / "fs_main_brick" @956111952 (19320 B)). Building SPIRV-Cross in the container was
+  BLOCKED by auto mode. Owner 17:57 chose the CUBE MODEL route (a mesh's texture moves with it).
+- Box models (tools/gamedata/tplmodels.py): Prop_Collision_1x1x1 7d903b36-3f27-4b6c-9970-b39a7326a82d,
+  Prop_HugeCairn_Column_Block 3eabe05b-36ce-403c-91f2-4d8aa20d85f1, Prop_Ancient_Column_Middle_02
+  626b7c38-b348-4846-882a-95fa4d240671, Scaffold_02 995e95bf-4a43-4445-8ccc-7424202b39a0 (2 m platform's own lattice:
+  f79f1298-4a96-4089-ba10-e9a27b74edfa).
+- 0.15.699 (Lua only, DLL 1d69786c): /flamekit.flytest models: four FlameKit cubes with ModelResource {model} +
+  ModelComponent {} + ModelRenderHint {} given at the spawn. Installed in both. Needs a restart. Next if a model shows:
+  its origin vs the box (box centre (1,1,1) now), then the block textures on it (its material's textures).
