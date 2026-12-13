@@ -1,3 +1,6 @@
+0.15.681 Dec 13, 2026
+- Fly test: /flamekit.flytest <n> frame also tells the game how the deck and cubes move, so that whoever stands on them may be carried along (the first try slid out from under the player).
+
 0.15.680 Dec 13, 2026
 - A test for admins: /flamekit.flytest [n] puts a deck and n cubes (the game's own moving platforms) beside you; 15 seconds later they rise and fly a slow circle with you on board, so we can see whether a flying structure is smooth and what it costs. /flamekit.flytest off removes them.
 

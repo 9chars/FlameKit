@@ -9,7 +9,7 @@ local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not
 
 local M = 2 ^ 32
 local logs, replies, tells, spawned, destroyed, sender = {}, {}, {}, {}, {}, nil
-local trans = {}  -- id -> CurrentTransform view
+local trans, lasts, frames = {}, {}, {}  -- id -> CurrentTransform / LastTransform / InertialFrame views
 local next_id = 100
 local cmd
 emf = {
@@ -22,6 +22,8 @@ emf = {
     next_id = next_id + 1
     spawned[#spawned + 1] = { id = next_id, guid = guid, x = x, y = y, z = z }
     trans[next_id] = { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) } } }
+    lasts[next_id] = { transform = { position = { x = 0, y = 0, z = 0 } }, velocity = { x = 0, y = 0, z = 0 } }
+    frames[next_id] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } }
     return next_id
   end,
   destroy = function(w, id) destroyed[#destroyed + 1] = id trans[id] = nil return true end,
@@ -29,7 +31,10 @@ emf = {
 package.loaded["core.admins"] = { is = function(account, from) return type(from) == "table" and from.admin == true end }
 local W = {
   position = function(_, id) if id == 7 then return 100, 20, -50 end end,
-  get = function(_, comp, id) assert(comp == "CurrentTransform") return assert(trans[id], "no entity " .. id) end,
+  get = function(_, comp, id)
+    local t = comp == "CurrentTransform" and trans or comp == "LastTransform" and lasts or comp == "InertialFrame" and frames
+    return assert(assert(t, comp)[id], "no entity " .. id)
+  end,
 }
 local F = dofile(mod .. "/features/fly_test.lua")
 F.setup({ guard = function(_, fn) return fn end })
@@ -72,6 +77,18 @@ cmd(W, { "off" })
 check(#destroyed == 11 and replies[#replies]:find("11 pieces removed", 1, true), "off: all 11 removed")
 F.tick(W)
 check(#destroyed == 11, "nothing after off")
+check(frames[101].lastDeltaPosition.x == 0 and lasts[101].velocity.x == 0, "plain: the frame not written")
+cmd(W, { "4", "frame" })
+check(replies[#replies]:find("for riders", 1, true), "frame: the answer says so")
+for _ = 1, 60 * 15 + 1 + 60 * 20 do F.tick(W) end
+local d = spawned[#spawned - 4]
+local before = { x = trans[d.id].transform.position.x, y = trans[d.id].transform.position.y, z = trans[d.id].transform.position.z }
+F.tick(W)
+local f, l, now = frames[d.id].lastDeltaPosition, lasts[d.id], trans[d.id].transform.position
+check(l.transform.position.x == before.x and l.transform.position.y == before.y, "frame: LastTransform is where it was")
+check(math.abs(f.x - (now.x - before.x) / M) < 1e-3 and math.abs(f.z - (now.z - before.z) / M) < 1e-3, "frame: InertialFrame's delta is the step's move")
+check(math.abs(l.velocity.x - f.x * 60) < 1e-3, "frame: LastTransform's velocity is the delta a second")
+cmd(W, { "off" })
 cmd(W, { "500" })
 check(replies[#replies]:find("0 to 400", 1, true), "more than 400: refused")
 

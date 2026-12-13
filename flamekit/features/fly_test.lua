@@ -11,6 +11,11 @@
 --                           floor around it, 2 m apart. 15 s to step on; then they rise 4 m and fly a slow circle of
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --   /flamekit.flytest off   everything it spawned goes.
+--   /flamekit.flytest n frame   (0.15.681) the same, and each step it also writes what a moving platform tells the one
+--                           standing on it: LastTransform (where it was, its velocity) and InertialFrame.lastDeltaPosition
+--                           (how far it moved). (Owner 08:23, the first try: "it seems smooth, but it wasn't "bound" to
+--                           the structure so it kept sliding underneath me away".) The 5 s log line also gives the deck's
+--                           InertialFrame and LastTransform.velocity as the game left them before the write.
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them, RenderTransform's interpolation). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most).
@@ -84,13 +89,16 @@ local function command(world, args)
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
   clear(world)
+  local frame = args[2] == "frame"
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
   x = x + 6
-  T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, pieces = {}, todo = {}, t = -1, stats = { n = 0, sum = 0, most = 0 } }
+  T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, pieces = {}, todo = {}, t = -1, stats = { n = 0, sum = 0, most = 0 },
+        frame = frame }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0, deck = true }
   for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1 } end
-  say(string.format("a deck and %d cubes 6 m east of you; %d s to step on, then they fly.", n, BOARD_S))
+  say(string.format("a deck and %d cubes 6 m east of you%s; %d s to step on, then they fly.", n,
+    frame and " (writing the platform's motion for riders)" or "", BOARD_S))
 end
 
 -- Where the structure's middle is at time t (s from the end of boarding): rise, a circle with a bob, then back down.
@@ -131,25 +139,43 @@ function F.tick(world)
     if not T.landed then T.landed = true tell("back down; /flamekit.flytest off removes it.") end
     return
   end
+  local st = T.stats
+  local seen = ""
+  if st.n == 299 and T.pieces[1] then  -- what the game itself has in the deck's frame (before this step's write)
+    pcall(function()
+      local f = world:get("InertialFrame", T.pieces[1].id).lastDeltaPosition
+      local v = world:get("LastTransform", T.pieces[1].id).velocity
+      seen = string.format("; the deck's InertialFrame delta %.4f, %.4f, %.4f, LastTransform velocity %.3f, %.3f, %.3f",
+        f.x, f.y, f.z, v.x, v.y, v.z)
+    end)
+  end
   local c0 = os.clock()
   local ox, oy, oz = path(T.t)
+  local px, py, pz = path(T.t - STEP_S)
+  local dx, dy, dz = ox - px, oy - py, oz - pz
   local bx, by, bz = T.x0 + ox, T.y0 + oy, T.z0 + oz
   local lost = 0
   for _, p in ipairs(T.pieces) do
     local ok = pcall(function()
-      local pos = world:get("CurrentTransform", p.id).transform.position
-      pos.x = math.floor((bx + p.dx) * M)
-      pos.y = math.floor(by * M)
-      pos.z = math.floor((bz + p.dz) * M)
+      local cur = world:get("CurrentTransform", p.id).transform.position
+      if T.frame then  -- where it was and how fast it goes, as a moving platform reports them
+        local last = world:get("LastTransform", p.id)
+        last.transform.position.x, last.transform.position.y, last.transform.position.z = cur.x, cur.y, cur.z
+        last.velocity.x, last.velocity.y, last.velocity.z = dx / STEP_S, dy / STEP_S, dz / STEP_S
+        local f = world:get("InertialFrame", p.id).lastDeltaPosition
+        f.x, f.y, f.z = dx, dy, dz
+      end
+      cur.x = math.floor((bx + p.dx) * M)
+      cur.y = math.floor(by * M)
+      cur.z = math.floor((bz + p.dz) * M)
     end)
     if not ok then lost = lost + 1 end
   end
   local ms = (os.clock() - c0) * 1000
-  local st = T.stats
   st.n, st.sum, st.most = st.n + 1, st.sum + ms, math.max(st.most, ms)
   if st.n >= 300 then
-    emf.log(string.format("fly_test: %d pieces (%d not moved): Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f",
-      #T.pieces, lost, st.sum / st.n, st.most, st.n, bx, by, bz))
+    emf.log(string.format("fly_test: %d pieces (%d not moved)%s: Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f%s",
+      #T.pieces, lost, T.frame and " frame" or "", st.sum / st.n, st.most, st.n, bx, by, bz, seen))
     T.stats = { n = 0, sum = 0, most = 0 }
   end
 end
