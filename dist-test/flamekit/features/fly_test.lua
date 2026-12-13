@@ -25,12 +25,19 @@
 --            shows what the server sends (NetworkMovementVelocity), his movement is worked out on the SERVER.
 -- So now (0.15.687) on the server, each step the player who started the test stands on one of its pieces (his
 -- MovementCollider.results.attachmentEntityId there), by the step's move of the structure:
---   frame   his InertialFrame.lastDeltaPosition = the move (a character's frame: the ground's move under him)
---   vel     his Velocity += the move per second
---   input   his DynamicLocomotion.inputVelocity += the move per second
---   pos     his CurrentTransform += the move
+--   frame, vel, input   his InertialFrame.lastDeltaPosition / Velocity / DynamicLocomotion.inputVelocity: no carry
+--   pos     his CurrentTransform += the move: CARRIED
 -- Once, when he first stands on it, the server logs which movement components his entity has there. The way now is
 -- told in his chat when it changes; a refused write is logged once.
+-- (0.15.688) 11:33 "the last way seemed to be the only way that worked" (pos: on it 300 of 300 steps); 11:40 "it was
+-- slightly jittery, but not unbearable ... it would be nice to smooth it out a bit if possible. I did not feel any
+-- rubber-banding". His game draws him from what the server sends: his position and NetworkMovementVelocity {speed,
+-- direction}, with which it guesses where he is between updates. The carry moved his position but not that speed, so
+-- between updates his game guessed him standing still and the next update pulled him along: the jitter, likely. Now
+-- three ways that all move his position (the frame, vel and input ways are gone: no carry):
+--   pos     his CurrentTransform += the move (as 0.15.687)
+--   net     the same, and the platform's speed added into his NetworkMovementVelocity
+--   all     the same as net, and his LastTransform moved too (his own step's move then reads as his alone)
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
@@ -48,7 +55,7 @@ local RADIUS, SPEED = 15, 3
 local FLY_S = 180
 local SPAWN_PER_STEP = 20
 local STEP_S = 1 / 60
-local WAYS = { "frame", "vel", "input", "pos" }
+local WAYS = { "pos", "net", "all" }
 local WAY_OK = { cycle = true }
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
 local WAY_S = 20  -- (cycle) seconds a way is tried
@@ -108,7 +115,7 @@ local function command(world, args)
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
   local way = args[2] or "cycle"
-  if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (or none: all in turn).") return end
+  if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (or none: each in turn).") return end
   clear(world)
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
@@ -150,18 +157,28 @@ end
 
 -- The carry on the server by `way`: the player `me` moved with the structure's step move d (m).
 local function carry(world, way, me, d)
-  if way == "frame" then
-    local f = world:get("InertialFrame", me).lastDeltaPosition
-    f.x, f.y, f.z = d[1], d[2], d[3]
-  elseif way == "vel" then
-    local v = world:get("Velocity", me).velocity
-    v.x, v.y, v.z = v.x + d[1] / STEP_S, v.y + d[2] / STEP_S, v.z + d[3] / STEP_S
-  elseif way == "input" then
-    local v = world:get("DynamicLocomotion", me).inputVelocity
-    v.x, v.y, v.z = v.x + d[1] / STEP_S, v.y + d[2] / STEP_S, v.z + d[3] / STEP_S
+  local mx, my, mz = math.floor(d[1] * M), math.floor(d[2] * M), math.floor(d[3] * M)
+  local p = world:get("CurrentTransform", me).transform.position
+  p.x, p.y, p.z = p.x + mx, p.y + my, p.z + mz
+  if way == "net" or way == "all" then  -- the speed his game guesses with: his own and the platform's
+    local n = world:get("NetworkMovementVelocity", me)
+    local ox, oy, oz = n.direction.x * n.speed, n.direction.y * n.speed, n.direction.z * n.speed
+    local w = T.net_written  -- what this wrote last step: still there (the game did not write his own since), his own
+    if w and math.abs(ox - w[1]) < 1e-3 and math.abs(oy - w[2]) < 1e-3 and math.abs(oz - w[3]) < 1e-3 then  -- is it less ours
+      ox, oy, oz = ox - w[4], oy - w[5], oz - w[6]
+    end
+    local ax, ay, az = d[1] / STEP_S, d[2] / STEP_S, d[3] / STEP_S
+    local vx, vy, vz = ox + ax, oy + ay, oz + az
+    local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
+    n.speed = sp
+    if sp > 1e-6 then n.direction.x, n.direction.y, n.direction.z = vx / sp, vy / sp, vz / sp end
+    T.net_written = { vx, vy, vz, ax, ay, az }
   else
-    local p = world:get("CurrentTransform", me).transform.position
-    p.x, p.y, p.z = p.x + math.floor(d[1] * M), p.y + math.floor(d[2] * M), p.z + math.floor(d[3] * M)
+    T.net_written = nil
+  end
+  if way == "all" then
+    local l = world:get("LastTransform", me).transform.position
+    l.x, l.y, l.z = l.x + mx, l.y + my, l.z + mz
   end
 end
 
@@ -178,7 +195,23 @@ end
 -- The carry this step: if he stands on a piece, by the way now.
 local function carry_step(world, d)
   local att = stands_on(world, T.who)
-  if not (att and T.mine[att]) then return end
+  if not (att and T.mine[att]) then
+    local w = T.net_written
+    if w then  -- off it: the platform's speed out of his network speed again (if the game has not written his own since)
+      T.net_written = nil
+      pcall(function()
+        local n = world:get("NetworkMovementVelocity", T.who)
+        local ox, oy, oz = n.direction.x * n.speed, n.direction.y * n.speed, n.direction.z * n.speed
+        if math.abs(ox - w[1]) < 1e-3 and math.abs(oy - w[2]) < 1e-3 and math.abs(oz - w[3]) < 1e-3 then
+          local vx, vy, vz = ox - w[4], oy - w[5], oz - w[6]
+          local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
+          n.speed = sp
+          if sp > 1e-6 then n.direction.x, n.direction.y, n.direction.z = vx / sp, vy / sp, vz / sp end
+        end
+      end)
+    end
+    return
+  end
   if not T.looked then
     T.looked = true
     emf.log("fly_test: on the server he has " .. which(world, T.who))

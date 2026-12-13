@@ -1,8 +1,8 @@
 -- features/fly_test.lua (the fly test, 0.15.680/0.15.687): admins only; a deck and n cubes spawned beside the player,
 -- a few a step; nothing moves while boarding; then every piece's CurrentTransform follows the path (rise, circle), the
 -- pieces keeping their places; a log line every 300 steps; on the server, the player who stands on a piece is carried
--- by the way asked (frame, vel, input, pos) or each in turn (20 s each); not when he stands elsewhere; "off" removes
--- them all.
+-- by the way asked (pos, net, all: his position moved; net also his NetworkMovementVelocity, all also his
+-- LastTransform) or each in turn (20 s each); not when he stands elsewhere; "off" removes them all.
 -- texlua flamekit_native/notes/tests/fly_test_test.lua flamekit
 local mod = arg[1] or "flamekit"
 package.path = mod .. "/?.lua;" .. package.path
@@ -33,9 +33,8 @@ package.loaded["core.admins"] = { is = function(account, from) return type(from)
 local function player(on)
   comps.CurrentTransform[7] = { transform = { position = { x = 100 * M, y = 20 * M, z = -50 * M } } }
   comps.MovementCollider = { [7] = { results = { m_isSet = on ~= nil, m_value = { attachmentEntityId = on or 0 } } } }
-  comps.InertialFrame = { [7] = { lastDeltaPosition = { x = 0, y = 0, z = 0 } } }
-  comps.Velocity = { [7] = { velocity = { x = 0, y = 0, z = 0 } } }
-  comps.DynamicLocomotion = { [7] = { inputVelocity = { x = 0, y = 0, z = 0 } } }
+  comps.LastTransform = { [7] = { transform = { position = { x = 100 * M, y = 20 * M, z = -50 * M } } } }
+  comps.NetworkMovementVelocity = { [7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } } }
 end
 player(nil)
 local W = {
@@ -53,7 +52,7 @@ check(#spawned == 0 and replies[#replies]:find("admins", 1, true), "not an admin
 
 sender = { chat = true, entity = 7, admin = true }
 cmd(W, { "4", "fly" })
-check(replies[#replies]:find("frame, vel, input, pos", 1, true) and #spawned == 0, "an unknown way: refused")
+check(replies[#replies]:find("pos, net, all", 1, true) and #spawned == 0, "an unknown way: refused")
 cmd(W, { "10" })
 check(replies[#replies]:find("10 cubes", 1, true) and replies[#replies]:find("carried: cycle", 1, true), "the answer: a deck and 10 cubes, every way in turn")
 F.tick(W)
@@ -72,29 +71,35 @@ check(pos(101).y == math.floor(20 * M), "boarding: nothing moved")
 for _ = 1, 60 * 5 do F.tick(W) end
 local y = pos(101).y / M
 check(y > 21 and y < 24, "rising after boarding: the deck at " .. y)
-check(pos(7).y == 20 * M and comps.InertialFrame[7].lastDeltaPosition.y == 0, "standing on the ground: not carried")
+check(pos(7).y == 20 * M, "standing on the ground: not carried")
 local c = spawned[2]
 check(math.abs(pos(c.id).y / M - y) < 1e-6, "a cube at the deck's height")
 
 -- he steps on the deck: carried, each way in turn (20 s each), told in his chat
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 101 } }
+local y0 = pos(7).y
 F.tick(W)
-local f = comps.InertialFrame[7].lastDeltaPosition
-check(f.y > 0 and f.y < 0.02 and tells[#tells]:find("trying way 1 of 4 (frame)", 1, true), "on the deck: frame, his InertialFrame the step's move")
+check(pos(7).y > y0 and tells[#tells]:find("trying way 1 of 3 (pos)", 1, true), "on the deck: pos, his position moved with it")
+check(comps.NetworkMovementVelocity[7].speed == 0 and comps.LastTransform[7].transform.position.y == 20 * M, "pos: nothing else")
 local has_log = false
-for _, l in ipairs(logs) do if l:find("on the server he has CurrentTransform Velocity InertialFrame DynamicLocomotion MovementCollider", 1, true) then has_log = true end end
+for _, l in ipairs(logs) do if l:find("on the server he has CurrentTransform LastTransform NetworkMovementVelocity MovementCollider", 1, true) then has_log = true end end
 check(has_log, "the server logs his movement components once")
 for _ = 1, 60 * 20 + 2 do F.tick(W) end
-check(comps.Velocity[7].velocity.x ~= 0 and tells[#tells]:find("(vel)", 1, true), "after 20 s: vel, his Velocity gets the move per second")
+local n = comps.NetworkMovementVelocity[7]
+check(tells[#tells]:find("(net)", 1, true) and n.speed > 2 and n.speed < 4 and math.abs(n.direction.x ^ 2 + n.direction.y ^ 2 + n.direction.z ^ 2 - 1) < 1e-6,
+  "after 20 s: net, his network speed is the platform's (about 3 m/s), a unit direction")
+check(comps.LastTransform[7].transform.position.y == 20 * M, "net: his LastTransform untouched")
+local l0 = comps.LastTransform[7].transform.position.x
 for _ = 1, 60 * 20 + 2 do F.tick(W) end
-check(comps.DynamicLocomotion[7].inputVelocity.x ~= 0 and tells[#tells]:find("(input)", 1, true), "after 40 s: input")
-local before = pos(7).x
-for _ = 1, 60 * 20 + 2 do F.tick(W) end
-check(pos(7).x ~= before and tells[#tells]:find("(pos)", 1, true), "after 60 s: pos, his CurrentTransform moves")
-comps.DynamicLocomotion = {}
-for _ = 1, 60 * 65 do F.tick(W) end  -- (round to input again: pos, frame, vel, input)
+check(tells[#tells]:find("(all)", 1, true) and comps.LastTransform[7].transform.position.x ~= l0, "after 40 s: all, his LastTransform moved too")
+comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 9999 } }
+F.tick(W)
+check(comps.NetworkMovementVelocity[7].speed < 1e-6, "stepping off: the platform's speed taken out of his network speed")
+comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 101 } }
+comps.NetworkMovementVelocity = {}
+for _ = 1, 60 * 45 do F.tick(W) end  -- (round to net again: all, pos, net)
 local refused = false
-for _, l in ipairs(logs) do if l:find("the input write was refused", 1, true) then refused = true end end
+for _, l in ipairs(logs) do if l:find("the net write was refused", 1, true) then refused = true end end
 check(refused, "a way his entity cannot take: logged once, nothing breaks")
 local logged = false
 for _, l in ipairs(logs) do if l:find("11 pieces (0 not moved): Lua", 1, true) and l:find("carried (", 1, true) then logged = true end end
@@ -117,7 +122,7 @@ for _ = 1, 60 * 20 do F.tick(W) end
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = spawned[#spawned].id } }
 local b2 = pos(7).y
 for _ = 1, 60 do F.tick(W) end
-check(pos(7).y ~= b2 and comps.InertialFrame[7].lastDeltaPosition.y == 0, "pos only: moved by his position, nothing else")
+check(pos(7).y ~= b2 and comps.LastTransform[7].transform.position.y == 20 * M, "pos only: moved by his position, nothing else")
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 9999 } }
 local b3 = pos(7).y
 for _ = 1, 60 do F.tick(W) end
