@@ -7919,3 +7919,22 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 07:48 owner "feels like a dead if there is no way to move buildable player structures"; offered the stepwise
   rewrite (jerky, world risk, block placing from code not found yet). 07:49 owner "yeah doesn't sound like this is
   going to be possible. there is no way a jerky movement would be fun for anyone": DROPPED. Nothing built.
+- 07:55 owner "I want my feature added into the game lol"; offered a ship of special pieces; 08:04 "I'm skeptical the
+  ship pieces you'll make will be nice enough"; showed the game's boardwalks/fences/ladders; 08:05 "why couldnt you
+  build with small cubes?": no plain cube object in the game (only crates #545-557, column blocks #1047/#1396); a cube
+  wearing block textures = a new model or a retextured box (never done for objects); counts (hundreds) and their
+  moving cost. 08:08 owner "yeah I guess and test to see if its possible performance wise".
+- Template GUIDs (tools/gamedata/tpl_guid.py, run on the PC): Collider_Prototype_MovingPlatform_2m b3af71d1-1b95-4b80-
+  b65f-ed35ba3d6645, _4m bc33df38-a268-40fa-92c2-8a802bb97729, _8m 8e0b45c4-3a16-4359-89ef-065aa16890bb, round_4m
+  70836e5a-218d-4a43-bad7-20d4247e19f4, round_14m 3f8f3225-7a01-4580-9b08-7a8ca14d31a8, the Ancient Construct's
+  15904819-5532-438f-8365-758075e3c877. Types: CurrentTransform = WorldTransform {position WorldPosition (sint64 x/y/z,
+  1 m = 2^32) 0x0, orientation 0x18, scale 0x28}; RenderTransform has interpolationSource/Target + ticks (the games
+  smooth a sent transform); InertialFrame {lastDeltaPosition, normal}; EntityAttachment.offset = ecs::Offset
+  {localOffset, worldOffset, orientationOffset}. Lua can already write CurrentTransform (companions do).
+- 0.15.680 (Lua only; DLL e2e4eb95): features/fly_test.lua: /flamekit.flytest [n]|off (admins, chat): the 8 m deck
+  6 m east of the player at his feet and n (default 40, max 400) 2 m cubes on a 2 m grid around it, 20 spawned a
+  step; 15 s to board; then rise 4 m in 8 s, a circle of 15 m at 3 m/s with a 2 m bob for 180 s, down again; each
+  server step every piece's CurrentTransform written; log every 300 steps "fly_test: N pieces (L not moved): Lua X ms
+  a step (most Y)". Test notes/tests/fly_test_test.lua. All tests pass. Signed; installed in both; check_install ok.
+  Needs a restart of both (asked). Unknown until tried: do the games see it move (smoothly), does it carry the player,
+  what the prototype models look like, frame rate with 40 / 200 / 400 cubes.
