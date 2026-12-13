@@ -7965,3 +7965,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   screen. as soon as the platform flies by me everything updates normal. while I'm on the ship, everything updates
   cleanly. I don't see this being a major issue right now" (the game's network sends far entities' moves less often).
   08:50 restart of both on 682.
+- 08:55 owner (682, /flamekit.flytest 40): "it does not carry me along with it". His game's log: "on 37845; carried 26 of
+  26 steps; last move 0.1020 0.0270 0.0066 m" (his client_tick ~25 a second): writing his CurrentTransform does not
+  move him (his movement keeps its own position). Bug: "1146 moving platforms within 100 m": pcall(world.get,
+  "MovingPlatform", id) is true for every entity (no error, nil when absent): check the value. One Lua error at
+  line 227 (RenderTransform of a non-platform).
+- Characters have InertialFrame (830 templates incl. Player_Companion_*, enemies, pets): their ground's move.
+- 0.15.683 (Lua only): /flamekit.flytest n pos|frame|vel (default frame): the carry in his game by his CurrentTransform
+  (pos), his InertialFrame.lastDeltaPosition = the platform's on-screen move (frame), or + move/dt to his Velocity
+  (vel); log adds his InertialFrame and Velocity as the game left them and the platform's InertialFrame. Server frame
+  writes (681) removed. is_platform checks the value. Signed; installed in both; check_install ok. Needs a restart
+  (asked).
