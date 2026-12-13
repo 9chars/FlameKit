@@ -8094,3 +8094,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - STILL TO DO: router UDP 15637 (+15636) to the PC, Windows Firewall allow for C:\EnshroudedPublicServer\
   enshrouded_server.exe; the owner tests 0.15.690 locally; then Stable + G-Portal (approved). Later: the helper's
   publicinstall after each game update (public server stopped).
+- 13:49 owner: "/flamekit.admin list worked" (his earlier yes for Stable + G-Portal stands). 13:50 STABLE 0.15.690 (dist
+  = dist-test byte for byte, sig good; 13c0f65). G-Portal: helper logs 13:50, its enshrouded_server.log ends "Close Log
+  file" (stopped); outbox = the 54 files changed since 0.15.655 (flamekit\ layout, _flamekit_native\ for the DLL +
+  mod.json), upload 13:52 "54 file(s) on the server", outbox empty; ftplist: all 129 release files at the release's
+  sizes, no stray code files. G-Portal has no map_memory.txt (x2 as before); its admins.txt is made from its
+  npc_admins.json at the first admin check. The owner starts G-Portal. The public server already runs 0.15.690.
