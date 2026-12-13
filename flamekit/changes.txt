@@ -1,3 +1,6 @@
+0.15.698 Dec 13, 2026
+- FlameKit's flying cube can now be spawned (0.15.697's was in the game's list, but the game takes an object's data from elsewhere when it creates it).
+
 0.15.697 Dec 13, 2026
 - FlameKit's own flying cube (a test): a solid 2 m cube without the brass grate, added to the game's object types on the server and in your game. /flamekit.flytest look and /flamekit.flytest 20 250 now use it (the cubes of a flight make a floor level with the deck).
 

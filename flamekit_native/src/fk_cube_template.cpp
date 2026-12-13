@@ -26,6 +26,14 @@
 // The block's look (VoxelModelResourceComponent, VoxelModelVolatile) is still given at each spawn (features/fly_test.lua),
 // as its material is chosen there.
 //
+// (0.15.698) 0.15.697's cube was in the world's list but its spawns were refused ("spawn_ex refused: the game created no
+// entity", 17:13:35): a spawn takes the template's data by GUID from the RESOURCE SYSTEM (server 0x1406278c0 calls
+// 0x1405f7590, the template holder: (holder {system +0, data +8, size +0x10, handle +0x18}, system, GUID); client
+// 0x14095ea60), where FlameKit's GUID is unknown. So the holder is hooked too (kTplHolder, both games): for FlameKit's
+// GUID it is filled as for the 2 m platform (its resource, handle and release as the game's) and its data is then
+// FlameKit's copy (the same size; only when the platform's data is the one the copy was made from). The entity keeps
+// FlameKit's GUID.
+//
 // Template data layout (1313305; tools/gamedata/tpl_scan.py, mpcoll.py): +0 the name {int32 offset from +0, length};
 // +16 the components {int32 offset from +16, count}; each component 12 B {type hash, int32 offset of its data from
 // the entry's +4, size}, in name order. ColliderResourceComponent (0e420682) = BlobArray<ColliderResourceData 56 B>
@@ -61,6 +69,12 @@ constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x4
 using LoadAllFn = bool (*)(void* world);
 using AddFn = void (*)(void* list, const void* data, const void* key, uint8_t flag);
 LoadAllFn g_load_all = nullptr;
+using HolderFn = void* (*)(void* holder, void* system, const uint8_t* guid);
+HolderFn g_holder = nullptr;
+// b3af71d1-1b95-4b80-b65f-ed35ba3d6645 (Collider_Prototype_MovingPlatform_2m), the game's layout
+constexpr uint8_t kPlatform2m[16] = {0xd1, 0x71, 0xaf, 0xb3, 0x95, 0x1b, 0x80, 0x4b, 0xb6, 0x5f, 0xed, 0x35, 0xba, 0x3d, 0x66, 0x45};
+std::atomic<uint8_t*> g_cube_now{nullptr};  // the copy of this world's load
+std::atomic<const uint8_t*> g_cube_src{nullptr};  // the 2 m platform's data it was copied from
 AddFn g_add = nullptr;
 int g_list_off = 0;  // the template list's place in the world (kTplAdd's capture: 0xe195c0 in 1313305)
 
@@ -164,6 +178,8 @@ bool load_all_detour(void* world) {
         std::lock_guard<std::mutex> l(g_mx);
         g_copies.push_back(cube);
     }
+    g_cube_src = src;
+    g_cube_now = cube;
     alignas(16) uint8_t key[32] = {};
     std::memcpy(key, kCubeGuid, 16);
     std::memcpy(key + 16, &kTypeTemplate, 4);
@@ -171,6 +187,25 @@ bool load_all_detour(void* world) {
     FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) added to the world's templates "
                          "(a copy of the 2 m platform's %llu bytes: a 2 m box, no lattice model)", static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
+    return r;
+}
+
+// (0.15.698) the template holder: FlameKit's GUID gets the 2 m platform's resource with FlameKit's data
+void* holder_detour(void* holder, void* system, const uint8_t* guid) {
+    if (!guid || std::memcmp(guid, kCubeGuid, 16) != 0) return g_holder(holder, system, guid);
+    alignas(16) uint8_t k[16];
+    std::memcpy(k, kPlatform2m, 16);
+    void* r = g_holder(holder, system, k);
+    uint8_t* cube = g_cube_now.load();
+    auto* h = static_cast<uint8_t*>(holder);
+    void* data = nullptr;
+    if (h) std::memcpy(&data, h + 8, 8);
+    const bool ours = h && data && cube && data == g_cube_src.load();  // the same resource as at the load: same layout
+    if (ours) std::memcpy(h + 8, &cube, 8);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 20)
+        FK_LOG(ours ? fklog::kInfo : fklog::kWarn, "cube template: FlameKit's cube asked for: %s", ours ? "its own data given" :
+               (!cube ? "no copy made yet (the game's 2 m platform given)" : "the 2 m platform's data not as at the load (the platform given)"));
     return r;
 }
 
@@ -184,6 +219,8 @@ bool fk_cube_template_load() {
     const bool ok = g_add && g_list_off > 0 &&
                     sig::hook(sig::kTplLoadAll, reinterpret_cast<void*>(&load_all_detour), reinterpret_cast<void**>(&g_load_all));
     sig::note_used(sig::kTplAdd, ok);
+    const bool hk = ok && sig::hook(sig::kTplHolder, reinterpret_cast<void*>(&holder_detour), reinterpret_cast<void**>(&g_holder));
+    FK_LOG(hk ? fklog::kInfo : fklog::kWarn, "cube template: template holder hook %s", hk ? "on" : "NOT on (FlameKit's cube cannot be spawned)");
     FK_LOG(ok ? fklog::kInfo : fklog::kWarn, "cube template: world load hook %s (template list at world +0x%x)", ok ? "on" : "NOT on",
            static_cast<unsigned>(g_list_off));
     fkstat::set("Flying cube", false, ok ? "waiting for a world" : std::string(fkstat::kNotFound));
