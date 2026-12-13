@@ -8239,3 +8239,11 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   check_install ok. Needs a restart, then /flamekit.flytest 2 on the server, and both logs read.
 - tools/gamedata/guidrefs.py (which resources hold a GUID) started on the server archive at ~16:31 (kfc_server.py);
   slow (zstd per chunk), result in claude_staging/gd/guidrefs_server.txt if it finished.
+- 16:40 restart on 0.15.695 (owner's yes). Probe: BOTH games look up and resolve the 2 m and 8 m templates ONCE at the
+  world's load (server 16:40:07 handles 3ebe / 70ba; his game 16:41:09 handles 418e / 12b7b: different numbers, so the
+  handle is not what travels) and NOT at a spawn (16:43:33 /flamekit.flytest 2: no lookup on either side). So the game
+  keeps a list of loaded templates made at the world's load, and spawns (server) / replicated entities (game) use it.
+  Static RE (tools/re/disasm.py, xrefs.py): the TemplateResource type 39768775 appears in code twice: 0x14095ea60 (load
+  a template by GUID into a holder {system, data, size, handle}; one caller 0x14098ea50) and 0x1409d9c60.
+- 0.15.696 (DLL b5e5ccb1): the probe's key lookup line also has the call stack (exe addresses). Installed in both,
+  check_install ok. Needs a restart (asked) to find the world load's template list (where FlameKit's own template goes).
