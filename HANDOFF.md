@@ -7987,3 +7987,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   InertialFrame. 0.15.685 (Lua only): is_platform = RenderTransform and (Collider or ClientCollider) (a still one
   carries by nothing); the "stands on" line adds whether HE has InertialFrame and Velocity; the carry write in its own
   pcall, a refusal logged once ("the <way> write was refused: ..."). Signed; installed in both; check_install ok.
+- 09:48 restart on 685 (owner 09:47 "ok"). 09:57 owner "I slide off the same in both tests.. again". His log: the
+  carry now ran on the deck's move (0.02-0.14 m a step) but "he has InertialFrame false, Velocity false": in the
+  player's own game his entity has neither (world:get nil): frame and vel writes fail ("attempt to index a nil
+  value"); pos (682) is overwritten. So no Lua-level way to carry the local player: his movement state lives in the
+  game's client locomotion (ClientCharacter3C* / Movement dataStorage?). Next would be native RE of how the client
+  applies MovementCollisionResults.attachmentEntityId's motion (asked the owner).
