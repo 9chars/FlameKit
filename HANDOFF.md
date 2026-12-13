@@ -8035,3 +8035,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   start told in his chat: plain (speed 0) / smooth (every piece's speed + direction = the structure's); his game
   (client_tick, always: only while he stands on something that moves) logs every 2 s "on <id>: n steps, mean m,
   spread (sd/mean), k over 1.8x the mean". Signed; installed in both; check_install ok. Needs a restart (asked).
+- 12:24 restart on 689 (owner "yes"); the client again did not start through Steam on the first try (12:25:12 ->
+  FAILED 12:28:13), helper "client" started it at once (twice in a row now: a retry in the helper would help).
+  12:52 owner: "I dont seen much change in smoothness either way". His game's log (client_tick ~25 a second, 49 per
+  2 s): the deck's move per step mean 0.124 m, spread (sd/mean) 0.16-0.23, 0 over 1.8x the mean, the same in plain
+  and smooth turns (server: 41 of 41 pieces spawned with NetworkMovementVelocity; turns at 12:49:55 plain, 12:50:15
+  smooth, ...). So NetworkMovementVelocity on the pieces changes nothing measurable. (The measure samples at his
+  game's ~25 Hz step, not per frame: its spread holds step-time jitter too.)
