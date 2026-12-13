@@ -7916,3 +7916,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - Limit told to the owner: blocks/walls (terrain) cannot ride; placed objects could (EntityAttachment or FlameKit
   moving them). Unknown: driving the transform smoothly from FlameKit (server, replicated), the prototype models in
   the shipped game, steering.
+- 07:48 owner "feels like a dead if there is no way to move buildable player structures"; offered the stepwise
+  rewrite (jerky, world risk, block placing from code not found yet). 07:49 owner "yeah doesn't sound like this is
+  going to be possible. there is no way a jerky movement would be fun for anyone": DROPPED. Nothing built.
