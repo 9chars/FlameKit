@@ -3245,11 +3245,17 @@ const uint8_t kProbeTpl[2][16] = {
     {0xd1, 0x71, 0xaf, 0xb3, 0x95, 0x1b, 0x80, 0x4b, 0xb6, 0x5f, 0xed, 0x35, 0xba, 0x3d, 0x66, 0x45},   // b3af71d1-1b95-4b80-b65f-ed35ba3d6645
     {0xc4, 0x45, 0x0b, 0x8e, 0x16, 0x3a, 0x59, 0x43, 0x89, 0xef, 0x06, 0x5a, 0xa1, 0x68, 0x90, 0xbb}};  // 8e0b45c4-3a16-4359-89ef-065aa16890bb
 std::atomic<uint32_t> g_probe_handle[2] = {0, 0};
+// (0.15.697) the 2 m and 8 m platforms' template data as the world load resolved it (fk_cube_template.cpp copies the
+// 2 m one into FlameKit's cube)
+std::atomic<const uint8_t*> g_probe_data[2] = {nullptr, nullptr};
+std::atomic<uint64_t> g_probe_size[2] = {0, 0};
 void* resolve_detour(void* out, void* system, uint32_t handle) {
     void* r = g_resolve(out, system, handle);
     if (!out || !handle) return r;
     for (int i = 0; i < 2; ++i)
         if (handle == g_probe_handle[i].load()) {
+            g_probe_data[i] = reinterpret_cast<const uint8_t*>(static_cast<const uint64_t*>(out)[0]);
+            g_probe_size[i] = static_cast<const uint64_t*>(out)[1];
             static std::atomic<int> said{0};
             if (said.fetch_add(1) < 40) {
                 const uint64_t* o = static_cast<const uint64_t*>(out);
@@ -6117,6 +6123,16 @@ void fk_blocks_set_player_reader(unsigned int (*item_of)(unsigned int player), u
 }
 void fk_blocks_set_building_material(unsigned int item_id) { pick_building_material(item_id); }
 void fk_blocks_world_entering() { pick_world_entering(); }
+// (0.15.697) the data of the 2 m (which 0) or 8 m (1) moving platform's template, as the world's load last resolved it
+bool fk_blocks_platform_template(int which, const uint8_t** data, uint64_t* size) {
+    if (which < 0 || which > 1) return false;
+    const uint8_t* d = g_probe_data[which].load();
+    const uint64_t n = g_probe_size[which].load();
+    if (!d || n < 64) return false;
+    *data = d;
+    *size = n;
+    return true;
+}
 void fk_blocks_world_entered() { pick_world_entered(); }
 // (0.15.637) the item census (features/building.lua "items"): the last "materials on hand rebuilt" line
 std::string fk_blocks_materials_on_hand() {

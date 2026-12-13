@@ -73,6 +73,10 @@ local kit
 
 local DECK = "8e0b45c4-3a16-4359-89ef-065aa16890bb"  -- Collider_Prototype_MovingPlatform_8m
 local CUBE = "b3af71d1-1b95-4b80-b65f-ed35ba3d6645"  -- Collider_Prototype_MovingPlatform_2m
+-- (0.15.697) FlameKit's own cube (FlameKit Native fk_cube_template.cpp: the 2 m platform with a solid 2 m box and no
+-- lattice model, in the world's templates of the server and of every game with FlameKit). Its block is drawn from its
+-- place towards +x, +y, +z, so a cell's cube is spawned at the cell's corner, 2 m lower than the deck's top (a floor).
+local FK_CUBE = "a9789d6e-e8d5-428b-a001-63460855e254"
 local M = 2 ^ 32           -- the game's position unit per metre
 local BOARD_S = 15         -- seconds to step on
 local RISE_S, RISE_M = 8, 4
@@ -158,7 +162,7 @@ local function command(world, args)
           stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
     local names = {}
     for k, l in ipairs(LOOKS) do
-      T.todo[#T.todo + 1] = { guid = CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
+      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
         parts = { VoxelModelResourceComponent = { model = l[2], materialOverride = l[3] }, VoxelModelVolatile = {} } }
       names[#names + 1] = k .. ": " .. l[1]
     end
@@ -183,7 +187,13 @@ local function command(world, args)
         stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, material = material,
         look_parts = 0 }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
-  for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true } end
+  for _, c in ipairs(cells(n)) do
+    if material then  -- (0.15.697) FlameKit's cube: its corner at the cell's, its top at the deck's
+      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = c[1] * 2, dy = -2, dz = c[2] * 2, alt_dx = c[1] * 2 + 1, alt_dz = c[2] * 2 + 1, cube = true }
+    else
+      T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true }
+    end
+  end
   say(string.format("a deck and %d cubes 6 m east of you (carried: %s%s); %d s to step on, then they fly.", n, way,
     material and (", the cubes drawn as material " .. material) or "", BOARD_S))
 end
@@ -300,7 +310,14 @@ function F.tick(world)
         parts = { NetworkMovementVelocity = NET0.NetworkMovementVelocity,
                   VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material }, VoxelModelVolatile = {} }
       end
-      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, parts)
+      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0 + (s.dy or 0), T.z0 + s.dz, parts)
+      if not (ok and id) and s.alt then  -- (0.15.697) FlameKit's cube not in this world's templates: the game's platform
+        if not T.alt_said then T.alt_said = true emf.log("fly_test: FlameKit's cube could not be spawned (" .. tostring(id) .. "): the game's 2 m platform instead") end
+        s.guid, s.dx, s.dz, s.dy = s.alt, s.alt_dx or s.dx, s.alt_dz or s.dz, nil
+        ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, parts)
+      elseif ok and id and s.alt then
+        T.fk_cubes = (T.fk_cubes or 0) + 1
+      end
       if ok and id then
         T.net_parts = T.net_parts + 1
         if parts ~= NET0 then
@@ -313,22 +330,22 @@ function F.tick(world)
         end
       else
         if parts ~= NET0 and not T.look_said then T.look_said = true emf.log("fly_test: a spawn with the block look failed: " .. tostring(id)) end
-        ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz)  -- (without them)
+        ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0 + (s.dy or 0), T.z0 + s.dz)  -- (without them)
       end
       if ok and id then
-        T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dz = s.dz }
+        T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dy = s.dy or 0, dz = s.dz }
         T.mine[id] = true
       else emf.log("fly_test: a spawn failed: " .. tostring(id)) end
     end
     if #T.todo == 0 and T.still then  -- (0.15.693) the looks stay where they are
-      emf.log(string.format("fly_test: the %d look cubes are out (%d with the voxel model)", #T.pieces, T.look_parts))
+      emf.log(string.format("fly_test: the %d look cubes are out (%d with the voxel model, %d FlameKit's cubes)", #T.pieces, T.look_parts, T.fk_cubes or 0))
       return
     end
     if #T.todo == 0 then
       T.t = -BOARD_S
       tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
-      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity, %d with the block look (material %s)",
-        T.net_parts, #T.pieces, T.look_parts, tostring(T.material)))
+      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity, %d with the block look (material %s), %d FlameKit's cubes",
+        T.net_parts, #T.pieces, T.look_parts, tostring(T.material), T.fk_cubes or 0))
     end
     return
   end
@@ -359,7 +376,7 @@ function F.tick(world)
     local ok = pcall(function()
       local cur = world:get("CurrentTransform", p.id).transform.position
       cur.x = math.floor((bx + p.dx) * M)
-      cur.y = math.floor(by * M)
+      cur.y = math.floor((by + (p.dy or 0)) * M)
       cur.z = math.floor((bz + p.dz) * M)
     end)
     if ok and T.net_parts > 0 then

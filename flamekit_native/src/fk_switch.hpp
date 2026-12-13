@@ -15,6 +15,7 @@
 //   blocks.big       the big shapes (8m, round, ...)   blocks.groundshapes  FlameKit's ground shapes
 //   blocks.blueprints  the build menu's shape list     blocks.reach     the 24 m placing reach
 //   blocks.tables    sounds and lighting for FlameKit's materials
+//   cube_template    FlameKit's flying cube in the world's templates (fk_cube_template.cpp, 0.15.697)
 // Off unless "on <name>":
 //   lua_host         FlameKit's own Lua host runs emf\mods\flamekit instead of EMF's lua.dll (core_lua.cpp; main.lua
 //                    then returns at once when EMF's lua.dll runs it)

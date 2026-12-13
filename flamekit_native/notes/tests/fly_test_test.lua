@@ -188,5 +188,26 @@ comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEnti
 F.client_tick(W)
 check(logs[#logs]:find("standing on 501: none of the voxel model parts", 1, true), "game: a piece without them")
 
+-- (0.15.697) FlameKit's cube: material flights and the looks use it (corner of the cell, 2 m down for a floor); when it
+-- cannot be spawned, the game's 2 m platform as before
+player(nil)
+first = #spawned + 1
+cmd(W, { "1", "250" })
+F.tick(W)
+local fk = spawned[first + 1]
+check(fk.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and fk.y == 18 and (fk.x - 106) % 2 == 0, "material flight: FlameKit's cube at the cell's corner, 2 m down")
+cmd(W, { "off" })
+local real_spawn = emf.spawn
+emf.spawn = function(w, guid, ...) if guid == "a9789d6e-e8d5-428b-a001-63460855e254" then return nil end return real_spawn(w, guid, ...) end
+first = #spawned + 1
+cmd(W, { "1", "250" })
+F.tick(W)
+fk = spawned[first + 1]
+local fell = false
+for _, l in ipairs(logs) do if l:find("FlameKit's cube could not be spawned", 1, true) then fell = true end end
+check(fk.guid:find("^b3af71d1") and fk.y == 20 and (fk.x - 106) % 2 == 1 and fell, "no FlameKit cube: the game's platform at the cell's middle, said once")
+emf.spawn = real_spawn
+cmd(W, { "off" })
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

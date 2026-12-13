@@ -260,3 +260,10 @@ FK_SIG(kIoRingSubmit, kClient, "IoRing: a queue's read batch (pictures on Window
        "48 8B C4 48 89 58 20 57 48 81 EC 80 00 00 00 48 83 79 [78] 00 48 8B FA 48 8B D9 0F 84 ?? ?? ?? ?? 48 89 68 10 33 ED 48 89 70 18 8B F5 39 6A 08", 0, false)
 FK_SIG(kIoRingSubmit2, kClient, "IoRing: a queue's read batch 2 (pictures on Windows 11)",
        "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 81 EC 80 00 00 00 48 8B 01 48 8B FA 48 8B D9 80 78 30 00 0F 84 ?? ?? ?? ?? 48 8D B1 C8 00 00 00 48 8B CE E8", 0, false)
+// (2026-12-13, owner 16:29 "yes go ahead": FlameKit's own flying cube template) The world's template list is made as
+// the world loads (client 0x1409d2910 / server 0x14066b8a0 in 1313305): every TemplateResource of the game is looked
+// up, resolved and handed to the add-a-template function (client 0x1409d1ed0 / server 0x14066ae60) with the list at
+// world +0xe195c0. fk_cube_template.cpp adds FlameKit's cube there, after the game's.
+FK_SIG(kTplLoadAll, kBoth, "world load: the template list (FlameKit's cube)",
+       "40 55 41 55 48 8D 6C 24 E8 48 81 EC 18 01 00 00 48 8B 91 [68 95 E1 00] 4C 8B E9 44 8B 05 ?? ?? ?? ?? 48 8D 4D A0 45 33 C9 E8", 0, false)
+FK_SIG(kTplAdd, kBoth, "add a template (FlameKit's cube)", "45 33 C9 49 8D 8D [C0 95 E1 00] 4C 8B C3 48 8B D7 E8", 17, true)

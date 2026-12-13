@@ -1,3 +1,6 @@
+0.15.697 Dec 13, 2026
+- FlameKit's own flying cube (a test): a solid 2 m cube without the brass grate, added to the game's object types on the server and in your game. /flamekit.flytest look and /flamekit.flytest 20 250 now use it (the cubes of a flight make a floor level with the deck).
+
 0.15.696 Dec 13, 2026
 - Research for FlameKit's own flying cube: the log also notes where in the game the moving platforms' templates are loaded.
 

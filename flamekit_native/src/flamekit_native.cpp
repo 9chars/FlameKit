@@ -10025,6 +10025,7 @@ bool fk_companions_load();  // companions_server.cpp (0.15.364): the companion s
 bool fk_loot_news_load();   // loot_news.cpp (0.15.399): new loose items and containers to the Lua part, as events
 bool fk_build_anywhere_load(bool dedicated);  // build_anywhere.cpp (0.15.413): the build hammer's altar check (test)
 bool fk_custom_blocks_load(bool dedicated);   // custom_blocks.cpp (0.15.563): FlameKit's block items, in memory
+bool fk_cube_template_load();  // fk_cube_template.cpp (0.15.697): FlameKit's own flying cube template, in the world's templates
 const EmfApi* fk_core_own_api(const EmfApi* api);  // core_shadow.cpp (2026-12-02): FlameKit's own copy of EMF's table
 void fk_core_shadow_load();                         // core_shadow.cpp: phase 1 of replacing EMF, shadow mode
 bool fk_lua_host_load(const std::wstring& flamekit_dir);  // core_lua.cpp (2026-12-02): FlameKit's own Lua host, "on lua_host"
@@ -10054,6 +10055,7 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
         const bool news = !fksw::off("loot_news") && fk_loot_news_load();
         if (!fksw::off("build_anywhere")) fk_build_anywhere_load(true);  // (0.15.413) the server's cursor check
         fk_custom_blocks_load(true);   // (0.15.563) the block items, before the world loads
+        if (!fksw::off("cube_template")) fk_cube_template_load();  // (0.15.697) FlameKit's flying cube
         FK_LOG(news ? fklog::kInfo : fklog::kWarn, "start: loot news %s", news ? "on" : "NOT on");
         FK_LOG(ok ? fklog::kInfo : fklog::kWarn, "start: on a dedicated server: only the companion part runs (%s)", ok ? "loaded" : "NOT loaded");
         EMF_LOG(kMod, "on a dedicated server: only the companion part runs (%s)", ok ? "loaded" : "NOT loaded");
@@ -10138,6 +10140,7 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
     if (!fksw::off("loot_news")) fk_loot_news_load();  // (0.15.399) a game that hosts: its server world
     if (!fksw::off("build_anywhere")) fk_build_anywhere_load(false);  // (0.15.413) the cursor check in this game (and a hosted server world)
     fk_custom_blocks_load(false);   // (0.15.563) the block items, names, icons and menus, before a world loads
+    if (!fksw::off("cube_template")) fk_cube_template_load();  // (0.15.697) FlameKit's flying cube
     const bool companions = !fksw::off("companions") && fk_companions_load();
     FK_LOG(companions ? fklog::kInfo : fklog::kWarn, "start: the companion part %s", companions ? "loaded" : "NOT loaded");
     const bool own_lua = fk_lua_host_load(g_flamekit_dir);  // (2026-12-02) off unless "on lua_host" in fk_switches.txt
