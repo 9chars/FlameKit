@@ -10,7 +10,7 @@
 --                           feet, and n cubes (Collider_Prototype_MovingPlatform_2m, default 40, at most 400) laid out as
 --                           a floor around it, 2 m apart. 15 s to step on; then they rise 4 m and fly a slow circle of
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
---                           `way`: how you are carried (THE CARRY); without one, each in turn, 20 s each.
+--                           `way`: how you are carried (THE CARRY: pos, net, all; default net).
 --   /flamekit.flytest off   everything it spawned goes.
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
@@ -38,6 +38,15 @@
 --   pos     his CurrentTransform += the move (as 0.15.687)
 --   net     the same, and the platform's speed added into his NetworkMovementVelocity
 --   all     the same as net, and his LastTransform moved too (his own step's move then reads as his alone)
+-- (0.15.689) 12:20 "all tests seem to suffer from the same small jerk type motion. the character and the platform are
+-- in sync, so the platform is jerking too. test #2 seemed the best": net is now the way (no cycle of ways). The jerk
+-- is the platform's own: his game draws a piece between the transforms the server sends, and a piece has no speed to
+-- guess with (the game's moving creatures do: NetworkMovementVelocity). So the pieces are spawned with a
+-- NetworkMovementVelocity, and the flight takes turns, 20 s each from the start of the flight, told in his chat:
+--   plain   the pieces' NetworkMovementVelocity left at 0 (as before)
+--   smooth  each step every piece's NetworkMovementVelocity = the structure's speed
+-- And his game MEASURES the jerk: each step it stands him on something that moved, the length of that move; every 2 s
+-- a line in his game's log: mean step, its spread (standard deviation / mean) and the steps over 1.8 x the mean.
 -- (Owner 08:37, a screenshot: copies of pieces left in the air; 08:49 "the further away I get from it, the less updates
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
@@ -56,12 +65,15 @@ local FLY_S = 180
 local SPAWN_PER_STEP = 20
 local STEP_S = 1 / 60
 local WAYS = { "pos", "net", "all" }
-local WAY_OK = { cycle = true }
+local WAY_OK = {}
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
-local WAY_S = 20  -- (cycle) seconds a way is tried
+local PHASE_S = 20  -- seconds of each piece mode (plain, smooth) in turn
+local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
+local G = { last = nil, att = nil, steps = {}, log_at = 0 }  -- the player's game: the jerk measured
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
--- on_since (t he first stood on it), way_now, looked, refused = {way -> true}, carried, steps_on }
+-- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
+-- NetworkMovementVelocity) }
 local T = nil
 
 local function say(text)
@@ -114,14 +126,14 @@ local function command(world, args)
   if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
   local n = math.floor(tonumber(args[1]) or 40)
   if n < 0 or n > 400 then say("n must be 0 to 400.") return end
-  local way = args[2] or "cycle"
-  if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (or none: each in turn).") return end
+  local way = args[2] or "net"
+  if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (none: net).") return end
   clear(world)
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
   x = x + 6
   T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = way, pieces = {}, mine = {}, todo = {}, t = -1,
-        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0 }
+        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0 }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
   for _, c in ipairs(cells(n)) do T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1 } end
   say(string.format("a deck and %d cubes 6 m east of you (carried: %s); %d s to step on, then they fly.", n, way, BOARD_S))
@@ -216,13 +228,7 @@ local function carry_step(world, d)
     T.looked = true
     emf.log("fly_test: on the server he has " .. which(world, T.who))
   end
-  T.on_since = T.on_since or T.t
   local way = T.way
-  if way == "cycle" then
-    local k = math.floor((T.t - T.on_since) / WAY_S) % #WAYS + 1
-    way = WAYS[k]
-    if way ~= T.way_now then tell(string.format("trying way %d of %d (%s)", k, #WAYS, way)) end
-  end
   T.way_now = way
   T.steps_on = T.steps_on + 1
   local ok, why = pcall(carry, world, way, T.who, d)
@@ -240,7 +246,9 @@ function F.tick(world)
     for _ = 1, SPAWN_PER_STEP do
       local s = table.remove(T.todo, 1)
       if not s then break end
-      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz)
+      local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz, NET0)
+      if ok and id then T.net_parts = T.net_parts + 1
+      else ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0, T.z0 + s.dz) end  -- (without it)
       if ok and id then
         T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dz = s.dz }
         T.mine[id] = true
@@ -249,6 +257,7 @@ function F.tick(world)
     if #T.todo == 0 then
       T.t = -BOARD_S
       tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
+      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity", T.net_parts, #T.pieces))
     end
     return
   end
@@ -263,7 +272,16 @@ function F.tick(world)
   local ox, oy, oz = path(T.t)
   local px, py, pz = path(T.t - STEP_S)
   local bx, by, bz = T.x0 + ox, T.y0 + oy, T.z0 + oz
-  carry_step(world, { ox - px, oy - py, oz - pz })
+  local d = { ox - px, oy - py, oz - pz }
+  carry_step(world, d)
+  -- the pieces' mode: plain and smooth in turn
+  local phase = math.floor(T.t / PHASE_S) % 2 == 0 and "plain" or "smooth"
+  if phase ~= T.phase then
+    T.phase = phase
+    tell(phase == "smooth" and "pieces: smooth (they tell your game their speed)" or "pieces: plain")
+  end
+  local sp = math.sqrt(d[1] ^ 2 + d[2] ^ 2 + d[3] ^ 2) / STEP_S
+  local dir = sp > 1e-6 and { d[1] / STEP_S / sp, d[2] / STEP_S / sp, d[3] / STEP_S / sp } or nil
   local lost = 0
   for _, p in ipairs(T.pieces) do
     local ok = pcall(function()
@@ -272,15 +290,62 @@ function F.tick(world)
       cur.y = math.floor(by * M)
       cur.z = math.floor((bz + p.dz) * M)
     end)
+    if ok and T.net_parts > 0 then
+      pcall(function()
+        local n = world:get("NetworkMovementVelocity", p.id)
+        if phase == "smooth" and dir then
+          n.speed, n.direction.x, n.direction.y, n.direction.z = sp, dir[1], dir[2], dir[3]
+        else
+          n.speed = 0
+        end
+      end)
+    end
     if not ok then lost = lost + 1 end
   end
   local ms = (os.clock() - c0) * 1000
   st.n, st.sum, st.most = st.n + 1, st.sum + ms, math.max(st.most, ms)
   if st.n >= 300 then
-    emf.log(string.format("fly_test: %d pieces (%d not moved): Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f; on it %d steps, carried (%s) %d",
-      #T.pieces, lost, st.sum / st.n, st.most, st.n, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))
+    emf.log(string.format("fly_test: %d pieces (%d not moved), %s: Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f; on it %d steps, carried (%s) %d",
+      #T.pieces, lost, phase, st.sum / st.n, st.most, st.n, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))
     T.stats = { n = 0, sum = 0, most = 0 }
     T.steps_on, T.carried = 0, 0
+  end
+end
+
+-- The player's game: how evenly what he stands on moves on his screen (the jerk, measured; see the top). Only while he
+-- stands on something that moves.
+function F.client_tick(world)
+  local me = emf.local_player()
+  if not me or me == 0 then return end
+  local att, x, y, z
+  pcall(function()
+    local r = world:get("MovementCollider", me).results
+    if r.m_isSet and r.m_value.attachmentEntityId ~= 0 then
+      att = r.m_value.attachmentEntityId
+      local p = world:get("RenderTransform", att).transform.position
+      x, y, z = p.x, p.y, p.z
+    end
+  end)
+  if not x then G.att, G.last = nil, nil return end
+  if G.att == att and G.last then
+    local l = math.sqrt(((x - G.last[1]) / M) ^ 2 + ((y - G.last[2]) / M) ^ 2 + ((z - G.last[3]) / M) ^ 2)
+    if l > 0 and l < 5 then G.steps[#G.steps + 1] = l end
+  end
+  G.att, G.last = att, { x, y, z }
+  local now = os.clock()
+  if now >= G.log_at then
+    G.log_at = now + 2
+    local n = #G.steps
+    if n >= 10 then
+      local sum, big = 0, 0
+      for _, v in ipairs(G.steps) do sum = sum + v end
+      local mean = sum / n
+      local var = 0
+      for _, v in ipairs(G.steps) do var = var + (v - mean) ^ 2 if v > 1.8 * mean then big = big + 1 end end
+      emf.log(string.format("fly_test (game): on %d: %d steps, mean %.4f m, spread %.2f, %d over 1.8x the mean",
+        att, n, mean, math.sqrt(var / n) / mean, big))
+    end
+    G.steps = {}
   end
 end
 

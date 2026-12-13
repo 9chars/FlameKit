@@ -1,3 +1,6 @@
+0.15.689 Dec 13, 2026
+- Fly test: carried the "net" way (the smoothest); the deck and cubes now take turns, 20 seconds each, between plain and "smooth" (they tell your game their speed), and your game measures how evenly the deck moves under you.
+
 0.15.688 Dec 13, 2026
 - Fly test: the carry that works (the server moves you with the deck) now in three versions, 20 seconds each, to find the smoothest ride: pos (as before), net (your game is also told the deck's speed) and all.
 

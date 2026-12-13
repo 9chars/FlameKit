@@ -2,7 +2,9 @@
 -- a few a step; nothing moves while boarding; then every piece's CurrentTransform follows the path (rise, circle), the
 -- pieces keeping their places; a log line every 300 steps; on the server, the player who stands on a piece is carried
 -- by the way asked (pos, net, all: his position moved; net also his NetworkMovementVelocity, all also his
--- LastTransform) or each in turn (20 s each); not when he stands elsewhere; "off" removes them all.
+-- LastTransform; default net); not when he stands elsewhere; the pieces spawned with a NetworkMovementVelocity, which
+-- is their speed in the smooth turns (20 s plain, 20 s smooth); his game measures how evenly what he stands on moves;
+-- "off" removes them all.
 -- texlua flamekit_native/notes/tests/fly_test_test.lua flamekit
 local mod = arg[1] or "flamekit"
 package.path = mod .. "/?.lua;" .. package.path
@@ -11,7 +13,7 @@ local function check(ok, what) print((ok and "ok   " or "FAIL ") .. what) if not
 
 local M = 2 ^ 32
 local logs, replies, tells, spawned, destroyed, sender = {}, {}, {}, {}, {}, nil
-local comps = { CurrentTransform = {} }
+local comps = { CurrentTransform = {}, NetworkMovementVelocity = {} }
 local next_id = 100
 local cmd
 emf = {
@@ -20,8 +22,11 @@ emf = {
   tell = function(w, id, t) tells[#tells + 1] = t end,
   sender = function() return sender end,
   command = function(name, help, fn) cmd = fn end,
-  spawn = function(w, guid, x, y, z)
+  spawn = function(w, guid, x, y, z, parts)
     next_id = next_id + 1
+    if parts and parts.NetworkMovementVelocity then
+      comps.NetworkMovementVelocity[next_id] = { speed = 0, direction = { x = 0, y = 0, z = 1 } }
+    end
     spawned[#spawned + 1] = { id = next_id, guid = guid, x = x, y = y, z = z }
     comps.CurrentTransform[next_id] = { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) } } }
     return next_id
@@ -34,7 +39,7 @@ local function player(on)
   comps.CurrentTransform[7] = { transform = { position = { x = 100 * M, y = 20 * M, z = -50 * M } } }
   comps.MovementCollider = { [7] = { results = { m_isSet = on ~= nil, m_value = { attachmentEntityId = on or 0 } } } }
   comps.LastTransform = { [7] = { transform = { position = { x = 100 * M, y = 20 * M, z = -50 * M } } } }
-  comps.NetworkMovementVelocity = { [7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } } }
+  comps.NetworkMovementVelocity[7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } }
 end
 player(nil)
 local W = {
@@ -54,7 +59,7 @@ sender = { chat = true, entity = 7, admin = true }
 cmd(W, { "4", "fly" })
 check(replies[#replies]:find("pos, net, all", 1, true) and #spawned == 0, "an unknown way: refused")
 cmd(W, { "10" })
-check(replies[#replies]:find("10 cubes", 1, true) and replies[#replies]:find("carried: cycle", 1, true), "the answer: a deck and 10 cubes, every way in turn")
+check(replies[#replies]:find("10 cubes", 1, true) and replies[#replies]:find("carried: net", 1, true), "the answer: a deck and 10 cubes, carried by net")
 F.tick(W)
 check(#spawned == 11 and spawned[1].guid:find("^8e0b45c4") and spawned[2].guid:find("^b3af71d1"), "one step: the deck and 10 cubes spawned (20 a step at most)")
 check(spawned[1].x == 106 and spawned[1].y == 20 and spawned[1].z == -50, "the deck 6 m east of the player, at his feet")
@@ -75,34 +80,39 @@ check(pos(7).y == 20 * M, "standing on the ground: not carried")
 local c = spawned[2]
 check(math.abs(pos(c.id).y / M - y) < 1e-6, "a cube at the deck's height")
 
--- he steps on the deck: carried, each way in turn (20 s each), told in his chat
+local netlog = false
+for _, l in ipairs(logs) do if l:find("11 of 11 pieces spawned with a NetworkMovementVelocity", 1, true) then netlog = true end end
+check(netlog, "the pieces spawned with a NetworkMovementVelocity")
+check(comps.NetworkMovementVelocity[101].speed == 0 and tells[#tells]:find("pieces: plain", 1, true), "the first 20 s: plain, the pieces' speed 0")
+
+-- he steps on the deck: carried by net (his position, his network speed)
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 101 } }
 local y0 = pos(7).y
 F.tick(W)
-check(pos(7).y > y0 and tells[#tells]:find("trying way 1 of 3 (pos)", 1, true), "on the deck: pos, his position moved with it")
-check(comps.NetworkMovementVelocity[7].speed == 0 and comps.LastTransform[7].transform.position.y == 20 * M, "pos: nothing else")
+check(pos(7).y > y0 and comps.NetworkMovementVelocity[7].speed > 0, "on the deck: net, his position moved, his network speed set")
 local has_log = false
 for _, l in ipairs(logs) do if l:find("on the server he has CurrentTransform LastTransform NetworkMovementVelocity MovementCollider", 1, true) then has_log = true end end
 check(has_log, "the server logs his movement components once")
-for _ = 1, 60 * 20 + 2 do F.tick(W) end
-local n = comps.NetworkMovementVelocity[7]
-check(tells[#tells]:find("(net)", 1, true) and n.speed > 2 and n.speed < 4 and math.abs(n.direction.x ^ 2 + n.direction.y ^ 2 + n.direction.z ^ 2 - 1) < 1e-6,
-  "after 20 s: net, his network speed is the platform's (about 3 m/s), a unit direction")
-check(comps.LastTransform[7].transform.position.y == 20 * M, "net: his LastTransform untouched")
-local l0 = comps.LastTransform[7].transform.position.x
-for _ = 1, 60 * 20 + 2 do F.tick(W) end
-check(tells[#tells]:find("(all)", 1, true) and comps.LastTransform[7].transform.position.x ~= l0, "after 40 s: all, his LastTransform moved too")
+for _ = 1, 60 * 20 do F.tick(W) end
+local n = comps.NetworkMovementVelocity[101]
+check(tells[#tells]:find("pieces: smooth", 1, true) and n.speed > 2 and n.speed < 4 and math.abs(n.direction.x ^ 2 + n.direction.y ^ 2 + n.direction.z ^ 2 - 1) < 1e-6,
+  "after 20 s: smooth, every piece's network speed is the structure's (about 3 m/s), a unit direction")
+check(comps.NetworkMovementVelocity[spawned[5].id].speed == n.speed, "a cube the same")
+local ps = comps.NetworkMovementVelocity[7].speed
+check(ps > 2 and ps < 4, "his network speed the platform's (not piled up)")
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 9999 } }
 F.tick(W)
 check(comps.NetworkMovementVelocity[7].speed < 1e-6, "stepping off: the platform's speed taken out of his network speed")
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 101 } }
-comps.NetworkMovementVelocity = {}
-for _ = 1, 60 * 45 do F.tick(W) end  -- (round to net again: all, pos, net)
+for _ = 1, 60 * 20 do F.tick(W) end
+check(comps.NetworkMovementVelocity[101].speed == 0 and tells[#tells]:find("pieces: plain", 1, true), "after 40 s: plain again")
+comps.NetworkMovementVelocity[7] = nil
+for _ = 1, 60 * 5 do F.tick(W) end
 local refused = false
 for _, l in ipairs(logs) do if l:find("the net write was refused", 1, true) then refused = true end end
 check(refused, "a way his entity cannot take: logged once, nothing breaks")
 local logged = false
-for _, l in ipairs(logs) do if l:find("11 pieces (0 not moved): Lua", 1, true) and l:find("carried (", 1, true) then logged = true end end
+for _, l in ipairs(logs) do if l:find("11 pieces (0 not moved), smooth: Lua", 1, true) and l:find("carried (net)", 1, true) then logged = true end end
 check(logged, "the log: pieces, the Lua time of a step, how often he was carried")
 local dx = pos(c.id).x / M - pos(101).x / M
 check(math.abs(dx - (c.x - 106)) < 1e-6, "flying: the cube keeps its place on the deck")
@@ -128,6 +138,25 @@ local b3 = pos(7).y
 for _ = 1, 60 do F.tick(W) end
 check(pos(7).y == b3, "standing on something not the test's: not carried")
 cmd(W, { "off" })
+
+-- his game: the jerk measured on what he stands on
+local clk = 0
+os.clock = function() return clk end
+local gc = {
+  MovementCollider = { [7] = { results = { m_isSet = true, m_value = { attachmentEntityId = 300 } } } },
+  RenderTransform = { [300] = { transform = { position = { x = 0, y = 0, z = 0 } } } },
+}
+emf.local_player = function() return 7 end
+local GW = { get = function(_, comp, id) local t = gc[comp] return t and t[id] or nil end }
+F.client_tick(GW)  -- (the first: the log window starts)
+for k = 1, 50 do
+  gc.RenderTransform[300].transform.position.x = gc.RenderTransform[300].transform.position.x + math.floor((k % 10 == 0 and 0.3 or 0.1) * M)
+  clk = clk + 0.04
+  F.client_tick(GW)
+end
+local jl
+for _, l in ipairs(logs) do if l:find("fly_test (game): on 300:", 1, true) then jl = l end end
+check(jl and jl:find("over 1.8x the mean", 1, true) and not jl:find(" 0 over", 1, true), "his game logs the jerk: " .. tostring(jl))
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
