@@ -7958,3 +7958,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   each second "fly_test (game): on <id>; carried n of m steps; last move; its InertialFrame / LastTransform velocity /
   CurrentTransform - RenderTransform"; every 2 s "N moving platforms within 100 m, M of them moved in the last 2 s".
   Signed; installed in both; check_install ok. Needs a restart (asked).
+- Owner 08:41 "if players can't build what they want theres no point to making flying pieces"; I suggested one run
+  then likely stop; owner 08:43 "the odds of it are looking better than when we first started this? the moving
+  platform stayed moving the whole time ... you haven't even looked for solutions to that issue yet": CONTINUE.
+  08:49 owner: "the further away I get from it, the less updates it sends me, causing the artifacts to sit on the
+  screen. as soon as the platform flies by me everything updates normal. while I'm on the ship, everything updates
+  cleanly. I don't see this being a major issue right now" (the game's network sends far entities' moves less often).
+  08:50 restart of both on 682.
