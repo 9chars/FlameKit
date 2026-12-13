@@ -8134,3 +8134,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   server (altar placer owns the base; /flamekit.base invite|remove|list in chat for players without FlameKit; a Base
   section in the FlameKit window; admins override); first step would be testing whether the server can refuse a
   build / remove / container use of a non-invited player.
+- 14:54 owner: "make the dedicated server windows physically visible on my screen so I can see the console running".
+  Helper: Show-Window (ShowWindow SW_SHOWNOACTIVATE on the server process's MainWindowHandle: shown in its normal size,
+  NOT made active, so the game keeps the keyboard); Start-Server shows the console as soon as it has a window (still
+  started minimized first); new action "show" (both servers). 14:55:37 "show": both console windows shown.

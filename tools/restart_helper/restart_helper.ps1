@@ -28,6 +28,7 @@
 #           folder (public_server_folder) and copy the game's server files into it from the test server's folder: only
 #           the game's own files (enshrouded_server.exe, .kfc, .dat, the Steam DLLs), never a world, log, setting or
 #           mod. Run again after a game update to bring the public server's game files up to date (it must be stopped).
+#   show    show both servers' console windows (they are also shown at each start), without taking the keyboard
 #   status  log whether each server runs and how (window title, responding, memory, CPU time)
 #   publicstart, publicstop, publicrestart  start / save and stop / both, the public server only (players on it are
 #           dropped when it stops; it saves first, the same way as the test server)
@@ -87,6 +88,7 @@ public static class FkWindows {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     struct RECT { public int L, T, R, B; }
     public static IntPtr GameWindow(uint pid) {
         IntPtr best = IntPtr.Zero;
@@ -190,6 +192,17 @@ function Start-Client {
     return $false
 }
 
+# (2026-12-13) Shows process $p's console window in its normal size without making it the active window (SW_SHOWNOACTIVATE);
+# false while it has no window yet.
+function Show-Window($p, [string]$label) {
+    try { $p.Refresh() } catch { return $false }
+    $h = $p.MainWindowHandle
+    if ($h -eq [IntPtr]::Zero) { return $false }
+    [FkWindows]::ShowWindow($h, 4) | Out-Null
+    Log "${label}: console window shown"
+    return $true
+}
+
 # (2026-12-13) what a process is doing, for the log: its window title and whether it answers.
 function Process-State($p) {
     try {
@@ -247,11 +260,16 @@ function Start-Server($srv = $test) {
     if (-not $srv -or -not (Test-Path $srv.exe)) { Log "${L}: FAILED: enshrouded_server.exe not found (restart_paths.txt)"; return $false }
     if (Server-Process $srv) { Log "${L}: FAILED: already running"; return $false }
     $started = Get-Date
-    Log "${L}: starting (its window opens minimized)"
+    # (2026-12-13, owner 14:54 "make the dedicated server windows physically visible on my screen so I can see the console
+    # running") it starts minimized (so it does not take the keyboard from the game) and its console window is then
+    # shown without being made the active window
+    Log "${L}: starting (its console window is shown, the game keeps the keyboard)"
     $proc = Start-Process -FilePath $srv.exe -WorkingDirectory $srv.dir -WindowStyle Minimized -PassThru
+    $shown = $false
     for ($i = 0; $i -lt 150; $i++) {
         Start-Sleep -Seconds 2
         if ($proc.HasExited) { Log "${L}: FAILED: the server process ended by itself before its world loaded (exit code $($proc.ExitCode))"; return $false }
+        if (-not $shown) { $shown = Show-Window $proc $L }
         if ((Test-Path $srv.emfLog) -and (Get-Item $srv.emfLog).LastWriteTime -gt $started) {
             if (Select-String -Path $srv.emfLog -Pattern 'world loaded' -SimpleMatch -Quiet) { Log "${L}: world loaded"; return $true }
         }
@@ -411,6 +429,11 @@ while ($true) {
                 'logs' { $ok = Upload -LogsOnly; Finish $ok 'logs' }
                 'serverstop' { $ok = (Close-Client) -and (Stop-Server); Finish $ok 'client and server stopped' }
                 'serverstart' { $ok = (Start-Server) -and (Wait-ForServer) -and (Start-Client); Finish $ok 'server and client started' }
+                'show' {
+                    $any = $false
+                    foreach ($srv in @($test, $public)) { if ($srv) { $p = Server-Process $srv; if ($p) { if (Show-Window $p $srv.label) { $any = $true } else { Log "$($srv.label): no console window found" } } } }
+                    Finish $any 'show'
+                }
                 'status' {
                     foreach ($srv in @($test, $public)) { if ($srv) { $p = Server-Process $srv; Log "status: $($srv.label): $(if ($p) { "running, process $($p.Id), $(Process-State $p)" } else { 'not running' })" } }
                     Finish $true 'status'
@@ -420,7 +443,7 @@ while ($true) {
                 'publicstop' { $ok = $public -and (Stop-Server $public); Finish $ok 'public server stopped' }
                 'publicrestart' { $ok = $public -and (Stop-Server $public) -and (Start-Server $public); Finish $ok 'public server restarted' }
                 'stop' { Finish $true 'helper stopped'; exit 0 }
-                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, status, publicinstall, publicstart, publicstop, publicrestart, stop)" }
+                default { Finish $false "unknown request '$what' (only client, server, both, build, buildprobe, keygen, sign, installold, installnew, upload, ftplist, logs, serverstop, serverstart, show, status, publicinstall, publicstart, publicstop, publicrestart, stop)" }
             }
         } catch {
             Finish $false "error: $($_.Exception.Message)"
