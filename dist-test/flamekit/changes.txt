@@ -1,3 +1,6 @@
+0.15.699 Dec 13, 2026
+- Fly test: /flamekit.flytest models shows FlameKit's cube with four of the game's own box models (a model's texture moves with it).
+
 0.15.698 Dec 13, 2026
 - FlameKit's flying cube can now be spawned (0.15.697's was in the game's list, but the game takes an object's data from elsewhere when it creates it).
 

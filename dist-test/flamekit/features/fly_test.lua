@@ -12,6 +12,8 @@
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --                           `way`: how you are carried (THE CARRY: pos, net, all; default net).
 --   /flamekit.flytest off   everything it spawned goes.
+--   /flamekit.flytest models  (0.15.699) FlameKit's cube with four of the game's own models, still, in a row (the cube
+--                           MODEL: a model's texture moves with it; the voxel drawing's slides, owner 16:17 / 17:57)
 --   /flamekit.flytest look  (0.15.693) four still cubes in a row east of you, 3 m apart, nearest first, each drawn
 --                           another way (LOOKS below), to see which draws a solid block
 --   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes also get the game's
@@ -94,6 +96,15 @@ local CUBE_VOXELS = "fce81735-b3c7-4e56-baf5-8540e0b54a7e"  -- VoxelModelResourc
 -- fce81735's cells are all 0x12, the build menu preview's value; the game's own voxel objects have real material
 -- numbers in their cells. d157dfea-... is 4 x 4 x 4 cells too, all 0x0a (material 10). The four looks, nearest first:
 local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
+-- (0.15.699) owner 17:40 "fix the sliding textures", 17:57 "cube model": the voxel drawing's textures are projected from
+-- the world (they slide over a moving block); a model's are its own. Four of the game's models that are 2 m boxes
+-- (their templates' colliders: half 1, 1, 1), on FlameKit's cube (which has no model of its own), nearest first:
+local MODELS = {
+  { "Prop_Collision_1x1x1", "7d903b36-3f27-4b6c-9970-b39a7326a82d" },
+  { "Prop_HugeCairn_Column_Block", "3eabe05b-36ce-403c-91f2-4d8aa20d85f1" },
+  { "Prop_Ancient_Column_Middle_02", "626b7c38-b348-4846-882a-95fa4d240671" },
+  { "Scaffold_02", "995e95bf-4a43-4445-8ccc-7424202b39a0" },
+}
 local LOOKS = {
   { "preview cube, material 250 (as 0.15.692)", CUBE_VOXELS, 250 },
   { "material-10 cube, no override", STONE_VOXELS, 0 },
@@ -154,6 +165,21 @@ local function command(world, args)
     return
   end
   if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
+  if args[1] == "models" then  -- (0.15.699) FlameKit's cube with the game's box models, still
+    clear(world)
+    local x, y, z = world:position(who.entity)
+    if not x then say("where are you? (no position)") return end
+    T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = "net", pieces = {}, mine = {}, todo = {}, t = -1,
+          stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
+    local names = {}
+    for k, m in ipairs(MODELS) do
+      T.todo[#T.todo + 1] = { guid = FK_CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
+        parts = { ModelResource = { model = m[2] }, ModelComponent = {}, ModelRenderHint = {} } }
+      names[#names + 1] = k .. ": " .. m[1]
+    end
+    say("four of FlameKit's cubes east of you, each with a game model, nearest first: " .. table.concat(names, "; ") .. ".")
+    return
+  end
   if args[1] == "look" then  -- (0.15.693) the four looks, still
     clear(world)
     local x, y, z = world:position(who.entity)

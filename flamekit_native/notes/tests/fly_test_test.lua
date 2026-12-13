@@ -209,5 +209,16 @@ check(fk.guid:find("^b3af71d1") and fk.y == 20 and (fk.x - 106) % 2 == 1 and fel
 emf.spawn = real_spawn
 cmd(W, { "off" })
 
+-- (0.15.699) the models: FlameKit's cubes with four game models, still
+player(nil)
+first = #spawned + 1
+cmd(W, { "models" })
+F.tick(W)
+local Mm = {}
+for k = first, #spawned do Mm[#Mm + 1] = spawned[k] end
+check(#Mm == 4 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[1].parts.ModelResource.model == "7d903b36-3f27-4b6c-9970-b39a7326a82d" and
+  Mm[4].parts.ModelResource.model:find("^995e95bf") and Mm[2].parts.ModelComponent ~= nil and Mm[1].x == 106, "models: four FlameKit cubes with the game's box models")
+cmd(W, { "off" })
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
