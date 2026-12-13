@@ -1,3 +1,6 @@
+0.15.691 Dec 13, 2026
+- The FlameKit load screen goes away when joining a server fails (a wrong password, a refused join): before, it stayed over the game's server list.
+
 0.15.690 Dec 13, 2026
 - Admins: a server's FlameKit admins are now kept in admins.txt (in emf\mods\flamekit, one account per line, a name after #; it can be edited by hand) and changed in the chat with /flamekit.admin list, /flamekit.admin add <player or account> and /flamekit.admin remove <player or account> (admins only; a player's name can be just its start; the last admin stays). The companions' old admin list moves into it by itself.
 - Spawn Nodes are admins only again.

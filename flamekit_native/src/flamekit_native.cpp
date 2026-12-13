@@ -9163,10 +9163,18 @@ struct LoadScreenLayer : Layer {
     long long log_at = 0;
     uint64_t log_read_at = 0;
     int ev_start = 0, ev_done = 0;  // loading screens started and ended (counted, so none is missed between frames)
+    // (2026-12-13, owner 14:25 "the load screen should make sure the password has been accepted before displaying as it
+    // causes this situation when a password is rejected, it kicks back to the server screen, but FlameKit still shows the
+    // load screen") the number of the loading screen the game took down WITHOUT a world: its log then has "start
+    // destruction step LoadingScreenStart" with no LoadingScreenDone before it (a wrong password: "JoinGameFailed_
+    // WrongPassword", "Failed to join session."; any other failed join the same). 0: none.
+    int ev_failed = 0, ev_done_of = 0;
     bool connected = false, set_up = false, prepared = false, reported = false;
     std::vector<std::string> pending;  // what the renderer still prepares (the game's names)
     void log_line(const std::string& l) {
-        if (l.find("start creation step LoadingScreenStart") != std::string::npos) {
+        if (l.find("start destruction step LoadingScreenStart") != std::string::npos) {
+            if (ev_done_of != ev_start) ev_failed = ev_start;  // taken down before it was done: no world came
+        } else if (l.find("start creation step LoadingScreenStart") != std::string::npos) {
             ++ev_start;
             connected = set_up = prepared = reported = false;
             pending.clear();
@@ -9192,6 +9200,7 @@ struct LoadScreenLayer : Layer {
             prepared = pending.empty();
         } else if (l.find("start creation step LoadingScreenDone") != std::string::npos) {
             ++ev_done;
+            ev_done_of = ev_start;
         }
     }
     void read_log(uint64_t now) {
@@ -9275,6 +9284,16 @@ struct LoadScreenLayer : Layer {
         read_log(f.now);
         if (ev_start != starts) begin("the game's loading screen started");
         else if (world && !start && !done) begin("the world's first step");
+        if (start && !done && ev_failed == ev_start && ev_failed != 0 && !world) {
+            // (2026-12-13) the game went back to its menu without a world (a wrong password, a refused join): the load
+            // screen goes away at once, ready for the next try; the build menu's pick stays held until a world is loaded
+            FK_LOG(fklog::kInfo, "load screen: the game's loading screen was taken down without a world after %.1f s (the join failed): hidden",
+                   (f.now - start) / 1000.0);
+            ev_failed = 0;
+            start = 0;
+            leaving = 0;
+            last.clear();
+        }
         if (start && !done && (ev_done != dones || f.in_world)) {
             done = true;
             // (owner 09:24 "fade that flame kit load screen to black before the main world loads up ... and make sure it
