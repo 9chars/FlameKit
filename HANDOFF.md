@@ -8214,3 +8214,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   -> an empty model; GUID fields can now be written at spawn), (2) a 2 m box collider (ColliderResourceComponent from
   another template) and the block lined up with it (it sits low), (3) the sliding textures (look for a texture origin /
   offset in the voxel object drawing; else the shader), (4) rounded edges of the drawn model.
+- 16:22 owner: "why can't you just make your own cube area instead of copying from the game?" (explained templates; a
+  FlameKit template = the clean end form); "ok makes sense. keep testing it as you were".
+- Collider research (tools/gamedata/mpcoll.py: every template's ColliderResourceComponent boxes: BlobArray of
+  ColliderResourceData 56 B {dataArray BlobArray<BlobVariant<ColliderData>> +0 ...}; BlobVariant 12 B {type hash,
+  offset, size}; BoxColliderData 88154c34: offset float3 +0x8, halfSize +0x50): Collider_Prototype_MovingPlatform_2m =
+  ONE box half 1.00 x 0.15 x 1.00 at y -0.15 (a plate, top at the entity's origin): why he walks through the block.
+  The collider is a BLOB inside the template: emf.spawn cannot change it. 2 m boxes (half 1,1,1) exist only on STATIC
+  templates (Prop_Collision_1x1x1 cbe129be: centred, has a model + Health; Collider_OpenWorld_Blocking_mini 037e32a7:
+  no model, box from 0 to 2 m; both StaticCollider/StaticTransform, no RenderTransform): not movable. Of 2261 dynamic
+  (Collider) templates none has a 2 m box. MovingPlatform 2m_production_bucket: box 1 x 2 x 1 half below the origin.
+  => a solid moving 2 m cube needs FlameKit's OWN template (a copy of the 2 m platform with its box made 1,1,1, the
+  lattice model left out, the voxel parts in it). Players without FlameKit would get an unknown template: keep it off
+  servers open to players without FlameKit (map_memory.txt game).
