@@ -8546,3 +8546,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   place, the pilot held at his spot; saves every 300 steps while moving and on stop. Tests (ship_test step 3) pass.
   Installed in both. Needs a restart of the server. Things to watch: the turn direction of A/D, the pilot's wobble,
   whether cube colliders follow the orientation write, riders on a turning ship.
+- 07:53 restart on 0.15.721. 07:59 owner (screenshot: deck cubes at different heights): "not really, but it does go up
+  and down. A should steer it left and D should steer it to the right. the blocks fly apart ... when it moves"; 08:01
+  "they all come back together into one piece again" when stopped. Server ships.json after: moved 35 m, up 50 m, yaw
+  -1.12: the server moved it; the cubes' updates reach his game at different times (each drawn at its own late update).
+- 0.15.722 (Lua only, DLL 2de20c1e): cubes spawned with NET0 {NetworkMovementVelocity speed 0}; each step while moving
+  every cube's NetworkMovementVelocity = the ship's speed at its place (vx + w*(z-z0), vy, vz - w*(x-x0)); 0 when it
+  stops (so his game should carry each cube on between its updates; fly_test 689 found NMV did nothing measurable for
+  smoothness, untested for lag between pieces). Turn sign flipped: w = stick_x * TURN (D = +z towards +x = right).
+  Tests pass. Installed in both. Needs a restart of the server. If the cubes still fly apart: the cubes must be held
+  together in his game (client: ship layout sent, cubes drawn from one reference) or one entity for the ship.

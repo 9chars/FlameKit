@@ -186,13 +186,17 @@ do
   local ents, nid = {}, 2000
   local function ent(x, y, z) return { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) },
     orientation = { x = 0, y = 0, z = 0, w = 1 } } } end
-  emf.spawn = function(w, guid, x, y, z) nid = nid + 1 ents[nid] = ent(x, y, z) return nid end
+  local net = { [7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } }, [8] = { speed = 0, direction = { x = 0, y = 0, z = 0 } } }
+  emf.spawn = function(w, guid, x, y, z, parts)
+    nid = nid + 1 ents[nid] = ent(x, y, z)
+    if parts and parts.NetworkMovementVelocity then net[nid] = { speed = 0, direction = { x = 0, y = 0, z = 1 } } end
+    return nid
+  end
   emf.destroy = function(w, id) ents[id] = nil return true end
   local told = {}
   emf.tell = function(w, id, t) told[#told + 1] = t end
   ents[7] = ent(106, 20, -53)   -- he (the pilot)
   ents[8] = ent(108, 20, -48)   -- another player, standing on the deck
-  local net = { [7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } }, [8] = { speed = 0, direction = { x = 0, y = 0, z = 0 } } }
   local mc = { [7] = { results = { m_isSet = false, m_value = { attachmentEntityId = 0 } } }, [8] = { results = { m_isSet = true, m_value = { attachmentEntityId = 0 } } } }
   package.loaded["core.players"] = { setup = function() end, ids = function() return { 7, 8 } end }
   local kit4 = { guard = function(_, fn) return fn end,
@@ -247,18 +251,31 @@ do
   check(moved > 10 and moved < 20, string.format("W for 4 s: the ship goes forward (+z) %.1f m (5 m/s, 2 s to speed up)", moved))
   check(math.abs((zz(7) - pz0) - moved) < 0.01 and math.abs((zz(8) - oz0) - moved) < 0.01, "he (at the helm) and the one on the deck move with it")
   check(net[8].speed > 4, "the rider's network speed is the ship's: " .. net[8].speed)
+  check(net[some] and math.abs(net[some].speed - 5) < 1e-6 and math.abs(net[some].direction.z - 1) < 1e-6, "0.15.722: a cube's network speed is the ship's (5 m/s along +z)")
   for _ = 1, 60 * 3 do G.tick(W4) end
   local stopped = zz(some)
   G.tick(W4)
   check(zz(some) == stopped, "W let go: it slows to a stop")
+  check(net[some].speed == 0, "stopped: the cubes' network speeds are 0")
   -- turning: D for 3 s
   inp.fromClient.movementStick.x = 1
-  for _ = 1, 60 * 3 do G.tick(W4) end
+  for _ = 1, 60 do G.tick(W4) end
+  do  -- turning: each cube's speed is the turn's at its place (moves it to where the next step puts it)
+    local id = some
+    local p0 = { ents[id].transform.position.x / M, ents[id].transform.position.z / M }
+    local n = net[id]
+    local ex, ez = p0[1] + n.direction.x * n.speed / 60, p0[2] + n.direction.z * n.speed / 60
+    G.tick(W4)
+    local p1 = { ents[id].transform.position.x / M, ents[id].transform.position.z / M }
+    check(n.speed > 0.05 and math.abs(p1[1] - ex) < 0.01 and math.abs(p1[2] - ez) < 0.01,
+      string.format("0.15.722: turning, a cube's network speed %.2f m/s leads to its next place (%.3f %.3f / %.3f %.3f)", n.speed, ex, ez, p1[1], p1[2]))
+  end
+  for _ = 1, 60 * 2 - 1 do G.tick(W4) end
   inp.fromClient.movementStick.x = 0
   for _ = 1, 60 * 2 do G.tick(W4) end
   local yaw = saved.ships.ship.yaw
   local o = ents[some].transform.orientation
-  check(yaw < -0.5 and math.abs(o.y - math.sin(yaw / 2)) < 1e-6, string.format("D: the ship turns (yaw %.2f), its cubes turned with it", yaw))
+  check(yaw > 0.5 and math.abs(o.y - math.sin(yaw / 2)) < 1e-6, string.format("D: the ship turns right, +z towards +x (yaw %.2f), its cubes turned with it", yaw))
   -- the building follows the turned ship: a cube placed is put on the turned grid
   local n0 = #saved.ships.ship.cubes
   inp.fromClient.digitalInput = 1 << 30  -- right click: lets the helm go

@@ -1,3 +1,6 @@
+0.15.722 Dec 14, 2026
+- Ship building (a test): the ship's cubes should stay together while it moves (each cube now carries the ship's speed, so your game moves it on between updates); A turns left and D right.
+
 0.15.721 Dec 14, 2026
 - Ship building (a test): steering from a helm. /flamekit.ship helm makes the ship cube you look at the helm (helm off takes it away). Hold the Ship Tool and right click the helm to take it: W / S forward and back, A / D turn, Jump / Crouch up and down, all easing in and out; right click again lets it go. Players standing on the ship move with it.
 

@@ -33,13 +33,16 @@
 --   /flamekit.ship helm [off]     the cube you look at (with your camera) becomes the helm (one a ship; saved)
 -- With the Ship Tool in hand, right click on the helm takes it (instead of taking the cube away): you are held at your
 -- place on the ship while W / S speed it forward / back (up to 5 m/s, along its front: the deck's +z when made), A / D
--- turn it (up to 30 degrees a second, round the ship's place), Jump / Crouch lift / lower it (2.5 m/s); the speeds
+-- turn it left / right (up to 30 degrees a second, round the ship's place), Jump / Crouch lift / lower it (2.5 m/s); the speeds
 -- change smoothly (2.5 m/s and 1 rad/s each second). Right click again (anywhere) lets the helm go; the ship then slows
 -- to a stop. While the ship moves, every cube is put at its place and turn each step (CurrentTransform position and
 -- orientation, a turn round y), and every player standing on a cube of it (MovementCollider.attachmentEntityId) is
 -- carried with it (core/ride.lua, way "net": position and network speed; the one at the helm to his place). The
 -- grid, the preview and the clicks follow the ship (the camera's ray taken into the ship's own frame). Saved: its place
 -- and turn (yaw) with the cubes (every 5 s while it moves, and when it stops).
+-- (0.15.722) each cube is spawned with a NetworkMovementVelocity and gets the ship's speed at its place while it
+-- moves (0 when it stops), so the player's game moves it on between its updates (they came at different times: the
+-- ship flew apart while moving and came together when stopped); A / D the right way round.
 -- (The block and size picker panel comes next.)
 -- Uses only core modules (rule 0b).
 
@@ -220,6 +223,15 @@ local function centre(sh, i, j, k, n)
   return to_world(sh, (i + n / 2) * CELL, (j + n / 2) * CELL, (k + n / 2) * CELL)
 end
 
+-- (0.15.722) entity id's NetworkMovementVelocity (the cubes are spawned with one: NET0).
+local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
+local function set_speed(world, id, vx, vy, vz)
+  local n = world:get("NetworkMovementVelocity", id)
+  local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
+  n.speed = sp
+  if sp > 1e-6 then n.direction.x, n.direction.y, n.direction.z = vx / sp, vy / sp, vz / sp end
+end
+
 -- Puts entity id at world place x, y, z turned by the ship's yaw.
 local function put(world, id, x, y, z, yaw)
   local t = world:get("CurrentTransform", id).transform
@@ -368,11 +380,15 @@ local function steer_step(world, sh)
     if not ok or not world:position(sh.pilot) then leave_helm(world, sh, "the helm is free (its player is gone).") end
   end
   sh.v = toward(sh.v, stick_y * VMAX, ACC * STEP_S)
-  sh.w = toward(sh.w, -stick_x * TURN, TURN_ACC * STEP_S)
+  sh.w = toward(sh.w, stick_x * TURN, TURN_ACC * STEP_S)  -- (0.15.722) D (x > 0) turns right: +z towards +x
   local up = (bits & JUMP ~= 0 and 1 or 0) - (bits & SNEAK ~= 0 and 1 or 0)
   sh.vy = toward(sh.vy, up * VUP, ACC * STEP_S)
   if math.abs(sh.v) < 1e-4 and math.abs(sh.w) < 1e-5 and math.abs(sh.vy) < 1e-4 then
-    if sh.moved then sh.moved = false save() end
+    if sh.moved then  -- stopped: the cubes' speeds back to 0
+      sh.moved = false
+      for _, c in pairs(sh.cubes) do if c.id then pcall(set_speed, world, c.id, 0, 0, 0) end end
+      save()
+    end
     return
   end
   -- who stands on it (and where in its frame) before it moves
@@ -393,12 +409,17 @@ local function steer_step(world, sh)
   -- the move
   local yaw = sh.yaw + sh.w * STEP_S
   local fx, fz = math.sin(sh.yaw), math.cos(sh.yaw)
+  local vx, vz = fx * sh.v, fz * sh.v
   sh.x0, sh.y0, sh.z0 = sh.x0 + fx * sh.v * STEP_S, sh.y0 + sh.vy * STEP_S, sh.z0 + fz * sh.v * STEP_S
   sh.yaw = yaw
   for _, c in pairs(sh.cubes) do
     if c.id then
       local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
       pcall(put, world, c.id, x, y, z, yaw)
+      -- (0.15.722) its speed (the ship's at that point: its place's speed + the turn's), with which the player's game
+      -- moves it on between its updates: owner 07:59 "the blocks fly apart ... when it moves", 08:01 "they all come
+      -- back together" when it stops: the cubes' updates reach his game at different times
+      pcall(set_speed, world, c.id, vx + sh.w * (z - sh.z0), sh.vy, vz - sh.w * (x - sh.x0))
     end
   end
   for _, r in ipairs(riders) do
@@ -484,7 +505,7 @@ local function spawn_step(world, sh)
     if c and not c.id then
       local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
       local ix = c.n == 4 and 0 or c.n == 2 and 1 or 2
-      local ok, id = pcall(emf.spawn, world, look_guid(c.m, ix), x, y, z)
+      local ok, id = pcall(emf.spawn, world, look_guid(c.m, ix), x, y, z, NET0)
       if ok and id then
         c.id = id
         sh.byid[id] = key
