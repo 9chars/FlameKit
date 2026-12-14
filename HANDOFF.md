@@ -8559,3 +8559,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 08:04 owner "sure" (restart) + "W and S don't work for forward and backwards either". 0.15.723 (Lua only): at the
   helm the server logs "ship: at the helm: movementStick x .. y .., jump, crouch, input bits; ship speed/turn/up/yaw"
   whenever those change. Installed in both; restarted both on 0.15.723 (08:1x). Read that log line next.
+- 08:09 test on 0.15.723. Server log: W/S give movementStick y +-1 (ship speed to 5 m/s), A/D x -+1 (turn), crouch bit
+  56: the controls work on the server. 08:14 owner "blocks still fly a apart". HIS log: fly_test's smoothing (710-712)
+  ran on the ship: "68-97 moving pieces to draw evenly" (moving_with picked some cubes) drawn 3 ticks late, the rest raw.
+- 0.15.724 (Lua only, DLL 2de20c1e): NEW core/hold.lua (player's game): pieces = entities with ScaleComponent +
+  ModelComponent + RenderTransform within 80 m (not players), updates kept by interpolationNewestTick; a reference
+  (kept; else the one he stands on; else a moving one); pose per tick from the ref and rigid pieces; a piece's place in
+  the ref frame = its update less the pose interpolated at its tick (updates of different pieces carry different
+  ticks), rigid when it stays within 5 cm with the same turn; drawing tick D 3 ticks behind, even pace; every rigid
+  piece's RenderTransform transform/src/tgt (position + yaw quaternion) written from the pose at D; him (on one) drawn
+  at his ship-frame place; only while moving (pose change in 30 ticks and a new pose within 0.3 s). ship.lua
+  F.client_tick = hold.step. fly_test's smoothing removed (its client_tick = measure only); its tests moved to
+  hold_test.lua (late updates 0-5 ticks, turning: drawn as one, worst 0.0000 m; he stays on his cube; even pace; a
+  thing moving its own way and a still one untouched; stopped: not written). Installed in both. Needs a restart.

@@ -43,12 +43,15 @@
 -- (0.15.722) each cube is spawned with a NetworkMovementVelocity and gets the ship's speed at its place while it
 -- moves (0 when it stops), so the player's game moves it on between its updates (they came at different times: the
 -- ship flew apart while moving and came together when stopped); A / D the right way round.
+-- (0.15.724) that was not it (08:14 "blocks still fly a apart"): fly_test's smoothing drew some of the cubes late in
+-- his game. Now core/hold.lua draws the whole moving ship as one in the player's game (F.client_tick).
 -- (The block and size picker panel comes next.)
 -- Uses only core modules (rule 0b).
 
 local admins = require("core.admins")
 local players = require("core.players")
 local ride = require("core.ride")
+local hold = require("core.hold")
 
 local F = { id = "ship", title = "Ship" }  -- no panel yet
 local kit
@@ -662,6 +665,11 @@ function F.tick(world)
     if in_hand(world, pid) == SHIP_TOOL then build_step(world, pid, sh)
     elseif w and w.preview then hide_preview(world, w) w.bits = 0 end
   end
+end
+
+-- (0.15.724) in the player's game: a moving ship drawn as one (core/hold.lua; owner 08:14 "blocks still fly a apart")
+function F.client_tick(world)
+  hold.step(world)
 end
 
 function F.setup(k)

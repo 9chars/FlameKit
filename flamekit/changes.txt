@@ -1,3 +1,6 @@
+0.15.724 Dec 14, 2026
+- Ship building (a test): a moving ship is drawn in your game as one piece (its cubes no longer fly apart while it moves). The fly test's old smoothing, which moved only some of the cubes, is replaced by this.
+
 0.15.723 Dec 14, 2026
 - Ship building (a test): the server log says what the game sends for the movement keys at the helm (W / S did not move the ship).
 
