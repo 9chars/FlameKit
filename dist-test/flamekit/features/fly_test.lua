@@ -70,6 +70,7 @@
 -- it sends me ... while I'm on the ship, everything updates cleanly".)
 
 local admins = require("core.admins")
+local ride = require("core.ride")
 
 local F = { id = "fly_test", title = "Fly Test" }  -- no panel
 local kit
@@ -104,7 +105,7 @@ local function look_guid(m, size) return string.format("a9789d6e-e8d5-428b-a001-
 local LOOKS = { 128, 143, 153, 196 }  -- Stone Castle, Wood, Fired Bricks, Obsidian (the game's numbers in 1313305)
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
--- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
+-- looked, refused = {way -> true}, carried, steps_on, phase, net_parts (pieces spawned with
 -- NetworkMovementVelocity) }
 local T = nil
 
@@ -238,32 +239,7 @@ local function which(world, id)
   return table.concat(out, " ")
 end
 
--- The carry on the server by `way`: the player `me` moved with the structure's step move d (m) in dt s.
-local function carry(world, way, me, d, dt)
-  local mx, my, mz = math.floor(d[1] * M), math.floor(d[2] * M), math.floor(d[3] * M)
-  local p = world:get("CurrentTransform", me).transform.position
-  p.x, p.y, p.z = p.x + mx, p.y + my, p.z + mz
-  if way == "net" or way == "all" then  -- the speed his game guesses with: his own and the platform's
-    local n = world:get("NetworkMovementVelocity", me)
-    local ox, oy, oz = n.direction.x * n.speed, n.direction.y * n.speed, n.direction.z * n.speed
-    local w = T.net_written  -- what this wrote last step: still there (the game did not write his own since), his own
-    if w and math.abs(ox - w[1]) < 1e-3 and math.abs(oy - w[2]) < 1e-3 and math.abs(oz - w[3]) < 1e-3 then  -- is it less ours
-      ox, oy, oz = ox - w[4], oy - w[5], oz - w[6]
-    end
-    local ax, ay, az = d[1] / dt, d[2] / dt, d[3] / dt
-    local vx, vy, vz = ox + ax, oy + ay, oz + az
-    local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
-    n.speed = sp
-    if sp > 1e-6 then n.direction.x, n.direction.y, n.direction.z = vx / sp, vy / sp, vz / sp end
-    T.net_written = { vx, vy, vz, ax, ay, az }
-  else
-    T.net_written = nil
-  end
-  if way == "all" then
-    local l = world:get("LastTransform", me).transform.position
-    l.x, l.y, l.z = l.x + mx, l.y + my, l.z + mz
-  end
-end
+-- (0.15.721) the carry itself is core/ride.lua's (shared with the ships); this file says when and which way.
 
 -- What the player who started it stands on, on the server (an entity id or nil).
 local function stands_on(world, me)
@@ -279,20 +255,7 @@ end
 local function carry_step(world, d, dt)
   local att = stands_on(world, T.who)
   if not (att and T.mine[att]) then
-    local w = T.net_written
-    if w then  -- off it: the platform's speed out of his network speed again (if the game has not written his own since)
-      T.net_written = nil
-      pcall(function()
-        local n = world:get("NetworkMovementVelocity", T.who)
-        local ox, oy, oz = n.direction.x * n.speed, n.direction.y * n.speed, n.direction.z * n.speed
-        if math.abs(ox - w[1]) < 1e-3 and math.abs(oy - w[2]) < 1e-3 and math.abs(oz - w[3]) < 1e-3 then
-          local vx, vy, vz = ox - w[4], oy - w[5], oz - w[6]
-          local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
-          n.speed = sp
-          if sp > 1e-6 then n.direction.x, n.direction.y, n.direction.z = vx / sp, vy / sp, vz / sp end
-        end
-      end)
-    end
+    ride.off(world, T.who)  -- off it: the platform's speed out of his network speed again
     return
   end
   if not T.looked then
@@ -302,7 +265,7 @@ local function carry_step(world, d, dt)
   local way = T.way
   T.way_now = way
   T.steps_on = T.steps_on + 1
-  local ok, why = pcall(carry, world, way, T.who, d, dt)
+  local ok, why = pcall(ride.move, world, T.who, d[1], d[2], d[3], dt, way)
   if ok then T.carried = T.carried + 1
   elseif not T.refused[way] then
     T.refused[way] = true

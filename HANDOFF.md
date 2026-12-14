@@ -8533,3 +8533,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Installed in both. Needs a restart of the server.
 - 07:31 restart on 0.15.720. 07:43 owner "seems to work" (single cubes, holes, /flamekit.ship undo "taken back" in the
   log; no "the game's undo input came" line: the game's undo key not seen). Next: picker panel or helm/steering.
+- 07:46 owner "steering from a helm"; form: "Keys, held at the helm", "Turn smoothly".
+- 0.15.721 (Lua only, DLL 2de20c1e): NEW core/ride.lua (move(world, who, dx, dy, dz, dt, way pos|net|all), off(world,
+  who)): fly_test's carry moved there (rule 0n; fly_test now calls ride.move / ride.off, T.net_written gone). ship.lua:
+  the ship has a yaw (saved, v2 save gets yaw and helm); to_world / to_local / dir_local; centre() and cast() work in the
+  ship frame; put() writes CurrentTransform position + orientation (0, sin(yaw/2), 0, cos(yaw/2)); spawned cubes and the
+  preview get the turn; byid (entity -> key). /flamekit.ship helm [off]: the cube looked at is the helm. Right click
+  (BLOCK) on the helm with the tool takes it (pilot, his ship-local spot); while piloting no building, right click
+  leaves. steer_step each tick: movementStick y -> v (VMAX 5 m/s, ACC 2.5 m/s^2), x -> w = -x*TURN (30 deg/s, 1 rad/s^2;
+  sign to check: D should turn right), Jump/Sneak bits 32/56 -> vy (2.5 m/s); moves origin along (sin yaw, cos yaw),
+  writes every cube, riders (MovementCollider attachment in byid) carried by ride.move "net" from their old ship-local
+  place, the pilot held at his spot; saves every 300 steps while moving and on stop. Tests (ship_test step 3) pass.
+  Installed in both. Needs a restart of the server. Things to watch: the turn direction of A/D, the pilot's wobble,
+  whether cube colliders follow the orientation write, riders on a turning ship.

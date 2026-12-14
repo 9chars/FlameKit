@@ -1,3 +1,6 @@
+0.15.721 Dec 14, 2026
+- Ship building (a test): steering from a helm. /flamekit.ship helm makes the ship cube you look at the helm (helm off takes it away). Hold the Ship Tool and right click the helm to take it: W / S forward and back, A / D turn, Jump / Crouch up and down, all easing in and out; right click again lets it go. Players standing on the ship move with it.
+
 0.15.720 Dec 14, 2026
 - Ship building (a test): one click places one cube (a click could place two); a hole in the ship, at the deck's edge too, can be filled again; /flamekit.ship undo takes back the last placed or removed cube (the last 50).
 

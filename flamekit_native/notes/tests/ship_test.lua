@@ -179,5 +179,95 @@ do
   check(replies[#replies]:find("128 to 254", 1, true), "new with a wrong block: refused")
 end
 
+-- (0.15.721) STEP 3: the helm and steering
+do
+  local M = 2 ^ 32
+  local saved = {}
+  local ents, nid = {}, 2000
+  local function ent(x, y, z) return { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) },
+    orientation = { x = 0, y = 0, z = 0, w = 1 } } } end
+  emf.spawn = function(w, guid, x, y, z) nid = nid + 1 ents[nid] = ent(x, y, z) return nid end
+  emf.destroy = function(w, id) ents[id] = nil return true end
+  local told = {}
+  emf.tell = function(w, id, t) told[#told + 1] = t end
+  ents[7] = ent(106, 20, -53)   -- he (the pilot)
+  ents[8] = ent(108, 20, -48)   -- another player, standing on the deck
+  local net = { [7] = { speed = 0, direction = { x = 0, y = 0, z = 0 } }, [8] = { speed = 0, direction = { x = 0, y = 0, z = 0 } } }
+  local mc = { [7] = { results = { m_isSet = false, m_value = { attachmentEntityId = 0 } } }, [8] = { results = { m_isSet = true, m_value = { attachmentEntityId = 0 } } } }
+  package.loaded["core.players"] = { setup = function() end, ids = function() return { 7, 8 } end }
+  local kit4 = { guard = function(_, fn) return fn end,
+    store = { load = function(name, d) return saved[name] or d end, save = function(name, v) saved[name] = v return true end } }
+  local inp = { fromClient = { digitalInput = 0, mask = 0, movementStick = { x = 0, y = 0 }, actionbarSelectionAction = { selectedIndex = { index = 0 } },
+    camera = { position = { x = 0, y = 0, z = 0 }, orientation = { x = 0, y = 0, z = 0, w = 1 }, distance = 4 } } }
+  local bar = { slots = { { id = 0xb4f5dfef }, { id = 0 }, { id = 0 }, { id = 0 }, { id = 0 }, { id = 0 }, { id = 0 }, { id = 0 } } }
+  local W4 = {
+    get = function(_, comp, id)
+      if comp == "CurrentTransform" then return ents[id] end
+      if comp == "NetworkMovementVelocity" then return net[id] end
+      if comp == "MovementCollider" then return mc[id] end
+      if comp == "Inventory" and id == 60 then return bar end
+      if id ~= 7 then return nil end
+      if comp == "PlayerInput" then return inp end
+      if comp == "SlotSelection" then return { actionbarEntityIds = { 60, 61 } } end
+    end,
+    position = function(_, id) local e = ents[id] if e then local p = e.transform.position return p.x / M, p.y / M, p.z / M end end,
+  }
+  local function look(cx, cy, cz, a)
+    local c = inp.fromClient.camera
+    c.position.x, c.position.y, c.position.z = cx * M, cy * M, cz * M
+    c.orientation.x, c.orientation.y, c.orientation.z, c.orientation.w = math.sin(a / 2), 0, 0, math.cos(a / 2)
+  end
+  local G = dofile(mod .. "/features/ship.lua")
+  G.setup(kit4)
+  sender = { chat = true, entity = 7, admin = true }
+  local wp = W4.position
+  W4.position = function(_, id) if id == 7 then return 100, 20, -50 end return wp(_, id) end
+  cmd(W4, { "new" })
+  W4.position = wp
+  for _ = 1, 5 do G.tick(W4) end
+  look(106.2, 22.5, -55, math.atan(0.5))  -- at the deck, 5 m ahead
+  cmd(W4, { "helm" })
+  check(replies[#replies]:find("that cube is the helm", 1, true) and saved.ships.ship.helm == "0,-2,-2", "helm: the cube looked at is the helm, saved: " .. tostring(saved.ships.ship.helm))
+  -- the other player stands on a deck cube
+  local some
+  for id, e in pairs(ents) do if id > 2000 then some = id break end end
+  mc[8].results.m_value.attachmentEntityId = some
+  -- right click on the helm: he takes it
+  inp.fromClient.digitalInput = 1 << 30
+  G.tick(W4)
+  inp.fromClient.digitalInput = 0
+  for _ = 1, 16 do G.tick(W4) end
+  check(told[#told]:find("you have the helm", 1, true), "right click on the helm: he has it")
+  local function zz(id) return ents[id].transform.position.z / M end
+  local cz0, pz0, oz0 = zz(some), zz(7), zz(8)
+  inp.fromClient.movementStick.y = 1  -- W
+  for _ = 1, 60 * 4 do G.tick(W4) end
+  inp.fromClient.movementStick.y = 0
+  local moved = zz(some) - cz0
+  check(moved > 10 and moved < 20, string.format("W for 4 s: the ship goes forward (+z) %.1f m (5 m/s, 2 s to speed up)", moved))
+  check(math.abs((zz(7) - pz0) - moved) < 0.01 and math.abs((zz(8) - oz0) - moved) < 0.01, "he (at the helm) and the one on the deck move with it")
+  check(net[8].speed > 4, "the rider's network speed is the ship's: " .. net[8].speed)
+  for _ = 1, 60 * 3 do G.tick(W4) end
+  local stopped = zz(some)
+  G.tick(W4)
+  check(zz(some) == stopped, "W let go: it slows to a stop")
+  -- turning: D for 3 s
+  inp.fromClient.movementStick.x = 1
+  for _ = 1, 60 * 3 do G.tick(W4) end
+  inp.fromClient.movementStick.x = 0
+  for _ = 1, 60 * 2 do G.tick(W4) end
+  local yaw = saved.ships.ship.yaw
+  local o = ents[some].transform.orientation
+  check(yaw < -0.5 and math.abs(o.y - math.sin(yaw / 2)) < 1e-6, string.format("D: the ship turns (yaw %.2f), its cubes turned with it", yaw))
+  -- the building follows the turned ship: a cube placed is put on the turned grid
+  local n0 = #saved.ships.ship.cubes
+  inp.fromClient.digitalInput = 1 << 30  -- right click: lets the helm go
+  G.tick(W4) inp.fromClient.digitalInput = 0 for _ = 1, 16 do G.tick(W4) end
+  check(told[#told]:find("let the helm go", 1, true), "right click again: the helm let go")
+  cmd(W4, { "helm", "off" })
+  check(saved.ships.ship.helm == nil, "helm off: no helm")
+  cmd(W4, { "remove" })
+end
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

@@ -1,8 +1,8 @@
-0.15.720
+0.15.721
 3731 f9394e44 flamekit/README.md
-209259 22f13078 flamekit/changes.txt
+209632 90cb4dff flamekit/changes.txt
 5591 71c1271b flamekit/main.lua
-22056 418992a1 flamekit/mod.json
+22056 567a5e8e flamekit/mod.json
 4912 3b3f7496 flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -32,6 +32,7 @@
 775 971217ca flamekit/core/pvp_state.lua
 5246 62514c47 flamekit/core/receive.lua
 13499 4af0f624 flamekit/core/reward_loot.lua
+2737 80f82fc9 flamekit/core/ride.lua
 1580 fbbc6025 flamekit/core/skills.lua
 3616 1f677008 flamekit/core/spawn.lua
 1628 4c6a2186 flamekit/core/store.lua
@@ -49,7 +50,7 @@
 17111 de1d2dc2 flamekit/features/chests.lua
 2180 9ece9151 flamekit/features/companions.lua
 172806 a55a9995 flamekit/features/experimental.lua
-38997 df1af6e5 flamekit/features/fly_test.lua
+37082 5bfc6563 flamekit/features/fly_test.lua
 3065 661bfc49 flamekit/features/give.lua
 28330 3c8feee0 flamekit/features/jukebox.lua
 10750 8e025f5a flamekit/features/leaderboard.lua
@@ -66,7 +67,7 @@
 1954 eaeca7a7 flamekit/features/server_save.lua
 8787 1a32b3ce flamekit/features/server_version.lua
 11423 bc08041e flamekit/features/settings.lua
-22701 9f9fcac5 flamekit/features/ship.lua
+30467 7130b264 flamekit/features/ship.lua
 183023 c358c265 flamekit/features/spawn_nodes.lua
 6684 e63ed246 flamekit/features/travel_hide.lua
 6443 37b879dd flamekit/features/water_debug.lua
@@ -128,4 +129,4 @@
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
 10735616 8c55085b flamekit_native/flamekit_native.dll
-464 ed6fffc6 flamekit_native/mod.json
+464 74432895 flamekit_native/mod.json
