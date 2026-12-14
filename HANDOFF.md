@@ -8432,3 +8432,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   pieces found; it has: <parts>". Test: a piece without the parts found by moving with his, drawn evenly. Installed.
   Needs a restart of the game. The draw burst (measure, before the smoothing writes) shows whether the engine keeps what
   was written (its src next step = the written tgt).
+- 20:38 game restart on 0.15.711. 20:41 owner "worse maybe". His log: pieces found (21; the ridden piece has in his game
+  only ModelComponent NetworkMovementVelocity ScaleComponent RenderTransform of the listed parts: no MovingPlatform,
+  no DoNotSave). Draw burst: at the start of FlameKit's step the engine has already put the new update into
+  interpolationTarget, KEPT FlameKit's written interpolationSource, and worked out RenderTransform.transform (drawn)
+  between them: 711 only moved the slide's start back (from the even position to the raw update): worse.
+- 0.15.712 (Lua only): each step the piece's RenderTransform.transform, interpolationSource and interpolationTarget
+  are all set to the even position (the newest update from the kept updates); him: his newest update (kept by his
+  newestTick) + the piece's correction (even - its newest update) into his three. ref (for "moving with") skips steps
+  without a new update. Installed in both. Needs a restart of the game.

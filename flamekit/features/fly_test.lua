@@ -591,6 +591,7 @@ local function smooth(world)
       local pc = S.pieces[under]
       local fx, fy, fz = f.x, f.y, f.z
       if pc and pc.ex then fx, fy, fz = pc.ex, pc.ey, pc.ez end  -- (its source was written by the smoothing: the update before)
+      if pc and pc.ex and t.x == pc.dx and t.y == pc.dy and t.z == pc.dz then return end  -- (no new update this step)
       ref = { dx = t.x - fx, dy = t.y - fy, dz = t.z - fz, x = t.x, z = t.z }
     end)
     if S.pieces[under] == nil and ref then S.pieces[under] = { samples = {} } end  -- (the one he stands on, at once)
@@ -627,40 +628,57 @@ local function smooth(world)
   S.lastN = N
   if not S.D or math.abs(N - LAG - S.D) > 12 then S.D = N - LAG
   else S.D = S.D + S.rate + 0.1 * ((N - LAG) - (S.D + S.rate)) end
-  -- the pieces, and the player on one
+  -- (0.15.712, owner 20:41 on 711 "worse maybe"; his log: in a step the engine has ALREADY taken the new update (its
+  -- interpolationTarget) and worked out the drawn transform from it before FlameKit's step runs, and keeps the written
+  -- interpolationSource: 711 only moved the slide's start back, so the drawing went from the even position to the raw
+  -- update: worse.) Now each step the drawn transform itself, the slide's start and its end are all the even position;
+  -- the newest update is read from the piece's kept updates (the engine's target is FlameKit's between updates).
+  -- He, on one: his newest update (his own, kept by its tick) moved by that piece's correction (even position - its
+  -- newest update).
+  local mr
+  if under ~= 0 then
+    pcall(function()
+      mr = world:get("RenderTransform", me)
+      local t = mr.interpolationNewestTick
+      if t and (not S.me_raw or t > S.me_raw.t) then
+        local p = mr.interpolationTarget.position
+        S.me_raw = { t = t, x = p.x, y = p.y, z = p.z }
+      end
+    end)
+  end
   for id, pc in pairs(S.pieces) do
     local r = pc.r
     if r and #pc.samples >= 2 then
       local x, y, z = at_tick(pc.samples, S.D)
-      local tg, sr = r.interpolationTarget.position, r.interpolationSource.position
-      local ex, ey, ez = tg.x, tg.y, tg.z   -- what the engine had: the newest update, and where it slid from
-      local fx, fy, fz = sr.x, sr.y, sr.z
-      local px, py, pz = pc.dx or fx, pc.dy or fy, pc.dz or fz
       x, y, z = math.floor(x), math.floor(y), math.floor(z)
-      tg.x, tg.y, tg.z = x, y, z
-      sr.x, sr.y, sr.z = px, py, pz
-      if id == under then
+      local raw = pc.samples[#pc.samples]
+      for _, f in ipairs({ r.transform.position, r.interpolationSource.position, r.interpolationTarget.position }) do
+        f.x, f.y, f.z = x, y, z
+      end
+      if id == under and mr and S.me_raw then
         pcall(function()
-          local mr = world:get("RenderTransform", me)
-          local mt, ms = mr.interpolationTarget.position, mr.interpolationSource.position
-          mt.x, mt.y, mt.z = mt.x + (x - ex), mt.y + (y - ey), mt.z + (z - ez)
-          ms.x, ms.y, ms.z = ms.x + (px - fx), ms.y + (py - fy), ms.z + (pz - fz)
+          local cx, cy, cz = S.me_raw.x + (x - raw.x), S.me_raw.y + (y - raw.y), S.me_raw.z + (z - raw.z)
+          for _, f in ipairs({ mr.transform.position, mr.interpolationSource.position, mr.interpolationTarget.position }) do
+            f.x, f.y, f.z = cx, cy, cz
+          end
         end)
-        -- the log: how evenly the ridden piece is drawn now (one line a flight, at most 4 a game)
+        -- the log: how evenly the ridden piece is drawn now, over 150 steps of its flight (one a ride, at most 4 a game)
         if pc.dx and S.said < 4 then
+          local mv = math.sqrt((x - pc.dx) ^ 2 + (y - pc.dy) ^ 2 + (z - pc.dz) ^ 2) / M
           local L = S.log
           if not L or L.id ~= id then L = { id = id, n = 0, sum = 0, lo = math.huge, hi = 0 } S.log = L end
-          local mv = math.sqrt((x - pc.dx) ^ 2 + (y - pc.dy) ^ 2 + (z - pc.dz) ^ 2) / M
-          L.n, L.sum, L.lo, L.hi = L.n + 1, L.sum + mv, math.min(L.lo, mv), math.max(L.hi, mv)
-          if L.n == 150 then
-            S.said = S.said + 1
-            emf.log(string.format("fly_test (game) smooth: on %d, 150 steps: drawn move %.3f m a step (%.3f to %.3f), drawing %.1f ticks behind, %.2f ticks a step",
-              id, L.sum / L.n, L.lo, L.hi, N - S.D, S.rate))
+          if mv > 0 then
+            L.n, L.sum, L.lo, L.hi = L.n + 1, L.sum + mv, math.min(L.lo, mv), math.max(L.hi, mv)
+            if L.n == 150 then
+              S.said = S.said + 1
+              emf.log(string.format("fly_test (game) smooth: on %d, 150 steps: drawn move %.3f m a step (%.3f to %.3f), drawing %.1f ticks behind, %.2f ticks a step",
+                id, L.sum / L.n, L.lo, L.hi, N - S.D, S.rate))
+            end
           end
         end
       end
       pc.dx, pc.dy, pc.dz = x, y, z
-      pc.ex, pc.ey, pc.ez = ex, ey, ez
+      pc.ex, pc.ey, pc.ez = raw.x, raw.y, raw.z
     end
   end
 end
