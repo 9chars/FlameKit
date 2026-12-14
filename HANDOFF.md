@@ -8366,3 +8366,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   FlameKit_cube_look_<m>; a third size: ...-0102000000<m> 0.5 m (ScaleComponent 0.5, box half 0.5: same open question as
   the 2 m one: do colliders scale?). fly_test look: 0.5 m cubes 5 m south (dy 0.25). Installed in both, check_install ok.
   Needs a restart of both.
+- 19:39 restart on 0.15.705 (owner "restart"): 381 looks both sides. 19:45 owner: all sizes look good, "I can stand on
+  them all and I do not sink in" (COLLIDERS SCALE WITH ScaleComponent: 2 m and 0.5 m cubes solid at their drawn size);
+  the 2 m Fired Brick cube's TOP still showed cairn marble (a brick rim round it) beside the plain cairn cube, though no
+  look names the cairn material any more. texrec.py: the brick albedo record (content, tail, ranges) is ordinary.
+  Guess: the game's texture streaming reuses the cairn texture's memory for a mip of the brick one. 19:49 a Fired Brick
+  only flight (/flamekit.flytest 10 net 153, no cairn cube near): owner "looks good". Open: why the marble beside the
+  cairn cube (only that cube, only some faces / mips).
