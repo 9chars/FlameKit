@@ -8507,3 +8507,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   / Block bits while a hammer is held (its build mode). 0.15.717 (Lua only): the probe also logs fromClient.cursorInput
   (primaryFlags / secondaryFlags, isCursorAttachedToProp, hoveredVoxelMaterialId, the two transforms' positions).
   Installed in both. Needs a restart of the server.
+- 22:06 restart on 0.15.717. 22:12 probe (after a /flamekit.ship without "probe"): holding Tool_Ship_FK (hammer copy):
+  input bits only CancelAction once; cursorInput primaryFlags 1, 0 or 1280 (changes with switching items, not with
+  clicks), secondaryFlags 0, never attached, voxel 0: the hammer's clicks reach the server through neither. With a
+  hammer the game's build mode takes the clicks itself.
