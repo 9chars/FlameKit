@@ -8399,3 +8399,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 0.15.708 (Lua only, DLL 4f42654b): fly_test client_tick: once a flight (a piece he rides, at most 2 a game), 40 steps
   in a row once it moves: "fly_test (game) draw <burst>/<n> <id> <ms>: piece cur x,z ren x,z src x,z tgt x,z ticks s/n |
   me ..." (m from the piece's first position). Installed in both. Needs a restart of the game.
+- 20:08 game restart on 0.15.708 (it sat in the menu; owner joined by hand). 20:16 flight: 40 draw lines (piece 39112
+  and him): each game step (~34 ms) RenderTransform src = the last update, tgt = the new CurrentTransform, ticks
+  source/newest 2 or 3 server ticks apart (75925 .. 76009: 84 ticks in 1355 ms, 62 a s); ren = part way from src to tgt.
+  He is drawn with exactly the same src/tgt deltas as the piece (no sliding between them). The move per tick is
+  UNEVEN: 0.032 to 0.072 m a tick (e.g. 75936/75938: 0.144 m in 2 ticks; 75980/75982: 0.051 m in 2 ticks) where 3 m/s
+  is 0.05: since 0.15.706 the server moves the pieces by its real clock per Lua step, which does not match the engine's
+  tick numbers the updates carry. So: (1) the server should move the pieces by the engine's ticks (1/60 s a step, as
+  before 706) so each update's position matches its tick; (2) his game draws an update as one step whether it holds 2
+  or 3 ticks: smoothing there by the ticks (step 2).
