@@ -1,3 +1,6 @@
+0.15.701 Dec 13, 2026
+- Fly test: /flamekit.flytest models compares FlameKit's cube with and without other models, and the stone cairn block itself.
+
 0.15.700 Dec 13, 2026
 - FlameKit's flying cube now has a model of its own (a game box model) that /flamekit.flytest models can swap; 0.15.699's cubes came out invisible.
 

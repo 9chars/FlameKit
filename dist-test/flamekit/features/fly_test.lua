@@ -100,11 +100,15 @@ local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
 -- the world (they slide over a moving block); a model's are its own. Four of the game's models that are 2 m boxes
 -- (their templates' colliders: half 1, 1, 1), on FlameKit's cube, nearest first (0.15.700: the cube keeps the game's model
 -- components, Prop_Collision_1x1x1's model by default; 0.15.699 gave them at the spawn: refused, 18:02):
+-- (0.15.701) owner 18:16, a screenshot of 0.15.700's: all four the SAME red X (Prop_Collision_1x1x1's model, the
+-- cube's own; or the game's "model not loaded" stand-in). Now, nearest first: the cube as it is; the cube given the
+-- 2 m platform's lattice model (loaded, as the platform's template is); the cube given the cairn block's model; and the
+-- cairn block PROP itself (its own template: how that model looks when loaded with it). { label, model or nil, template }
 local MODELS = {
-  { "Prop_Collision_1x1x1", "7d903b36-3f27-4b6c-9970-b39a7326a82d" },
-  { "Prop_HugeCairn_Column_Block", "3eabe05b-36ce-403c-91f2-4d8aa20d85f1" },
-  { "Prop_Ancient_Column_Middle_02", "626b7c38-b348-4846-882a-95fa4d240671" },
-  { "Scaffold_02", "995e95bf-4a43-4445-8ccc-7424202b39a0" },
+  { "FlameKit's cube as it is", nil },
+  { "FlameKit's cube with the lattice model", "f79f1298-4a96-4089-ba10-e9a27b74edfa" },
+  { "FlameKit's cube with the cairn block model", "3eabe05b-36ce-403c-91f2-4d8aa20d85f1" },
+  { "the cairn block prop itself", nil, "5e5f8e86-c66b-4d44-ae3d-8ea6728ac25a" },
 }
 local LOOKS = {
   { "preview cube, material 250 (as 0.15.692)", CUBE_VOXELS, 250 },
@@ -174,11 +178,11 @@ local function command(world, args)
           stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
     local names = {}
     for k, m in ipairs(MODELS) do
-      T.todo[#T.todo + 1] = { guid = FK_CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
-        parts = { ModelResource = { model = m[2] } } }  -- (0.15.700) the cube has the model components: only the model
+      T.todo[#T.todo + 1] = { guid = m[3] or FK_CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
+        parts = m[2] and { ModelResource = { model = m[2] } } or {} }  -- (0.15.700) the cube has the model components
       names[#names + 1] = k .. ": " .. m[1]
     end
-    say("four of FlameKit's cubes east of you, each with a game model, nearest first: " .. table.concat(names, "; ") .. ".")
+    say("four in a row east of you, nearest first: " .. table.concat(names, "; ") .. ".")
     return
   end
   if args[1] == "look" then  -- (0.15.693) the four looks, still

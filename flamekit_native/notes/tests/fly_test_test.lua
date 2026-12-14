@@ -216,8 +216,9 @@ cmd(W, { "models" })
 F.tick(W)
 local Mm = {}
 for k = first, #spawned do Mm[#Mm + 1] = spawned[k] end
-check(#Mm == 4 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[1].parts.ModelResource.model == "7d903b36-3f27-4b6c-9970-b39a7326a82d" and
-  Mm[4].parts.ModelResource.model:find("^995e95bf") and Mm[2].parts.ModelComponent == nil and Mm[1].x == 106, "models: four FlameKit cubes with the game's box models")
+check(#Mm == 4 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[1].parts.ModelResource == nil and
+  Mm[2].parts.ModelResource.model:find("^f79f1298") and Mm[3].parts.ModelResource.model:find("^3eabe05b") and
+  Mm[4].guid:find("^5e5f8e86") and Mm[1].x == 106, "models: the cube as it is, with the lattice, with the cairn model, the cairn prop")
 cmd(W, { "off" })
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
