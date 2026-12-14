@@ -8384,3 +8384,11 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   stands on a moving piece, every 5 s (at most 24 lines) "fly_test (game): on <id> for 5.0 s: N updates from the server
   (a s, ms apart, most); M steps of the game (a s): drawn move (RenderTransform) mean (least to most), K steps not
   moved". Installed in both. Needs a restart of the game only.
+- 20:00 restart of the game on 0.15.707 (owner "go ahead"); 20:01 a flight (153). His game's log: on the piece 33614,
+  every 5 s: ~28 updates a second from the server (35-38 ms apart, most ~40, once 132) and ~28 steps of his game's world
+  a second (client_tick runs per network step, not per drawn frame): one update per game step; the drawn move
+  (RenderTransform) per step 0.105-0.116 m on average (3 m/s / 28 = 0.107) but 0.04 to 0.16 m step to step (once 0.41):
+  1, 2 or 3 server steps' worth of motion (0.05 m each at 60 Hz) arrive per update, unevenly: THE JERK. The server's
+  steps are even; its network sends (~28 a s) do not line up with them, and his game draws each update as one step.
+  Fix ideas: smooth in his game (draw the pieces, and him with them, from a filtered motion instead of each update);
+  or move the server's pieces only in step with the sends (timing unknown).
