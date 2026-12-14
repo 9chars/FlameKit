@@ -8448,3 +8448,5 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   sliding from the even position to the RAW update; FlameKit's writes only hold for the frames after its step. Lua
   (client_tick, once per world step) cannot fix it fully. Needed for a real fix: native code at the engine's per-frame
   slide (RenderTransform interpolation) or where it applies a network update; to research (no address known yet).
+- 20:57 owner: "leave it for now" (the glide). State left: 0.15.712 installed in both (Lua smoothing in fly_test on, the
+  draw/arrival logs on). Next time on the glide: research the engine's per-frame RenderTransform slide (native hook).
