@@ -8470,3 +8470,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   with slot 11's item; Equipment.equipmentImpacts gave nothing. 0.15.714 (Lua only): the probe reads the item in hand
   from the action bar slot (SlotSelection.actionbarEntityIds[i // 8 + 1] -> Inventory.slots[i % 8 + 1].id, name by
   emf.item_info). Installed in both. Needs a restart of the server.
+- 21:17 restart on 0.15.714. 21:21 probe: the item in hand is read from the action bar slot (slot 9 Prop_Decoration_
+  WinterSeason01_Sofa 2f410a05, 10 Block_T5_Victorian_Gold_Wallpaper_FK 4639c814, 12 a gingerbread house c8912605, 13
+  NpcSummoner_Intro 46783e00; slot 11 "empty" but mask 256 there: a weapon held from elsewhere?). His hot bar holds
+  building items (props, blocks): left click = MainhandAction (+_Tap/_Release), right click = SecondaryBuildingAction+Block.
