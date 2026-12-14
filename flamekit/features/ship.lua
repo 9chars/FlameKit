@@ -8,9 +8,25 @@
 --                          PlayerInputType bits by name: MainhandAction 0 = left click, Block 30 = right click, ...),
 --                          .mask, the actionbar selection, the item in his hand (0.15.714: from the action bar's slot;
 --                          713 read Equipment.equipmentImpacts: nothing), with his camera (fromClient.camera position, orientation) and his position.
+-- STEP 2 (0.15.715): building on a deck with the Ship Tool (FlameKit Native: Tool_Ship_FK, item 0xb4f5dfef, a copied
+-- Torch; at the Workbench, FlameKit's tab, or /flamekit.give Tool_Ship_FK):
+--   /flamekit.ship new            (admins) the ship's deck (the game's 8 m moving platform) 6 m east of you, at your feet
+--   /flamekit.ship remove         (admins) the ship goes (deck and cubes)
+--   /flamekit.ship block <n>      your cubes' look: a building material number, 128-254 (first: 128)
+--   /flamekit.ship size 2|1|0.5   your cubes' size in metres (first: 1)
+--   /flamekit.ship                what is set
+-- Holding the Ship Tool near the ship: where you look (the server has your camera: PlayerInput.fromClient.camera, the
+-- crosshair's ray = the camera's turn applied to +z) the spot beside the first cube or deck cell the ray meets shows
+-- as a see-through outline (FlameKit's preview templates, a9789d6e-e8d5-428b-a001-04<size>00000000); left click
+-- (MainhandAction, pressed) puts a cube there (FlameKit's cube look of your block, your size), right click (Block,
+-- pressed) takes away the cube you look at. The ship is a grid of 0.5 m cells from the deck's place (the deck: cells
+-- -8..7 across, one under its top); a cube of size n cells sits on its own size's grid (a 2 m cube at multiples of
+-- 2 m). The ship is saved in ships.json (the deck's place and every cube) and put back when the world loads.
+-- (The block and size picker panel and steering from a helm come next.)
 -- Uses only core modules (rule 0b).
 
 local admins = require("core.admins")
+local players = require("core.players")
 
 local F = { id = "ship", title = "Ship" }  -- no panel yet
 local kit
@@ -29,6 +45,23 @@ local PROBE_S = 60
 local STEP_S = 1 / 60
 
 local P = nil  -- the probe: { world, who, left (s), last (text) }
+
+local M = 2 ^ 32                    -- the game's position unit per metre
+local CELL = 0.5                    -- the ship's grid (m)
+local SHIP_TOOL = 0xb4f5dfef        -- Tool_Ship_FK (FlameKit Native custom_blocks.cpp)
+local DECK = "8e0b45c4-3a16-4359-89ef-065aa16890bb"  -- Collider_Prototype_MovingPlatform_8m
+local REACH = 8                     -- m from the player to a cube he places or takes
+local RAY = 14                      -- m along the crosshair from the camera
+local SIZES = { [2] = { cells = 4, ix = 0 }, [1] = { cells = 2, ix = 1 }, [0.5] = { cells = 1, ix = 2 } }
+local MAX_CUBES = 2000
+local LEFT, BLOCK = 1 << 0, 1 << 30  -- PlayerInputType MainhandAction, Block
+
+local function look_guid(m, ix) return string.format("a9789d6e-e8d5-428b-a001-01%02x000000%02x", ix, m) end
+local function preview_guid(ix) return string.format("a9789d6e-e8d5-428b-a001-04%02x00000000", ix) end
+
+-- the ship: { world, deck (entity), x0, y0, z0 (m: the deck's place), cubes = { [key] = {i, j, k, n (cells), m (look),
+-- id} }, occ = { "i,j,k" -> key or "deck" }, todo = { cubes to spawn } }; per player: { preview, preview_ix, bits, m, size }
+local S = { ship = nil, loaded = false, who = {} }
 
 local function say(text)
   emf.log("ship: " .. text)
@@ -81,20 +114,256 @@ local function read(world, who)
   return key, text
 end
 
+-- ---- the ship ----
+local function cell_key(i, j, k) return i .. "," .. j .. "," .. k end
+
+local function save()
+  local sh = S.ship
+  if not sh then kit.store.save("ships", {}) return end
+  local cubes = {}
+  for _, c in pairs(sh.cubes) do cubes[#cubes + 1] = { c.i, c.j, c.k, c.n, c.m } end
+  kit.store.save("ships", { ship = { x = sh.x0, y = sh.y0, z = sh.z0, cubes = cubes } })
+end
+
+-- A new ship (nothing spawned yet): its deck's cells taken.
+local function new_ship(world, x, y, z)
+  local sh = { world = world, x0 = x, y0 = y, z0 = z, cubes = {}, occ = {}, todo = {}, n = 0 }
+  for i = -8, 7 do for k = -8, 7 do sh.occ[cell_key(i, -1, k)] = "deck" end end
+  return sh
+end
+
+local function add_cube(sh, i, j, k, n, m)
+  local key = cell_key(i, j, k)
+  local c = { i = i, j = j, k = k, n = n, m = m }
+  sh.cubes[key] = c
+  sh.n = sh.n + 1
+  for a = 0, n - 1 do for b = 0, n - 1 do for d = 0, n - 1 do sh.occ[cell_key(i + a, j + b, k + d)] = key end end end
+  sh.todo[#sh.todo + 1] = key
+  return c
+end
+
+local function remove_cube(world, sh, key)
+  local c = sh.cubes[key]
+  if not c then return end
+  for a = 0, c.n - 1 do for b = 0, c.n - 1 do for d = 0, c.n - 1 do sh.occ[cell_key(c.i + a, c.j + b, c.k + d)] = nil end end end
+  if c.id then pcall(emf.destroy, world, c.id) end
+  sh.cubes[key] = nil
+  sh.n = sh.n - 1
+end
+
+-- The middle of a cube of n cells at cell (i, j, k), in the world (m).
+local function centre(sh, i, j, k, n)
+  return sh.x0 + (i + n / 2) * CELL, sh.y0 + (j + n / 2) * CELL, sh.z0 + (k + n / 2) * CELL
+end
+
+-- The crosshair's ray: the camera's place (m) and the direction its turn gives +z.
+local function aim(world, who)
+  local c = world:get("PlayerInput", who).fromClient.camera
+  local p, q = c.position, c.orientation
+  local x, y, z, w = q.x, q.y, q.z, q.w
+  return p.x / M, p.y / M, p.z / M, 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)
+end
+
+-- Along the ray in the ship's grid (Amanatides-Woo): the first taken cell and the free one before it.
+local function cast(sh, px, py, pz, dx, dy, dz)
+  local ox, oy, oz = (px - sh.x0) / CELL, (py - sh.y0) / CELL, (pz - sh.z0) / CELL
+  local i, j, k = math.floor(ox), math.floor(oy), math.floor(oz)
+  local function axis(o, d, c)
+    if d > 0 then return 1, (c + 1 - o) / d, 1 / d end
+    if d < 0 then return -1, (o - c) / -d, 1 / -d end
+    return 0, math.huge, math.huge
+  end
+  local si, ti, di = axis(ox, dx, i)
+  local sj, tj, dj = axis(oy, dy, j)
+  local sk, tk, dk = axis(oz, dz, k)
+  local prev = nil
+  local limit = RAY / CELL
+  while true do
+    local hit = sh.occ[cell_key(i, j, k)]
+    if hit then return hit, i, j, k, prev end
+    prev = { i, j, k }
+    local t
+    if ti <= tj and ti <= tk then i, t, ti = i + si, ti, ti + di
+    elseif tj <= tk then j, t, tj = j + sj, tj, tj + dj
+    else k, t, tk = k + sk, tk, tk + dk end
+    if t > limit then return nil end
+  end
+end
+
+-- Where a cube of n cells would go for the free cell e: on its size's grid; nil if a cell there is taken.
+local function spot(sh, e, n)
+  local i, j, k = e[1] // n * n, e[2] // n * n, e[3] // n * n
+  for a = 0, n - 1 do for b = 0, n - 1 do for d = 0, n - 1 do
+    if sh.occ[cell_key(i + a, j + b, k + d)] then return nil end
+  end end end
+  return i, j, k
+end
+
+local function who_of(pid)
+  local w = S.who[pid]
+  if not w then w = { m = 128, size = 1, bits = 0 } S.who[pid] = w end
+  return w
+end
+
+local function in_hand(world, pid)
+  local ok, id = pcall(function()
+    local i = world:get("PlayerInput", pid).fromClient.actionbarSelectionAction.selectedIndex.index
+    local bar = world:get("SlotSelection", pid).actionbarEntityIds
+    return world:get("Inventory", bar[i // 8 + 1]).slots[i % 8 + 1].id
+  end)
+  return ok and id or nil
+end
+
+local function hide_preview(world, w)
+  if w.preview then pcall(emf.destroy, world, w.preview) end
+  w.preview, w.preview_ix = nil, nil
+end
+
+local function show_preview(world, w, ix, x, y, z)
+  if w.preview and w.preview_ix ~= ix then hide_preview(world, w) end
+  if not w.preview then
+    local ok, id = pcall(emf.spawn, world, preview_guid(ix), x, y, z)
+    if ok and id then w.preview, w.preview_ix = id, ix
+    elseif not S.preview_said then S.preview_said = true emf.log("ship: the preview could not be spawned: " .. tostring(id)) end
+    return
+  end
+  pcall(function()
+    local p = world:get("CurrentTransform", w.preview).transform.position
+    p.x, p.y, p.z = math.floor(x * M), math.floor(y * M), math.floor(z * M)
+  end)
+end
+
+-- One player's step with the Ship Tool in hand: the preview, and a click's cube.
+local function build_step(world, pid, sh)
+  local w = who_of(pid)
+  local ok, bits = pcall(function() return math.tointeger(world:get("PlayerInput", pid).fromClient.digitalInput) or 0 end)
+  bits = ok and bits or 0
+  local pressed = bits & ~w.bits
+  w.bits = bits
+  local px, py, pz = world:position(pid)
+  local okr, cx, cy, cz, dx, dy, dz = pcall(aim, world, pid)
+  if not (okr and px) then hide_preview(world, w) return end
+  local hit, hi, hj, hk, prev = cast(sh, cx, cy, cz, dx, dy, dz)
+  local sz = SIZES[w.size] or SIZES[1]
+  local n = sz.cells
+  local pi, pj, pk
+  if hit and prev then pi, pj, pk = spot(sh, prev, n) end
+  local near = function(x, y, z) return (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= REACH * REACH end
+  if pi then
+    local x, y, z = centre(sh, pi, pj, pk, n)
+    if near(x, y, z) then show_preview(world, w, sz.ix, x, y, z) else pi = nil hide_preview(world, w) end
+  else
+    hide_preview(world, w)
+  end
+  if pressed & LEFT ~= 0 and pi then
+    if sh.n >= MAX_CUBES then
+      pcall(emf.tell, world, pid, "Ship: the ship has its most cubes (" .. MAX_CUBES .. ").")
+    else
+      add_cube(sh, pi, pj, pk, n, w.m)
+      save()
+    end
+  elseif pressed & BLOCK ~= 0 and hit and hit ~= "deck" then
+    local c = sh.cubes[hit]
+    local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
+    if near(x, y, z) then
+      remove_cube(world, sh, hit)
+      save()
+    end
+  end
+end
+
+-- Spawns what the ship still lacks, a few a step.
+local function spawn_step(world, sh)
+  if not sh.deck then
+    local ok, id = pcall(emf.spawn, world, DECK, sh.x0, sh.y0, sh.z0)
+    if ok and id then sh.deck = id else
+      if not sh.deck_said then sh.deck_said = true emf.log("ship: the deck could not be spawned: " .. tostring(id)) end
+      return
+    end
+  end
+  for _ = 1, 20 do
+    local key = table.remove(sh.todo, 1)
+    if not key then return end
+    local c = sh.cubes[key]
+    if c and not c.id then
+      local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
+      local ix = c.n == 4 and 0 or c.n == 2 and 1 or 2
+      local ok, id = pcall(emf.spawn, world, look_guid(c.m, ix), x, y, z)
+      if ok and id then c.id = id
+      elseif not sh.cube_said then sh.cube_said = true emf.log("ship: a cube could not be spawned: " .. tostring(id)) end
+    end
+  end
+end
+
+local function load_saved(world)
+  S.loaded = true
+  local saved = kit.store.load("ships", {})
+  local sv = type(saved) == "table" and saved.ship or nil
+  if type(sv) ~= "table" or not tonumber(sv.x) then return end
+  local sh = new_ship(world, tonumber(sv.x), tonumber(sv.y), tonumber(sv.z))
+  for _, c in ipairs(type(sv.cubes) == "table" and sv.cubes or {}) do
+    local i, j, k, n, m = tonumber(c[1]), tonumber(c[2]), tonumber(c[3]), tonumber(c[4]), tonumber(c[5])
+    if i and j and k and (n == 1 or n == 2 or n == 4) and m and m >= 128 and m <= 254 then add_cube(sh, i, j, k, n, m) end
+  end
+  S.ship = sh
+  emf.log(string.format("ship: the saved ship put back at %.1f, %.1f, %.1f with %d cubes", sh.x0, sh.y0, sh.z0, sh.n))
+end
+
+local function remove_ship(world)
+  local sh = S.ship
+  if not sh then return 0 end
+  local n = sh.n
+  for key in pairs(sh.cubes) do remove_cube(world, sh, key) end
+  if sh.deck then pcall(emf.destroy, world, sh.deck) end
+  S.ship = nil
+  save()
+  return n
+end
+
 local function command(world, args)
   local who = emf.sender()
   local chat = type(who) == "table" and who.chat == true
   if not admins.is(chat and who.account or nil, who) then say("only FlameKit admins can use it.") return end
-  if args[1] == "probe" then
+  local a = args[1]
+  if a == "probe" then
     if not (chat and who.entity) then say("type it in the game's chat.") return end
     P = { world = world, who = who.entity, left = PROBE_S, n = 0 }
     say(string.format("logging what your game sends for %d s: switch items, click left and right, look around.", PROBE_S))
     return
   end
-  say("probe: log what your game sends for 60 s (a test).")
+  if a == "new" then
+    if not (chat and who.entity) then say("type it in the game's chat.") return end
+    if S.ship then say("there is a ship already (" .. S.ship.n .. " cubes): /flamekit.ship remove first.") return end
+    local x, y, z = world:position(who.entity)
+    if not x then say("where are you? (no position)") return end
+    S.ship = new_ship(world, x + 6, y, z)
+    save()
+    say("a ship's deck 6 m east of you. Hold the Ship Tool on it: left click places a cube, right click takes one away.")
+    return
+  end
+  if a == "remove" then
+    say(string.format("the ship is gone (%d cubes).", remove_ship(world)))
+    return
+  end
+  if not (chat and who.entity) then say("type it in the game's chat.") return end
+  local w = who_of(who.entity)
+  if a == "block" then
+    local m = tonumber(args[2])
+    if not m or m ~= math.floor(m) or m < 128 or m > 254 then say("the block is a building material number, 128 to 254.") return end
+    w.m = m
+  elseif a == "size" then
+    local n = tonumber(args[2])
+    if not (n and SIZES[n]) then say("the size is 2, 1 or 0.5 (metres).") return end
+    w.size = n
+  elseif a then
+    say("new | remove | block <128-254> | size 2|1|0.5 | probe")
+    return
+  end
+  say(string.format("your cubes: block %d, %s m; the ship: %s.", w.m, tostring(w.size),
+    S.ship and (S.ship.n .. " cubes") or "none (/flamekit.ship new)"))
 end
 
-function F.tick(world)
+local function probe_step(world)
   if not P or P.world ~= world then return end
   P.left = P.left - STEP_S
   if P.left <= 0 then
@@ -114,9 +383,24 @@ function F.tick(world)
   end
 end
 
+function F.tick(world)
+  probe_step(world)
+  if not S.loaded then load_saved(world) end
+  local sh = S.ship
+  if not sh then return end
+  if sh.world ~= world then sh.world = world end
+  spawn_step(world, sh)
+  for _, pid in ipairs(players.ids(world)) do
+    local w = S.who[pid]
+    if in_hand(world, pid) == SHIP_TOOL then build_step(world, pid, sh)
+    elseif w and w.preview then hide_preview(world, w) w.bits = 0 end
+  end
+end
+
 function F.setup(k)
   kit = k
-  pcall(emf.command, "ship", "probe: log what your game sends for 60 s (admins; the start of flying ships)",
+  players.setup(k)
+  pcall(emf.command, "ship", "new | remove | block <128-254> | size 2|1|0.5 | probe: flying ships built from cubes (admins; a test)",
     kit.guard(F, command, "the ship command"), { players = true })
 end
 

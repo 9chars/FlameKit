@@ -8474,3 +8474,21 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   WinterSeason01_Sofa 2f410a05, 10 Block_T5_Victorian_Gold_Wallpaper_FK 4639c814, 12 a gingerbread house c8912605, 13
   NpcSummoner_Intro 46783e00; slot 11 "empty" but mask 256 there: a weapon held from elsewhere?). His hot bar holds
   building items (props, blocks): left click = MainhandAction (+_Tap/_Release), right click = SecondaryBuildingAction+Block.
+- 21:22 form answer "build and inject our own tool?"; explained: own item yes (name, icon), its click behaviour from a
+  game item kind; 21:24 owner "theres nothing" (no game item does nothing on a click): the Torch as the base.
+- 0.15.715 (DLL 762504b1): custom_blocks.cpp kBlocks += the SHIP TOOL: Tool_Ship_FK "Ship Tool" (GUID 2024ddb1-10a3-
+  4fa3-a0f9-100db4b67adf, item id 0xb4f5dfef; name 19971786-..., recipe 83ecdff9-...), a prop()-style whole copy of
+  Tool_Torch01 (224097e5-ed0d-49d2-9d23-43256a6682b3, item cf128197); source_layout_ok accepts "Tool_" for prop();
+  recipe kShipToolInputs Wood Logs x3 + Resin x2 (Resin bbb778fa-2ddb-4615-bf82-51d064a83ba4), like Granite's
+  (Workbench, FlameKit tab "Objects"); own description. fk_cube_template.cpp += 3 PREVIEW templates
+  a9789d6e-e8d5-428b-a001-04<size 00/01/02>00000000: the game's model vfx_ui_build_block_cursor_outline_1x1x1_other_player
+  (79205278-1feb-49d2-8bac-687bae8de8c9), scale 2/1/0.5, box half 1 mm. features/ship.lua STEP 2: /flamekit.ship new
+  (deck = the 8 m platform 6 m east), remove, block <128-254>, size 2|1|0.5, probe; per server step for each player with
+  the Ship Tool in the selected action bar slot: the crosshair ray (camera position / M, direction = its quaternion
+  applied to +z) cast through the ship's 0.5 m grid (origin the deck's place; deck cells -8..7, j = -1), the free cell
+  before the first taken one -> the cube's spot on its own size's grid; the preview moved there (CurrentTransform);
+  left click (MainhandAction pressed) adds the cube (look template of his block and size, centred), right click
+  (Block pressed) removes the cube looked at; both within 8 m of him; at most 2000 cubes. Saved in ships.json (runtime
+  file: {ship = {x, y, z, cubes = {{i, j, k, n cells, material}}}}), put back on the world's first step. Test
+  ship_test.lua (placing, sizes, removing, put back, remove). Installed in both. Needs a restart of both. Not yet: the
+  picker panel, the helm/steering. Get the tool: /flamekit.give Tool_Ship_FK (or craft).

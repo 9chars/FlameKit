@@ -91,7 +91,7 @@ constexpr uint32_t kModelResource = 0x192b2ed8u, kScale = 0x2a0c9602u;
 constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x42, 0xa0, 0x01, 0x63, 0x46, 0x08, 0x55, 0xe2, 0x54};
 // the cube looks' GUIDs: FlameKit's family, then {kind, size (templates: 0 the 2 m cube, 1 the 1 m one), 0, 0, 0,
 // material}
-enum Kind : uint8_t { kLookTemplate = 1, kLookModel = 2, kLookMaterial = 3 };
+enum Kind : uint8_t { kLookTemplate = 1, kLookModel = 2, kLookMaterial = 3, kPreview = 4 };
 constexpr uint32_t kFirstLook = 128, kLastLook = 254;
 void look_guid(uint8_t* g, Kind kind, uint32_t material, uint8_t size_ix = 0) {  // size_ix: kLookShape's
     std::memcpy(g, fkres::kFamily, 10);
@@ -140,6 +140,12 @@ constexpr Shape kLook1m{0.5f, 0.0f, 1.0f};
 constexpr Shape kLookHalf{0.5f, 0.0f, 0.5f};  // (0.15.705, owner 19:34: the game's build highlight is 0.5 m)
 constexpr Shape kLookShape[3] = {kLook2m, kLook1m, kLookHalf};  // a look template's GUID byte 11 (its size)
 constexpr uint32_t kLookSizes = 3;
+// (0.15.715, the ship building's see-through preview, owner 21:04) the game's build cursor outline of a 1 m block
+// (vfx_ui_build_block_cursor_outline_1x1x1_other_player, model 79205278-1feb-49d2-8bac-687bae8de8c9: an outline cube,
+// bounding sphere (0, 0, 0) r 0.914), drawn 2 m, 1 m and 0.5 m like the looks; its box next to nothing (half 1 mm: a
+// preview stops nobody). Templates a9789d6e-e8d5-428b-a001-04<size>00000000.
+constexpr uint8_t kOutlineModel[16] = {0x78, 0x52, 0x20, 0x79, 0xeb, 0x1f, 0xd2, 0x49, 0x8b, 0xac, 0x68, 0x7b, 0xae, 0x8d, 0xe8, 0xc9};
+constexpr Shape kPreviewShape[3] = {{0.001f, 0.0f, 2.0f}, {0.001f, 0.0f, 1.0f}, {0.001f, 0.0f, 0.5f}};
 
 // The copy: the box and scale made the shape's, its model `model`. "" or why it could not be made.
 std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, const Shape& shape, uint8_t** out) {
@@ -362,13 +368,25 @@ bool load_all_detour(void* world) {
         g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
         ++added;
     }
+    for (uint8_t sz = 0; sz < kLookSizes && why.empty(); ++sz) {  // (0.15.715) the ship building's previews
+        alignas(16) uint8_t g[16];
+        look_guid(g, kPreview, 0, sz);
+        uint8_t* cube = nullptr;
+        why = make_cube(src, size, kOutlineModel, kPreviewShape[sz], &cube);
+        if (!why.empty()) break;
+        fkres::put(g, kTypeTemplate, cube, size);
+        alignas(16) uint8_t key[32] = {};
+        std::memcpy(key, g, 16);
+        std::memcpy(key + 16, &kTypeTemplate, 4);
+        g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
+    }
     if (!why.empty()) {
         FK_LOG(fklog::kWarn, "cube template: FlameKit's cubes NOT added: the 2 m platform's template: %s", why.c_str());
         fkstat::set("Flying cube", false, why);
         return r;
     }
     FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-01<size 00 2 m, 01 1 m, 02 0.5 m>000000<material>, "
-                         "2 m, 1 m and 0.5 m) added to the world's templates (copies of the 2 m platform's %llu bytes)",
+                         "2 m, 1 m and 0.5 m) and the 3 previews (a9789d6e-e8d5-428b-a001-04<size>00000000) added to the world's templates (copies of the 2 m platform's %llu bytes)",
            added - 1, static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
     return r;

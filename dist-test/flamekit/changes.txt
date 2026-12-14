@@ -1,3 +1,6 @@
+0.15.715 Dec 13, 2026
+- New: the Ship Tool (Workbench, FlameKit tab: Wood Logs x3, Resin x2), a torch in your hand that builds flying ships (admins, a test): /flamekit.ship new puts a ship's deck beside you; holding the tool, a see-through outline shows where a cube goes, left click places it, right click takes one away. /flamekit.ship block <number> and /flamekit.ship size 2|1|0.5 pick the cube. The ship is saved and comes back after a restart.
+
 0.15.714 Dec 13, 2026
 - Flying ships (admins, a test): /flamekit.ship probe now also logs the item in your hand.
 

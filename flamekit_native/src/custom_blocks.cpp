@@ -147,6 +147,9 @@ const Input kMusicOrbInputs[] = {{"a57cc208-0aeb-4033-a535-0ed2f77dc82d", 3},   
                                  {"4effdf27-6e85-42c9-b946-b5669bb3c816", 1},   // Gold Bar (Material_T6_Gold_Bar)
                                  {"3e08747a-4074-42d2-ba1d-c8a418d46989", 3},   // Charcoal (Material_T1_Charcoal)
                                  {"a3888566-0bea-4a9d-911d-cbc039d1a56b", 5}};  // Lapis Lazuli (Material_T4_Lapislazuli)
+// (0.15.715) the Ship Tool: Wood Logs x3, Resin x2 (a torch's kind of ingredients) until the owner names a recipe
+const Input kShipToolInputs[] = {{"3f4093ae-75ed-4e5d-bd0b-784ba83b88f5", 3},   // Wood Logs (Material_T1_Wood_Logs)
+                                 {"bbb778fa-2ddb-4615-bf82-51d064a83ba4", 2}};  // Resin (Material_T1_Resin)
 const Input kCelesthiumInputs[] = {{"cf6e47f3-9e1b-482e-aaf6-3b041d95db5d", 1}, {"8870fa83-04e6-4b5a-ac2a-ea13205ce469", 3}};  // Material_T7_Celesthium_Ore, Stone
 
 struct OwnMaterialGuid;  // (below: kOwnMaterialGuids)
@@ -350,6 +353,15 @@ Block kBlocks[] = {
     {"6c1f0e2a-9b47-4d3c-8a51-2f7e9d04b6c3", "b8e2d5a1-4c39-4f7b-9e06-1d3a7c58e2f4", "3a7d9e15-62c8-4b04-a9f3-8e1c6b0d2f57",
      "Prop_JukeBox_FK", "Music Orb", "f2b67905-87bf-45f2-a566-8a4ca1831c3a",  // (owner 2026-12-12 10:19 "lets rename Juke Box" to "Music Orb"")
      nullptr, 0, kMusicOrbInputs, 4, -1, "896ab2d5-58f7-4711-a313-a0b975a9a5a2", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
+    // (0.15.715, owner 2026-12-13 21:04 "start with B first": flying ships built from FlameKit's cubes, built while
+    // holding a ship tool; 21:22 "build and inject our own tool?", 21:24 no game item does nothing when clicked) the Ship
+    // Tool: a copied item like the Music Orb (Block::prop: the whole source item with its own id, GUID, name and
+    // description), its source the Torch (Tool_Torch01, item cf128197): in hand it is a torch (left click its harmless
+    // swing); features/ship.lua places and removes ship cubes while it is held. Its recipe: Wood Logs x3, Resin x2, at
+    // the Workbench in FlameKit's tab ("Objects"), until the owner names one.
+    {"2024ddb1-10a3-4fa3-a0f9-100db4b67adf", "19971786-dfb6-44b4-8883-d60f83ade244", "83ecdff9-5425-4b81-8659-4b7afbbb0c6f",
+     "Tool_Ship_FK", "Ship Tool", "224097e5-ed0d-49d2-9d23-43256a6682b3",
+     nullptr, 0, kShipToolInputs, 2, -1, "896ab2d5-58f7-4711-a313-a0b975a9a5a2", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 // (2026-11-30 22:02) FlameKit's own material GUIDs, one per block of its own material number. PERMANENT: saves name the
@@ -843,7 +855,8 @@ bool source_layout_ok(const uint8_t* src, uint32_t size, bool prop) {
     const uint8_t* name = rel(src + LY.item_debug_name);
     const uint32_t n = rel_n(src + LY.item_debug_name);
     if (!name || n < 6 || n > 127 || name < src + LY.item_size || name + n > src + size) return false;
-    if (prop) return std::memcmp(name, "Prop_", 5) == 0;  // (a placed object: one of the game's props)
+    // (a placed object: one of the game's props; 0.15.715 or a tool: the Ship Tool is a copied Torch)
+    if (prop) return std::memcmp(name, "Prop_", 5) == 0 || std::memcmp(name, "Tool_", 5) == 0;
     if (std::memcmp(name, "Block_", 6) != 0 && std::memcmp(name, "Build_", 6) != 0) return false;
     static const uint8_t zero[16] = {};
     return src[LY.eq_place_mat_id] != 0 && std::memcmp(src + LY.eq_place_mat, zero, 16) != 0;
@@ -3595,6 +3608,7 @@ struct OwnDesc {
 };
 constexpr OwnDesc kOwnDesc[] = {
     {"Prop_JukeBox_FK", "Plays music for everyone nearby. Press E at it to pick a station and set its volume."},
+    {"Tool_Ship_FK", "Builds flying ships: hold it on a ship's deck, left click places a cube where you look, right click removes one."},
 };
 
 // One text in the form of the game's text entry (LocaTagResource, 24 bytes: id, text {offset from the field, length},
