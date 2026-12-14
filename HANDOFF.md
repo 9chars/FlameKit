@@ -8311,3 +8311,30 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   cubes WITHOUT the voxel look, in the cell's middle 2 m down; models = FlameKit's cube + the cairn prop. Installed.
   Needs a restart. Next: the block textures on this model (its material's textures), the 1 m size (ScaleComponent).
 - 18:31 restart on 0.15.702 (owner "ok"). 18:34 screenshot: FlameKit's cubes show the cairn block model (dark red marble, moulded rims), standing on the ground. 18:35 owner on the flight: "yes the texture stays put like normal": THE SLIDING IS FIXED by the model route. Next: block textures on the model (its material), 1 m size.
+- 18:39 owner "full block textures, but why cant you just use graphics in the game already?", 18:40 "ok". Research
+  (tools/gamedata matall.py, modelrefs.py, bmtex.py, bmside.py): 3526 RenderMaterialResources, 3471 effect 1 (the
+  cairn's shader: albedo BC7 146 at data +20, normal 141 at +28, material map 131 at +44, optional height 139 at +52);
+  every building set has effect-1 materials of its own (e.g. buildings_set_Stone_01_anyEdge 225b8735, the edge pieces'
+  models use them). The drawing table's block textures: albedo 146, normal 141 (= the cairn's formats), roughness /
+  height / ao BC4 139, metallic / reflectance 16 x 16: so a block's albedo and normal records can go straight into a
+  copy of the cairn's material; its material map (roughness, metal) stays the marble's. Every number 128-213 has a
+  side albedo (bmside.py list: 128 Stone Castle, 143 Wood_01, 153 fired bricks, 196 Obsidian, 213 Winter wallpaper, ...).
+- The RESOURCE SYSTEM API (both exes; client / server): the system's table set at 0x1410a5f07 / 0x140831417: +0x7d8
+  key -> handle (0x1410a90a0 / 0x1408345c0; handle = index in the .kfc's list + 1), +0x7e0 handle -> key (0x1410a7320
+  / 0x140832830; out {u8 status 0 / 0x12, u32, 32-byte key}), +0x7e8 resolve (0x1410a8b90 / 0x1408340b0; no bounds
+  check), +0x7f0 release (NULL). The .kfc list's getter (0x14128d760: [rcx+0x60]+0x48) has 4 callers only: these and
+  the start. The model loader (0x1400e0a80) keeps its own slots by GUID and only stores the handle.
+- 0.15.703 (DLL e8a6aafa): fk_resources.cpp = FLAMEKIT'S OWN RESOURCES: handles from 0x40000000 with their key and data;
+  custom_blocks' key lookup and resolve detours ask fkres first; the handle -> key function is hooked (system +
+  E.rs_request + 8). Keys of FlameKit's family (a9789d6e-e8d5-428b-a001-) without a resource go once to a maker. The
+  kTplHolder hook and sig are GONE (the holder finds FlameKit's templates itself). fk_cube_template.cpp: each world load
+  puts FlameKit's cube + 127 LOOK templates (a9789d6e-e8d5-428b-a001-0100000000<material hex>, 128-254) into fkres and
+  the world's list, each with model ...-0200000000<m>; a player's game makes on first ask: the model = the cairn model
+  (748 B) with its one material reference -> ...-0300000000<m>; the material = the cairn material with image 20 / 28's
+  RenderStreamedTexture (width .. mipTailContent, ranges and name appended) = the block's side albedo / normal records
+  from the drawing table the game draws (fk_blocks_side_textures: g_bld_new or g_bld_mem; patch points at the
+  material's +0x0c / +0x1c). Log lines "own resources: on", "cube looks: material N's model / material made" or "NOT
+  made: why". fly_test: material flights 128-254 use the look template; "/flamekit.flytest look [m ...]" = still row:
+  the plain cube then the looks (default 128 143 153 196); "models", the voxel looks and the client voxel log removed.
+  Tests pass; installed in both (check_install ok). Needs a restart of both. To watch: the cairn model's UVs (is the
+  whole face one texture?), the marble material map's shine, a crash from a handle the game indexes elsewhere.
