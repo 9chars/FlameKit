@@ -1,3 +1,6 @@
+0.15.707 Dec 13, 2026
+- Fly test: your game logs how often the piece you stand on gets its moves from the server and how evenly it is drawn (to find the jerk).
+
 0.15.706 Dec 13, 2026
 - Fly test: the flight now moves by the server's real time each step, not a fixed 1/60 s, for a smoother glide; the log tells how evenly the server's steps come.
 

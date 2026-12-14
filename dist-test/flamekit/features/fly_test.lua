@@ -404,6 +404,54 @@ function F.tick(world)
   end
 end
 
+-- (0.15.707, owner 19:57 on 706: "maybe only marginally. it still jerks pretty consistently") The server's steps are
+-- 60 a second (16.7 ms apart on average, 8 to 40 ms; its 19:56 log), so the jerk is how the moves reach and are drawn in
+-- the player's game. Measured there, while he stands on a moving piece: how often the piece's CurrentTransform changes
+-- (the server's updates arriving: count, gaps), and per step of his game how far its RenderTransform (what is drawn)
+-- moved: mean, least, most, and the steps it did not move at all. One line every 5 s, at most 24 a game.
+local C = { said = 0 }
+local function dist(a, b)
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) / M
+end
+local function copy(p) return { x = p.x, y = p.y, z = p.z } end
+function F.client_tick(world)
+  if C.said >= 24 or not emf.local_player then return end
+  local me = emf.local_player()
+  if not me then return end
+  local okm, mc = pcall(world.get, world, "MovementCollider", me)
+  if not (okm and mc) then return end
+  local under = 0
+  pcall(function() local r = mc.results if r.m_isSet then under = r.m_value.attachmentEntityId end end)
+  if under == 0 then C.on = nil return end
+  local okc, cur = pcall(function() return world:get("CurrentTransform", under).transform.position end)
+  local okr, ren = pcall(function() return world:get("RenderTransform", under).transform.position end)
+  if not (okc and cur and okr and ren) then return end
+  local now = os.clock()
+  local m = C.on
+  if not m or m.id ~= under then
+    C.on = { id = under, t0 = now, cur = copy(cur), ren = copy(ren), last_upd = now, upd = 0, gap_max = 0, gap_sum = 0,
+             steps = 0, mv_sum = 0, mv_min = math.huge, mv_max = 0, still = 0 }
+    return
+  end
+  if cur.x ~= m.cur.x or cur.y ~= m.cur.y or cur.z ~= m.cur.z then
+    local gap = now - m.last_upd
+    m.upd, m.gap_sum, m.gap_max, m.last_upd = m.upd + 1, m.gap_sum + gap, math.max(m.gap_max, gap), now
+    m.cur = copy(cur)
+  end
+  local mv = dist(ren, m.ren)
+  m.ren = copy(ren)
+  m.steps, m.mv_sum, m.mv_min, m.mv_max = m.steps + 1, m.mv_sum + mv, math.min(m.mv_min, mv), math.max(m.mv_max, mv)
+  if mv < 1e-6 then m.still = m.still + 1 end
+  local span = now - m.t0
+  if span >= 5 then
+    C.said = C.said + 1
+    emf.log(string.format("fly_test (game): on %d for %.1f s: %d updates from the server (%.1f a s, %.0f ms apart, most %.0f); %d steps of the game (%.1f a s): drawn move %.3f m a step (%.3f to %.3f), %d steps not moved",
+      under, span, m.upd, m.upd / span, m.upd > 0 and m.gap_sum / m.upd * 1000 or 0, m.gap_max * 1000, m.steps, m.steps / span,
+      m.steps > 0 and m.mv_sum / m.steps or 0, m.steps > 0 and m.mv_min or 0, m.mv_max, m.still))
+    C.on = nil
+  end
+end
+
 function F.setup(k)
   kit = k
   pcall(emf.command, "flytest", "[n] [way] [material]|look [material ...]|off: a deck and n cubes (the game's moving platforms) that fly a circle (admins; a test)",

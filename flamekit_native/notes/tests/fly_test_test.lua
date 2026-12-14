@@ -222,5 +222,28 @@ for _, l in ipairs(logs) do if l:find("ms apart (16.7 to 33.3)", 1, true) then s
 check(spaced, "the log tells how far apart the steps came")
 cmd(W, { "off" })
 
+-- (0.15.707) the player's game: standing on a moving piece, how its updates arrive and how it is drawn, every 5 s
+emf.local_player = function() return 7 end
+comps.RenderTransform = { [600] = { transform = { position = { x = 0, y = 0, z = 0 } } } }
+comps.CurrentTransform[600] = { transform = { position = { x = 0, y = 0, z = 0 } } }
+comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 600 } }
+local real = os.clock
+local tnow = 0
+os.clock = function() return tnow end
+local nl = #logs
+for k = 0, 60 * 5 + 1 do
+  tnow = k / 60
+  if k % 3 == 0 then comps.CurrentTransform[600].transform.position.x = k * M / 100 end  -- 20 updates a s
+  comps.RenderTransform[600].transform.position.x = (k - k % 2) * M / 100  -- drawn moving every other step
+  F.client_tick(W)
+end
+os.clock = real
+local line = logs[#logs]
+check(#logs == nl + 1 and line:find("fly_test (game): on 600 for 5.0 s: 100 updates from the server (20.0 a s, 50 ms apart", 1, true) and
+  line:find("steps not moved", 1, true) and line:find("0.000 to 0.020", 1, true), "game: the arrivals and the drawn moves logged: " .. tostring(line))
+comps.MovementCollider[7].results = { m_isSet = false, m_value = { attachmentEntityId = 0 } }
+F.client_tick(W)
+check(#logs == nl + 1, "game: off the piece, nothing")
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

@@ -8378,3 +8378,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   move, the carry speed and the pieces' NetworkMovementVelocity use the real dt; the 300-step log adds "steps X ms
   apart (min to max)". Test: 1/30 s steps reach the same height in the same time. Installed in both, check_install ok.
   Needs a restart of the server (the flight runs there). Next if still jerky: read the steps' spacing in the server log.
+- 19:52 restart on 0.15.706. 19:57 owner: "maybe only marginally. it still jerks pretty consistently". Server log
+  19:56: "steps 16.7 ms apart (8.0 to 40.0)": the server steps at 60 a second, fairly even (ms clock): the jerk is in how
+  the moves reach / are drawn in his game. 0.15.707 (Lua only, DLL 4f42654b): fly_test client_tick (his game): while he
+  stands on a moving piece, every 5 s (at most 24 lines) "fly_test (game): on <id> for 5.0 s: N updates from the server
+  (a s, ms apart, most); M steps of the game (a s): drawn move (RenderTransform) mean (least to most), K steps not
+  moved". Installed in both. Needs a restart of the game only.
