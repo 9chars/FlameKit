@@ -8408,3 +8408,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   tick numbers the updates carry. So: (1) the server should move the pieces by the engine's ticks (1/60 s a step, as
   before 706) so each update's position matches its tick; (2) his game draws an update as one step whether it holds 2
   or 3 ticks: smoothing there by the ticks (step 2).
+- 20:17 owner "yes". 0.15.709 (Lua only, DLL 4f42654b): fly_test's path time is 1/60 s per server step again (one
+  step = one engine tick); the real gap between steps is still logged. Draw log (708) kept, so the next flight shows
+  whether the move per tick is now even. Installed in both. Needs a restart of the server (and so the game).

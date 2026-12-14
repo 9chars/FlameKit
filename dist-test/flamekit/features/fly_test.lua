@@ -86,7 +86,7 @@ local RISE_S, RISE_M = 8, 4
 local RADIUS, SPEED = 15, 3
 local FLY_S = 180
 local SPAWN_PER_STEP = 20
-local STEP_S = 1 / 60      -- (0.15.706: only the first step's length; each step is now its real time, os.clock)
+local STEP_S = 1 / 60      -- a server step: the engine's tick (0.15.706-708 used the real time between steps: 0.15.709 back)
 local clock = os.clock
 local WAYS = { "pos", "net", "all" }
 local WAY_OK = {}
@@ -345,13 +345,14 @@ function F.tick(world)
     return
   end
   if T.still then return end
-  -- (0.15.706, owner 19:50 "what about smoothing out the glide a bit?") the step's real length: every step moved the
-  -- pieces by 1/60 s of the path, so a step that came late or early moved them too little or too much for the time
-  -- it took (a jerk at the player's game, which draws them by time). Now the path's time is the server's clock.
+  -- (0.15.706-708 the path's time was the server's real clock; owner 20:16 flight, his game's log: each update the
+  -- players' games get is stamped with the engine's tick numbers, and with the real clock the pieces moved 0.032 to
+  -- 0.072 m a tick instead of an even 0.05. 0.15.709: one step = one tick = 1/60 s of the path again, so every update's
+  -- position fits its tick.) The real time between steps is still measured for the log.
   local now = clock()
-  local dt = T.last_clock and now - T.last_clock or STEP_S
+  local gap = T.last_clock and now - T.last_clock or STEP_S
   T.last_clock = now
-  if dt <= 0 or dt > 0.25 then dt = STEP_S end  -- (a pause: as one step)
+  local dt = STEP_S
   T.t = T.t + dt
   if T.t < 0 then return end
   if T.t > RISE_S * 2 + FLY_S + 1 then
@@ -395,7 +396,7 @@ function F.tick(world)
   end
   local ms = (clock() - c0) * 1000
   st.n, st.sum, st.most = st.n + 1, st.sum + ms, math.max(st.most, ms)
-  st.dsum, st.dmin, st.dmax = (st.dsum or 0) + dt, math.min(st.dmin or dt, dt), math.max(st.dmax or dt, dt)
+  st.dsum, st.dmin, st.dmax = (st.dsum or 0) + gap, math.min(st.dmin or gap, gap), math.max(st.dmax or gap, gap)
   if st.n >= 300 then
     emf.log(string.format("fly_test: %d pieces (%d not moved), %s: Lua %.3f ms a step (most %.3f) over %d steps; steps %.1f ms apart (%.1f to %.1f); at %.1f, %.1f, %.1f; on it %d steps, carried (%s) %d",
       #T.pieces, lost, phase, st.sum / st.n, st.most, st.n, st.dsum / st.n * 1000, st.dmin * 1000, st.dmax * 1000, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))

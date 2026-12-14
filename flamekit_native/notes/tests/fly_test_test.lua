@@ -199,7 +199,7 @@ cmd(W, { "look", "12" })
 check(replies[#replies]:find("128 to 254", 1, true), "look with material 12: refused")
 cmd(W, { "off" })
 
--- (0.15.706) uneven steps: the path follows the clock, not the number of steps
+-- (0.15.709) the path follows the steps (the engine's ticks), not the real time between them
 player(nil)
 cmd(W, { "0" })
 F.tick(W)
@@ -212,9 +212,8 @@ cmd(W, { "0" })
 F.tick(W)
 deck = spawned[#spawned]
 step_len = 1 / 30
-for _ = 1, 30 * 15 do F.tick(W) end
-for _ = 1, 30 * 4 do F.tick(W) end
-check(math.abs(pos(deck.id).y - y_even) / M < 0.05, "steps of 1/30 s: after the same time, the same height (" .. pos(deck.id).y / M .. " / " .. y_even / M .. ")")
+for _ = 1, 60 * 15 + 60 * 4 do F.tick(W) end  -- (as many steps as the even flight had)
+check(math.abs(pos(deck.id).y - y_even) / M < 1e-6, "steps 1/30 s apart: after the same number of steps, the same height (" .. pos(deck.id).y / M .. " / " .. y_even / M .. ")")
 step_len = 1 / 60
 local spaced = false
 for _ = 1, 400 do F.tick(W) end

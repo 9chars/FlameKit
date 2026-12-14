@@ -1,3 +1,6 @@
+0.15.709 Dec 13, 2026
+- Fly test: the flight moves by the game's own steps again (the real-time steps of 0.15.706 made each update's move uneven).
+
 0.15.708 Dec 13, 2026
 - Fly test: your game logs how the engine draws the piece you ride and you on it, 40 steps once a flight (to smooth the glide).
 
