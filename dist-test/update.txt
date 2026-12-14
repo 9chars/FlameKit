@@ -1,8 +1,8 @@
-0.15.712
+0.15.713
 3731 f9394e44 flamekit/README.md
-207541 ef6abc6e flamekit/changes.txt
-5457 07706779 flamekit/main.lua
-22056 6e9a6ff4 flamekit/mod.json
+207743 27fd69cc flamekit/changes.txt
+5591 71c1271b flamekit/main.lua
+22056 ff2a306f flamekit/mod.json
 4912 3b3f7496 flamekit/core/admins.lua
 6327 c4c833c5 flamekit/core/bag.lua
 1880 f4e4be39 flamekit/core/companion_net.lua
@@ -66,6 +66,7 @@
 1954 eaeca7a7 flamekit/features/server_save.lua
 8787 1a32b3ce flamekit/features/server_version.lua
 11423 bc08041e flamekit/features/settings.lua
+5649 97247d8c flamekit/features/ship.lua
 183023 c358c265 flamekit/features/spawn_nodes.lua
 6684 e63ed246 flamekit/features/travel_hide.lua
 6443 37b879dd flamekit/features/water_debug.lua
@@ -127,4 +128,4 @@
 15728640 f5561654 flamekit_native/fk_textures_6.bin
 11046275 7af56cfb flamekit_native/fk_textures_7.bin
 10735104 213e2897 flamekit_native/flamekit_native.dll
-464 4d84679f flamekit_native/mod.json
+464 79202098 flamekit_native/mod.json

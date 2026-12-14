@@ -1,3 +1,6 @@
+0.15.713 Dec 13, 2026
+- Flying ships, step 1 (admins, a test): /flamekit.ship probe logs for 60 s what your game sends the server (clicks, the item in hand, where you look), to build the ship tool on.
+
 0.15.712 Dec 13, 2026
 - Fly test: the smoothing now sets where the pieces and you are drawn in each step itself (0.15.711 only set where the slide started, which made it worse).
 

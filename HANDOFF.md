@@ -8450,3 +8450,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   slide (RenderTransform interpolation) or where it applies a network update; to research (no address known yet).
 - 20:57 owner: "leave it for now" (the glide). State left: 0.15.712 installed in both (Lua smoothing in fly_test on, the
   draw/arrival logs on). Next time on the glide: research the engine's per-frame RenderTransform slide (native hook).
+- 20:58 owner "how do you propose the building part looks like?": offered A (build with the game's blocks, then
+  launch: voxels -> cubes, needs block place/remove from code: unknown) and B (a FlameKit cube build mode on a deck).
+  21:04 "start with B first". Form 21:04: build mode = HOLD A SHIP TOOL ITEM; controls = MOUSE CLICKS (left place
+  where you look, right remove, see-through preview); first version = placing/removing on a deck + saving + steering
+  from a helm + block look/size picker (all four).
+- Found (types): the SERVER's PlayerInput.fromClient has digitalInput (Bitmask64<PlayerInputType>: MainhandAction 0,
+  Block 30, Jump 32, Sprint 54, ... the full enum in features/ship.lua), camera {position, orientation, distance, fovY},
+  cursorInput (the game's build cursor), actionbarSelectionAction.selectedIndex; Equipment.equipmentImpacts
+  [11] ItemImpact {itemInstance (ItemInstanceInfo: itemId), entityId}; EquipmentSlot enum (MainHand 25).
+- 0.15.713 (Lua only, DLL 4f42654b): NEW features/ship.lua (main.lua after fly_test): /flamekit.ship probe (admins,
+  chat): 60 s, each change of his input bits (names), mask, actionbar index, equipment impacts (k:itemId name), camera,
+  position -> "ship: probe <s>: ..." in the server log. Test ship_test.lua. Installed in both. Needs a restart of the
+  server (and so the game).

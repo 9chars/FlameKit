@@ -79,6 +79,7 @@ kit.start(only_on({
   "features.admins_cmd",       -- (0.15.690) /flamekit.admin list|add|remove: FlameKit's admins on the server (admins.txt)
   "features.jukebox",          -- (0.15.659) the Juke Box: its music, its E window (fk_audio.cpp plays it)
   "features.fly_test",         -- (0.15.680) /flamekit.flytest [n]|off: a deck and n cubes that fly a circle (admins; a test)
+  "features.ship",             -- (0.15.713) /flamekit.ship probe: flying ships built from cubes (step 1: what a player's game sends)
   "features.monster_bars",     -- (0.15.593) every monster near you: its name, level and a red health bar in FlameKit's overlay
   "features.chests",           -- (0.15.618) Chest Finder: the gold and blue chests you have been near, on the minimap and in the overlay
   "features.companions",       -- the companion system, the server end (0.15.362; in the release since 0.15.368, owner
