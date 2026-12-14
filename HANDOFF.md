@@ -8441,3 +8441,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   are all set to the even position (the newest update from the kept updates); him: his newest update (kept by his
   newestTick) + the piece's correction (even - its newest update) into his three. ref (for "moving with") skips steps
   without a new update. Installed in both. Needs a restart of the game.
+- 20:44 game restart on 0.15.712. 20:47 owner: "better than the last test, but still jerks". His log: 21 pieces found;
+  draw burst: at FlameKit's step the engine has src = FlameKit's last even position, tgt = the raw new update, and the
+  drawn transform already part way (0.3-0.9) between them; his overlay runs ~157 rounds a second (the game draws ~150
+  frames a second) while the game's world steps ~28 a second: the engine draws several frames between FlameKit's steps,
+  sliding from the even position to the RAW update; FlameKit's writes only hold for the frames after its step. Lua
+  (client_tick, once per world step) cannot fix it fully. Needed for a real fix: native code at the engine's per-frame
+  slide (RenderTransform interpolation) or where it applies a network update; to research (no address known yet).
