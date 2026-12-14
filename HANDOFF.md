@@ -8424,3 +8424,11 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   on <id>, 150 steps: drawn move m a step (min to max), drawing X ticks behind, Y ticks a step". Test: updates of 2/3
   ticks drawn as 0.108-0.115 m steps; he stays 1 m from the piece. Installed in both. Needs a restart of the game only.
   Caveat: game moving platforms with DoNotSave elsewhere are smoothed too.
+- 20:32 game restart on 0.15.710. 20:35 owner: "about the same". His log: NO "smooth:" line at all: no pieces found
+  (MovingPlatform + DoNotSave not both on the pieces in his game, or world:entities() failing there): the smoothing never
+  ran. 0.15.711 (Lua only): pieces = the one he stands on (at once) + anything moving with it (its last update the same
+  move within 1 mm, within 60 m; other riders too) + MovingPlatform & DoNotSave; a found piece stays while it still gets
+  updates (120 ticks); logs once "the world's entities cannot be listed here: why" and "he stands on X, not one of the N
+  pieces found; it has: <parts>". Test: a piece without the parts found by moving with his, drawn evenly. Installed.
+  Needs a restart of the game. The draw burst (measure, before the smoothing writes) shows whether the engine keeps what
+  was written (its src next step = the written tgt).

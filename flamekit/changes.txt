@@ -1,3 +1,6 @@
+0.15.711 Dec 13, 2026
+- Fly test: the smoothing in your game now finds the flight's pieces (0.15.710 found none): the one you stand on and everything moving with it.
+
 0.15.710 Dec 13, 2026
 - Fly test: your game now draws the flying pieces, and you riding one, at an even pace instead of jumping with each update from the server (a test).
 

@@ -505,26 +505,45 @@ local S = { pieces = {}, scan_at = -1, D = nil, rate = 2, lastN = nil, log = nil
 -- (each step looks at SCAN_STEP of the world's entities, so the search never costs one step much; a full pass takes
 -- about a second in a busy world)
 local SCAN_STEP = 400
-local function smooth_scan(world, now)
+-- (0.15.711) A piece is also any entity moving exactly with the one he stands on (its last update the same move, within
+-- 1 mm, and within 60 m): the pieces of his flight, whatever parts his game gives them, and other riders.
+local function moving_with(world, id, ref)
+  if not ref then return false end
+  local ok, r = pcall(world.get, world, "RenderTransform", id)
+  if not (ok and r) then return false end
+  local t, f = r.interpolationTarget.position, r.interpolationSource.position
+  local mm = M / 1000
+  return math.abs((t.x - f.x) - ref.dx) < mm and math.abs((t.y - f.y) - ref.dy) < mm and math.abs((t.z - f.z) - ref.dz) < mm and
+    (ref.dx ~= 0 or ref.dy ~= 0 or ref.dz ~= 0) and math.abs(t.x - ref.x) < 60 * M and math.abs(t.z - ref.z) < 60 * M
+end
+local function smooth_scan(world, now, ref, me)
   if not S.scan then
     if now < S.scan_at then return end
     local ok, list = pcall(world.entities, world)
-    if not ok or type(list) ~= "table" then S.scan_at = now + 1 return end
+    if not ok or type(list) ~= "table" then
+      S.scan_at = now + 1
+      if not S.list_said then S.list_said = true emf.log("fly_test (game) smooth: the world's entities cannot be listed here: " .. tostring(list)) end
+      return
+    end
     S.scan = { list = list, i = 0, found = {} }
   end
   local sc = S.scan
   local last = math.min(#sc.list, sc.i + SCAN_STEP)
   for k = sc.i + 1, last do
     local id = sc.list[k]
-    if has(world, "MovingPlatform", id) and has(world, "DoNotSave", id) then sc.found[id] = S.pieces[id] or { samples = {} } end
+    local was = S.pieces[id]
+    local fresh = was and #was.samples > 0 and S.lastN and S.lastN - was.samples[#was.samples].t < 120  -- (still getting updates)
+    if id ~= me and (fresh or (has(world, "MovingPlatform", id) and has(world, "DoNotSave", id)) or moving_with(world, id, ref)) then
+      sc.found[id] = S.pieces[id] or { samples = {} }
+    end
   end
   sc.i = last
   if last < #sc.list then return end
-  local n, before = 0, 0
+  local n = 0
   for _ in pairs(sc.found) do n = n + 1 end
-  for _ in pairs(S.pieces) do before = before + 1 end
   S.pieces, S.scan, S.scan_at = sc.found, nil, now + 1
-  if n ~= before and S.found_said < 10 then
+  if n ~= (S.said_n or 0) and S.found_said < 10 then
+    S.said_n = n
     S.found_said = S.found_said + 1
     emf.log(string.format("fly_test (game) smooth: %d moving pieces to draw evenly (of %d entities)", n, #sc.list))
   end
@@ -547,10 +566,42 @@ local function at_tick(sm, D)  -- a piece's position at drawing tick D from its 
   end
   return sm[n].x, sm[n].y, sm[n].z
 end
+-- (0.15.711) 0.15.710 found no pieces in his game (no "smooth:" line): once, which parts the piece he rides has there
+local PARTS = { "MovingPlatform", "DoNotSave", "ModelResource", "ModelComponent", "ColliderResourceComponent", "InertialFrame",
+  "NetworkMovementVelocity", "ScaleComponent", "RenderTransform", "LastTransform" }
+local function parts_of(world, id)
+  local out = {}
+  for _, c in ipairs(PARTS) do if has(world, c, id) then out[#out + 1] = c end end
+  return table.concat(out, " ")
+end
 local function smooth(world)
   if not emf.local_player then return end
   local now = os.clock()
-  smooth_scan(world, now)
+  local me = emf.local_player()
+  local under = 0
+  pcall(function()
+    local r = world:get("MovementCollider", me).results
+    if r.m_isSet then under = r.m_value.attachmentEntityId end
+  end)
+  local ref  -- the move of the piece he stands on in its last update (the engine's, before this step's writing)
+  if under ~= 0 then
+    pcall(function()
+      local r = world:get("RenderTransform", under)
+      local t, f = r.interpolationTarget.position, r.interpolationSource.position
+      local pc = S.pieces[under]
+      local fx, fy, fz = f.x, f.y, f.z
+      if pc and pc.ex then fx, fy, fz = pc.ex, pc.ey, pc.ez end  -- (its source was written by the smoothing: the update before)
+      ref = { dx = t.x - fx, dy = t.y - fy, dz = t.z - fz, x = t.x, z = t.z }
+    end)
+    if S.pieces[under] == nil and ref then S.pieces[under] = { samples = {} } end  -- (the one he stands on, at once)
+  end
+  smooth_scan(world, now, ref, me)
+  if under ~= 0 and not S.parts_said and not S.pieces[under] and has(world, "RenderTransform", under) then
+    S.parts_said = true
+    local n = 0
+    for _ in pairs(S.pieces) do n = n + 1 end
+    emf.log(string.format("fly_test (game) smooth: he stands on %d, not one of the %d pieces found; it has: %s", under, n, parts_of(world, under)))
+  end
   if next(S.pieces) == nil then S.D = nil return end
   -- the updates
   local N
@@ -577,12 +628,6 @@ local function smooth(world)
   if not S.D or math.abs(N - LAG - S.D) > 12 then S.D = N - LAG
   else S.D = S.D + S.rate + 0.1 * ((N - LAG) - (S.D + S.rate)) end
   -- the pieces, and the player on one
-  local me = emf.local_player()
-  local under = 0
-  pcall(function()
-    local r = world:get("MovementCollider", me).results
-    if r.m_isSet then under = r.m_value.attachmentEntityId end
-  end)
   for id, pc in pairs(S.pieces) do
     local r = pc.r
     if r and #pc.samples >= 2 then
@@ -615,6 +660,7 @@ local function smooth(world)
         end
       end
       pc.dx, pc.dy, pc.dz = x, y, z
+      pc.ex, pc.ey, pc.ez = ex, ey, ez
     end
   end
 end
