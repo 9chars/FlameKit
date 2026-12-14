@@ -8310,3 +8310,4 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (0, 1, 0) (the model stands on the entity's place, centred, as the prop's box). fly_test: material flights = FlameKit's
   cubes WITHOUT the voxel look, in the cell's middle 2 m down; models = FlameKit's cube + the cairn prop. Installed.
   Needs a restart. Next: the block textures on this model (its material's textures), the 1 m size (ScaleComponent).
+- 18:31 restart on 0.15.702 (owner "ok"). 18:34 screenshot: FlameKit's cubes show the cairn block model (dark red marble, moulded rims), standing on the ground. 18:35 owner on the flight: "yes the texture stays put like normal": THE SLIDING IS FIXED by the model route. Next: block textures on the model (its material), 1 m size.
