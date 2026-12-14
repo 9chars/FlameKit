@@ -1,3 +1,6 @@
+0.15.710 Dec 13, 2026
+- Fly test: your game now draws the flying pieces, and you riding one, at an even pace instead of jumping with each update from the server (a test).
+
 0.15.709 Dec 13, 2026
 - Fly test: the flight moves by the game's own steps again (the real-time steps of 0.15.706 made each update's move uneven).
 

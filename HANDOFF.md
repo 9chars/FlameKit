@@ -8411,3 +8411,16 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 20:17 owner "yes". 0.15.709 (Lua only, DLL 4f42654b): fly_test's path time is 1/60 s per server step again (one
   step = one engine tick); the real gap between steps is still logged. Draw log (708) kept, so the next flight shows
   whether the move per tick is now even. Installed in both. Needs a restart of the server (and so the game).
+- 20:19 restart on 0.15.709. 20:25 owner: "not much different, maybe a little more smooth". His game's draw log: now an
+  even 0.050 m a tick (now and then one tick late: 3 ticks 0.10 then 2 ticks 0.15), but updates of 2 ticks (0.10 m) and
+  3 ticks (0.15 m) are each drawn over one game step: the jerk left.
+- 0.15.710 (Lua only, DLL 4f42654b): fly_test SMOOTHING in the player's game (client_tick: measure() then smooth()):
+  pieces = entities with MovingPlatform + DoNotSave (scanned 400 entities a step, list replaced each full pass; "fly_test
+  (game) smooth: N moving pieces to draw evenly (of M entities)"); per piece its updates by interpolationNewestTick
+  (last 8); one drawing tick D: += a running mean of ticks per step, pulled 10% a step to 3 ticks (LAG) behind the
+  newest, reset if 12 off; each piece's RenderTransform.interpolationTarget = its position at D (interpolated between
+  updates, extrapolated up to 2 spans past the newest), interpolationSource = the last written; the local player on a
+  piece: his src/tgt moved by the same correction as that piece. Log once a ride (at most 4): "fly_test (game) smooth:
+  on <id>, 150 steps: drawn move m a step (min to max), drawing X ticks behind, Y ticks a step". Test: updates of 2/3
+  ticks drawn as 0.108-0.115 m steps; he stays 1 m from the piece. Installed in both. Needs a restart of the game only.
+  Caveat: game moving platforms with DoNotSave elsewhere are smoothed too.

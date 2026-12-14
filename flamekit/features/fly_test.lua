@@ -450,7 +450,7 @@ local function burst(world, me, under)
   if B.n >= 40 then B.bursts, B.id, B.done = B.bursts + 1, nil, under end  -- (one burst a piece: a flight)
 end
 
-function F.client_tick(world)
+local function measure(world)
   if (C.said >= 24 and B.bursts >= 2) or not emf.local_player then return end
   local me = emf.local_player()
   if not me then return end
@@ -487,6 +487,140 @@ function F.client_tick(world)
       m.steps > 0 and m.mv_sum / m.steps or 0, m.steps > 0 and m.mv_min or 0, m.mv_max, m.still))
     C.on = nil
   end
+end
+
+-- (0.15.710, owner 20:05 "go ahead" on the smoothing; 20:25 on 709, the server moving by its ticks again: "not much
+-- different, maybe a little more smooth"; his game's log: now an even 0.05 m a tick, but each update holds 2 ticks
+-- (0.10 m) or 3 (0.15 m) and his game draws every update over one of its steps: the speed on screen jumps by half every
+-- few updates.) THE SMOOTHING, in the player's game: the flight's pieces (entities with MovingPlatform and DoNotSave:
+-- the game's test platforms and FlameKit's cubes; looked for all the time, a part each step) are drawn at an even pace. Each piece's
+-- updates are kept by their tick (RenderTransform.interpolationNewestTick, its interpolationTarget = the update); one
+-- drawing tick D for all of them advances each step by the ticks a step brings on average and is pulled gently towards
+-- LAG ticks behind the newest; each piece's RenderTransform.interpolationTarget is written as its position at D (between
+-- the two updates around it) and interpolationSource as the last one written: the engine then slides it evenly between
+-- them. The player himself, standing on one, gets the same correction as that piece (so he stays on it). Only the
+-- drawing changes: CurrentTransform (where things are, what is stood on) stays the server's.
+local LAG = 3            -- ticks behind the newest update (50 ms)
+local S = { pieces = {}, scan_at = -1, D = nil, rate = 2, lastN = nil, log = nil, said = 0, found_said = 0 }
+-- (each step looks at SCAN_STEP of the world's entities, so the search never costs one step much; a full pass takes
+-- about a second in a busy world)
+local SCAN_STEP = 400
+local function smooth_scan(world, now)
+  if not S.scan then
+    if now < S.scan_at then return end
+    local ok, list = pcall(world.entities, world)
+    if not ok or type(list) ~= "table" then S.scan_at = now + 1 return end
+    S.scan = { list = list, i = 0, found = {} }
+  end
+  local sc = S.scan
+  local last = math.min(#sc.list, sc.i + SCAN_STEP)
+  for k = sc.i + 1, last do
+    local id = sc.list[k]
+    if has(world, "MovingPlatform", id) and has(world, "DoNotSave", id) then sc.found[id] = S.pieces[id] or { samples = {} } end
+  end
+  sc.i = last
+  if last < #sc.list then return end
+  local n, before = 0, 0
+  for _ in pairs(sc.found) do n = n + 1 end
+  for _ in pairs(S.pieces) do before = before + 1 end
+  S.pieces, S.scan, S.scan_at = sc.found, nil, now + 1
+  if n ~= before and S.found_said < 10 then
+    S.found_said = S.found_said + 1
+    emf.log(string.format("fly_test (game) smooth: %d moving pieces to draw evenly (of %d entities)", n, #sc.list))
+  end
+end
+local function at_tick(sm, D)  -- a piece's position at drawing tick D from its updates
+  local n = #sm
+  if n == 0 then return nil end
+  if D <= sm[1].t then return sm[1].x, sm[1].y, sm[1].z end
+  for k = 2, n do
+    local a, b = sm[k - 1], sm[k]
+    if D <= b.t then
+      local f = (D - a.t) / (b.t - a.t)
+      return a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f
+    end
+  end
+  if n >= 2 then  -- past the newest: on at the last pace (a late update)
+    local a, b = sm[n - 1], sm[n]
+    local f = math.min((D - b.t) / (b.t - a.t), 2)
+    return b.x + (b.x - a.x) * f, b.y + (b.y - a.y) * f, b.z + (b.z - a.z) * f
+  end
+  return sm[n].x, sm[n].y, sm[n].z
+end
+local function smooth(world)
+  if not emf.local_player then return end
+  local now = os.clock()
+  smooth_scan(world, now)
+  if next(S.pieces) == nil then S.D = nil return end
+  -- the updates
+  local N
+  for id, pc in pairs(S.pieces) do
+    local ok, r = pcall(world.get, world, "RenderTransform", id)
+    if ok and r then
+      local t = r.interpolationNewestTick
+      local sm = pc.samples
+      if t and (#sm == 0 or t > sm[#sm].t) then
+        local p = r.interpolationTarget.position
+        sm[#sm + 1] = { t = t, x = p.x, y = p.y, z = p.z }
+        if #sm > 8 then table.remove(sm, 1) end
+      end
+      pc.r = r
+      if t and (not N or t > N) then N = t end
+    else
+      pc.r = nil
+    end
+  end
+  if not N then return end
+  -- the drawing tick
+  if S.lastN and N > S.lastN then S.rate = S.rate * 0.95 + (N - S.lastN) * 0.05 end
+  S.lastN = N
+  if not S.D or math.abs(N - LAG - S.D) > 12 then S.D = N - LAG
+  else S.D = S.D + S.rate + 0.1 * ((N - LAG) - (S.D + S.rate)) end
+  -- the pieces, and the player on one
+  local me = emf.local_player()
+  local under = 0
+  pcall(function()
+    local r = world:get("MovementCollider", me).results
+    if r.m_isSet then under = r.m_value.attachmentEntityId end
+  end)
+  for id, pc in pairs(S.pieces) do
+    local r = pc.r
+    if r and #pc.samples >= 2 then
+      local x, y, z = at_tick(pc.samples, S.D)
+      local tg, sr = r.interpolationTarget.position, r.interpolationSource.position
+      local ex, ey, ez = tg.x, tg.y, tg.z   -- what the engine had: the newest update, and where it slid from
+      local fx, fy, fz = sr.x, sr.y, sr.z
+      local px, py, pz = pc.dx or fx, pc.dy or fy, pc.dz or fz
+      x, y, z = math.floor(x), math.floor(y), math.floor(z)
+      tg.x, tg.y, tg.z = x, y, z
+      sr.x, sr.y, sr.z = px, py, pz
+      if id == under then
+        pcall(function()
+          local mr = world:get("RenderTransform", me)
+          local mt, ms = mr.interpolationTarget.position, mr.interpolationSource.position
+          mt.x, mt.y, mt.z = mt.x + (x - ex), mt.y + (y - ey), mt.z + (z - ez)
+          ms.x, ms.y, ms.z = ms.x + (px - fx), ms.y + (py - fy), ms.z + (pz - fz)
+        end)
+        -- the log: how evenly the ridden piece is drawn now (one line a flight, at most 4 a game)
+        if pc.dx and S.said < 4 then
+          local L = S.log
+          if not L or L.id ~= id then L = { id = id, n = 0, sum = 0, lo = math.huge, hi = 0 } S.log = L end
+          local mv = math.sqrt((x - pc.dx) ^ 2 + (y - pc.dy) ^ 2 + (z - pc.dz) ^ 2) / M
+          L.n, L.sum, L.lo, L.hi = L.n + 1, L.sum + mv, math.min(L.lo, mv), math.max(L.hi, mv)
+          if L.n == 150 then
+            S.said = S.said + 1
+            emf.log(string.format("fly_test (game) smooth: on %d, 150 steps: drawn move %.3f m a step (%.3f to %.3f), drawing %.1f ticks behind, %.2f ticks a step",
+              id, L.sum / L.n, L.lo, L.hi, N - S.D, S.rate))
+          end
+        end
+      end
+      pc.dx, pc.dy, pc.dz = x, y, z
+    end
+  end
+end
+function F.client_tick(world)
+  measure(world)  -- (what the engine had, before the smoothing writes)
+  smooth(world)
 end
 
 function F.setup(k)

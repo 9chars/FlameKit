@@ -254,5 +254,48 @@ check(#draws == 40 and draws[1]:find("draw 1/1 600", 1, true) and draws[1]:find(
 local nl2 = #logs
 check(#logs == nl2, "game: off the piece, nothing")
 
+-- (0.15.710) the smoothing in the player's game: a piece whose updates bring 2 or 3 ticks (0.05 m a tick) is drawn
+-- moving the same each step, and he on it gets the same correction (stays 1 m from it)
+do
+  local function wt2(x) return { position = { x = x, y = 0, z = 0 } } end
+  comps.MovingPlatform = { [700] = {} }
+  comps.DoNotSave = { [700] = {} }
+  comps.CurrentTransform[700] = { transform = { position = { x = 0, y = 0, z = 0 } } }
+  comps.RenderTransform[700] = { transform = wt2(0), interpolationSource = wt2(0), interpolationTarget = wt2(0), interpolationSourceTick = 0, interpolationNewestTick = 0 }
+  comps.RenderTransform[7] = { transform = wt2(M), interpolationSource = wt2(M), interpolationTarget = wt2(M), interpolationSourceTick = 0, interpolationNewestTick = 0 }
+  comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 700 } }
+  W.entities = function() local l = {} for k = 1, 500 do l[k] = 1000 + k end l[#l + 1] = 700 l[#l + 1] = 7 return l end
+  local tick, pat, drawn, gap = 100, { 2, 2, 2, 3, 2, 2, 2, 2, 3 }, {}, {}
+  local real2 = os.clock
+  for k = 1, 160 do
+    os.clock = function() return 100 + k / 28 end
+    local prev = tick
+    tick = tick + pat[(k - 1) % #pat + 1]
+    for _, id in ipairs({ 700, 7 }) do
+      local r = comps.RenderTransform[id]
+      local base = id == 7 and M or 0
+      r.interpolationSource.position.x = base + math.floor(prev * 0.05 * M)  -- (as the engine: from the last update to the new one)
+      r.interpolationTarget.position.x = base + math.floor(tick * 0.05 * M)
+      r.interpolationSourceTick, r.interpolationNewestTick = prev, tick
+    end
+    F.client_tick(W)
+    drawn[k] = comps.RenderTransform[700].interpolationTarget.position.x / M
+    gap[k] = (comps.RenderTransform[7].interpolationTarget.position.x - comps.RenderTransform[700].interpolationTarget.position.x) / M
+  end
+  os.clock = real2
+  local lo, hi, raw_lo, raw_hi = math.huge, 0, 0.10, 0.15
+  for k = 60, 160 do local d = drawn[k] - drawn[k - 1] lo, hi = math.min(lo, d), math.max(hi, d) end
+  check(hi - lo < 0.02 and lo > 0.09 and hi < 0.13, string.format("smooth: drawn steps %.3f to %.3f m (the updates %.2f to %.2f)", lo, hi, raw_lo, raw_hi))
+  local same = true
+  for k = 60, 160 do if math.abs(gap[k] - 1) > 1e-6 then same = false end end
+  check(same, "smooth: he is drawn 1 m from the piece all along (the same correction)")
+  local found = false
+  for _, l in ipairs(logs) do if l:find("smooth: 1 moving pieces to draw evenly (of 502 entities)", 1, true) then found = true end end
+  check(found, "smooth: the pieces found, said")
+  local said = false
+  for _, l in ipairs(logs) do if l:find("fly_test (game) smooth: on 700, 150 steps: drawn move", 1, true) then said = true end end
+  check(said, "smooth: how evenly it is drawn, logged")
+end
+
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
