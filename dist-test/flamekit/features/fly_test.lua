@@ -98,7 +98,8 @@ local CUBE_VOXELS = "fce81735-b3c7-4e56-baf5-8540e0b54a7e"  -- VoxelModelResourc
 local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
 -- (0.15.699) owner 17:40 "fix the sliding textures", 17:57 "cube model": the voxel drawing's textures are projected from
 -- the world (they slide over a moving block); a model's are its own. Four of the game's models that are 2 m boxes
--- (their templates' colliders: half 1, 1, 1), on FlameKit's cube (which has no model of its own), nearest first:
+-- (their templates' colliders: half 1, 1, 1), on FlameKit's cube, nearest first (0.15.700: the cube keeps the game's model
+-- components, Prop_Collision_1x1x1's model by default; 0.15.699 gave them at the spawn: refused, 18:02):
 local MODELS = {
   { "Prop_Collision_1x1x1", "7d903b36-3f27-4b6c-9970-b39a7326a82d" },
   { "Prop_HugeCairn_Column_Block", "3eabe05b-36ce-403c-91f2-4d8aa20d85f1" },
@@ -174,7 +175,7 @@ local function command(world, args)
     local names = {}
     for k, m in ipairs(MODELS) do
       T.todo[#T.todo + 1] = { guid = FK_CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
-        parts = { ModelResource = { model = m[2] }, ModelComponent = {}, ModelRenderHint = {} } }
+        parts = { ModelResource = { model = m[2] } } }  -- (0.15.700) the cube has the model components: only the model
       names[#names + 1] = k .. ": " .. m[1]
     end
     say("four of FlameKit's cubes east of you, each with a game model, nearest first: " .. table.concat(names, "; ") .. ".")

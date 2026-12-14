@@ -1,3 +1,6 @@
+0.15.700 Dec 13, 2026
+- FlameKit's flying cube now has a model of its own (a game box model) that /flamekit.flytest models can swap; 0.15.699's cubes came out invisible.
+
 0.15.699 Dec 13, 2026
 - Fly test: /flamekit.flytest models shows FlameKit's cube with four of the game's own box models (a model's texture moves with it).
 

@@ -21,7 +21,8 @@
 // with:
 //   - its box: half size 1 x 1 x 1 m, its centre at (1, 1, 1): the block's cells are drawn from the entity's place
 //     towards +x, +y, +z (a 4 x 4 x 4 cell model, 0.5 m a cell), so the box fills the block;
-//   - no model: ModelResource, ModelComponent and ModelRenderHint taken out of its component list (the brass lattice);
+//   - (0.15.700) its model: a game box model instead of the brass lattice (0.15.697-699 took the model's three components
+//     out; a spawn that gave them back was refused, 18:02: "spawn_ex refused"; the voxel drawing's textures slide);
 //   - the rest as the game's: MovingPlatform, its colliders' setup, DoNotSave, InertialFrame, ...
 // The block's look (VoxelModelResourceComponent, VoxelModelVolatile) is still given at each spawn (features/fly_test.lua),
 // as its material is chosen there.
@@ -62,7 +63,7 @@ namespace {
 
 constexpr uint32_t kTypeTemplate = 0x39768775u;
 constexpr uint32_t kColliderRes = 0x0e420682u, kBox = 0x88154c34u;
-constexpr uint32_t kModelResource = 0x192b2ed8u, kModelComponent = 0xb8407f03u, kModelRenderHint = 0x596328bdu;
+constexpr uint32_t kModelResource = 0x192b2ed8u;
 // a9789d6e-e8d5-428b-a001-63460855e254, the game's GUID layout (its first three groups little-endian)
 constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x42, 0xa0, 0x01, 0x63, 0x46, 0x08, 0x55, 0xe2, 0x54};
 
@@ -92,7 +93,10 @@ void wr(uint8_t* p, T v) {
     std::memcpy(p, &v, sizeof v);
 }
 
-// The copy: the box made a 2 m cube, the model's three components taken out. "" or why it could not be made.
+// (0.15.700) the model FlameKit's cube shows (ModelResource.model; a spawn may give another): Prop_Collision_1x1x1's,
+// 7d903b36-3f27-4b6c-9970-b39a7326a82d
+constexpr uint8_t kCubeModel[16] = {0x36, 0x3b, 0x90, 0x7d, 0x27, 0x3f, 0x6c, 0x4b, 0x99, 0x70, 0xb3, 0x9a, 0x73, 0x26, 0xa8, 0x2d};
+// The copy: the box made a 2 m cube, its model a game box model. "" or why it could not be made.
 std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
     if (size < 64 || size > (1u << 20)) return "its size is unexpected (" + std::to_string(size) + " bytes)";
     auto* t = static_cast<uint8_t*>(_aligned_malloc(static_cast<size_t>(size), 16));
@@ -130,29 +134,20 @@ std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
         _aligned_free(t);
         return "its box is not the 2 m platform's (1 x 0.15 x 1 m, one box)";
     }
-    // the model's components out: the others move up, each entry's data offset counted from its new place
-    uint32_t kept = 0, gone = 0;
+    // its model
+    bool model = false;
     for (uint32_t k = 0; k < count; ++k) {
         const int64_t e = base + k * 12;
-        const uint32_t h = rd<uint32_t>(t + e);
-        if (h == kModelResource || h == kModelComponent || h == kModelRenderHint) {
-            ++gone;
-            continue;
-        }
-        const int64_t data = e + 4 + rd<int32_t>(t + e + 4);
-        const uint32_t sz = rd<uint32_t>(t + e + 8);
-        const int64_t ne = base + kept * 12;
-        wr<uint32_t>(t + ne, h);
-        wr<int32_t>(t + ne + 4, static_cast<int32_t>(data - (ne + 4)));
-        wr<uint32_t>(t + ne + 8, sz);
-        ++kept;
+        if (rd<uint32_t>(t + e) != kModelResource) continue;
+        const int64_t at = e + 4 + rd<int32_t>(t + e + 4);
+        if (rd<uint32_t>(t + e + 8) != 16 || !inside(at, 16)) break;
+        std::memcpy(t + at, kCubeModel, 16);
+        model = true;
     }
-    if (gone != 3) {
+    if (!model) {
         _aligned_free(t);
-        return "its model components are not the three expected (" + std::to_string(gone) + " found)";
+        return "it has no ModelResource as expected";
     }
-    for (int64_t e = base + kept * 12; e < base + static_cast<int64_t>(count) * 12; ++e) t[e] = 0;
-    wr<uint32_t>(t + 20, kept);
     *out = t;
     return "";
 }
@@ -185,7 +180,7 @@ bool load_all_detour(void* world) {
     std::memcpy(key + 16, &kTypeTemplate, 4);
     g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
     FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) added to the world's templates "
-                         "(a copy of the 2 m platform's %llu bytes: a 2 m box, no lattice model)", static_cast<unsigned long long>(size));
+                         "(a copy of the 2 m platform's %llu bytes: a 2 m box, Prop_Collision_1x1x1's model)", static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
     return r;
 }
