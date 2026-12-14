@@ -8556,3 +8556,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   smoothness, untested for lag between pieces). Turn sign flipped: w = stick_x * TURN (D = +z towards +x = right).
   Tests pass. Installed in both. Needs a restart of the server. If the cubes still fly apart: the cubes must be held
   together in his game (client: ship layout sent, cubes drawn from one reference) or one entity for the ship.
+- 08:04 owner "sure" (restart) + "W and S don't work for forward and backwards either". 0.15.723 (Lua only): at the
+  helm the server logs "ship: at the helm: movementStick x .. y .., jump, crouch, input bits; ship speed/turn/up/yaw"
+  whenever those change. Installed in both; restarted both on 0.15.723 (08:1x). Read that log line next.

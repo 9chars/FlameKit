@@ -378,6 +378,14 @@ local function steer_step(world, sh)
       bits = math.tointeger(c.digitalInput) or 0
     end)
     if not ok or not world:position(sh.pilot) then leave_helm(world, sh, "the helm is free (its player is gone).") end
+    -- (0.15.723, owner 08:04 "W and S don't work for forward and backwards"): what the game sends at the helm, logged
+    -- when it changes
+    local seen = string.format("%.1f %.1f %d %d", stick_x, stick_y, bits & JUMP ~= 0 and 1 or 0, bits & SNEAK ~= 0 and 1 or 0)
+    if seen ~= sh.seen then
+      sh.seen = seen
+      emf.log(string.format("ship: at the helm: movementStick x %.2f y %.2f, jump %d, crouch %d, input bits %s; ship speed %.2f, turn %.2f, up %.2f, yaw %.2f",
+        stick_x, stick_y, bits & JUMP ~= 0 and 1 or 0, bits & SNEAK ~= 0 and 1 or 0, string.format("%x", bits), sh.v, sh.w, sh.vy, sh.yaw))
+    end
   end
   sh.v = toward(sh.v, stick_y * VMAX, ACC * STEP_S)
   sh.w = toward(sh.w, stick_x * TURN, TURN_ACC * STEP_S)  -- (0.15.722) D (x > 0) turns right: +z towards +x

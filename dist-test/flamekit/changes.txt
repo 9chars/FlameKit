@@ -1,3 +1,6 @@
+0.15.723 Dec 14, 2026
+- Ship building (a test): the server log says what the game sends for the movement keys at the helm (W / S did not move the ship).
+
 0.15.722 Dec 14, 2026
 - Ship building (a test): the ship's cubes should stay together while it moves (each cube now carries the ship's speed, so your game moves it on between updates); A turns left and D right.
 
