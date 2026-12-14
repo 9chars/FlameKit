@@ -8531,3 +8531,5 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   {i, j, k, n, m}}, not saved), /flamekit.ship undo (also from the console) and the game's BuildingUndo bit (41) with
   the tool in hand (logged once "ship: the game's undo input came (BuildingUndo)" if the game sends it). Tests pass.
   Installed in both. Needs a restart of the server.
+- 07:31 restart on 0.15.720. 07:43 owner "seems to work" (single cubes, holes, /flamekit.ship undo "taken back" in the
+  log; no "the game's undo input came" line: the game's undo key not seen). Next: picker panel or helm/steering.
