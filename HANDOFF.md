@@ -8303,3 +8303,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   change anything visible). 0.15.701 (Lua only, DLL 16cb3d11): models = the cube as it is; the cube + the lattice model
   (loaded with the 2 m template); the cube + the cairn block model; the cairn block prop template itself. Installed.
   Needs a restart. Tells: does a spawn's ModelResource apply, and is an un-loaded model shown as the red X.
+- 18:19 restart on 0.15.701 (owner "ok"; his game sat in the menu again, joined by hand). 18:23 screenshot: 1-3 the red X
+  (so Prop_Collision_1x1x1's model IS a red X editor marker, and a spawn's ModelResource changes nothing: the template's
+  model is drawn), 4 the cairn block prop: a 2 m dark marble/stone block with a moulded rim.
+- 0.15.702 (DLL ec087db2): the cube's template model = Prop_HugeCairn_Column_Block's 3eabe05b-...; its box centre
+  (0, 1, 0) (the model stands on the entity's place, centred, as the prop's box). fly_test: material flights = FlameKit's
+  cubes WITHOUT the voxel look, in the cell's middle 2 m down; models = FlameKit's cube + the cairn prop. Installed.
+  Needs a restart. Next: the block textures on this model (its material's textures), the 1 m size (ScaleComponent).
