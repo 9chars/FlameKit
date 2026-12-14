@@ -8514,3 +8514,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 22:14 owner "fine use the screw driver". 0.15.718 (DLL 2de20c1e): the Ship Tool's source = Tool_Building_Screwdriver
   (item 8501d2a1, GUID f3a74b63-68a2-4779-a717-92cadd9aa8b9). Installed in both (DLL backups now 4f42 715, 7625 716,
   6c38 718). Needs a restart of both. To see: do its clicks arrive as MainhandAction / Block (probe).
+- 22:17 restart on 0.15.718. 22:20 owner: "yes it works" (the Screwdriver copy: place and remove by clicks, no swing).
+  Open for the ship: the deck lineup (the 7.5 m game platform vs the 0.5 m grid; offered a deck of FlameKit cubes),
+  the block / size picker panel, the helm and steering.
