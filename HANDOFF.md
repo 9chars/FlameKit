@@ -8355,3 +8355,14 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   ...-0101000000<m> 1 m (scale 1, box half 0.5); both centred on their place. fly_test: flights dy -1; look = per
   material its 2 m cube (dy 1) and 1 m cube 3 m south (dy 0.5). ("small" is a Windows macro: first build failed.)
   Installed in both, check_install ok. Needs a restart of both.
+- 19:28 restart on 0.15.704 (owner "yes"): 254 looks added both sides. 19:32 owner screenshot + "starting to look good":
+  plain boxes, block textures upright on all faces, 2 m and 1 m rows. Faults: the same dark notch marks on every face
+  (from the cairn material map in the look material), the 2 m Fired Brick cube's top shows the cairn marble with a brick
+  rim (an earlier 703 view showed the same on its sides; all looks carried the cairn material's debug name). Sinking
+  into the 2 m cube: not reported yet. 19:33 "you still need the 1 m cube as well", 19:34 "blue highlight shows .5 m
+  which is what I meant to say before": the game's build highlight is 0.5 m: a 0.5 m size wanted.
+- 0.15.705 (DLL 4f42654b): look material = copy of the 1 m box's own material (vfx_placeholder_model_material 03af999e,
+  64 px maps, flags 0x40; model entry effect/flags from it) with the block's side albedo + normal, debug name
+  FlameKit_cube_look_<m>; a third size: ...-0102000000<m> 0.5 m (ScaleComponent 0.5, box half 0.5: same open question as
+  the 2 m one: do colliders scale?). fly_test look: 0.5 m cubes 5 m south (dy 0.25). Installed in both, check_install ok.
+  Needs a restart of both.

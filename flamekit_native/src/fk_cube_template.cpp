@@ -48,8 +48,11 @@
 // bounding sphere (0, 0, 0) r 0.867; one effect-1 material, vfx_placeholder_model_material 03af999e), its material
 // reference made the look's and its entry's effect and flags the look material's. Each material has two sizes (owner
 // 18:00 "I'd want to build in small as 1 m cubes as well"): ...-01 00 000000 <m> the 2 m cube (ScaleComponent 2: the
-// model drawn 2 m), ...-01 01 000000 <m> the 1 m cube; both centred on their place, their boxes half 0.5 at (0, 0, 0)
+// model drawn 2 m), ...-01 01 000000 <m> the 1 m cube (0.15.705: ...-01 02 000000 <m> the 0.5 m cube, ScaleComponent
+// 0.5, owner 19:34 "blue highlight shows .5 m": the game's smallest block); all centred on their place, their boxes half 0.5 at (0, 0, 0)
 // (the 2 m one's box is scaled with the entity if the game scales colliders by ScaleComponent: to be seen in the game).
+// The looks' material is a copy of the box's own material (vfx_placeholder_model_material: 64 px albedo, normal and
+// material map) with the block's side albedo and normal, named FlameKit_cube_look_<material>.
 //
 // Template data layout (1313305; tools/gamedata/tpl_scan.py, mpcoll.py): +0 the name {int32 offset from +0, length};
 // +16 the components {int32 offset from +16, count}; each component 12 B {type hash, int32 offset of its data from
@@ -90,11 +93,11 @@ constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x4
 // material}
 enum Kind : uint8_t { kLookTemplate = 1, kLookModel = 2, kLookMaterial = 3 };
 constexpr uint32_t kFirstLook = 128, kLastLook = 254;
-void look_guid(uint8_t* g, Kind kind, uint32_t material, uint8_t one_m = 0) {
+void look_guid(uint8_t* g, Kind kind, uint32_t material, uint8_t size_ix = 0) {  // size_ix: kLookShape's
     std::memcpy(g, fkres::kFamily, 10);
     std::memset(g + 10, 0, 6);
     g[10] = kind;
-    g[11] = one_m;
+    g[11] = size_ix;
     g[15] = static_cast<uint8_t>(material);
 }
 
@@ -134,6 +137,9 @@ struct Shape {
 constexpr Shape kCairnShape{1.0f, 1.0f, 1.0f};   // FlameKit's cube: the cairn model stands on its place
 constexpr Shape kLook2m{0.5f, 0.0f, 2.0f};       // the 1 m box model drawn twice the size, centred
 constexpr Shape kLook1m{0.5f, 0.0f, 1.0f};
+constexpr Shape kLookHalf{0.5f, 0.0f, 0.5f};  // (0.15.705, owner 19:34: the game's build highlight is 0.5 m)
+constexpr Shape kLookShape[3] = {kLook2m, kLook1m, kLookHalf};  // a look template's GUID byte 11 (its size)
+constexpr uint32_t kLookSizes = 3;
 
 // The copy: the box and scale made the shape's, its model `model`. "" or why it could not be made.
 std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, const Shape& shape, uint8_t** out) {
@@ -206,7 +212,7 @@ std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, c
 }
 
 // A look's model: the game's 1 m box with the look's material (its RenderModelMaterial {material +0, renderEffectId
-// +16, materialFlags +17} given the look material's effect and flags: the cairn material's). "" or why not.
+// +16, materialFlags +17} given the look material's effect and flags: its base material's). "" or why not.
 std::string make_model(uint32_t material, const uint8_t* guid) {
     const uint8_t* src = nullptr;
     uint64_t size = 0;
@@ -214,7 +220,7 @@ std::string make_model(uint32_t material, const uint8_t* guid) {
     if (size < 32 || size > 65536) return "the 1 m box model has an unexpected size (" + std::to_string(size) + " bytes)";
     const uint8_t* cm = nullptr;
     uint64_t cs = 0;
-    if (!fkres::game_data(kCubeMaterial, kTypeMaterial, &cm, &cs) || cs < 2) return "the cairn's material was not found";
+    if (!fkres::game_data(kBoxMaterial, kTypeMaterial, &cm, &cs) || cs < 2) return "the 1 m box's material was not found";
     int64_t at = -1;
     int found = 0;
     for (uint64_t i = 0; i + 18 <= size; ++i)
@@ -233,7 +239,10 @@ std::string make_model(uint32_t material, const uint8_t* guid) {
     return "";
 }
 
-// A look's material: the cairn's with the building material's side albedo and normal. "" or why not.
+// A look's material: the 1 m box's own (vfx_placeholder_model_material, 0.15.703: the cairn's) with the building
+// material's side albedo and normal, and its own debug name "FlameKit_cube_look_<material>". (0.15.704, owner 19:32
+// screenshot: the cairn's material map gave every face the same dark notches; and the 2 m Fired Brick cube's top
+// showed the cairn's marble: every look then had the cairn's name.) "" or why not.
 std::string make_material(uint32_t material, const uint8_t* guid) {
     const uint8_t* tbl = nullptr;
     size_t tn = 0, rec[2] = {0, 0};
@@ -241,14 +250,14 @@ std::string make_material(uint32_t material, const uint8_t* guid) {
     if (!fk_blocks_side_textures(material, &tbl, &tn, &rec[0], &rec[1], &why)) return why;
     const uint8_t* src = nullptr;
     uint64_t size = 0;
-    if (!fkres::game_data(kCubeMaterial, kTypeMaterial, &src, &size)) return "the cairn's material was not found";
+    if (!fkres::game_data(kBoxMaterial, kTypeMaterial, &src, &size)) return "the 1 m box's material was not found";
     const size_t n = static_cast<size_t>(size);
     auto inside = [](int64_t at, int64_t len, size_t total) { return at >= 0 && len >= 0 && at + len <= static_cast<int64_t>(total); };
     // RenderMaterialResource: images BlobArray<RenderMaterialImage 96 B {dataOffset +0, RenderStreamedTexture +8}> at +0x10
-    if (n < 0x28 || n > 65536) return "the cairn's material has an unexpected size";
+    if (n < 0x28 || n > 65536) return "the 1 m box's material has an unexpected size";
     const int64_t ia = 0x10 + int64_t{rd<int32_t>(src + 0x10)};
     const uint32_t in = rd<uint32_t>(src + 0x14);
-    if (in == 0 || in > 16 || !inside(ia, int64_t{in} * 96, n)) return "the cairn's material's images are not as expected";
+    if (in == 0 || in > 16 || !inside(ia, int64_t{in} * 96, n)) return "the 1 m box's material's images are not as expected";
     const int tr = gl::L.tex_ranges, tnm = gl::L.tex_name;  // RenderStreamedTexture's mipChainContentRanges, debugName
     if (tr <= 0 || tnm <= 0 || static_cast<uint32_t>(tnm + 8) > gl::L.tex_size || tnm + 8 > 88) return "the texture record's fields are not known";
     int64_t img[2] = {-1, -1};
@@ -257,7 +266,7 @@ std::string make_material(uint32_t material, const uint8_t* guid) {
         if (d == kAlbedoAt) img[0] = ia + k * 96;
         if (d == kNormalAt) img[1] = ia + k * 96;
     }
-    if (img[0] < 0 || img[1] < 0) return "the cairn's material has no albedo or no normal image where expected";
+    if (img[0] < 0 || img[1] < 0) return "the 1 m box's material has no albedo or no normal image where expected";
     // the records' ranges and names, appended after the copy
     size_t extra = 0;
     uint32_t rc[2], nl[2];
@@ -265,7 +274,7 @@ std::string make_material(uint32_t material, const uint8_t* guid) {
     for (int k = 0; k < 2; ++k) {
         const uint8_t* r = tbl + rec[k];
         if (r[5] != src[img[k] + 8 + 5])
-            return std::string("its side ") + (k ? "normal" : "albedo") + " texture's format (" + std::to_string(r[5]) + ") is not the cairn's (" +
+            return std::string("its side ") + (k ? "normal" : "albedo") + " texture's format (" + std::to_string(r[5]) + ") is not the 1 m box's (" +
                    std::to_string(src[img[k] + 8 + 5]) + ")";
         rp[k] = static_cast<int64_t>(rec[k]) + tr + rd<int32_t>(r + tr);
         rc[k] = rd<uint32_t>(r + tr + 4);
@@ -275,6 +284,8 @@ std::string make_material(uint32_t material, const uint8_t* guid) {
             return "its side textures' records are not as expected";
         extra += (rc[k] * 8 + 7) / 8 * 8 + (nl[k] + 1 + 7) / 8 * 8;
     }
+    const std::string name = "FlameKit_cube_look_" + std::to_string(material);
+    extra += (name.size() + 1 + 7) / 8 * 8;
     const size_t total = (n + 7) / 8 * 8 + extra;
     auto* m = static_cast<uint8_t*>(_aligned_malloc(total, 16));
     if (!m) return "no memory";
@@ -293,6 +304,9 @@ std::string make_material(uint32_t material, const uint8_t* guid) {
         wr<uint32_t>(t + tnm + 4, nl[k]);
         at += (nl[k] + 1 + 7) / 8 * 8;
     }
+    std::memcpy(m + at, name.data(), name.size());  // RenderMaterialResource.debugName (+0x20)
+    wr<int32_t>(m + 0x20, static_cast<int32_t>(at) - 0x20);
+    wr<uint32_t>(m + 0x24, static_cast<uint32_t>(name.size()));
     fkres::put(guid, kTypeMaterial, m, total);
     return "";
 }
@@ -327,19 +341,19 @@ bool load_all_detour(void* world) {
     // FlameKit's cube (the cairn block's look) and per building material a 2 m and a 1 m cube
     int added = 0;
     std::string why;
-    for (uint32_t k = 0; k < 1 + 2 * (kLastLook + 1 - kFirstLook); ++k) {
-        const uint32_t m = k ? kFirstLook + (k - 1) / 2 : 0;
-        const uint8_t one_m = k ? static_cast<uint8_t>((k - 1) % 2) : 0;
+    for (uint32_t k = 0; k < 1 + kLookSizes * (kLastLook + 1 - kFirstLook); ++k) {
+        const uint32_t m = k ? kFirstLook + (k - 1) / kLookSizes : 0;
+        const uint8_t size_ix = k ? static_cast<uint8_t>((k - 1) % kLookSizes) : 0;
         alignas(16) uint8_t g[16], model[16];
         if (!k) {
             std::memcpy(g, kCubeGuid, 16);
             std::memcpy(model, kCubeModel, 16);
         } else {
-            look_guid(g, kLookTemplate, m, one_m);
+            look_guid(g, kLookTemplate, m, size_ix);
             look_guid(model, kLookModel, m);
         }
         uint8_t* cube = nullptr;
-        why = make_cube(src, size, model, !k ? kCairnShape : one_m ? kLook1m : kLook2m, &cube);
+        why = make_cube(src, size, model, !k ? kCairnShape : kLookShape[size_ix], &cube);
         if (!why.empty()) break;
         fkres::put(g, kTypeTemplate, cube, size);
         alignas(16) uint8_t key[32] = {};
@@ -353,8 +367,8 @@ bool load_all_detour(void* world) {
         fkstat::set("Flying cube", false, why);
         return r;
     }
-    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-01<size 00 2 m, 01 1 m>000000<material>, "
-                         "2 m and 1 m) added to the world's templates (copies of the 2 m platform's %llu bytes)",
+    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-01<size 00 2 m, 01 1 m, 02 0.5 m>000000<material>, "
+                         "2 m, 1 m and 0.5 m) added to the world's templates (copies of the 2 m platform's %llu bytes)",
            added - 1, static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
     return r;

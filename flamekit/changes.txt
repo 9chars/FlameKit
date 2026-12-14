@@ -1,3 +1,6 @@
+0.15.705 Dec 13, 2026
+- FlameKit's block-look cubes: no more dark notches on every face, each block's cube has its own material, and a 0.5 m size (the game's smallest block).
+
 0.15.704 Dec 13, 2026
 - FlameKit's block-look cubes are now the game's plain box (no stone rims), in 2 m and 1 m sizes; /flamekit.flytest look shows both.
 

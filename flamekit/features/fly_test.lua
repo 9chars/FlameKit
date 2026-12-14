@@ -17,7 +17,8 @@
 --                           cairn block's model with the block's own side textures: FlameKit Native fk_cube_template.cpp)
 --   /flamekit.flytest look [material ...]  (0.15.703) still cubes in a row east of you, 3 m apart, nearest first:
 --                           FlameKit's plain cube (the cairn block), then the looks of the materials given (default
---                           LOOKS); (0.15.704) each a 2 m cube, its 1 m cube 3 m south of it; (0.15.693-702 "look"
+--                           LOOKS); (0.15.704) each a 2 m cube, its 1 m cube 3 m south of it (0.15.705: and its 0.5 m
+--                           cube 5 m south); (0.15.693-702 "look"
 --                           showed voxel drawings and "models" game models: both gone)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
@@ -96,9 +97,9 @@ local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0
 -- FlameKit's cube the cairn block's model in its template (owner 18:35 "yes the texture stays put like normal").
 -- (0.15.703, owner 18:39 "full block textures") FlameKit's cube looks: one template per building material number,
 -- a9789d6e-e8d5-428b-a001-0100000000<material in hex>, drawn with that block's side textures.
--- (0.15.704) the looks are the game's plain 1 m box model (the cairn block's rims and sideways textures gone), in two
--- sizes: the 2 m cube (small nil) and the 1 m cube (small true), both centred on their place.
-local function look_guid(m, small) return string.format("a9789d6e-e8d5-428b-a001-01%s000000%02x", small and "01" or "00", m) end
+-- (0.15.704) the looks are the game's plain 1 m box model (the cairn block's rims and sideways textures gone), in
+-- sizes (size: 0 or nil the 2 m cube, 1 the 1 m cube, 2 (0.15.705) the 0.5 m cube), all centred on their place.
+local function look_guid(m, size) return string.format("a9789d6e-e8d5-428b-a001-01%02x000000%02x", size or 0, m) end
 local LOOKS = { 128, 143, 153, 196 }  -- Stone Castle, Wood, Fired Bricks, Obsidian (the game's numbers in 1313305)
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
@@ -172,10 +173,11 @@ local function command(world, args)
     local names = { "1: FlameKit's cube" }
     for k, m in ipairs(ms) do  -- (0.15.704) centred: the 2 m cube 1 m up, the 1 m cube 0.5 m up, standing on the ground
       T.todo[#T.todo + 1] = { guid = look_guid(m), dx = 6 + 3 * k, dy = 1, dz = 0, cube = true, parts = {} }
-      T.todo[#T.todo + 1] = { guid = look_guid(m, true), dx = 6 + 3 * k, dy = 0.5, dz = 3, cube = true, parts = {} }
+      T.todo[#T.todo + 1] = { guid = look_guid(m, 1), dx = 6 + 3 * k, dy = 0.5, dz = 3, cube = true, parts = {} }
+      T.todo[#T.todo + 1] = { guid = look_guid(m, 2), dx = 6 + 3 * k, dy = 0.25, dz = 5, cube = true, parts = {} }
       names[#names + 1] = (k + 1) .. ": material " .. m
     end
-    say(1 + #ms .. " cubes in a row east of you, nearest first (each material's 1 m cube 3 m south of it): " .. table.concat(names, "; ") .. ".")
+    say(1 + #ms .. " cubes in a row east of you, nearest first (each material's 1 m cube 3 m south of it, its 0.5 m cube 5 m south): " .. table.concat(names, "; ") .. ".")
     return
   end
   local n = math.floor(tonumber(args[1]) or 40)

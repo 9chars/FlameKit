@@ -176,14 +176,16 @@ check(replies[#replies]:find("5 cubes", 1, true) and replies[#replies]:find("1: 
 F.tick(W)
 local L = {}
 for k = first, #spawned do L[#L + 1] = spawned[k] end
-check(#L == 9 and L[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and L[2].guid == "a9789d6e-e8d5-428b-a001-010000000080" and
-  L[3].guid == "a9789d6e-e8d5-428b-a001-010100000080" and L[8].guid == "a9789d6e-e8d5-428b-a001-0100000000c4" and L[9].guid == "a9789d6e-e8d5-428b-a001-0101000000c4",
-  "look: the plain cube, then materials 128 .. 196, each 2 m and 1 m")
-check(L[1].x == 106 and L[2].x == 109 and L[8].x == 118 and L[1].z == -50 and L[3].x == 109 and L[3].z == -47, "look: east, 3 m apart, the 1 m cubes 3 m south")
-check(L[1].y == 20 and L[2].y == 21 and L[3].y == 20.5, "look: standing on the ground (the looks centred)")
+check(#L == 13 and L[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and L[2].guid == "a9789d6e-e8d5-428b-a001-010000000080" and
+  L[3].guid == "a9789d6e-e8d5-428b-a001-010100000080" and L[4].guid == "a9789d6e-e8d5-428b-a001-010200000080" and
+  L[11].guid == "a9789d6e-e8d5-428b-a001-0100000000c4" and L[13].guid == "a9789d6e-e8d5-428b-a001-0102000000c4",
+  "look: the plain cube, then materials 128 .. 196, each 2 m, 1 m and 0.5 m")
+check(L[1].x == 106 and L[2].x == 109 and L[11].x == 118 and L[1].z == -50 and L[3].x == 109 and L[3].z == -47 and L[4].z == -45,
+  "look: east, 3 m apart, the 1 m cubes 3 m south, the 0.5 m ones 5 m")
+check(L[1].y == 20 and L[2].y == 21 and L[3].y == 20.5 and L[4].y == 20.25, "look: standing on the ground (the looks centred)")
 local y0 = pos(L[1].id).y
 for _ = 1, 60 * 30 do F.tick(W) end
-check(pos(L[1].id).y == y0 and #spawned == first + 8, "look: they stay still, nothing more spawned")
+check(pos(L[1].id).y == y0 and #spawned == first + 12, "look: they stay still, nothing more spawned")
 cmd(W, { "look", "213", "143" })
 check(replies[#replies]:find("3 cubes", 1, true) and replies[#replies]:find("2: material 213", 1, true), "look with materials: those")
 cmd(W, { "look", "12" })
