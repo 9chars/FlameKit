@@ -1,3 +1,6 @@
+0.15.714 Dec 13, 2026
+- Flying ships (admins, a test): /flamekit.ship probe now also logs the item in your hand.
+
 0.15.713 Dec 13, 2026
 - Flying ships, step 1 (admins, a test): /flamekit.ship probe logs for 60 s what your game sends the server (clicks, the item in hand, where you look), to build the ship tool on.
 

@@ -8463,3 +8463,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   chat): 60 s, each change of his input bits (names), mask, actionbar index, equipment impacts (k:itemId name), camera,
   position -> "ship: probe <s>: ..." in the server log. Test ship_test.lua. Installed in both. Needs a restart of the
   server (and so the game).
+- 21:10 restart on 0.15.713. 21:14 probe (owner switched items, clicked, looked around): the server sees left click
+  (MainhandAction, then MainhandAction_Tap+MainhandAction_Release; held: +MainhandAction_Hold), right click
+  (SecondaryBuildingAction+Block; with a weapon CancelAction+Block), the camera (position in game units 2^32/m, about
+  the player; orientation a quaternion, changes live), actionbar selectedIndex 0..15 (he went 15, 14, ... 9), mask 256
+  with slot 11's item; Equipment.equipmentImpacts gave nothing. 0.15.714 (Lua only): the probe reads the item in hand
+  from the action bar slot (SlotSelection.actionbarEntityIds[i // 8 + 1] -> Inventory.slots[i % 8 + 1].id, name by
+  emf.item_info). Installed in both. Needs a restart of the server.

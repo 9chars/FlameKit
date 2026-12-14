@@ -6,8 +6,8 @@
 -- STEP 1, a probe (log what the real game sends first): on the server, what a player's game tells of him each step:
 --   /flamekit.ship probe   (admins, chat) for 60 s, every change of his PlayerInput.fromClient.digitalInput (the game's
 --                          PlayerInputType bits by name: MainhandAction 0 = left click, Block 30 = right click, ...),
---                          .mask, the actionbar selection, the items in his Equipment.equipmentImpacts (the item in hand
---                          among them), with his camera (fromClient.camera position, orientation) and his position.
+--                          .mask, the actionbar selection, the item in his hand (0.15.714: from the action bar's slot;
+--                          713 read Equipment.equipmentImpacts: nothing), with his camera (fromClient.camera position, orientation) and his position.
 -- Uses only core modules (rule 0b).
 
 local admins = require("core.admins")
@@ -56,16 +56,19 @@ local function read(world, who)
   local c = inp.fromClient
   local d = math.tointeger(c.digitalInput) or 0
   local items = {}
-  pcall(function()
-    local eq = world:get("Equipment", who)
-    for k = 0, 10 do
-      local it = eq.equipmentImpacts[k]
-      local id = it and math.tointeger(it.itemInstance.itemId) or 0
-      if id and id ~= 0 then items[#items + 1] = string.format("%d:%x%s", k, id, item_name(id) and (" " .. item_name(id)) or "") end
-    end
-  end)
   local sel = "?"
   pcall(function() sel = tostring(c.actionbarSelectionAction.selectedIndex.index) end)
+  -- (0.15.714; 713's Equipment read gave nothing) the item in hand: the action bar's slot `sel` (the player's
+  -- SlotSelection.actionbarEntityIds: 8-slot inventories, core/bag.lua)
+  local okh, held = pcall(function()
+    local i = tonumber(sel)
+    local bar = world:get("SlotSelection", who).actionbarEntityIds
+    local inv = world:get("Inventory", bar[i // 8 + 1])
+    local st = inv.slots[i % 8 + 1]
+    return st.id
+  end)
+  if okh and held and held ~= 0 then items[#items + 1] = string.format("hand %x%s", held, item_name(held) and (" " .. item_name(held)) or "")
+  elseif not okh then items[#items + 1] = "hand ? (" .. tostring(held) .. ")" end
   local key = string.format("%x|%s|%s|%s", d, tostring(c.mask), sel, table.concat(items, ","))
   local cam = "?"
   pcall(function()
@@ -73,8 +76,8 @@ local function read(world, who)
     cam = string.format("camera %.2f %.2f %.2f, turned %.3f %.3f %.3f %.3f, distance %.2f", p.x, p.y, p.z, o.x, o.y, o.z, o.w, c.camera.distance)
   end)
   local x, y, z = world:position(who)
-  local text = string.format("input %s; mask %s; actionbar %s; equipment %s; %s; he at %.2f %.2f %.2f", bits(d), tostring(c.mask), sel,
-    #items > 0 and table.concat(items, ", ") or "none", cam, x or 0, y or 0, z or 0)
+  local text = string.format("input %s; mask %s; actionbar %s; %s; %s; he at %.2f %.2f %.2f", bits(d), tostring(c.mask), sel,
+    #items > 0 and table.concat(items, ", ") or "hand empty", cam, x or 0, y or 0, z or 0)
   return key, text
 end
 

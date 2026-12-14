@@ -16,10 +16,15 @@ emf = {
 package.loaded["core.admins"] = { is = function(account, from) return type(from) == "table" and from.admin == true end }
 local input = { fromClient = { digitalInput = 0, mask = 0, actionbarSelectionAction = { selectedIndex = { index = 2 } },
   camera = { position = { x = 1, y = 2, z = 3 }, orientation = { x = 0, y = 0, z = 0, w = 1 }, distance = 4 } } }
-local eq = { equipmentImpacts = {} }
-for k = 0, 10 do eq.equipmentImpacts[k] = { itemInstance = { itemId = 0 } } end
+local inv2 = { slots = {} }
+for k = 1, 8 do inv2.slots[k] = { id = 0, data = { count = 0 } } end
 local W = {
-  get = function(_, comp, id) if id ~= 7 then return nil end if comp == "PlayerInput" then return input end if comp == "Equipment" then return eq end end,
+  get = function(_, comp, id)
+    if comp == "Inventory" and id == 51 then return inv2 end
+    if id ~= 7 then return nil end
+    if comp == "PlayerInput" then return input end
+    if comp == "SlotSelection" then return { actionbarEntityIds = { 50, 51 } } end
+  end,
   position = function(_, id) return 10, 20, 30 end,
 }
 local F = dofile(mod .. "/features/ship.lua")
@@ -31,14 +36,15 @@ sender.admin = true
 cmd(W, { "probe" })
 check(replies[#replies]:find("60 s", 1, true), "probe started")
 F.tick(W)
-check(logs[#logs]:find("input -; mask 0; actionbar 2; equipment none; camera 1.00 2.00 3.00", 1, true), "the first line: " .. logs[#logs])
+check(logs[#logs]:find("input -; mask 0; actionbar 2; hand ? (", 1, true) and logs[#logs]:find("camera 1.00 2.00 3.00", 1, true), "the first line: " .. logs[#logs])
 local n = #logs
 F.tick(W)
 check(#logs == n, "nothing new: no line")
 input.fromClient.digitalInput = (1 << 0) | (1 << 30)
-eq.equipmentImpacts[3].itemInstance.itemId = 0x1234
+input.fromClient.actionbarSelectionAction.selectedIndex.index = 10
+inv2.slots[3].id = 0x1234
 F.tick(W)
-check(logs[#logs]:find("input MainhandAction+Block;", 1, true) and logs[#logs]:find("equipment 3:1234 Construction Hammer", 1, true), "clicks and the item in hand: " .. logs[#logs])
+check(logs[#logs]:find("input MainhandAction+Block;", 1, true) and logs[#logs]:find("hand 1234 Construction Hammer", 1, true), "clicks and the item in hand: " .. logs[#logs])
 for _ = 1, 60 * 61 do F.tick(W) end
 check(logs[#logs]:find("probe done (2 lines)", 1, true), "it stops after 60 s")
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
