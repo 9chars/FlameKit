@@ -359,10 +359,12 @@ Block kBlocks[] = {
     // description), its source the Torch (Tool_Torch01, item cf128197): in hand it is a torch (left click its harmless
     // swing); features/ship.lua places and removes ship cubes while it is held. (0.15.716, owner 21:38 "the swing is
     // pretty annoying when doing the left click", 21:46 "maybe copy the construction hammer for now and use that
-    // instead": its source is the Construction Hammer, Tool_Quickbuilder_Hammer, item 2950da8d; the clicks stay.) Its recipe: Wood Logs x3, Resin x2, at
+    // instead": its source is the Construction Hammer, Tool_Quickbuilder_Hammer, item 2950da8d; the clicks stay.
+    // 22:12 probe: with a hammer the game's build mode takes the clicks, none reach the server. 22:14 owner "fine use
+    // the screw driver": 0.15.718 its source is Tool_Building_Screwdriver, item 8501d2a1.) Its recipe: Wood Logs x3, Resin x2, at
     // the Workbench in FlameKit's tab ("Objects"), until the owner names one.
     {"2024ddb1-10a3-4fa3-a0f9-100db4b67adf", "19971786-dfb6-44b4-8883-d60f83ade244", "83ecdff9-5425-4b81-8659-4b7afbbb0c6f",
-     "Tool_Ship_FK", "Ship Tool", "7c583d87-f300-4d17-a27e-9a77fbbfaeba",
+     "Tool_Ship_FK", "Ship Tool", "f3a74b63-68a2-4779-a717-92cadd9aa8b9",
      nullptr, 0, kShipToolInputs, 2, -1, "896ab2d5-58f7-4711-a313-a0b975a9a5a2", {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, {}, 0, 0},
 };
 constexpr int kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);

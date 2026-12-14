@@ -8511,3 +8511,6 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   input bits only CancelAction once; cursorInput primaryFlags 1, 0 or 1280 (changes with switching items, not with
   clicks), secondaryFlags 0, never attached, voxel 0: the hammer's clicks reach the server through neither. With a
   hammer the game's build mode takes the clicks itself.
+- 22:14 owner "fine use the screw driver". 0.15.718 (DLL 2de20c1e): the Ship Tool's source = Tool_Building_Screwdriver
+  (item 8501d2a1, GUID f3a74b63-68a2-4779-a717-92cadd9aa8b9). Installed in both (DLL backups now 4f42 715, 7625 716,
+  6c38 718). Needs a restart of both. To see: do its clicks arrive as MainhandAction / Block (probe).
