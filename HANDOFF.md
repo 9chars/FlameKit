@@ -8298,3 +8298,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 0.15.700 (DLL 16cb3d11): FlameKit's cube KEEPS ModelResource / ModelComponent / ModelRenderHint, its ModelResource
   model = Prop_Collision_1x1x1's 7d903b36 (make_cube writes it; refuses when the ModelResource is not 16 B); models
   spawns give only ModelResource {model}. Installed in both, check_install ok. Needs a restart.
+- 18:14 restart on 0.15.700 (owner "ok"). 18:16 /flamekit.flytest models: owner screenshot: ALL FOUR the same RED X
+  (Prop_Collision_1x1x1's model = an editor red X, or the game's not-loaded stand-in; the spawn's ModelResource did not
+  change anything visible). 0.15.701 (Lua only, DLL 16cb3d11): models = the cube as it is; the cube + the lattice model
+  (loaded with the 2 m template); the cube + the cairn block model; the cairn block prop template itself. Installed.
+  Needs a restart. Tells: does a spawn's ModelResource apply, and is an un-loaded model shown as the red X.
