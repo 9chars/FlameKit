@@ -9,7 +9,7 @@
 --                          .mask, the actionbar selection, the item in his hand (0.15.714: from the action bar's slot;
 --                          713 read Equipment.equipmentImpacts: nothing), with his camera (fromClient.camera position, orientation) and his position.
 -- STEP 2 (0.15.715): building on a deck with the Ship Tool (FlameKit Native: Tool_Ship_FK, item 0xb4f5dfef, a copied
--- Torch; at the Workbench, FlameKit's tab, or /flamekit.give Tool_Ship_FK):
+-- Torch, since 0.15.716 a copied Construction Hammer; at the Workbench, FlameKit's tab, or /flamekit.give Tool_Ship_FK):
 --   /flamekit.ship new            (admins) the ship's deck (the game's 8 m moving platform) 6 m east of you, at your feet
 --   /flamekit.ship remove         (admins) the ship goes (deck and cubes)
 --   /flamekit.ship block <n>      your cubes' look: a building material number, 128-254 (first: 128)

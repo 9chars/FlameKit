@@ -8492,3 +8492,12 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   file: {ship = {x, y, z, cubes = {{i, j, k, n cells, material}}}}), put back on the world's first step. Test
   ship_test.lua (placing, sizes, removing, put back, remove). Installed in both. Needs a restart of both. Not yet: the
   picker panel, the helm/steering. Get the tool: /flamekit.give Tool_Ship_FK (or craft).
+- 21:32 restart on 0.15.715. 21:36 /flamekit.give Tool_Ship_FK + /flamekit.ship new. 21:38 owner screenshot: the
+  preview outline and placed cubes WORK ("the cubes go down nicely"); "not sure its lined up correctly with the ship
+  deck"; "the swing is pretty annoying when doing the left click". mpcoll.py: the 8 m platform's box is half 3.75 x
+  0.20 x 3.75 at (0, -0.2, 0): 7.5 m wide, top at its place: its edges sit 0.25 m inside the 0.5 m grid (offered: a
+  deck of FlameKit cubes instead; not answered yet). 21:46 owner: "don't make any changes to the left or right click.
+  maybe copy the construction hammer for now and use that instead".
+- 0.15.716 (DLL 6c38b63b): the Ship Tool's source = Tool_Quickbuilder_Hammer (the Construction Hammer, item 2950da8d,
+  GUID 7c583d87-f300-4d17-a27e-9a77fbbfaeba); clicks unchanged. Installed in both. Needs a restart of both. To watch:
+  the hammer's own build mode (its block placing / removing) acting at the same time.
