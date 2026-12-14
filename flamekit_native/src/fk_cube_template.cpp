@@ -19,8 +19,8 @@
 //
 // FlameKit's cube (template GUID a9789d6e-e8d5-428b-a001-63460855e254) = a copy of the 2 m platform's template data
 // with:
-//   - its box: half size 1 x 1 x 1 m, its centre at (1, 1, 1): the block's cells are drawn from the entity's place
-//     towards +x, +y, +z (a 4 x 4 x 4 cell model, 0.5 m a cell), so the box fills the block;
+//   - its box: half size 1 x 1 x 1 m, its centre at (0, 1, 0): the model stands on the entity's place (0.15.697-701:
+//     (1, 1, 1), where the voxel drawing was, from the place towards +x, +y, +z);
 //   - (0.15.700) its model: a game box model instead of the brass lattice (0.15.697-699 took the model's three components
 //     out; a spawn that gave them back was refused, 18:02: "spawn_ex refused"; the voxel drawing's textures slide);
 //   - the rest as the game's: MovingPlatform, its colliders' setup, DoNotSave, InertialFrame, ...
@@ -93,9 +93,11 @@ void wr(uint8_t* p, T v) {
     std::memcpy(p, &v, sizeof v);
 }
 
-// (0.15.700) the model FlameKit's cube shows (ModelResource.model; a spawn may give another): Prop_Collision_1x1x1's,
-// 7d903b36-3f27-4b6c-9970-b39a7326a82d
-constexpr uint8_t kCubeModel[16] = {0x36, 0x3b, 0x90, 0x7d, 0x27, 0x3f, 0x6c, 0x4b, 0x99, 0x70, 0xb3, 0x9a, 0x73, 0x26, 0xa8, 0x2d};
+// (0.15.702) the model FlameKit's cube shows: Prop_HugeCairn_Column_Block's (3eabe05b-36ce-403c-91f2-4d8aa20d85f1, a
+// 2 m stone block; its prop's box: half 1, 1, 1 at (0, 1, 0), so the model stands on the entity's place, centred).
+// 0.15.700 had Prop_Collision_1x1x1's (7d903b36): owner 18:16/18:23 screenshots: a red X (an editor marker); a spawn's
+// own ModelResource changes nothing (the template's model is drawn).
+constexpr uint8_t kCubeModel[16] = {0x5b, 0xe0, 0xab, 0x3e, 0xce, 0x36, 0x3c, 0x40, 0x91, 0xf2, 0x4d, 0x8a, 0xa2, 0x0d, 0x85, 0xf1};
 // The copy: the box made a 2 m cube, its model a game box model. "" or why it could not be made.
 std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
     if (size < 64 || size > (1u << 20)) return "its size is unexpected (" + std::to_string(size) + " bytes)";
@@ -125,8 +127,8 @@ std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
         const float hx = rd<float>(t + cd + 0x50), hy = rd<float>(t + cd + 0x54), hz = rd<float>(t + cd + 0x58);
         if (std::fabs(hx - 1.0f) > 0.01f || std::fabs(hy - 0.15f) > 0.01f || std::fabs(hz - 1.0f) > 0.01f) break;
         for (int i = 0; i < 3; ++i) {
-            wr<float>(t + cd + 0x08 + i * 4, 1.0f);  // the centre: the middle of the drawn block
-            wr<float>(t + cd + 0x50 + i * 4, 1.0f);  // half size: 2 m
+            wr<float>(t + cd + 0x08 + i * 4, i == 1 ? 1.0f : 0.0f);  // (0.15.702) the centre: 1 m up, as the model stands
+            wr<float>(t + cd + 0x50 + i * 4, 1.0f);                   // half size: 2 m
         }
         box = true;
     }
@@ -180,7 +182,7 @@ bool load_all_detour(void* world) {
     std::memcpy(key + 16, &kTypeTemplate, 4);
     g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
     FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) added to the world's templates "
-                         "(a copy of the 2 m platform's %llu bytes: a 2 m box, Prop_Collision_1x1x1's model)", static_cast<unsigned long long>(size));
+                         "(a copy of the 2 m platform's %llu bytes: a 2 m box, the cairn block's model)", static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
     return r;
 }

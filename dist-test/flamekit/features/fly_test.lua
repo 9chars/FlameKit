@@ -16,9 +16,9 @@
 --                           MODEL: a model's texture moves with it; the voxel drawing's slides, owner 16:17 / 17:57)
 --   /flamekit.flytest look  (0.15.693) four still cubes in a row east of you, 3 m apart, nearest first, each drawn
 --                           another way (LOOKS below), to see which draws a solid block
---   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes also get the game's
---                           VoxelModelResourceComponent {model = the 2 m Cube's voxel model, materialOverride = the
---                           material}: do they then look like a building block in that material? (THE BLOCK LOOK)
+--   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes are FlameKit's cubes
+--                           (0.15.697-701: they also got the voxel look in that material; 0.15.702: the cube's model,
+--                           the material not used yet)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them: 08:23 "it seems smooth"). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most). The pieces
@@ -104,11 +104,11 @@ local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
 -- cube's own; or the game's "model not loaded" stand-in). Now, nearest first: the cube as it is; the cube given the
 -- 2 m platform's lattice model (loaded, as the platform's template is); the cube given the cairn block's model; and the
 -- cairn block PROP itself (its own template: how that model looks when loaded with it). { label, model or nil, template }
+-- (0.15.702) owner 18:23, a screenshot: 1-3 the red X (a spawn's ModelResource does nothing: the template's model is
+-- drawn), 4 the cairn block (a 2 m dark stone block). FlameKit's cube now has the cairn block's model in its template:
 local MODELS = {
-  { "FlameKit's cube as it is", nil },
-  { "FlameKit's cube with the lattice model", "f79f1298-4a96-4089-ba10-e9a27b74edfa" },
-  { "FlameKit's cube with the cairn block model", "3eabe05b-36ce-403c-91f2-4d8aa20d85f1" },
-  { "the cairn block prop itself", nil, "5e5f8e86-c66b-4d44-ae3d-8ea6728ac25a" },
+  { "FlameKit's cube", nil },
+  { "the cairn block prop", nil, "5e5f8e86-c66b-4d44-ae3d-8ea6728ac25a" },
 }
 local LOOKS = {
   { "preview cube, material 250 (as 0.15.692)", CUBE_VOXELS, 250 },
@@ -219,8 +219,8 @@ local function command(world, args)
         look_parts = 0 }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
   for _, c in ipairs(cells(n)) do
-    if material then  -- (0.15.697) FlameKit's cube: its corner at the cell's, its top at the deck's
-      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = c[1] * 2, dy = -2, dz = c[2] * 2, alt_dx = c[1] * 2 + 1, alt_dz = c[2] * 2 + 1, cube = true }
+    if material then  -- (0.15.702) FlameKit's cube: in the cell's middle, its top at the deck's
+      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = c[1] * 2 + 1, dy = -2, dz = c[2] * 2 + 1, cube = true }
     else
       T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true }
     end
@@ -337,10 +337,8 @@ function F.tick(world)
       local s = table.remove(T.todo, 1)
       if not s then break end
       local parts = s.parts or NET0
-      if s.cube and T.material then  -- (0.15.692) THE BLOCK LOOK
-        parts = { NetworkMovementVelocity = NET0.NetworkMovementVelocity,
-                  VoxelModelResourceComponent = { model = CUBE_VOXELS, materialOverride = T.material }, VoxelModelVolatile = {} }
-      end
+      -- (0.15.702) a flight with a material: FlameKit's cubes with their model (the voxel look's textures slide); the
+      -- material is not used yet
       local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0 + (s.dy or 0), T.z0 + s.dz, parts)
       if not (ok and id) and s.alt then  -- (0.15.697) FlameKit's cube not in this world's templates: the game's platform
         if not T.alt_said then T.alt_said = true emf.log("fly_test: FlameKit's cube could not be spawned (" .. tostring(id) .. "): the game's 2 m platform instead") end

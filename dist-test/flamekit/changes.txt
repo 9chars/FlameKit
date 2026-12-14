@@ -1,3 +1,6 @@
+0.15.702 Dec 13, 2026
+- FlameKit's flying cube now uses the game's stone cairn block model, its solid box under it; flights with a material number use these cubes.
+
 0.15.701 Dec 13, 2026
 - Fly test: /flamekit.flytest models compares FlameKit's cube with and without other models, and the stone cairn block itself.
 

@@ -149,11 +149,8 @@ cmd(W, { "3", "250" })
 check(replies[#replies]:find("drawn as material 250", 1, true) and replies[#replies]:find("carried: net", 1, true), "a material: said, the way stays net")
 F.tick(W)
 local deck, cube = spawned[first], spawned[first + 1]
-check(deck.parts.VoxelModelResourceComponent == nil and cube.parts.VoxelModelResourceComponent.model == "fce81735-b3c7-4e56-baf5-8540e0b54a7e" and
-  cube.parts.VoxelModelResourceComponent.materialOverride == 250 and cube.parts.NetworkMovementVelocity ~= nil and cube.parts.VoxelModelVolatile ~= nil, "the cubes get the 2 m Cube's voxels in material 250, the deck not")
-local looklog = false
-for _, l in ipairs(logs) do if l:find("first cube's VoxelModelResourceComponent on the server: fce81735-b3c7-4e56-baf5-8540e0b54a7e material 250", 1, true) then looklog = true end end
-check(looklog, "the server's component logged")
+check(cube.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and cube.parts.VoxelModelResourceComponent == nil and cube.parts.NetworkMovementVelocity ~= nil,
+  "(0.15.702) a material flight: FlameKit's cubes, no voxel look")
 cmd(W, { "off" })
 cmd(W, { "3", "pos", "0" })
 check(replies[#replies]:find("1 to 255", 1, true), "material 0: refused")
@@ -195,7 +192,7 @@ first = #spawned + 1
 cmd(W, { "1", "250" })
 F.tick(W)
 local fk = spawned[first + 1]
-check(fk.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and fk.y == 18 and (fk.x - 106) % 2 == 0, "material flight: FlameKit's cube at the cell's corner, 2 m down")
+check(fk.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and fk.y == 18 and (fk.x - 106) % 2 == 1, "material flight: FlameKit's cube in the cell's middle, 2 m down")
 cmd(W, { "off" })
 local real_spawn = emf.spawn
 emf.spawn = function(w, guid, ...) if guid == "a9789d6e-e8d5-428b-a001-63460855e254" then return nil end return real_spawn(w, guid, ...) end
@@ -216,9 +213,8 @@ cmd(W, { "models" })
 F.tick(W)
 local Mm = {}
 for k = first, #spawned do Mm[#Mm + 1] = spawned[k] end
-check(#Mm == 4 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[1].parts.ModelResource == nil and
-  Mm[2].parts.ModelResource.model:find("^f79f1298") and Mm[3].parts.ModelResource.model:find("^3eabe05b") and
-  Mm[4].guid:find("^5e5f8e86") and Mm[1].x == 106, "models: the cube as it is, with the lattice, with the cairn model, the cairn prop")
+check(#Mm == 2 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[2].guid:find("^5e5f8e86") and Mm[1].x == 106,
+  "models: FlameKit's cube and the cairn prop")
 cmd(W, { "off" })
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
