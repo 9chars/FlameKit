@@ -11,7 +11,9 @@
 -- STEP 2 (0.15.715): building on a deck with the Ship Tool (FlameKit Native: Tool_Ship_FK, item 0xb4f5dfef, a copied
 -- Torch, 0.15.716-717 a copied Construction Hammer (its build mode keeps the clicks), since 0.15.718 a copied
 -- Screwdriver; at the Workbench, FlameKit's tab, or /flamekit.give Tool_Ship_FK):
---   /flamekit.ship new            (admins) the ship's deck (the game's 8 m moving platform) 6 m east of you, at your feet
+--   /flamekit.ship new [block]    (admins) the ship's deck 6 m east of you, its top at your feet: (0.15.719) 8 x 8 m of
+--                                 FlameKit's 1 m cubes (block: a building material number, first 143, Wood), cubes
+--                                 like any other (0.15.715-718: the game's 8 m platform, 7.5 m wide: off the grid)
 --   /flamekit.ship remove         (admins) the ship goes (deck and cubes)
 --   /flamekit.ship block <n>      your cubes' look: a building material number, 128-254 (first: 128)
 --   /flamekit.ship size 2|1|0.5   your cubes' size in metres (first: 1)
@@ -20,9 +22,10 @@
 -- crosshair's ray = the camera's turn applied to +z) the spot beside the first cube or deck cell the ray meets shows
 -- as a see-through outline (FlameKit's preview templates, a9789d6e-e8d5-428b-a001-04<size>00000000); left click
 -- (MainhandAction, pressed) puts a cube there (FlameKit's cube look of your block, your size), right click (Block,
--- pressed) takes away the cube you look at. The ship is a grid of 0.5 m cells from the deck's place (the deck: cells
--- -8..7 across, one under its top); a cube of size n cells sits on its own size's grid (a 2 m cube at multiples of
--- 2 m). The ship is saved in ships.json (the deck's place and every cube) and put back when the world loads.
+-- pressed) takes away the cube you look at. The ship is a grid of 0.5 m cells from its place (the deck's top
+-- middle: the deck's cubes are cells -8..7 across, -2..-1 down); a cube of size n cells sits on its own size's grid
+-- (a 2 m cube at multiples of 2 m). The ship is saved in ships.json (its place and every cube, v 2) and put back when
+-- the world loads (a v 1 save, with the game's platform as its deck, gets the cube deck).
 -- (The block and size picker panel and steering from a helm come next.)
 -- Uses only core modules (rule 0b).
 
@@ -50,7 +53,7 @@ local P = nil  -- the probe: { world, who, left (s), last (text) }
 local M = 2 ^ 32                    -- the game's position unit per metre
 local CELL = 0.5                    -- the ship's grid (m)
 local SHIP_TOOL = 0xb4f5dfef        -- Tool_Ship_FK (FlameKit Native custom_blocks.cpp)
-local DECK = "8e0b45c4-3a16-4359-89ef-065aa16890bb"  -- Collider_Prototype_MovingPlatform_8m
+local DECK_BLOCK = 143               -- the deck's first block (Wood, Building_29_buildings_set_Wood_01)
 local REACH = 8                     -- m from the player to a cube he places or takes
 local RAY = 14                      -- m along the crosshair from the camera
 local SIZES = { [2] = { cells = 4, ix = 0 }, [1] = { cells = 2, ix = 1 }, [0.5] = { cells = 1, ix = 2 } }
@@ -60,8 +63,8 @@ local LEFT, BLOCK = 1 << 0, 1 << 30  -- PlayerInputType MainhandAction, Block
 local function look_guid(m, ix) return string.format("a9789d6e-e8d5-428b-a001-01%02x000000%02x", ix, m) end
 local function preview_guid(ix) return string.format("a9789d6e-e8d5-428b-a001-04%02x00000000", ix) end
 
--- the ship: { world, deck (entity), x0, y0, z0 (m: the deck's place), cubes = { [key] = {i, j, k, n (cells), m (look),
--- id} }, occ = { "i,j,k" -> key or "deck" }, todo = { cubes to spawn } }; per player: { preview, preview_ix, bits, m, size }
+-- the ship: { world, x0, y0, z0 (m: its place, the deck's top middle), cubes = { [key] = {i, j, k, n (cells), m (look),
+-- id} }, occ = { "i,j,k" -> key }, todo = { cubes to spawn } }; per player: { preview, preview_ix, bits, m, size }
 local S = { ship = nil, loaded = false, who = {} }
 
 local function say(text)
@@ -132,14 +135,12 @@ local function save()
   if not sh then kit.store.save("ships", {}) return end
   local cubes = {}
   for _, c in pairs(sh.cubes) do cubes[#cubes + 1] = { c.i, c.j, c.k, c.n, c.m } end
-  kit.store.save("ships", { ship = { x = sh.x0, y = sh.y0, z = sh.z0, cubes = cubes } })
+  kit.store.save("ships", { ship = { v = 2, x = sh.x0, y = sh.y0, z = sh.z0, cubes = cubes } })
 end
 
--- A new ship (nothing spawned yet): its deck's cells taken.
+-- A new ship (nothing spawned yet).
 local function new_ship(world, x, y, z)
-  local sh = { world = world, x0 = x, y0 = y, z0 = z, cubes = {}, occ = {}, todo = {}, n = 0 }
-  for i = -8, 7 do for k = -8, 7 do sh.occ[cell_key(i, -1, k)] = "deck" end end
-  return sh
+  return { world = world, x0 = x, y0 = y, z0 = z, cubes = {}, occ = {}, todo = {}, n = 0 }
 end
 
 local function add_cube(sh, i, j, k, n, m)
@@ -150,6 +151,13 @@ local function add_cube(sh, i, j, k, n, m)
   for a = 0, n - 1 do for b = 0, n - 1 do for d = 0, n - 1 do sh.occ[cell_key(i + a, j + b, k + d)] = key end end end
   sh.todo[#sh.todo + 1] = key
   return c
+end
+
+-- The deck: 8 x 8 m of 1 m cubes of block m, their top at the ship's place.
+local function add_deck(sh, m)
+  for i = -8, 6, 2 do for k = -8, 6, 2 do
+    if not sh.occ[cell_key(i, -2, k)] then add_cube(sh, i, -2, k, 2, m) end
+  end end
 end
 
 local function remove_cube(world, sh, key)
@@ -272,7 +280,7 @@ local function build_step(world, pid, sh)
       add_cube(sh, pi, pj, pk, n, w.m)
       save()
     end
-  elseif pressed & BLOCK ~= 0 and hit and hit ~= "deck" then
+  elseif pressed & BLOCK ~= 0 and hit then
     local c = sh.cubes[hit]
     local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
     if near(x, y, z) then
@@ -284,13 +292,6 @@ end
 
 -- Spawns what the ship still lacks, a few a step.
 local function spawn_step(world, sh)
-  if not sh.deck then
-    local ok, id = pcall(emf.spawn, world, DECK, sh.x0, sh.y0, sh.z0)
-    if ok and id then sh.deck = id else
-      if not sh.deck_said then sh.deck_said = true emf.log("ship: the deck could not be spawned: " .. tostring(id)) end
-      return
-    end
-  end
   for _ = 1, 20 do
     local key = table.remove(sh.todo, 1)
     if not key then return end
@@ -315,6 +316,11 @@ local function load_saved(world)
     local i, j, k, n, m = tonumber(c[1]), tonumber(c[2]), tonumber(c[3]), tonumber(c[4]), tonumber(c[5])
     if i and j and k and (n == 1 or n == 2 or n == 4) and m and m >= 128 and m <= 254 then add_cube(sh, i, j, k, n, m) end
   end
+  if tonumber(sv.v) ~= 2 then  -- (a 0.15.715-718 ship: the game's platform was its deck) the cube deck
+    add_deck(sh, DECK_BLOCK)
+    S.ship = sh
+    save()
+  end
   S.ship = sh
   emf.log(string.format("ship: the saved ship put back at %.1f, %.1f, %.1f with %d cubes", sh.x0, sh.y0, sh.z0, sh.n))
 end
@@ -324,7 +330,6 @@ local function remove_ship(world)
   if not sh then return 0 end
   local n = sh.n
   for key in pairs(sh.cubes) do remove_cube(world, sh, key) end
-  if sh.deck then pcall(emf.destroy, world, sh.deck) end
   S.ship = nil
   save()
   return n
@@ -344,11 +349,17 @@ local function command(world, args)
   if a == "new" then
     if not (chat and who.entity) then say("type it in the game's chat.") return end
     if S.ship then say("there is a ship already (" .. S.ship.n .. " cubes): /flamekit.ship remove first.") return end
+    local m = DECK_BLOCK
+    if args[2] then
+      m = tonumber(args[2])
+      if not m or m ~= math.floor(m) or m < 128 or m > 254 then say("the deck's block is a building material number, 128 to 254.") return end
+    end
     local x, y, z = world:position(who.entity)
     if not x then say("where are you? (no position)") return end
     S.ship = new_ship(world, x + 6, y, z)
+    add_deck(S.ship, m)
     save()
-    say("a ship's deck 6 m east of you. Hold the Ship Tool on it: left click places a cube, right click takes one away.")
+    say(string.format("a ship's deck (8 x 8 m of block %d) 6 m east of you. Hold the Ship Tool on it: left click places a cube, right click takes one away.", m))
     return
   end
   if a == "remove" then
@@ -366,7 +377,7 @@ local function command(world, args)
     if not (n and SIZES[n]) then say("the size is 2, 1 or 0.5 (metres).") return end
     w.size = n
   elseif a then
-    say("new | remove | block <128-254> | size 2|1|0.5 | probe")
+    say("new [block] | remove | block <128-254> | size 2|1|0.5 | probe")
     return
   end
   say(string.format("your cubes: block %d, %s m; the ship: %s.", w.m, tostring(w.size),
@@ -410,7 +421,7 @@ end
 function F.setup(k)
   kit = k
   players.setup(k)
-  pcall(emf.command, "ship", "new | remove | block <128-254> | size 2|1|0.5 | probe: flying ships built from cubes (admins; a test)",
+  pcall(emf.command, "ship", "new [block] | remove | block <128-254> | size 2|1|0.5 | probe: flying ships built from cubes (admins; a test)",
     kit.guard(F, command, "the ship command"), { players = true })
 end
 

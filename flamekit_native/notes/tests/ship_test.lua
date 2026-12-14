@@ -90,9 +90,14 @@ do
   W2.position = function(_, id) if id == 7 then return 100, 20, -50 end end
   cmd(W2, { "new" })
   W2.position = real_pos
-  check(replies[#replies]:find("deck 6 m east", 1, true) and saved.ships.ship.x == 106, "new: the deck 6 m east, saved")
-  G.tick(W2)
-  check(spawned[#spawned].guid:find("^8e0b45c4") and spawned[#spawned].x == 106, "the deck spawned")
+  check(replies[#replies]:find("8 x 8 m of block 143) 6 m east", 1, true) and saved.ships.ship.x == 106 and #saved.ships.ship.cubes == 64 and saved.ships.ship.v == 2,
+    "new: (0.15.719) a deck of 64 1 m cubes of Wood 6 m east, saved")
+  for _ = 1, 4 do G.tick(W2) end
+  local decks, top = 0, true
+  for _, sp in ipairs(spawned) do
+    if sp.guid == "a9789d6e-e8d5-428b-a001-01010000008f" then decks = decks + 1 if sp.y ~= 19.5 then top = false end end
+  end
+  check(decks == 64 and top, "the deck's 64 cubes spawned (20 a step), their top at his feet: " .. decks)
   look(106.2, 22.5, -55, math.atan(0.5))  -- down at the deck, 5 m ahead
   G.tick(W2)
   local prev = spawned[#spawned]
@@ -103,13 +108,13 @@ do
   input.fromClient.digitalInput = 0
   G.tick(W2)
   local cube = spawned[#spawned]
-  check(cube.guid == "a9789d6e-e8d5-428b-a001-010100000080" and cube.y == 20.5 and #saved.ships.ship.cubes == 1,
+  check(cube.guid == "a9789d6e-e8d5-428b-a001-010100000080" and cube.y == 20.5 and #saved.ships.ship.cubes == 65,
     "left click: a 1 m cube of block 128 there, saved: " .. cube.guid .. " " .. cube.y)
   input.fromClient.digitalInput = 1
   G.tick(W2)
   input.fromClient.digitalInput = 0
   G.tick(W2)
-  check(#saved.ships.ship.cubes == 2 and spawned[#spawned].guid:find("^a9789d6e%-e8d5%-428b%-a001%-0101"), "again: a second cube beside the first")
+  check(#saved.ships.ship.cubes == 66 and spawned[#spawned].guid:find("^a9789d6e%-e8d5%-428b%-a001%-0101"), "again: a second cube beside the first")
   sender = { chat = true, entity = 7, admin = true }
   cmd(W2, { "block", "153" })
   cmd(W2, { "size", "0.5" })
@@ -118,13 +123,13 @@ do
   G.tick(W2)
   input.fromClient.digitalInput = 0
   G.tick(W2)
-  check(spawned[#spawned].guid == "a9789d6e-e8d5-428b-a001-010200000099" and #saved.ships.ship.cubes == 3, "a 0.5 m Fired Brick cube: " .. spawned[#spawned].guid)
+  check(spawned[#spawned].guid == "a9789d6e-e8d5-428b-a001-010200000099" and #saved.ships.ship.cubes == 67, "a 0.5 m Fired Brick cube: " .. spawned[#spawned].guid)
   local nd = #destroyed
   input.fromClient.digitalInput = 1 << 30  -- right click
   G.tick(W2)
   input.fromClient.digitalInput = 0
   G.tick(W2)
-  check(#destroyed == nd + 1 and #saved.ships.ship.cubes == 2, "right click: the cube looked at is taken away")
+  check(#destroyed == nd + 1 and #saved.ships.ship.cubes == 66, "right click: the cube looked at is taken away")
   bar.slots[1].id = 0x1234
   G.tick(W2)
   check(#destroyed == nd + 2, "the tool put away: the preview goes")
@@ -132,13 +137,22 @@ do
   local before = #spawned
   local G2 = dofile(mod .. "/features/ship.lua")
   G2.setup(kit2)
-  G2.tick(W2)
-  check(#spawned == before + 3 and spawned[before + 1].guid:find("^8e0b45c4"), "a new load: the deck and its 2 cubes put back")
+  for _ = 1, 4 do G2.tick(W2) end
+  check(#spawned == before + 66, "a new load: the deck's 64 cubes and the 2 more put back: " .. (#spawned - before))
   local said = false
-  for _, l in ipairs(logs) do if l:find("ship: the saved ship put back at 106.0, 20.0, -50.0 with 2 cubes", 1, true) then said = true end end
+  for _, l in ipairs(logs) do if l:find("ship: the saved ship put back at 106.0, 20.0, -50.0 with 66 cubes", 1, true) then said = true end end
   check(said, "the put-back said in the log")
   cmd(W2, { "remove" })
-  check(replies[#replies]:find("the ship is gone (2 cubes)", 1, true) and saved.ships.ship == nil, "remove: all gone, the save emptied")
+  check(replies[#replies]:find("the ship is gone (66 cubes)", 1, true) and saved.ships.ship == nil, "remove: all gone, the save emptied")
+  -- a 0.15.715-718 save (no v: the game's platform was the deck) gets the cube deck
+  saved.ships = { ship = { x = 106, y = 20, z = -50, cubes = { { 0, 0, 0, 2, 128 } } } }
+  local G3 = dofile(mod .. "/features/ship.lua")
+  G3.setup(kit2)
+  G3.tick(W2)
+  check(#saved.ships.ship.cubes == 65 and saved.ships.ship.v == 2, "an old save: its cube and a new deck of 64, saved as v 2")
+  cmd(W2, { "remove" })
+  cmd(W2, { "new", "300" })
+  check(replies[#replies]:find("128 to 254", 1, true), "new with a wrong block: refused")
 end
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))

@@ -8517,3 +8517,7 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 22:17 restart on 0.15.718. 22:20 owner: "yes it works" (the Screwdriver copy: place and remove by clicks, no swing).
   Open for the ship: the deck lineup (the 7.5 m game platform vs the 0.5 m grid; offered a deck of FlameKit cubes),
   the block / size picker panel, the helm and steering.
+- 22:22 owner picked "deck" next. 0.15.719 (Lua only, DLL 2de20c1e): the deck = 8 x 8 m of FlameKit 1 m cubes
+  (cells i, k = -8, -6 .. 6, j = -2: top at the ship's place), block 143 (Wood) or /flamekit.ship new <block>; ordinary
+  cubes (removable); the game's 8 m platform and the "deck" cells are gone; ships.json v = 2; a save without v (715-718)
+  gets the cube deck added and is saved as v 2. Installed in both. Needs a restart of the server.

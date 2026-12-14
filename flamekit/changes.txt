@@ -1,3 +1,6 @@
+0.15.719 Dec 13, 2026
+- Ship building (a test): the ship's deck is now 8 x 8 m of FlameKit's 1 m cubes (Wood unless you name a block: /flamekit.ship new [block]), lined up with the cubes you place; you can build on it or take parts away. A ship saved before gets this deck.
+
 0.15.718 Dec 13, 2026
 - Ship Tool: now a copy of the Screwdriver (with the hammer copy no clicks reached the server, so no cubes could be placed).
 
