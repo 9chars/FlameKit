@@ -8501,3 +8501,9 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 0.15.716 (DLL 6c38b63b): the Ship Tool's source = Tool_Quickbuilder_Hammer (the Construction Hammer, item 2950da8d,
   GUID 7c583d87-f300-4d17-a27e-9a77fbbfaeba); clicks unchanged. Installed in both. Needs a restart of both. To watch:
   the hammer's own build mode (its block placing / removing) acting at the same time.
+- 21:52 restart on 0.15.716 (saved ship put back: 5 cubes). 21:57 owner: "its not letting me put down or remove any
+  blocks"; "it shows the block outline" (tool seen, aim fine). 22:03 probe with the hammer copy: hand b4f5dfef
+  Tool_Ship_FK, inputs only CancelAction, BuildingModeFly, Jump/DiveAscend/Glider, DiveDescend+Sneak: NO MainhandAction
+  / Block bits while a hammer is held (its build mode). 0.15.717 (Lua only): the probe also logs fromClient.cursorInput
+  (primaryFlags / secondaryFlags, isCursorAttachedToProp, hoveredVoxelMaterialId, the two transforms' positions).
+  Installed in both. Needs a restart of the server.

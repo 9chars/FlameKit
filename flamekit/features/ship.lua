@@ -102,15 +102,24 @@ local function read(world, who)
   end)
   if okh and held and held ~= 0 then items[#items + 1] = string.format("hand %x%s", held, item_name(held) and (" " .. item_name(held)) or "")
   elseif not okh then items[#items + 1] = "hand ? (" .. tostring(held) .. ")" end
-  local key = string.format("%x|%s|%s|%s", d, tostring(c.mask), sel, table.concat(items, ","))
+  -- (0.15.717) with the Ship Tool a copied Construction Hammer (0.15.716) the clicks do not come as input bits (21:57
+  -- probe: none): the game's building cursor (fromClient.cursorInput: primaryFlags, secondaryFlags, its transforms)
+  local cur = "?"
+  pcall(function()
+    local ci = c.cursorInput
+    local p1, p2 = ci.primaryTransform.position, ci.secondaryTransform.position
+    cur = string.format("cursor flags %s/%s, attached %s, voxel %s, at %.2f %.2f %.2f / %.2f %.2f %.2f", tostring(ci.primaryFlags),
+      tostring(ci.secondaryFlags), tostring(ci.isCursorAttachedToProp), tostring(ci.hoveredVoxelMaterialId), p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)
+  end)
+  local key = string.format("%x|%s|%s|%s|%s", d, tostring(c.mask), sel, table.concat(items, ","), cur:gsub(", at .*", ""))
   local cam = "?"
   pcall(function()
     local p, o = c.camera.position, c.camera.orientation
     cam = string.format("camera %.2f %.2f %.2f, turned %.3f %.3f %.3f %.3f, distance %.2f", p.x, p.y, p.z, o.x, o.y, o.z, o.w, c.camera.distance)
   end)
   local x, y, z = world:position(who)
-  local text = string.format("input %s; mask %s; actionbar %s; %s; %s; he at %.2f %.2f %.2f", bits(d), tostring(c.mask), sel,
-    #items > 0 and table.concat(items, ", ") or "hand empty", cam, x or 0, y or 0, z or 0)
+  local text = string.format("input %s; mask %s; actionbar %s; %s; %s; %s; he at %.2f %.2f %.2f", bits(d), tostring(c.mask), sel,
+    #items > 0 and table.concat(items, ", ") or "hand empty", cur, cam, x or 0, y or 0, z or 0)
   return key, text
 end
 

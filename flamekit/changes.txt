@@ -1,3 +1,6 @@
+0.15.717 Dec 13, 2026
+- Ship building (a test): /flamekit.ship probe also logs the game's building cursor (to find the Ship Tool's clicks while it is a hammer).
+
 0.15.716 Dec 13, 2026
 - Ship Tool: now a copy of the Construction Hammer instead of the torch (no swing on left click).
 
