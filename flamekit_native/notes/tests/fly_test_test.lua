@@ -26,10 +26,6 @@ emf = {
     if parts and parts.NetworkMovementVelocity then
       comps.NetworkMovementVelocity[next_id] = { speed = 0, direction = { x = 0, y = 0, z = 1 } }
     end
-    if parts and parts.VoxelModelResourceComponent then
-      comps.VoxelModelResourceComponent = comps.VoxelModelResourceComponent or {}
-      comps.VoxelModelResourceComponent[next_id] = parts.VoxelModelResourceComponent
-    end
     spawned[#spawned + 1] = { id = next_id, guid = guid, x = x, y = y, z = z, parts = parts }
     comps.CurrentTransform[next_id] = { transform = { position = { x = math.floor(x * M), y = math.floor(y * M), z = math.floor(z * M) } } }
     return next_id
@@ -142,79 +138,54 @@ for _ = 1, 60 do F.tick(W) end
 check(pos(7).y == b3, "standing on something not the test's: not carried")
 cmd(W, { "off" })
 
--- (0.15.692) THE BLOCK LOOK: a material number gives the cubes the voxel model, not the deck
+-- (0.15.703) a material number: FlameKit's cube look of that material (not the deck)
 player(nil)
 local first = #spawned + 1
 cmd(W, { "3", "250" })
 check(replies[#replies]:find("drawn as material 250", 1, true) and replies[#replies]:find("carried: net", 1, true), "a material: said, the way stays net")
 F.tick(W)
 local deck, cube = spawned[first], spawned[first + 1]
-check(cube.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and cube.parts.VoxelModelResourceComponent == nil and cube.parts.NetworkMovementVelocity ~= nil,
-  "(0.15.702) a material flight: FlameKit's cubes, no voxel look")
+check(deck.guid:find("^8e0b45c4") and cube.guid == "a9789d6e-e8d5-428b-a001-0100000000fa" and cube.parts.NetworkMovementVelocity ~= nil,
+  "a material flight: the deck and FlameKit's cube look of material 250 (fa)")
+check(cube.y == 18 and (cube.x - 106) % 2 == 1, "the cube in the cell's middle, 2 m down")
 cmd(W, { "off" })
-cmd(W, { "3", "pos", "0" })
-check(replies[#replies]:find("1 to 255", 1, true), "material 0: refused")
+cmd(W, { "3", "pos", "127" })
+check(replies[#replies]:find("128 to 254", 1, true), "material 127: refused")
+cmd(W, { "3", "pos", "255" })
+check(replies[#replies]:find("128 to 254", 1, true), "material 255: refused")
 
--- (0.15.693) the four looks: still cubes in a row, each its voxel model and material
-player(nil)
-first = #spawned + 1
-cmd(W, { "look" })
-check(replies[#replies]:find("1: preview cube, material 250", 1, true) and replies[#replies]:find("4: preview cube, material 10", 1, true), "look: the four told, nearest first")
-F.tick(W)
-local L = {}
-for k = first, #spawned do L[#L + 1] = spawned[k] end
-check(#L == 4 and L[1].x == 106 and L[4].x == 115 and L[1].z == -50, "look: four cubes east, 3 m apart")
-check(L[2].parts.VoxelModelResourceComponent.model:find("^d157dfea") and L[2].parts.VoxelModelResourceComponent.materialOverride == 0 and
-  L[3].parts.VoxelModelResourceComponent.materialOverride == 250 and L[4].parts.VoxelModelResourceComponent.model:find("^fce81735") and
-  L[4].parts.VoxelModelResourceComponent.materialOverride == 10 and L[1].parts.VoxelModelVolatile ~= nil, "look: the models and materials, with VoxelModelVolatile")
-local y0 = pos(L[1].id).y
-for _ = 1, 60 * 30 do F.tick(W) end
-check(pos(L[1].id).y == y0 and #spawned == first + 3, "look: they stay still, nothing more spawned")
-cmd(W, { "off" })
-
--- (0.15.693) the player's game: what the piece he stands on has of the voxel drawing, once per piece
-emf.local_player = function() return 7 end
-comps.VoxelModelResourceComponent = { [500] = { model = "fce81735-b3c7-4e56-baf5-8540e0b54a7e", materialOverride = 250 } }
-comps.VoxelModelVolatile = { [500] = { lastModel = "fce81735-b3c7-4e56-baf5-8540e0b54a7e", lastMaterialOverride = 250, isChangePending = false } }
-comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 500 } }
-local nlogs = #logs
-F.client_tick(W) F.client_tick(W)
-check(#logs == nlogs + 1 and logs[#logs]:find("standing on 500: VoxelModelResourceComponent {fce81735-b3c7-4e56-baf5-8540e0b54a7e, material 250}; VoxelModelVolatile {lastModel", 1, true),
-  "game: the piece's voxel parts logged once: " .. tostring(logs[#logs]))
-comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 501 } }
-F.client_tick(W)
-check(logs[#logs]:find("standing on 501: none of the voxel model parts", 1, true), "game: a piece without them")
-
--- (0.15.697) FlameKit's cube: material flights and the looks use it (corner of the cell, 2 m down for a floor); when it
--- cannot be spawned, the game's 2 m platform as before
-player(nil)
+-- (0.15.697) when FlameKit's cube cannot be spawned: the game's 2 m platform as before, said once
+local real_spawn = emf.spawn
+emf.spawn = function(w, guid, ...) if guid:find("^a9789d6e") then return nil end return real_spawn(w, guid, ...) end
 first = #spawned + 1
 cmd(W, { "1", "250" })
 F.tick(W)
 local fk = spawned[first + 1]
-check(fk.guid == "a9789d6e-e8d5-428b-a001-63460855e254" and fk.y == 18 and (fk.x - 106) % 2 == 1, "material flight: FlameKit's cube in the cell's middle, 2 m down")
-cmd(W, { "off" })
-local real_spawn = emf.spawn
-emf.spawn = function(w, guid, ...) if guid == "a9789d6e-e8d5-428b-a001-63460855e254" then return nil end return real_spawn(w, guid, ...) end
-first = #spawned + 1
-cmd(W, { "1", "250" })
-F.tick(W)
-fk = spawned[first + 1]
 local fell = false
 for _, l in ipairs(logs) do if l:find("FlameKit's cube could not be spawned", 1, true) then fell = true end end
 check(fk.guid:find("^b3af71d1") and fk.y == 20 and (fk.x - 106) % 2 == 1 and fell, "no FlameKit cube: the game's platform at the cell's middle, said once")
 emf.spawn = real_spawn
 cmd(W, { "off" })
 
--- (0.15.699) the models: FlameKit's cubes with four game models, still
+-- (0.15.703) look: FlameKit's plain cube and the looks asked for (default 4), still, in a row east
 player(nil)
 first = #spawned + 1
-cmd(W, { "models" })
+cmd(W, { "look" })
+check(replies[#replies]:find("5 cubes", 1, true) and replies[#replies]:find("1: FlameKit's cube", 1, true) and replies[#replies]:find("5: material 196", 1, true),
+  "look: the default four looks and the plain cube, told")
 F.tick(W)
-local Mm = {}
-for k = first, #spawned do Mm[#Mm + 1] = spawned[k] end
-check(#Mm == 2 and Mm[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and Mm[2].guid:find("^5e5f8e86") and Mm[1].x == 106,
-  "models: FlameKit's cube and the cairn prop")
+local L = {}
+for k = first, #spawned do L[#L + 1] = spawned[k] end
+check(#L == 5 and L[1].guid == "a9789d6e-e8d5-428b-a001-63460855e254" and L[2].guid == "a9789d6e-e8d5-428b-a001-010000000080" and
+  L[5].guid == "a9789d6e-e8d5-428b-a001-0100000000c4", "look: the plain cube, then materials 128 .. 196")
+check(L[1].x == 106 and L[2].x == 109 and L[5].x == 118 and L[1].z == -50, "look: east, 3 m apart")
+local y0 = pos(L[1].id).y
+for _ = 1, 60 * 30 do F.tick(W) end
+check(pos(L[1].id).y == y0 and #spawned == first + 4, "look: they stay still, nothing more spawned")
+cmd(W, { "look", "213", "143" })
+check(replies[#replies]:find("3 cubes", 1, true) and replies[#replies]:find("2: material 213", 1, true), "look with materials: those")
+cmd(W, { "look", "12" })
+check(replies[#replies]:find("128 to 254", 1, true), "look with material 12: refused")
 cmd(W, { "off" })
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))

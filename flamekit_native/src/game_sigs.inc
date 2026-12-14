@@ -267,8 +267,5 @@ FK_SIG(kIoRingSubmit2, kClient, "IoRing: a queue's read batch 2 (pictures on Win
 FK_SIG(kTplLoadAll, kBoth, "world load: the template list (FlameKit's cube)",
        "40 55 41 55 48 8D 6C 24 E8 48 81 EC 18 01 00 00 48 8B 91 [68 95 E1 00] 4C 8B E9 44 8B 05 ?? ?? ?? ?? 48 8D 4D A0 45 33 C9 E8", 0, false)
 FK_SIG(kTplAdd, kBoth, "add a template (FlameKit's cube)", "45 33 C9 49 8D 8D [C0 95 E1 00] 4C 8B C3 48 8B D7 E8", 17, true)
-// (0.15.698) a spawn (server) and a replicated entity (player's game) get the template's data through this, by GUID,
-// from the resource system (client 0x14095ea60 / server 0x1405f7590: (holder {system, data, size, handle}, system,
-// GUID)), not from the world's list: FlameKit's cube is answered with the 2 m platform's resource and its own data.
-FK_SIG(kTplHolder, kBoth, "a template's data by GUID (FlameKit's cube)",
-       "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8B EC 48 81 EC 80 00 00 00 33 F6 48 C7 45 C0 75 87 76 39", 0, false)
+// (0.15.698-702 kTplHolder, the template holder, was hooked for FlameKit's cube: since 0.15.703 the holder finds
+// FlameKit's templates in the resource system itself, fk_resources.cpp.)

@@ -27,13 +27,21 @@
 // The block's look (VoxelModelResourceComponent, VoxelModelVolatile) is still given at each spawn (features/fly_test.lua),
 // as its material is chosen there.
 //
-// (0.15.698) 0.15.697's cube was in the world's list but its spawns were refused ("spawn_ex refused: the game created no
-// entity", 17:13:35): a spawn takes the template's data by GUID from the RESOURCE SYSTEM (server 0x1406278c0 calls
-// 0x1405f7590, the template holder: (holder {system +0, data +8, size +0x10, handle +0x18}, system, GUID); client
-// 0x14095ea60), where FlameKit's GUID is unknown. So the holder is hooked too (kTplHolder, both games): for FlameKit's
-// GUID it is filled as for the 2 m platform (its resource, handle and release as the game's) and its data is then
-// FlameKit's copy (the same size; only when the platform's data is the one the copy was made from). The entity keeps
-// FlameKit's GUID.
+// (0.15.698-702) 0.15.697's cube was in the world's list but its spawns were refused ("spawn_ex refused: the game
+// created no entity", 17:13:35): a spawn takes the template's data by GUID from the RESOURCE SYSTEM (server 0x1406278c0
+// calls 0x1405f7590, the template holder; client 0x14095ea60), where FlameKit's GUID was unknown; the holder was hooked
+// (kTplHolder). (0.15.703) Replaced: FlameKit's templates are FlameKit's own resources (fk_resources.cpp), which the
+// holder finds like the game's. Each world load gives them their new data.
+//
+// (0.15.703, owner 18:39 "full block textures, but why cant you just use graphics in the game already?", 18:40 "ok")
+// THE CUBE LOOKS: one template per building material number (128-254), each drawn with its own model: a copy of the
+// cairn block's model (3eabe05b) whose material is a copy of the cairn's material (5357c3e0, effect 1: albedo BC7 at data
+// +20, normal at +28, material map at +44) with the building material's own side face albedo and normal (the very
+// textures the game draws the block with, from its drawing table: fk_blocks_side_textures). The material map (roughness,
+// metal) stays the marble's. A model or material is made when a player's game first asks for it (fk_resources.cpp's
+// maker); a server never draws, so it only has the templates. GUIDs (FlameKit's family a9789d6e-e8d5-428b-a001-, then
+// {kind, 0, 0, 0, 0, material}): template 01, model 02, material 03, e.g. material 213's template
+// a9789d6e-e8d5-428b-a001-0100000000d5. Nothing a material's look needs is given at the spawn any more.
 //
 // Template data layout (1313305; tools/gamedata/tpl_scan.py, mpcoll.py): +0 the name {int32 offset from +0, length};
 // +16 the components {int32 offset from +16, count}; each component 12 B {type hash, int32 offset of its data from
@@ -54,33 +62,37 @@
 
 #include "emf/emf.hpp"
 #include "fk_log.hpp"
+#include "fk_resources.hpp"
 #include "fk_sig.hpp"
 #include "fk_status.hpp"
+#include "game_layout.hpp"
 
 bool fk_blocks_platform_template(int which, const uint8_t** data, uint64_t* size);  // custom_blocks.cpp
+bool fk_blocks_side_textures(uint32_t material, const uint8_t** table, size_t* table_size, size_t* albedo, size_t* normal,
+                             std::string* why);  // custom_blocks.cpp
 
 namespace {
 
-constexpr uint32_t kTypeTemplate = 0x39768775u;
+constexpr uint32_t kTypeTemplate = 0x39768775u, kTypeModel = 0x177394c7u, kTypeMaterial = 0xaee1894bu;
 constexpr uint32_t kColliderRes = 0x0e420682u, kBox = 0x88154c34u;
 constexpr uint32_t kModelResource = 0x192b2ed8u;
 // a9789d6e-e8d5-428b-a001-63460855e254, the game's GUID layout (its first three groups little-endian)
 constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x42, 0xa0, 0x01, 0x63, 0x46, 0x08, 0x55, 0xe2, 0x54};
+// the cube looks' GUIDs: FlameKit's family, then {kind, 0, 0, 0, 0, material}
+enum Kind : uint8_t { kLookTemplate = 1, kLookModel = 2, kLookMaterial = 3 };
+constexpr uint32_t kFirstLook = 128, kLastLook = 254;
+void look_guid(uint8_t* g, Kind kind, uint32_t material) {
+    std::memcpy(g, fkres::kFamily, 10);
+    std::memset(g + 10, 0, 6);
+    g[10] = kind;
+    g[15] = static_cast<uint8_t>(material);
+}
 
 using LoadAllFn = bool (*)(void* world);
 using AddFn = void (*)(void* list, const void* data, const void* key, uint8_t flag);
 LoadAllFn g_load_all = nullptr;
-using HolderFn = void* (*)(void* holder, void* system, const uint8_t* guid);
-HolderFn g_holder = nullptr;
-// b3af71d1-1b95-4b80-b65f-ed35ba3d6645 (Collider_Prototype_MovingPlatform_2m), the game's layout
-constexpr uint8_t kPlatform2m[16] = {0xd1, 0x71, 0xaf, 0xb3, 0x95, 0x1b, 0x80, 0x4b, 0xb6, 0x5f, 0xed, 0x35, 0xba, 0x3d, 0x66, 0x45};
-std::atomic<uint8_t*> g_cube_now{nullptr};  // the copy of this world's load
-std::atomic<const uint8_t*> g_cube_src{nullptr};  // the 2 m platform's data it was copied from
 AddFn g_add = nullptr;
 int g_list_off = 0;  // the template list's place in the world (kTplAdd's capture: 0xe195c0 in 1313305)
-
-std::mutex g_mx;
-std::vector<uint8_t*> g_copies;  // every copy made (each world load makes one; never freed: a list may still use it)
 
 template <typename T>
 T rd(const uint8_t* p) {
@@ -98,8 +110,12 @@ void wr(uint8_t* p, T v) {
 // 0.15.700 had Prop_Collision_1x1x1's (7d903b36): owner 18:16/18:23 screenshots: a red X (an editor marker); a spawn's
 // own ModelResource changes nothing (the template's model is drawn).
 constexpr uint8_t kCubeModel[16] = {0x5b, 0xe0, 0xab, 0x3e, 0xce, 0x36, 0x3c, 0x40, 0x91, 0xf2, 0x4d, 0x8a, 0xa2, 0x0d, 0x85, 0xf1};
-// The copy: the box made a 2 m cube, its model a game box model. "" or why it could not be made.
-std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
+// its material: env_cairn_huge_Column_Marble (5357c3e0-de97-4041-a946-5c7831b11a87)
+constexpr uint8_t kCubeMaterial[16] = {0xe0, 0xc3, 0x57, 0x53, 0x97, 0xde, 0x41, 0x40, 0xa9, 0x46, 0x5c, 0x78, 0x31, 0xb1, 0x1a, 0x87};
+constexpr uint32_t kAlbedoAt = 20, kNormalAt = 28;  // the material's images by their data offset
+
+// The copy: the box made a 2 m cube, its model `model`. "" or why it could not be made.
+std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, uint8_t** out) {
     if (size < 64 || size > (1u << 20)) return "its size is unexpected (" + std::to_string(size) + " bytes)";
     auto* t = static_cast<uint8_t*>(_aligned_malloc(static_cast<size_t>(size), 16));
     if (!t) return "no memory";
@@ -137,21 +153,124 @@ std::string make_cube(const uint8_t* src, uint64_t size, uint8_t** out) {
         return "its box is not the 2 m platform's (1 x 0.15 x 1 m, one box)";
     }
     // its model
-    bool model = false;
+    bool has_model = false;
     for (uint32_t k = 0; k < count; ++k) {
         const int64_t e = base + k * 12;
         if (rd<uint32_t>(t + e) != kModelResource) continue;
         const int64_t at = e + 4 + rd<int32_t>(t + e + 4);
         if (rd<uint32_t>(t + e + 8) != 16 || !inside(at, 16)) break;
-        std::memcpy(t + at, kCubeModel, 16);
-        model = true;
+        std::memcpy(t + at, model, 16);
+        has_model = true;
     }
-    if (!model) {
+    if (!has_model) {
         _aligned_free(t);
         return "it has no ModelResource as expected";
     }
     *out = t;
     return "";
+}
+
+// A look's model: the cairn block's model with the look's material. "" or why not.
+std::string make_model(uint32_t material, const uint8_t* guid) {
+    const uint8_t* src = nullptr;
+    uint64_t size = 0;
+    if (!fkres::game_data(kCubeModel, kTypeModel, &src, &size)) return "the cairn block's model was not found";
+    if (size < 32 || size > 65536) return "the cairn block's model has an unexpected size (" + std::to_string(size) + " bytes)";
+    int64_t at = -1;
+    int found = 0;
+    for (uint64_t i = 0; i + 16 <= size; ++i)
+        if (std::memcmp(src + i, kCubeMaterial, 16) == 0) {
+            at = static_cast<int64_t>(i);
+            ++found;
+        }
+    if (found != 1) return "the cairn block's model names its material " + std::to_string(found) + " times (1 expected)";
+    auto* m = static_cast<uint8_t*>(_aligned_malloc(static_cast<size_t>(size), 16));
+    if (!m) return "no memory";
+    std::memcpy(m, src, static_cast<size_t>(size));
+    look_guid(m + at, kLookMaterial, material);
+    fkres::put(guid, kTypeModel, m, size);
+    return "";
+}
+
+// A look's material: the cairn's with the building material's side albedo and normal. "" or why not.
+std::string make_material(uint32_t material, const uint8_t* guid) {
+    const uint8_t* tbl = nullptr;
+    size_t tn = 0, rec[2] = {0, 0};
+    std::string why;
+    if (!fk_blocks_side_textures(material, &tbl, &tn, &rec[0], &rec[1], &why)) return why;
+    const uint8_t* src = nullptr;
+    uint64_t size = 0;
+    if (!fkres::game_data(kCubeMaterial, kTypeMaterial, &src, &size)) return "the cairn's material was not found";
+    const size_t n = static_cast<size_t>(size);
+    auto inside = [](int64_t at, int64_t len, size_t total) { return at >= 0 && len >= 0 && at + len <= static_cast<int64_t>(total); };
+    // RenderMaterialResource: images BlobArray<RenderMaterialImage 96 B {dataOffset +0, RenderStreamedTexture +8}> at +0x10
+    if (n < 0x28 || n > 65536) return "the cairn's material has an unexpected size";
+    const int64_t ia = 0x10 + int64_t{rd<int32_t>(src + 0x10)};
+    const uint32_t in = rd<uint32_t>(src + 0x14);
+    if (in == 0 || in > 16 || !inside(ia, int64_t{in} * 96, n)) return "the cairn's material's images are not as expected";
+    const int tr = gl::L.tex_ranges, tnm = gl::L.tex_name;  // RenderStreamedTexture's mipChainContentRanges, debugName
+    if (tr <= 0 || tnm <= 0 || static_cast<uint32_t>(tnm + 8) > gl::L.tex_size || tnm + 8 > 88) return "the texture record's fields are not known";
+    int64_t img[2] = {-1, -1};
+    for (uint32_t k = 0; k < in; ++k) {
+        const uint32_t d = rd<uint32_t>(src + ia + k * 96);
+        if (d == kAlbedoAt) img[0] = ia + k * 96;
+        if (d == kNormalAt) img[1] = ia + k * 96;
+    }
+    if (img[0] < 0 || img[1] < 0) return "the cairn's material has no albedo or no normal image where expected";
+    // the records' ranges and names, appended after the copy
+    size_t extra = 0;
+    uint32_t rc[2], nl[2];
+    int64_t rp[2], np[2];
+    for (int k = 0; k < 2; ++k) {
+        const uint8_t* r = tbl + rec[k];
+        if (r[5] != src[img[k] + 8 + 5])
+            return std::string("its side ") + (k ? "normal" : "albedo") + " texture's format (" + std::to_string(r[5]) + ") is not the cairn's (" +
+                   std::to_string(src[img[k] + 8 + 5]) + ")";
+        rp[k] = static_cast<int64_t>(rec[k]) + tr + rd<int32_t>(r + tr);
+        rc[k] = rd<uint32_t>(r + tr + 4);
+        np[k] = static_cast<int64_t>(rec[k]) + tnm + rd<int32_t>(r + tnm);
+        nl[k] = rd<uint32_t>(r + tnm + 4);
+        if (rc[k] > 64 || nl[k] > 512 || !inside(rp[k], int64_t{rc[k]} * 8, tn) || !inside(np[k], nl[k], tn))
+            return "its side textures' records are not as expected";
+        extra += (rc[k] * 8 + 7) / 8 * 8 + (nl[k] + 1 + 7) / 8 * 8;
+    }
+    const size_t total = (n + 7) / 8 * 8 + extra;
+    auto* m = static_cast<uint8_t*>(_aligned_malloc(total, 16));
+    if (!m) return "no memory";
+    std::memset(m, 0, total);
+    std::memcpy(m, src, n);
+    size_t at = (n + 7) / 8 * 8;
+    for (int k = 0; k < 2; ++k) {
+        uint8_t* t = m + img[k] + 8;
+        std::memcpy(t, tbl + rec[k], static_cast<size_t>(tr));  // width .. mipTailContent
+        std::memcpy(m + at, tbl + rp[k], rc[k] * 8);
+        wr<int32_t>(t + tr, static_cast<int32_t>(static_cast<int64_t>(at) - (img[k] + 8 + tr)));
+        wr<uint32_t>(t + tr + 4, rc[k]);
+        at += (rc[k] * 8 + 7) / 8 * 8;
+        std::memcpy(m + at, tbl + np[k], nl[k]);
+        wr<int32_t>(t + tnm, static_cast<int32_t>(static_cast<int64_t>(at) - (img[k] + 8 + tnm)));
+        wr<uint32_t>(t + tnm + 4, nl[k]);
+        at += (nl[k] + 1 + 7) / 8 * 8;
+    }
+    fkres::put(guid, kTypeMaterial, m, total);
+    return "";
+}
+
+// fk_resources.cpp asks for a key of FlameKit's family it has nothing for: a cube look's model or material
+void maker(const uint8_t* guid, uint32_t type) {
+    const bool look = guid[11] == 0 && guid[12] == 0 && guid[13] == 0 && guid[14] == 0 && guid[15] >= kFirstLook && guid[15] <= kLastLook;
+    const uint32_t material = guid[15];
+    std::string why = "it is not one of FlameKit's";
+    const char* what = "resource";
+    if (look && guid[10] == kLookModel && type == kTypeModel) {
+        what = "model";
+        why = make_model(material, guid);
+    } else if (look && guid[10] == kLookMaterial && type == kTypeMaterial) {
+        what = "material";
+        why = make_material(material, guid);
+    }
+    if (why.empty()) FK_LOG(fklog::kInfo, "cube looks: material %u's %s made (%s)", material, what, emf::guid_to_text(guid).c_str());
+    else FK_LOG(fklog::kWarn, "cube looks: %s %s (type %08x) NOT made: %s", what, emf::guid_to_text(guid).c_str(), type, why.c_str());
 }
 
 bool load_all_detour(void* world) {
@@ -160,49 +279,41 @@ bool load_all_detour(void* world) {
     const uint8_t* src = nullptr;
     uint64_t size = 0;
     if (!fk_blocks_platform_template(0, &src, &size)) {
-        FK_LOG(fklog::kWarn, "cube template: the 2 m platform's template was not seen in this load: FlameKit's cube not added");
+        FK_LOG(fklog::kWarn, "cube template: the 2 m platform's template was not seen in this load: FlameKit's cubes not added");
         fkstat::set("Flying cube", false, "the 2 m platform's template not seen");
         return r;
     }
-    uint8_t* cube = nullptr;
-    const std::string why = make_cube(src, size, &cube);
+    // FlameKit's cube (the cairn block's look) and one per building material
+    int added = 0;
+    std::string why;
+    for (uint32_t m = kFirstLook - 1; m <= kLastLook; ++m) {
+        alignas(16) uint8_t g[16], model[16];
+        if (m < kFirstLook) {
+            std::memcpy(g, kCubeGuid, 16);
+            std::memcpy(model, kCubeModel, 16);
+        } else {
+            look_guid(g, kLookTemplate, m);
+            look_guid(model, kLookModel, m);
+        }
+        uint8_t* cube = nullptr;
+        why = make_cube(src, size, model, &cube);
+        if (!why.empty()) break;
+        fkres::put(g, kTypeTemplate, cube, size);
+        alignas(16) uint8_t key[32] = {};
+        std::memcpy(key, g, 16);
+        std::memcpy(key + 16, &kTypeTemplate, 4);
+        g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
+        ++added;
+    }
     if (!why.empty()) {
-        FK_LOG(fklog::kWarn, "cube template: FlameKit's cube NOT added: the 2 m platform's template: %s", why.c_str());
+        FK_LOG(fklog::kWarn, "cube template: FlameKit's cubes NOT added: the 2 m platform's template: %s", why.c_str());
         fkstat::set("Flying cube", false, why);
         return r;
     }
-    {
-        std::lock_guard<std::mutex> l(g_mx);
-        g_copies.push_back(cube);
-    }
-    g_cube_src = src;
-    g_cube_now = cube;
-    alignas(16) uint8_t key[32] = {};
-    std::memcpy(key, kCubeGuid, 16);
-    std::memcpy(key + 16, &kTypeTemplate, 4);
-    g_add(static_cast<uint8_t*>(world) + g_list_off, cube, key, 0);
-    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) added to the world's templates "
-                         "(a copy of the 2 m platform's %llu bytes: a 2 m box, the cairn block's model)", static_cast<unsigned long long>(size));
+    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-0100000000<material>) "
+                         "added to the world's templates (copies of the 2 m platform's %llu bytes: a 2 m box, the cairn block's model)",
+           added - 1, static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
-    return r;
-}
-
-// (0.15.698) the template holder: FlameKit's GUID gets the 2 m platform's resource with FlameKit's data
-void* holder_detour(void* holder, void* system, const uint8_t* guid) {
-    if (!guid || std::memcmp(guid, kCubeGuid, 16) != 0) return g_holder(holder, system, guid);
-    alignas(16) uint8_t k[16];
-    std::memcpy(k, kPlatform2m, 16);
-    void* r = g_holder(holder, system, k);
-    uint8_t* cube = g_cube_now.load();
-    auto* h = static_cast<uint8_t*>(holder);
-    void* data = nullptr;
-    if (h) std::memcpy(&data, h + 8, 8);
-    const bool ours = h && data && cube && data == g_cube_src.load();  // the same resource as at the load: same layout
-    if (ours) std::memcpy(h + 8, &cube, 8);
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 20)
-        FK_LOG(ours ? fklog::kInfo : fklog::kWarn, "cube template: FlameKit's cube asked for: %s", ours ? "its own data given" :
-               (!cube ? "no copy made yet (the game's 2 m platform given)" : "the 2 m platform's data not as at the load (the platform given)"));
     return r;
 }
 
@@ -216,8 +327,7 @@ bool fk_cube_template_load() {
     const bool ok = g_add && g_list_off > 0 &&
                     sig::hook(sig::kTplLoadAll, reinterpret_cast<void*>(&load_all_detour), reinterpret_cast<void**>(&g_load_all));
     sig::note_used(sig::kTplAdd, ok);
-    const bool hk = ok && sig::hook(sig::kTplHolder, reinterpret_cast<void*>(&holder_detour), reinterpret_cast<void**>(&g_holder));
-    FK_LOG(hk ? fklog::kInfo : fklog::kWarn, "cube template: template holder hook %s", hk ? "on" : "NOT on (FlameKit's cube cannot be spawned)");
+    if (ok) fkres::set_maker(&maker);
     FK_LOG(ok ? fklog::kInfo : fklog::kWarn, "cube template: world load hook %s (template list at world +0x%x)", ok ? "on" : "NOT on",
            static_cast<unsigned>(g_list_off));
     fkstat::set("Flying cube", false, ok ? "waiting for a world" : std::string(fkstat::kNotFound));

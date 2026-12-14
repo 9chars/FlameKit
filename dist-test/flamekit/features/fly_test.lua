@@ -12,13 +12,12 @@
 --                           15 m (3 m/s) with a gentle bob, for 3 minutes, then come back down where they started.
 --                           `way`: how you are carried (THE CARRY: pos, net, all; default net).
 --   /flamekit.flytest off   everything it spawned goes.
---   /flamekit.flytest models  (0.15.699) FlameKit's cube with four of the game's own models, still, in a row (the cube
---                           MODEL: a model's texture moves with it; the voxel drawing's slides, owner 16:17 / 17:57)
---   /flamekit.flytest look  (0.15.693) four still cubes in a row east of you, 3 m apart, nearest first, each drawn
---                           another way (LOOKS below), to see which draws a solid block
---   /flamekit.flytest [n] [way] [material]   (0.15.692) a material number (1-255): the cubes are FlameKit's cubes
---                           (0.15.697-701: they also got the voxel look in that material; 0.15.702: the cube's model,
---                           the material not used yet)
+--   /flamekit.flytest [n] [way] [material]   (0.15.692) a building material number (128-254): the cubes are
+--                           FlameKit's cubes drawn as that block (0.15.703: FlameKit's cube look of that material, the
+--                           cairn block's model with the block's own side textures: FlameKit Native fk_cube_template.cpp)
+--   /flamekit.flytest look [material ...]  (0.15.703) still cubes in a row east of you, 3 m apart, nearest first:
+--                           FlameKit's plain cube (the cairn block), then the looks of the materials given (default
+--                           LOOKS); (0.15.693-702 "look" showed voxel drawings and "models" game models: both gone)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them: 08:23 "it seems smooth"). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most). The pieces
@@ -91,31 +90,13 @@ local WAY_OK = {}
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
 local PHASE_S = 20  -- seconds of each piece mode (plain, smooth) in turn
 local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0, z = 1 } } }
-local CUBE_VOXELS = "fce81735-b3c7-4e56-baf5-8540e0b54a7e"  -- VoxelModelResource 4 x 4 x 4 cells (2 m), all filled
--- (0.15.693) owner 15:52 on 0.15.692's cubes (fce81735, material 250): "they look like the see-through build preview".
--- fce81735's cells are all 0x12, the build menu preview's value; the game's own voxel objects have real material
--- numbers in their cells. d157dfea-... is 4 x 4 x 4 cells too, all 0x0a (material 10). The four looks, nearest first:
-local STONE_VOXELS = "d157dfea-093b-4393-95f1-ceb5bd093f48"
--- (0.15.699) owner 17:40 "fix the sliding textures", 17:57 "cube model": the voxel drawing's textures are projected from
--- the world (they slide over a moving block); a model's are its own. Four of the game's models that are 2 m boxes
--- (their templates' colliders: half 1, 1, 1), on FlameKit's cube, nearest first (0.15.700: the cube keeps the game's model
--- components, Prop_Collision_1x1x1's model by default; 0.15.699 gave them at the spawn: refused, 18:02):
--- (0.15.701) owner 18:16, a screenshot of 0.15.700's: all four the SAME red X (Prop_Collision_1x1x1's model, the
--- cube's own; or the game's "model not loaded" stand-in). Now, nearest first: the cube as it is; the cube given the
--- 2 m platform's lattice model (loaded, as the platform's template is); the cube given the cairn block's model; and the
--- cairn block PROP itself (its own template: how that model looks when loaded with it). { label, model or nil, template }
--- (0.15.702) owner 18:23, a screenshot: 1-3 the red X (a spawn's ModelResource does nothing: the template's model is
--- drawn), 4 the cairn block (a 2 m dark stone block). FlameKit's cube now has the cairn block's model in its template:
-local MODELS = {
-  { "FlameKit's cube", nil },
-  { "the cairn block prop", nil, "5e5f8e86-c66b-4d44-ae3d-8ea6728ac25a" },
-}
-local LOOKS = {
-  { "preview cube, material 250 (as 0.15.692)", CUBE_VOXELS, 250 },
-  { "material-10 cube, no override", STONE_VOXELS, 0 },
-  { "material-10 cube, material 250", STONE_VOXELS, 250 },
-  { "preview cube, material 10", CUBE_VOXELS, 10 },
-}
+-- (0.15.693-702) the voxel looks (VoxelModelResourceComponent: their textures slide on a moving block, owner 17:40) and
+-- the game's box models (a spawn cannot change the template's model, owner 18:23) were tried here; 0.15.702 gave
+-- FlameKit's cube the cairn block's model in its template (owner 18:35 "yes the texture stays put like normal").
+-- (0.15.703, owner 18:39 "full block textures") FlameKit's cube looks: one template per building material number,
+-- a9789d6e-e8d5-428b-a001-0100000000<material in hex>, drawn with that block's side textures.
+local function look_guid(m) return string.format("a9789d6e-e8d5-428b-a001-0100000000%02x", m) end
+local LOOKS = { 128, 143, 153, 196 }  -- Stone Castle, Wood, Fired Bricks, Obsidian (the game's numbers in 1313305)
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
 -- looked, refused = {way -> true}, carried, steps_on, net_written, phase, net_parts (pieces spawned with
@@ -170,34 +151,27 @@ local function command(world, args)
     return
   end
   if not chat or not who.entity then say("type it in the game's chat (it starts beside you).") return end
-  if args[1] == "models" then  -- (0.15.699) FlameKit's cube with the game's box models, still
+  if args[1] == "look" then  -- (0.15.703) FlameKit's plain cube and the looks asked for, still
+    local ms = {}
+    for k = 2, #args do
+      local m = tonumber(args[k])
+      if not m or m ~= math.floor(m) or m < 128 or m > 254 then say("a material is a building material number, 128 to 254.") return end
+      ms[#ms + 1] = m
+    end
+    if #ms == 0 then ms = LOOKS end
+    if #ms > 12 then say("at most 12 materials.") return end
     clear(world)
     local x, y, z = world:position(who.entity)
     if not x then say("where are you? (no position)") return end
     T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = "net", pieces = {}, mine = {}, todo = {}, t = -1,
-          stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
-    local names = {}
-    for k, m in ipairs(MODELS) do
-      T.todo[#T.todo + 1] = { guid = m[3] or FK_CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
-        parts = m[2] and { ModelResource = { model = m[2] } } or {} }  -- (0.15.700) the cube has the model components
-      names[#names + 1] = k .. ": " .. m[1]
+          stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, still = true }
+    T.todo[1] = { guid = FK_CUBE, dx = 6, dz = 0, cube = true, parts = {} }
+    local names = { "1: FlameKit's cube" }
+    for k, m in ipairs(ms) do
+      T.todo[#T.todo + 1] = { guid = look_guid(m), dx = 6 + 3 * k, dz = 0, cube = true, parts = {} }
+      names[#names + 1] = (k + 1) .. ": material " .. m
     end
-    say("four in a row east of you, nearest first: " .. table.concat(names, "; ") .. ".")
-    return
-  end
-  if args[1] == "look" then  -- (0.15.693) the four looks, still
-    clear(world)
-    local x, y, z = world:position(who.entity)
-    if not x then say("where are you? (no position)") return end
-    T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = "net", pieces = {}, mine = {}, todo = {}, t = -1,
-          stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, look_parts = 0, still = true }
-    local names = {}
-    for k, l in ipairs(LOOKS) do
-      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = 3 + 3 * k, dz = 0, cube = true,
-        parts = { VoxelModelResourceComponent = { model = l[2], materialOverride = l[3] }, VoxelModelVolatile = {} } }
-      names[#names + 1] = k .. ": " .. l[1]
-    end
-    say("four cubes east of you, nearest first: " .. table.concat(names, "; ") .. ".")
+    say(#T.todo .. " cubes in a row east of you, nearest first: " .. table.concat(names, "; ") .. ".")
     return
   end
   local n = math.floor(tonumber(args[1]) or 40)
@@ -209,18 +183,17 @@ local function command(world, args)
     elseif a then way = a end
   end
   if not WAY_OK[way] then say("the way is " .. table.concat(WAYS, ", ") .. " (none: net).") return end
-  if material and (material < 1 or material > 255) then say("the material is a number 1 to 255.") return end
+  if material and (material < 128 or material > 254) then say("the material is a building material number, 128 to 254.") return end
   clear(world)
   local x, y, z = world:position(who.entity)
   if not x then say("where are you? (no position)") return end
   x = x + 6
   T = { world = world, who = who.entity, x0 = x, y0 = y, z0 = z, way = way, pieces = {}, mine = {}, todo = {}, t = -1,
-        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, material = material,
-        look_parts = 0 }
+        stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, material = material }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
   for _, c in ipairs(cells(n)) do
-    if material then  -- (0.15.702) FlameKit's cube: in the cell's middle, its top at the deck's
-      T.todo[#T.todo + 1] = { guid = FK_CUBE, alt = CUBE, dx = c[1] * 2 + 1, dy = -2, dz = c[2] * 2 + 1, cube = true }
+    if material then  -- (0.15.702) FlameKit's cube: in the cell's middle, its top at the deck's (0.15.703: its look)
+      T.todo[#T.todo + 1] = { guid = look_guid(material), alt = CUBE, dx = c[1] * 2 + 1, dy = -2, dz = c[2] * 2 + 1, cube = true }
     else
       T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true }
     end
@@ -337,8 +310,6 @@ function F.tick(world)
       local s = table.remove(T.todo, 1)
       if not s then break end
       local parts = s.parts or NET0
-      -- (0.15.702) a flight with a material: FlameKit's cubes with their model (the voxel look's textures slide); the
-      -- material is not used yet
       local ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0 + (s.dy or 0), T.z0 + s.dz, parts)
       if not (ok and id) and s.alt then  -- (0.15.697) FlameKit's cube not in this world's templates: the game's platform
         if not T.alt_said then T.alt_said = true emf.log("fly_test: FlameKit's cube could not be spawned (" .. tostring(id) .. "): the game's 2 m platform instead") end
@@ -347,34 +318,21 @@ function F.tick(world)
       elseif ok and id and s.alt then
         T.fk_cubes = (T.fk_cubes or 0) + 1
       end
-      if ok and id then
-        T.net_parts = T.net_parts + 1
-        if parts ~= NET0 then
-          T.look_parts = T.look_parts + 1
-          if T.look_parts == 1 then  -- what the server's entity has now
-            local okv, v = pcall(world.get, world, "VoxelModelResourceComponent", id)
-            emf.log(string.format("fly_test: the first cube's VoxelModelResourceComponent on the server: %s",
-              okv and v and (tostring(v.model) .. " material " .. tostring(v.materialOverride)) or ("none (" .. tostring(v) .. ")")))
-          end
-        end
-      else
-        if parts ~= NET0 and not T.look_said then T.look_said = true emf.log("fly_test: a spawn with the block look failed: " .. tostring(id)) end
-        ok, id = pcall(emf.spawn, world, s.guid, T.x0 + s.dx, T.y0 + (s.dy or 0), T.z0 + s.dz)  -- (without them)
-      end
+      if ok and id and parts == NET0 then T.net_parts = T.net_parts + 1 end
       if ok and id then
         T.pieces[#T.pieces + 1] = { id = id, dx = s.dx, dy = s.dy or 0, dz = s.dz }
         T.mine[id] = true
       else emf.log("fly_test: a spawn failed: " .. tostring(id)) end
     end
     if #T.todo == 0 and T.still then  -- (0.15.693) the looks stay where they are
-      emf.log(string.format("fly_test: the %d look cubes are out (%d with the voxel model, %d FlameKit's cubes)", #T.pieces, T.look_parts, T.fk_cubes or 0))
+      emf.log(string.format("fly_test: the %d look cubes are out", #T.pieces))
       return
     end
     if #T.todo == 0 then
       T.t = -BOARD_S
       tell(string.format("%d pieces out; %d s to step on.", #T.pieces, BOARD_S))
-      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity, %d with the block look (material %s), %d FlameKit's cubes",
-        T.net_parts, #T.pieces, T.look_parts, tostring(T.material), T.fk_cubes or 0))
+      emf.log(string.format("fly_test: %d of %d pieces spawned with a NetworkMovementVelocity, %d FlameKit's cubes (material %s)",
+        T.net_parts, #T.pieces, T.fk_cubes or 0, tostring(T.material)))
     end
     return
   end
@@ -430,43 +388,9 @@ function F.tick(world)
   end
 end
 
--- (0.15.693) In the player's game: what the moving piece he stands on has of the voxel model drawing (is the server's
--- VoxelModelResourceComponent sent to his game, and does his game make the drawing for it?). Owner 15:53, a screenshot
--- of 0.15.692's cubes: they still look like the lattice pieces. Logged when he steps onto another moving piece that
--- has one of them, at most 12 lines a game.
-local C = { under = nil, said = 0 }
-local VOXEL_PARTS = { "VoxelModelResourceComponent", "VoxelModel", "VoxelModelVolatile" }
-function F.client_tick(world)
-  if C.said >= 12 then return end
-  local me = emf.local_player and emf.local_player()
-  if not me then return end
-  local under = 0
-  local okm, mc = pcall(world.get, world, "MovementCollider", me)
-  if not (okm and mc) then return end  -- (not there yet: the world is still loading)
-  pcall(function()
-    local r = mc.results
-    if r.m_isSet then under = r.m_value.attachmentEntityId end
-  end)
-  if under == C.under then return end
-  C.under = under
-  if under == 0 then return end
-  local out = {}
-  for _, c in ipairs(VOXEL_PARTS) do
-    local ok, v = pcall(world.get, world, c, under)
-    if ok and v then
-      if c == "VoxelModelResourceComponent" then out[#out + 1] = c .. " {" .. tostring(v.model) .. ", material " .. tostring(v.materialOverride) .. "}"
-      elseif c == "VoxelModelVolatile" then out[#out + 1] = c .. " {lastModel " .. tostring(v.lastModel) .. ", lastMaterialOverride " ..
-        tostring(v.lastMaterialOverride) .. ", isChangePending " .. tostring(v.isChangePending) .. "}"
-      else out[#out + 1] = c .. " {renderModelHandle " .. tostring(v.renderModelHandle) .. ", renderBricksHandle " .. tostring(v.renderBricksHandle) .. "}" end
-    end
-  end
-  C.said = C.said + 1
-  emf.log(string.format("fly_test (game): standing on %d: %s", under, #out > 0 and table.concat(out, "; ") or "none of the voxel model parts"))
-end
-
 function F.setup(k)
   kit = k
-  pcall(emf.command, "flytest", "[n] [way]|off: a deck and n cubes (the game's moving platforms) that fly a circle (admins; a test)",
+  pcall(emf.command, "flytest", "[n] [way] [material]|look [material ...]|off: a deck and n cubes (the game's moving platforms) that fly a circle (admins; a test)",
     kit.guard(F, command, "the fly test command"), { players = true })
 end
 

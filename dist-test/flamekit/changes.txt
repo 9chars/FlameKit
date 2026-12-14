@@ -1,3 +1,6 @@
+0.15.703 Dec 13, 2026
+- FlameKit's flying cubes can now look like any building block: a flight with a material number (128-254) draws each cube with that block's own textures; /flamekit.flytest look [materials] shows them side by side.
+
 0.15.702 Dec 13, 2026
 - FlameKit's flying cube now uses the game's stone cairn block model, its solid box under it; flights with a material number use these cubes.
 

@@ -63,6 +63,7 @@
 #include "fk_log.hpp"
 #include "block_icons.h"
 #include "game_layout.hpp"
+#include "fk_resources.hpp"
 #include "fk_sig.hpp"
 #include "engine_offsets.hpp"
 #include "fk_switch.hpp"
@@ -3250,6 +3251,7 @@ std::atomic<uint32_t> g_probe_handle[2] = {0, 0};
 std::atomic<const uint8_t*> g_probe_data[2] = {nullptr, nullptr};
 std::atomic<uint64_t> g_probe_size[2] = {0, 0};
 void* resolve_detour(void* out, void* system, uint32_t handle) {
+    if (fkres::resolve(handle, out)) return out;  // (0.15.703) FlameKit's own resources (fk_resources.cpp)
     void* r = g_resolve(out, system, handle);
     if (!out || !handle) return r;
     for (int i = 0; i < 2; ++i)
@@ -3315,6 +3317,7 @@ void* resolve_detour(void* out, void* system, uint32_t handle) {
     return r;
 }
 void* key_impl_detour(void* out, void* system, const uint8_t* key) {
+    if (fkres::key(key, out)) return out;  // (0.15.703) FlameKit's own resources (fk_resources.cpp)
     if (key && *reinterpret_cast<const uint32_t*>(key + 16) == kTypeTemplate) {  // (2026-12-13) the template probe
         for (int i = 0; i < 2; ++i)
             if (std::memcmp(key, kProbeTpl[i], 16) == 0) {
@@ -3381,6 +3384,7 @@ void* key_lookup_detour(void* out, void* system, const uint8_t* key) {
             const bool rok = res && emf::hook_address("flamekit: resource system resolve (blocks)", res,
                                                       reinterpret_cast<void*>(&resolve_detour), reinterpret_cast<void**>(&g_resolve));
             say(rok ? fklog::kInfo : fklog::kWarn, "material 213: the resource system's resolve %s", rok ? "hooked" : "NOT hooked (no own materials)");
+            if (ok && rok) fkres::attach(system, g_key_impl, g_resolve);  // (0.15.703) FlameKit's own resources
         }
         if (ok) return g_key_impl ? key_impl_detour(out, system, key) : g_key_lookup(out, system, key);
     }
@@ -6131,6 +6135,56 @@ bool fk_blocks_platform_template(int which, const uint8_t** data, uint64_t* size
     if (!d || n < 64) return false;
     *data = d;
     *size = n;
+    return true;
+}
+// (0.15.703) the key lookup's place in the resource system's table of functions (0: not known); fk_resources.cpp hooks
+// the handle -> key function after it
+int fk_blocks_resource_table_place() { return E.rs ? E.rs_request : 0; }
+// (0.15.703, owner 18:39 "full block textures": FlameKit's cube looks, fk_cube_template.cpp) A building material's side
+// face textures in the drawing table the game draws (FlameKit's bigger copy once made, else the game's): the table and
+// the places of its albedo and normal texture records (LY.tex_size bytes each, RenderStreamedTexture). The material's
+// 392 data bytes hold 6 sets of 60 (side first); the patch point {type 0 (texture) +0, data offset +4, size +8, texture
+// index +0xc} at a set's +0x0c is its albedo, at +0x1c its normal (build_ice_table). False (why in *why) when the table
+// is not known (a dedicated server, or before the world's first drawing) or the material draws none there.
+bool fk_blocks_side_textures(uint32_t material, const uint8_t** table, size_t* table_size, size_t* albedo, size_t* normal, std::string* why) {
+    const uint8_t* b = g_bld_new.load();
+    size_t n = static_cast<size_t>(g_bld_new_size.load());
+    if (!b) {
+        b = g_bld_mem.load();
+        n = g_ice.bld.size();
+    }
+    if (!b || !n || !gl::ok(gl::kRender)) {
+        *why = "the building drawing table is not known yet";
+        return false;
+    }
+    const uint32_t layers = *reinterpret_cast<const uint32_t*>(b);
+    if (material < 128 || material - 128 >= layers) {
+        *why = "the drawing table has no material " + std::to_string(material) + " (" + std::to_string(layers) + " from 128)";
+        return false;
+    }
+    uint32_t pn = 0, tn = 0;
+    const int64_t pp = rel_at(b, n, LY.blend_block + LY.rdb_patches, &pn), tp = rel_at(b, n, LY.blend_block + LY.rdb_textures, &tn);
+    if (pp < 0 || tp < 0 || pp + int64_t{pn} * 16 > static_cast<int64_t>(n) || tp + int64_t{tn} * LY.tex_size > static_cast<int64_t>(n)) {
+        *why = "the drawing table is not laid out as expected";
+        return false;
+    }
+    const uint32_t base = (material - 128) * 392;
+    int64_t got[2] = {-1, -1};
+    for (uint32_t i = 0; i < pn; ++i) {
+        uint32_t pt[4];
+        std::memcpy(pt, b + pp + i * 16, 16);
+        if (pt[0] != 0 || pt[3] >= tn) continue;
+        if (pt[1] == base + 0x0c) got[0] = tp + int64_t{pt[3]} * LY.tex_size;
+        if (pt[1] == base + 0x1c) got[1] = tp + int64_t{pt[3]} * LY.tex_size;
+    }
+    if (got[0] < 0 || got[1] < 0) {
+        *why = std::string("material ") + std::to_string(material) + " draws no side " + (got[0] < 0 ? "albedo" : "normal") + " texture";
+        return false;
+    }
+    *table = b;
+    *table_size = n;
+    *albedo = static_cast<size_t>(got[0]);
+    *normal = static_cast<size_t>(got[1]);
     return true;
 }
 void fk_blocks_world_entered() { pick_world_entered(); }
