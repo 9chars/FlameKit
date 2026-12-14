@@ -8521,3 +8521,13 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   (cells i, k = -8, -6 .. 6, j = -2: top at the ship's place), block 143 (Wood) or /flamekit.ship new <block>; ordinary
   cubes (removable); the game's 8 m platform and the "deck" cells are gone; ships.json v = 2; a save without v (715-718)
   gets the cube deck added and is saved as v 2. Installed in both. Needs a restart of the server.
+- 2026-12-14 07:16 restart on 0.15.719 (old ship + cube deck: 73 cubes). 07:22 owner "can you clear this old junk out
+  I broke it": done from the server console (emf\commands.txt "flamekit.ship remove": the console counts as admin;
+  ships.json {}). 07:25 owner: "when I put down one cube. it puts down 2"; "if I accidently remove a cube, I cannot get
+  a new one down"; 07:27 "I meant to say I dont have an undo option".
+- 0.15.720 (Lua only, DLL 2de20c1e): a 15-step cool-down after a placed / taken cube (a click's bit can drop for a step
+  and come back: two cubes); cast() also gives the free cell touching the most taken cells (faces) along the ray, used
+  when the ray meets nothing (a hole at the deck's edge); UNDO: per ship the last 50 actions ({add = key} / {gone =
+  {i, j, k, n, m}}, not saved), /flamekit.ship undo (also from the console) and the game's BuildingUndo bit (41) with
+  the tool in hand (logged once "ship: the game's undo input came (BuildingUndo)" if the game sends it). Tests pass.
+  Installed in both. Needs a restart of the server.

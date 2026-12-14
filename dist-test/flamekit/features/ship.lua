@@ -17,6 +17,9 @@
 --   /flamekit.ship remove         (admins) the ship goes (deck and cubes)
 --   /flamekit.ship block <n>      your cubes' look: a building material number, 128-254 (first: 128)
 --   /flamekit.ship size 2|1|0.5   your cubes' size in metres (first: 1)
+--   /flamekit.ship undo           (0.15.720, owner 07:27 "I dont have an undo option") takes back the last placed or
+--                                 taken cube (the last 50 of this session); also the game's undo input (BuildingUndo,
+--                                 if the game sends it with the Ship Tool in hand)
 --   /flamekit.ship                what is set
 -- Holding the Ship Tool near the ship: where you look (the server has your camera: PlayerInput.fromClient.camera, the
 -- crosshair's ray = the camera's turn applied to +z) the spot beside the first cube or deck cell the ray meets shows
@@ -58,7 +61,9 @@ local REACH = 8                     -- m from the player to a cube he places or 
 local RAY = 14                      -- m along the crosshair from the camera
 local SIZES = { [2] = { cells = 4, ix = 0 }, [1] = { cells = 2, ix = 1 }, [0.5] = { cells = 1, ix = 2 } }
 local MAX_CUBES = 2000
-local LEFT, BLOCK = 1 << 0, 1 << 30  -- PlayerInputType MainhandAction, Block
+local COOL = 15                     -- steps (0.25 s) after a placed or taken cube before the next (0.15.720)
+local LEFT, BLOCK, UNDO = 1 << 0, 1 << 30, 1 << 41  -- PlayerInputType MainhandAction, Block, BuildingUndo
+local UNDO_MAX = 50
 
 local function look_guid(m, ix) return string.format("a9789d6e-e8d5-428b-a001-01%02x000000%02x", ix, m) end
 local function preview_guid(ix) return string.format("a9789d6e-e8d5-428b-a001-04%02x00000000", ix) end
@@ -138,9 +143,14 @@ local function save()
   kit.store.save("ships", { ship = { v = 2, x = sh.x0, y = sh.y0, z = sh.z0, cubes = cubes } })
 end
 
--- A new ship (nothing spawned yet).
+-- A new ship (nothing spawned yet). undo: what was done, newest last ({ add = key } or { gone = {i, j, k, n, m} }).
 local function new_ship(world, x, y, z)
-  return { world = world, x0 = x, y0 = y, z0 = z, cubes = {}, occ = {}, todo = {}, n = 0 }
+  return { world = world, x0 = x, y0 = y, z0 = z, cubes = {}, occ = {}, todo = {}, n = 0, undo = {} }
+end
+
+local function did(sh, what)
+  sh.undo[#sh.undo + 1] = what
+  if #sh.undo > UNDO_MAX then table.remove(sh.undo, 1) end
 end
 
 local function add_cube(sh, i, j, k, n, m)
@@ -182,7 +192,10 @@ local function aim(world, who)
   return p.x / M, p.y / M, p.z / M, 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)
 end
 
--- Along the ray in the ship's grid (Amanatides-Woo): the first taken cell and the free one before it.
+-- Along the ray in the ship's grid (Amanatides-Woo): the first taken cell and the free one before it, and (0.15.720)
+-- the free cell touching the most taken ones (faces; the first of those): owner 07:25 "if I accidently remove a cube, I
+-- cannot get a new one down": through a hole at the deck's edge the ray meets nothing; the hole's cell touches its
+-- sides, a cell over the deck only the deck under it.
 local function cast(sh, px, py, pz, dx, dy, dz)
   local ox, oy, oz = (px - sh.x0) / CELL, (py - sh.y0) / CELL, (pz - sh.z0) / CELL
   local i, j, k = math.floor(ox), math.floor(oy), math.floor(oz)
@@ -194,17 +207,21 @@ local function cast(sh, px, py, pz, dx, dy, dz)
   local si, ti, di = axis(ox, dx, i)
   local sj, tj, dj = axis(oy, dy, j)
   local sk, tk, dk = axis(oz, dz, k)
-  local prev = nil
+  local prev, touch, most = nil, nil, 0
   local limit = RAY / CELL
+  local occ = sh.occ
   while true do
-    local hit = sh.occ[cell_key(i, j, k)]
-    if hit then return hit, i, j, k, prev end
+    local hit = occ[cell_key(i, j, k)]
+    if hit then return hit, i, j, k, prev, touch end
     prev = { i, j, k }
+    local faces = (occ[cell_key(i + 1, j, k)] and 1 or 0) + (occ[cell_key(i - 1, j, k)] and 1 or 0) + (occ[cell_key(i, j + 1, k)] and 1 or 0) +
+                  (occ[cell_key(i, j - 1, k)] and 1 or 0) + (occ[cell_key(i, j, k + 1)] and 1 or 0) + (occ[cell_key(i, j, k - 1)] and 1 or 0)
+    if faces > most then touch, most = prev, faces end
     local t
     if ti <= tj and ti <= tk then i, t, ti = i + si, ti, ti + di
     elseif tj <= tk then j, t, tj = j + sj, tj, tj + dj
     else k, t, tk = k + sk, tk, tk + dk end
-    if t > limit then return nil end
+    if t > limit then return nil, nil, nil, nil, nil, touch end
   end
 end
 
@@ -251,6 +268,24 @@ local function show_preview(world, w, ix, x, y, z)
   end)
 end
 
+-- Takes back the newest thing done: "" or why not (nothing to undo; its cells taken since).
+local function undo(world, sh)
+  local u = table.remove(sh.undo)
+  if not u then return "nothing to undo" end
+  if u.add then
+    if not sh.cubes[u.add] then return "the cube is gone already" end
+    remove_cube(world, sh, u.add)
+  else
+    local i, j, k, n, m = table.unpack(u.gone)
+    for a = 0, n - 1 do for b = 0, n - 1 do for d = 0, n - 1 do
+      if sh.occ[cell_key(i + a, j + b, k + d)] then return "its place is taken now" end
+    end end end
+    add_cube(sh, i, j, k, n, m)
+  end
+  save()
+  return ""
+end
+
 -- One player's step with the Ship Tool in hand: the preview, and a click's cube.
 local function build_step(world, pid, sh)
   local w = who_of(pid)
@@ -258,14 +293,18 @@ local function build_step(world, pid, sh)
   bits = ok and bits or 0
   local pressed = bits & ~w.bits
   w.bits = bits
+  -- (0.15.720, owner 07:25 "when I put down one cube. it puts down 2": a click's bit can drop for a step and come back)
+  -- after a cube is placed or taken, no other for COOL steps
+  if (w.cool or 0) > 0 then w.cool = w.cool - 1 pressed = 0 end
   local px, py, pz = world:position(pid)
   local okr, cx, cy, cz, dx, dy, dz = pcall(aim, world, pid)
   if not (okr and px) then hide_preview(world, w) return end
-  local hit, hi, hj, hk, prev = cast(sh, cx, cy, cz, dx, dy, dz)
+  local hit, hi, hj, hk, prev, touch = cast(sh, cx, cy, cz, dx, dy, dz)
   local sz = SIZES[w.size] or SIZES[1]
   local n = sz.cells
   local pi, pj, pk
-  if hit and prev then pi, pj, pk = spot(sh, prev, n) end
+  if hit and prev then pi, pj, pk = spot(sh, prev, n)
+  elseif touch then pi, pj, pk = spot(sh, touch, n) end  -- (a hole: the free cell the ray passes that touches the ship)
   local near = function(x, y, z) return (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= REACH * REACH end
   if pi then
     local x, y, z = centre(sh, pi, pj, pk, n)
@@ -273,18 +312,26 @@ local function build_step(world, pid, sh)
   else
     hide_preview(world, w)
   end
-  if pressed & LEFT ~= 0 and pi then
+  if pressed & UNDO ~= 0 then
+    if not S.undo_said then S.undo_said = true emf.log("ship: the game's undo input came (BuildingUndo)") end
+    undo(world, sh)
+    w.cool = COOL
+  elseif pressed & LEFT ~= 0 and pi then
     if sh.n >= MAX_CUBES then
       pcall(emf.tell, world, pid, "Ship: the ship has its most cubes (" .. MAX_CUBES .. ").")
     else
       add_cube(sh, pi, pj, pk, n, w.m)
+      did(sh, { add = cell_key(pi, pj, pk) })
+      w.cool = COOL
       save()
     end
   elseif pressed & BLOCK ~= 0 and hit then
     local c = sh.cubes[hit]
     local x, y, z = centre(sh, c.i, c.j, c.k, c.n)
     if near(x, y, z) then
+      did(sh, { gone = { c.i, c.j, c.k, c.n, c.m } })
       remove_cube(world, sh, hit)
+      w.cool = COOL
       save()
     end
   end
@@ -366,6 +413,12 @@ local function command(world, args)
     say(string.format("the ship is gone (%d cubes).", remove_ship(world)))
     return
   end
+  if a == "undo" then
+    if not S.ship then say("there is no ship.") return end
+    local why = undo(world, S.ship)
+    say(why == "" and ("taken back (" .. S.ship.n .. " cubes now).") or (why .. "."))
+    return
+  end
   if not (chat and who.entity) then say("type it in the game's chat.") return end
   local w = who_of(who.entity)
   if a == "block" then
@@ -377,7 +430,7 @@ local function command(world, args)
     if not (n and SIZES[n]) then say("the size is 2, 1 or 0.5 (metres).") return end
     w.size = n
   elseif a then
-    say("new [block] | remove | block <128-254> | size 2|1|0.5 | probe")
+    say("new [block] | remove | undo | block <128-254> | size 2|1|0.5 | probe")
     return
   end
   say(string.format("your cubes: block %d, %s m; the ship: %s.", w.m, tostring(w.size),
@@ -421,7 +474,7 @@ end
 function F.setup(k)
   kit = k
   players.setup(k)
-  pcall(emf.command, "ship", "new [block] | remove | block <128-254> | size 2|1|0.5 | probe: flying ships built from cubes (admins; a test)",
+  pcall(emf.command, "ship", "new [block] | remove | undo | block <128-254> | size 2|1|0.5 | probe: flying ships built from cubes (admins; a test)",
     kit.guard(F, command, "the ship command"), { players = true })
 end
 
