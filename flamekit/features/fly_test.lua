@@ -17,7 +17,8 @@
 --                           cairn block's model with the block's own side textures: FlameKit Native fk_cube_template.cpp)
 --   /flamekit.flytest look [material ...]  (0.15.703) still cubes in a row east of you, 3 m apart, nearest first:
 --                           FlameKit's plain cube (the cairn block), then the looks of the materials given (default
---                           LOOKS); (0.15.693-702 "look" showed voxel drawings and "models" game models: both gone)
+--                           LOOKS); (0.15.704) each a 2 m cube, its 1 m cube 3 m south of it; (0.15.693-702 "look"
+--                           showed voxel drawings and "models" game models: both gone)
 --
 -- Each server step every piece's CurrentTransform is written (the game sends transforms to the games and they smooth
 -- them: 08:23 "it seems smooth"). Every 5 s a line in the log: pieces, the Lua time of a step (mean, most). The pieces
@@ -95,7 +96,9 @@ local NET0 = { NetworkMovementVelocity = { speed = 0, direction = { x = 0, y = 0
 -- FlameKit's cube the cairn block's model in its template (owner 18:35 "yes the texture stays put like normal").
 -- (0.15.703, owner 18:39 "full block textures") FlameKit's cube looks: one template per building material number,
 -- a9789d6e-e8d5-428b-a001-0100000000<material in hex>, drawn with that block's side textures.
-local function look_guid(m) return string.format("a9789d6e-e8d5-428b-a001-0100000000%02x", m) end
+-- (0.15.704) the looks are the game's plain 1 m box model (the cairn block's rims and sideways textures gone), in two
+-- sizes: the 2 m cube (small nil) and the 1 m cube (small true), both centred on their place.
+local function look_guid(m, small) return string.format("a9789d6e-e8d5-428b-a001-01%s000000%02x", small and "01" or "00", m) end
 local LOOKS = { 128, 143, 153, 196 }  -- Stone Castle, Wood, Fired Bricks, Obsidian (the game's numbers in 1313305)
 
 -- the test: { world, who, x0, y0, z0, way, pieces = {{id, dx, dz}}, mine = {id -> true}, todo = {...}, t, stats,
@@ -167,11 +170,12 @@ local function command(world, args)
           stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, still = true }
     T.todo[1] = { guid = FK_CUBE, dx = 6, dz = 0, cube = true, parts = {} }
     local names = { "1: FlameKit's cube" }
-    for k, m in ipairs(ms) do
-      T.todo[#T.todo + 1] = { guid = look_guid(m), dx = 6 + 3 * k, dz = 0, cube = true, parts = {} }
+    for k, m in ipairs(ms) do  -- (0.15.704) centred: the 2 m cube 1 m up, the 1 m cube 0.5 m up, standing on the ground
+      T.todo[#T.todo + 1] = { guid = look_guid(m), dx = 6 + 3 * k, dy = 1, dz = 0, cube = true, parts = {} }
+      T.todo[#T.todo + 1] = { guid = look_guid(m, true), dx = 6 + 3 * k, dy = 0.5, dz = 3, cube = true, parts = {} }
       names[#names + 1] = (k + 1) .. ": material " .. m
     end
-    say(#T.todo .. " cubes in a row east of you, nearest first: " .. table.concat(names, "; ") .. ".")
+    say(1 + #ms .. " cubes in a row east of you, nearest first (each material's 1 m cube 3 m south of it): " .. table.concat(names, "; ") .. ".")
     return
   end
   local n = math.floor(tonumber(args[1]) or 40)
@@ -192,8 +196,9 @@ local function command(world, args)
         stats = { n = 0, sum = 0, most = 0 }, refused = {}, carried = 0, steps_on = 0, net_parts = 0, material = material }
   T.todo[1] = { guid = DECK, dx = 0, dz = 0 }
   for _, c in ipairs(cells(n)) do
-    if material then  -- (0.15.702) FlameKit's cube: in the cell's middle, its top at the deck's (0.15.703: its look)
-      T.todo[#T.todo + 1] = { guid = look_guid(material), alt = CUBE, dx = c[1] * 2 + 1, dy = -2, dz = c[2] * 2 + 1, cube = true }
+    if material then  -- (0.15.702) FlameKit's cube: in the cell's middle, its top at the deck's (0.15.703: its look;
+      -- 0.15.704: centred on its place, so 1 m down)
+      T.todo[#T.todo + 1] = { guid = look_guid(material), alt = CUBE, dx = c[1] * 2 + 1, dy = -1, dz = c[2] * 2 + 1, cube = true }
     else
       T.todo[#T.todo + 1] = { guid = CUBE, dx = c[1] * 2 + 1, dz = c[2] * 2 + 1, cube = true }
     end

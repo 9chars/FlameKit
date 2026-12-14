@@ -1,3 +1,6 @@
+0.15.704 Dec 13, 2026
+- FlameKit's block-look cubes are now the game's plain box (no stone rims), in 2 m and 1 m sizes; /flamekit.flytest look shows both.
+
 0.15.703 Dec 13, 2026
 - FlameKit's flying cubes can now look like any building block: a flight with a material number (128-254) draws each cube with that block's own textures; /flamekit.flytest look [materials] shows them side by side.
 

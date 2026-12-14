@@ -42,6 +42,14 @@
 // maker); a server never draws, so it only has the templates. GUIDs (FlameKit's family a9789d6e-e8d5-428b-a001-, then
 // {kind, 0, 0, 0, 0, material}): template 01, model 02, material 03, e.g. material 213's template
 // a9789d6e-e8d5-428b-a001-0100000000d5. Nothing a material's look needs is given at the spawn any more.
+// (0.15.704, owner 19:15 / 19:16 screenshots of 703: the block textures show, but the cairn model's moulded rims stay
+// and its sides' textures run sideways; owner 19:20 "go ahead" on a plain box model) The looks' model is now the game's
+// own plain box, vfx_placeholder_model_box_1m (c7b1ef26-74b0-4d4a-8010-5141f398fec0: 1 m, centred on its place;
+// bounding sphere (0, 0, 0) r 0.867; one effect-1 material, vfx_placeholder_model_material 03af999e), its material
+// reference made the look's and its entry's effect and flags the look material's. Each material has two sizes (owner
+// 18:00 "I'd want to build in small as 1 m cubes as well"): ...-01 00 000000 <m> the 2 m cube (ScaleComponent 2: the
+// model drawn 2 m), ...-01 01 000000 <m> the 1 m cube; both centred on their place, their boxes half 0.5 at (0, 0, 0)
+// (the 2 m one's box is scaled with the entity if the game scales colliders by ScaleComponent: to be seen in the game).
 //
 // Template data layout (1313305; tools/gamedata/tpl_scan.py, mpcoll.py): +0 the name {int32 offset from +0, length};
 // +16 the components {int32 offset from +16, count}; each component 12 B {type hash, int32 offset of its data from
@@ -75,16 +83,18 @@ namespace {
 
 constexpr uint32_t kTypeTemplate = 0x39768775u, kTypeModel = 0x177394c7u, kTypeMaterial = 0xaee1894bu;
 constexpr uint32_t kColliderRes = 0x0e420682u, kBox = 0x88154c34u;
-constexpr uint32_t kModelResource = 0x192b2ed8u;
+constexpr uint32_t kModelResource = 0x192b2ed8u, kScale = 0x2a0c9602u;
 // a9789d6e-e8d5-428b-a001-63460855e254, the game's GUID layout (its first three groups little-endian)
 constexpr uint8_t kCubeGuid[16] = {0x6e, 0x9d, 0x78, 0xa9, 0xd5, 0xe8, 0x8b, 0x42, 0xa0, 0x01, 0x63, 0x46, 0x08, 0x55, 0xe2, 0x54};
-// the cube looks' GUIDs: FlameKit's family, then {kind, 0, 0, 0, 0, material}
+// the cube looks' GUIDs: FlameKit's family, then {kind, size (templates: 0 the 2 m cube, 1 the 1 m one), 0, 0, 0,
+// material}
 enum Kind : uint8_t { kLookTemplate = 1, kLookModel = 2, kLookMaterial = 3 };
 constexpr uint32_t kFirstLook = 128, kLastLook = 254;
-void look_guid(uint8_t* g, Kind kind, uint32_t material) {
+void look_guid(uint8_t* g, Kind kind, uint32_t material, uint8_t one_m = 0) {
     std::memcpy(g, fkres::kFamily, 10);
     std::memset(g + 10, 0, 6);
     g[10] = kind;
+    g[11] = one_m;
     g[15] = static_cast<uint8_t>(material);
 }
 
@@ -113,9 +123,20 @@ constexpr uint8_t kCubeModel[16] = {0x5b, 0xe0, 0xab, 0x3e, 0xce, 0x36, 0x3c, 0x
 // its material: env_cairn_huge_Column_Marble (5357c3e0-de97-4041-a946-5c7831b11a87)
 constexpr uint8_t kCubeMaterial[16] = {0xe0, 0xc3, 0x57, 0x53, 0x97, 0xde, 0x41, 0x40, 0xa9, 0x46, 0x5c, 0x78, 0x31, 0xb1, 0x1a, 0x87};
 constexpr uint32_t kAlbedoAt = 20, kNormalAt = 28;  // the material's images by their data offset
+// (0.15.704) the looks' model: vfx_placeholder_model_box_1m (c7b1ef26-74b0-4d4a-8010-5141f398fec0) and its material
+// vfx_placeholder_model_material (03af999e-1027-4b72-8f90-25d4efc160b5)
+constexpr uint8_t kBoxModel[16] = {0x26, 0xef, 0xb1, 0xc7, 0xb0, 0x74, 0x4a, 0x4d, 0x80, 0x10, 0x51, 0x41, 0xf3, 0x98, 0xfe, 0xc0};
+constexpr uint8_t kBoxMaterial[16] = {0x9e, 0x99, 0xaf, 0x03, 0x27, 0x10, 0x72, 0x4b, 0x8f, 0x90, 0x25, 0xd4, 0xef, 0xc1, 0x60, 0xb5};
+// A cube's shape: its box (half size, centre height) and its ScaleComponent
+struct Shape {
+    float half, centre_y, scale;
+};
+constexpr Shape kCairnShape{1.0f, 1.0f, 1.0f};   // FlameKit's cube: the cairn model stands on its place
+constexpr Shape kLook2m{0.5f, 0.0f, 2.0f};       // the 1 m box model drawn twice the size, centred
+constexpr Shape kLook1m{0.5f, 0.0f, 1.0f};
 
-// The copy: the box made a 2 m cube, its model `model`. "" or why it could not be made.
-std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, uint8_t** out) {
+// The copy: the box and scale made the shape's, its model `model`. "" or why it could not be made.
+std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, const Shape& shape, uint8_t** out) {
     if (size < 64 || size > (1u << 20)) return "its size is unexpected (" + std::to_string(size) + " bytes)";
     auto* t = static_cast<uint8_t*>(_aligned_malloc(static_cast<size_t>(size), 16));
     if (!t) return "no memory";
@@ -143,8 +164,8 @@ std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, u
         const float hx = rd<float>(t + cd + 0x50), hy = rd<float>(t + cd + 0x54), hz = rd<float>(t + cd + 0x58);
         if (std::fabs(hx - 1.0f) > 0.01f || std::fabs(hy - 0.15f) > 0.01f || std::fabs(hz - 1.0f) > 0.01f) break;
         for (int i = 0; i < 3; ++i) {
-            wr<float>(t + cd + 0x08 + i * 4, i == 1 ? 1.0f : 0.0f);  // (0.15.702) the centre: 1 m up, as the model stands
-            wr<float>(t + cd + 0x50 + i * 4, 1.0f);                   // half size: 2 m
+            wr<float>(t + cd + 0x08 + i * 4, i == 1 ? shape.centre_y : 0.0f);  // (0.15.702) the centre: where the model is
+            wr<float>(t + cd + 0x50 + i * 4, shape.half);
         }
         box = true;
     }
@@ -166,28 +187,48 @@ std::string make_cube(const uint8_t* src, uint64_t size, const uint8_t* model, u
         _aligned_free(t);
         return "it has no ModelResource as expected";
     }
+    // (0.15.704) its scale
+    bool scaled = false;
+    for (uint32_t k = 0; k < count; ++k) {
+        const int64_t e = base + k * 12;
+        if (rd<uint32_t>(t + e) != kScale) continue;
+        const int64_t at = e + 4 + rd<int32_t>(t + e + 4);
+        if (rd<uint32_t>(t + e + 8) != 4 || !inside(at, 4) || std::fabs(rd<float>(t + at) - 1.0f) > 1e-6f) break;
+        wr<float>(t + at, shape.scale);
+        scaled = true;
+    }
+    if (!scaled) {
+        _aligned_free(t);
+        return "it has no ScaleComponent of 1 as expected";
+    }
     *out = t;
     return "";
 }
 
-// A look's model: the cairn block's model with the look's material. "" or why not.
+// A look's model: the game's 1 m box with the look's material (its RenderModelMaterial {material +0, renderEffectId
+// +16, materialFlags +17} given the look material's effect and flags: the cairn material's). "" or why not.
 std::string make_model(uint32_t material, const uint8_t* guid) {
     const uint8_t* src = nullptr;
     uint64_t size = 0;
-    if (!fkres::game_data(kCubeModel, kTypeModel, &src, &size)) return "the cairn block's model was not found";
-    if (size < 32 || size > 65536) return "the cairn block's model has an unexpected size (" + std::to_string(size) + " bytes)";
+    if (!fkres::game_data(kBoxModel, kTypeModel, &src, &size)) return "the game's 1 m box model was not found";
+    if (size < 32 || size > 65536) return "the 1 m box model has an unexpected size (" + std::to_string(size) + " bytes)";
+    const uint8_t* cm = nullptr;
+    uint64_t cs = 0;
+    if (!fkres::game_data(kCubeMaterial, kTypeMaterial, &cm, &cs) || cs < 2) return "the cairn's material was not found";
     int64_t at = -1;
     int found = 0;
-    for (uint64_t i = 0; i + 16 <= size; ++i)
-        if (std::memcmp(src + i, kCubeMaterial, 16) == 0) {
+    for (uint64_t i = 0; i + 18 <= size; ++i)
+        if (std::memcmp(src + i, kBoxMaterial, 16) == 0) {
             at = static_cast<int64_t>(i);
             ++found;
         }
-    if (found != 1) return "the cairn block's model names its material " + std::to_string(found) + " times (1 expected)";
+    if (found != 1) return "the 1 m box model names its material " + std::to_string(found) + " times (1 expected)";
     auto* m = static_cast<uint8_t*>(_aligned_malloc(static_cast<size_t>(size), 16));
     if (!m) return "no memory";
     std::memcpy(m, src, static_cast<size_t>(size));
     look_guid(m + at, kLookMaterial, material);
+    m[at + 16] = cm[0];  // effect
+    m[at + 17] = cm[1];  // flags
     fkres::put(guid, kTypeModel, m, size);
     return "";
 }
@@ -283,20 +324,22 @@ bool load_all_detour(void* world) {
         fkstat::set("Flying cube", false, "the 2 m platform's template not seen");
         return r;
     }
-    // FlameKit's cube (the cairn block's look) and one per building material
+    // FlameKit's cube (the cairn block's look) and per building material a 2 m and a 1 m cube
     int added = 0;
     std::string why;
-    for (uint32_t m = kFirstLook - 1; m <= kLastLook; ++m) {
+    for (uint32_t k = 0; k < 1 + 2 * (kLastLook + 1 - kFirstLook); ++k) {
+        const uint32_t m = k ? kFirstLook + (k - 1) / 2 : 0;
+        const uint8_t one_m = k ? static_cast<uint8_t>((k - 1) % 2) : 0;
         alignas(16) uint8_t g[16], model[16];
-        if (m < kFirstLook) {
+        if (!k) {
             std::memcpy(g, kCubeGuid, 16);
             std::memcpy(model, kCubeModel, 16);
         } else {
-            look_guid(g, kLookTemplate, m);
+            look_guid(g, kLookTemplate, m, one_m);
             look_guid(model, kLookModel, m);
         }
         uint8_t* cube = nullptr;
-        why = make_cube(src, size, model, &cube);
+        why = make_cube(src, size, model, !k ? kCairnShape : one_m ? kLook1m : kLook2m, &cube);
         if (!why.empty()) break;
         fkres::put(g, kTypeTemplate, cube, size);
         alignas(16) uint8_t key[32] = {};
@@ -310,8 +353,8 @@ bool load_all_detour(void* world) {
         fkstat::set("Flying cube", false, why);
         return r;
     }
-    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-0100000000<material>) "
-                         "added to the world's templates (copies of the 2 m platform's %llu bytes: a 2 m box, the cairn block's model)",
+    FK_LOG(fklog::kInfo, "cube template: FlameKit's cube (a9789d6e-e8d5-428b-a001-63460855e254) and its %d looks (a9789d6e-e8d5-428b-a001-01<size 00 2 m, 01 1 m>000000<material>, "
+                         "2 m and 1 m) added to the world's templates (copies of the 2 m platform's %llu bytes)",
            added - 1, static_cast<unsigned long long>(size));
     fkstat::set("Flying cube", true, "in the world's templates");
     return r;

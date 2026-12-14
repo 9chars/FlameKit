@@ -8338,3 +8338,20 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   the plain cube then the looks (default 128 143 153 196); "models", the voxel looks and the client voxel log removed.
   Tests pass; installed in both (check_install ok). Needs a restart of both. To watch: the cairn model's UVs (is the
   whole face one texture?), the marble material map's shine, a crash from a handle the game indexes elsewhere.
+- 19:03 restart on 0.15.703 (owner "yes"). Both: "own resources: on"; 127 looks added. 19:07 /flamekit.flytest look:
+  his game made the 4 looks' models and materials (log "cube looks: material N's model / material made"). Owner 19:07-19:16
+  screenshots: the block textures SHOW on the cubes (Stone Castle, Wood, Fired Brick bricks top and sides up close,
+  Obsidian), on the cairn model: its moulded rims stay and the sides' textures run sideways. (A first look at the
+  bricks cube showed marble on its sides; up close 19:16 it is bricks all round.) bmmat.py / bm_extract.py: 153's side
+  albedo really is red bricks. matdata.py: the cairn material's data has no tint (same as Stone_01_anyEdge's).
+- Plain box models found (modelinfo.py: names in the model blob, bounding sphere after the RenderModelMaterial):
+  vfx_placeholder_model_box_1m c7b1ef26-74b0-4d4a-8010-5141f398fec0 (468 B, sphere (0,0,0) r 0.867: a 1 m box centred
+  on its place; material vfx_placeholder_model_material 03af999e e1 f40); debug_color_checker_object 9f7a2e45 (3
+  materials); build cursor faces / outlines (effect 1 f48 or 9). The 2 m platform template has ScaleComponent
+  {uniformScale 1} (2a0c9602).
+- 19:20 owner "go ahead". 0.15.704 (DLL cab22898): looks' model = box_1m copy (its material -> the look's, entry effect /
+  flags = the cairn material's 1 / 0x44); per material TWO templates: ...-0100000000<m> 2 m (ScaleComponent 2, box half
+  0.5 at (0,0,0): if colliders do not scale with ScaleComponent the player sinks 0.5 m into it: TO SEE) and
+  ...-0101000000<m> 1 m (scale 1, box half 0.5); both centred on their place. fly_test: flights dy -1; look = per
+  material its 2 m cube (dy 1) and 1 m cube 3 m south (dy 0.5). ("small" is a Windows macro: first build failed.)
+  Installed in both, check_install ok. Needs a restart of both.
