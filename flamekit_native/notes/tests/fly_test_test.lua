@@ -224,7 +224,9 @@ cmd(W, { "off" })
 
 -- (0.15.707) the player's game: standing on a moving piece, how its updates arrive and how it is drawn, every 5 s
 emf.local_player = function() return 7 end
-comps.RenderTransform = { [600] = { transform = { position = { x = 0, y = 0, z = 0 } } } }
+local function wt() return { position = { x = 0, y = 0, z = 0 } } end
+comps.RenderTransform = { [600] = { transform = { position = { x = 0, y = 0, z = 0 } }, interpolationSource = wt(), interpolationTarget = wt(),
+  interpolationSourceTick = 5, interpolationNewestTick = 6 } }
 comps.CurrentTransform[600] = { transform = { position = { x = 0, y = 0, z = 0 } } }
 comps.MovementCollider[7].results = { m_isSet = true, m_value = { attachmentEntityId = 600 } }
 local real = os.clock
@@ -238,12 +240,20 @@ for k = 0, 60 * 5 + 1 do
   F.client_tick(W)
 end
 os.clock = real
-local line = logs[#logs]
-check(#logs == nl + 1 and line:find("fly_test (game): on 600 for 5.0 s: 100 updates from the server (20.0 a s, 50 ms apart", 1, true) and
+local line
+local draws = {}
+for k = nl + 1, #logs do
+  if logs[k]:find("fly_test (game): on ", 1, true) then line = logs[k] end
+  if logs[k]:find("fly_test (game) draw ", 1, true) then draws[#draws + 1] = logs[k] end
+end
+check(line and line:find("fly_test (game): on 600 for 5.0 s: 100 updates from the server (20.0 a s, 50 ms apart", 1, true) and
   line:find("steps not moved", 1, true) and line:find("0.000 to 0.020", 1, true), "game: the arrivals and the drawn moves logged: " .. tostring(line))
 comps.MovementCollider[7].results = { m_isSet = false, m_value = { attachmentEntityId = 0 } }
 F.client_tick(W)
-check(#logs == nl + 1, "game: off the piece, nothing")
+check(#draws == 40 and draws[1]:find("draw 1/1 600", 1, true) and draws[1]:find("piece cur 0.000,0.000 ren", 1, true) and draws[1]:find("ticks 5/6", 1, true)
+  and draws[40]:find("draw 1/40", 1, true), "(0.15.708) game: 40 steps of the drawing logged once it moves: " .. #draws .. " " .. tostring(draws[#draws]))
+local nl2 = #logs
+check(#logs == nl2, "game: off the piece, nothing")
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

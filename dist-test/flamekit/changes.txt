@@ -1,3 +1,6 @@
+0.15.708 Dec 13, 2026
+- Fly test: your game logs how the engine draws the piece you ride and you on it, 40 steps once a flight (to smooth the glide).
+
 0.15.707 Dec 13, 2026
 - Fly test: your game logs how often the piece you stand on gets its moves from the server and how evenly it is drawn (to find the jerk).
 

@@ -8392,3 +8392,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   steps are even; its network sends (~28 a s) do not line up with them, and his game draws each update as one step.
   Fix ideas: smooth in his game (draw the pieces, and him with them, from a filtered motion instead of each update);
   or move the server's pieces only in step with the sends (timing unknown).
+- 20:04-20:05 owner asked: other players see it too? (yes: same updates; the smoothing would be per FlameKit game),
+  how? (keep each moving piece's recent updates, draw it ~0.1 s behind at an even speed, its riders by the same
+  correction; only RenderTransform, the server's positions stay), who draws? (Keen's engine; RenderTransform {transform,
+  interpolationSource, interpolationTarget, interpolationSourceTick, interpolationNewestTick}). 20:05 "go ahead" on step 1.
+- 0.15.708 (Lua only, DLL 4f42654b): fly_test client_tick: once a flight (a piece he rides, at most 2 a game), 40 steps
+  in a row once it moves: "fly_test (game) draw <burst>/<n> <id> <ms>: piece cur x,z ren x,z src x,z tgt x,z ticks s/n |
+  me ..." (m from the piece's first position). Installed in both. Needs a restart of the game.

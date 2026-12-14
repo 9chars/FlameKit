@@ -414,15 +414,51 @@ local function dist(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) / M
 end
 local function copy(p) return { x = p.x, y = p.y, z = p.z } end
+-- (0.15.708, owner 20:05 "go ahead": step 1 of smoothing the glide in the player's game) How the engine draws a moving
+-- piece and its rider: keen::ecs::RenderTransform {transform +0, interpolationSource +56, interpolationTarget +112
+-- (WorldTransform each), interpolationSourceTick +168, interpolationNewestTick +172}. While he stands on a moving piece,
+-- 40 game steps in a row, once a flight (at most 2 bursts a game): per step the time, and for the piece and for him
+-- their CurrentTransform, RenderTransform.transform, interpolationSource and interpolationTarget positions (x and z, m,
+-- from the piece's first CurrentTransform) and the two ticks.
+local B = { bursts = 0 }
+local function rt_line(world, id, o)
+  local ok, line = pcall(function()
+    local c = world:get("CurrentTransform", id).transform.position
+    local r = world:get("RenderTransform", id)
+    local function xz(p) return string.format("%.3f,%.3f", (p.x - o.x) / M, (p.z - o.z) / M) end
+    return string.format("cur %s ren %s src %s tgt %s ticks %s/%s", xz(c), xz(r.transform.position), xz(r.interpolationSource.position),
+      xz(r.interpolationTarget.position), tostring(r.interpolationSourceTick), tostring(r.interpolationNewestTick))
+  end)
+  return ok and line or ("? " .. tostring(line))
+end
+local function burst(world, me, under)
+  if B.bursts >= 2 or B.done == under then return end
+  if not B.id or B.id ~= under then
+    local okc, c = pcall(function() return world:get("CurrentTransform", under).transform.position end)
+    if not (okc and c) then return end
+    if B.id ~= under then B.id, B.first, B.n, B.moved = under, copy(c), 0, false return end
+  end
+  local c = world:get("CurrentTransform", under).transform.position
+  if not B.moved then
+    if c.x == B.first.x and c.z == B.first.z then return end
+    B.moved, B.t0, B.first = true, os.clock(), copy(c)
+  end
+  B.n = B.n + 1
+  emf.log(string.format("fly_test (game) draw %d/%d %d %.0f ms: piece %s | me %s", B.bursts + 1, B.n, under, (os.clock() - B.t0) * 1000,
+    rt_line(world, under, B.first), rt_line(world, me, B.first)))
+  if B.n >= 40 then B.bursts, B.id, B.done = B.bursts + 1, nil, under end  -- (one burst a piece: a flight)
+end
+
 function F.client_tick(world)
-  if C.said >= 24 or not emf.local_player then return end
+  if (C.said >= 24 and B.bursts >= 2) or not emf.local_player then return end
   local me = emf.local_player()
   if not me then return end
   local okm, mc = pcall(world.get, world, "MovementCollider", me)
   if not (okm and mc) then return end
   local under = 0
   pcall(function() local r = mc.results if r.m_isSet then under = r.m_value.attachmentEntityId end end)
-  if under == 0 then C.on = nil return end
+  if under == 0 then C.on = nil B.id = nil return end
+  pcall(burst, world, me, under)
   local okc, cur = pcall(function() return world:get("CurrentTransform", under).transform.position end)
   local okr, ren = pcall(function() return world:get("RenderTransform", under).transform.position end)
   if not (okc and cur and okr and ren) then return end
@@ -443,7 +479,7 @@ function F.client_tick(world)
   m.steps, m.mv_sum, m.mv_min, m.mv_max = m.steps + 1, m.mv_sum + mv, math.min(m.mv_min, mv), math.max(m.mv_max, mv)
   if mv < 1e-6 then m.still = m.still + 1 end
   local span = now - m.t0
-  if span >= 5 then
+  if span >= 5 and C.said < 24 then
     C.said = C.said + 1
     emf.log(string.format("fly_test (game): on %d for %.1f s: %d updates from the server (%.1f a s, %.0f ms apart, most %.0f); %d steps of the game (%.1f a s): drawn move %.3f m a step (%.3f to %.3f), %d steps not moved",
       under, span, m.upd, m.upd / span, m.upd > 0 and m.gap_sum / m.upd * 1000 or 0, m.gap_max * 1000, m.steps, m.steps / span,
