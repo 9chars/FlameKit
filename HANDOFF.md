@@ -8373,3 +8373,8 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
   Guess: the game's texture streaming reuses the cairn texture's memory for a mip of the brick one. 19:49 a Fired Brick
   only flight (/flamekit.flytest 10 net 153, no cairn cube near): owner "looks good". Open: why the marble beside the
   cairn cube (only that cube, only some faces / mips).
+- 19:50 owner "what about smoothing out the glide a bit?". 0.15.706 (Lua only, DLL 4f42654b): fly_test's path time
+  is the server's real clock (os.clock per step, a step > 0.25 s or <= 0 counts as 1/60), not 1/60 s per step; the
+  move, the carry speed and the pieces' NetworkMovementVelocity use the real dt; the 300-step log adds "steps X ms
+  apart (min to max)". Test: 1/30 s steps reach the same height in the same time. Installed in both, check_install ok.
+  Needs a restart of the server (the flight runs there). Next if still jerky: read the steps' spacing in the server log.

@@ -86,7 +86,8 @@ local RISE_S, RISE_M = 8, 4
 local RADIUS, SPEED = 15, 3
 local FLY_S = 180
 local SPAWN_PER_STEP = 20
-local STEP_S = 1 / 60
+local STEP_S = 1 / 60      -- (0.15.706: only the first step's length; each step is now its real time, os.clock)
+local clock = os.clock
 local WAYS = { "pos", "net", "all" }
 local WAY_OK = {}
 for _, w in ipairs(WAYS) do WAY_OK[w] = true end
@@ -237,8 +238,8 @@ local function which(world, id)
   return table.concat(out, " ")
 end
 
--- The carry on the server by `way`: the player `me` moved with the structure's step move d (m).
-local function carry(world, way, me, d)
+-- The carry on the server by `way`: the player `me` moved with the structure's step move d (m) in dt s.
+local function carry(world, way, me, d, dt)
   local mx, my, mz = math.floor(d[1] * M), math.floor(d[2] * M), math.floor(d[3] * M)
   local p = world:get("CurrentTransform", me).transform.position
   p.x, p.y, p.z = p.x + mx, p.y + my, p.z + mz
@@ -249,7 +250,7 @@ local function carry(world, way, me, d)
     if w and math.abs(ox - w[1]) < 1e-3 and math.abs(oy - w[2]) < 1e-3 and math.abs(oz - w[3]) < 1e-3 then  -- is it less ours
       ox, oy, oz = ox - w[4], oy - w[5], oz - w[6]
     end
-    local ax, ay, az = d[1] / STEP_S, d[2] / STEP_S, d[3] / STEP_S
+    local ax, ay, az = d[1] / dt, d[2] / dt, d[3] / dt
     local vx, vy, vz = ox + ax, oy + ay, oz + az
     local sp = math.sqrt(vx * vx + vy * vy + vz * vz)
     n.speed = sp
@@ -275,7 +276,7 @@ local function stands_on(world, me)
 end
 
 -- The carry this step: if he stands on a piece, by the way now.
-local function carry_step(world, d)
+local function carry_step(world, d, dt)
   local att = stands_on(world, T.who)
   if not (att and T.mine[att]) then
     local w = T.net_written
@@ -301,7 +302,7 @@ local function carry_step(world, d)
   local way = T.way
   T.way_now = way
   T.steps_on = T.steps_on + 1
-  local ok, why = pcall(carry, world, way, T.who, d)
+  local ok, why = pcall(carry, world, way, T.who, d, dt)
   if ok then T.carried = T.carried + 1
   elseif not T.refused[way] then
     T.refused[way] = true
@@ -344,27 +345,34 @@ function F.tick(world)
     return
   end
   if T.still then return end
-  T.t = T.t + STEP_S
+  -- (0.15.706, owner 19:50 "what about smoothing out the glide a bit?") the step's real length: every step moved the
+  -- pieces by 1/60 s of the path, so a step that came late or early moved them too little or too much for the time
+  -- it took (a jerk at the player's game, which draws them by time). Now the path's time is the server's clock.
+  local now = clock()
+  local dt = T.last_clock and now - T.last_clock or STEP_S
+  T.last_clock = now
+  if dt <= 0 or dt > 0.25 then dt = STEP_S end  -- (a pause: as one step)
+  T.t = T.t + dt
   if T.t < 0 then return end
   if T.t > RISE_S * 2 + FLY_S + 1 then
     if not T.landed then T.landed = true tell("back down; /flamekit.flytest off removes it.") end
     return
   end
   local st = T.stats
-  local c0 = os.clock()
+  local c0 = clock()
   local ox, oy, oz = path(T.t)
-  local px, py, pz = path(T.t - STEP_S)
+  local px, py, pz = path(T.t - dt)
   local bx, by, bz = T.x0 + ox, T.y0 + oy, T.z0 + oz
   local d = { ox - px, oy - py, oz - pz }
-  carry_step(world, d)
+  carry_step(world, d, dt)
   -- the pieces' mode: plain and smooth in turn
   local phase = math.floor(T.t / PHASE_S) % 2 == 0 and "plain" or "smooth"
   if phase ~= T.phase then
     T.phase = phase
     tell(phase == "smooth" and "pieces: smooth (they tell your game their speed)" or "pieces: plain")
   end
-  local sp = math.sqrt(d[1] ^ 2 + d[2] ^ 2 + d[3] ^ 2) / STEP_S
-  local dir = sp > 1e-6 and { d[1] / STEP_S / sp, d[2] / STEP_S / sp, d[3] / STEP_S / sp } or nil
+  local sp = math.sqrt(d[1] ^ 2 + d[2] ^ 2 + d[3] ^ 2) / dt
+  local dir = sp > 1e-6 and { d[1] / dt / sp, d[2] / dt / sp, d[3] / dt / sp } or nil
   local lost = 0
   for _, p in ipairs(T.pieces) do
     local ok = pcall(function()
@@ -385,11 +393,12 @@ function F.tick(world)
     end
     if not ok then lost = lost + 1 end
   end
-  local ms = (os.clock() - c0) * 1000
+  local ms = (clock() - c0) * 1000
   st.n, st.sum, st.most = st.n + 1, st.sum + ms, math.max(st.most, ms)
+  st.dsum, st.dmin, st.dmax = (st.dsum or 0) + dt, math.min(st.dmin or dt, dt), math.max(st.dmax or dt, dt)
   if st.n >= 300 then
-    emf.log(string.format("fly_test: %d pieces (%d not moved), %s: Lua %.3f ms a step (most %.3f) over %d steps; at %.1f, %.1f, %.1f; on it %d steps, carried (%s) %d",
-      #T.pieces, lost, phase, st.sum / st.n, st.most, st.n, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))
+    emf.log(string.format("fly_test: %d pieces (%d not moved), %s: Lua %.3f ms a step (most %.3f) over %d steps; steps %.1f ms apart (%.1f to %.1f); at %.1f, %.1f, %.1f; on it %d steps, carried (%s) %d",
+      #T.pieces, lost, phase, st.sum / st.n, st.most, st.n, st.dsum / st.n * 1000, st.dmin * 1000, st.dmax * 1000, bx, by, bz, T.steps_on, tostring(T.way_now), T.carried))
     T.stats = { n = 0, sum = 0, most = 0 }
     T.steps_on, T.carried = 0, 0
   end

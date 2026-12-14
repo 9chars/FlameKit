@@ -1,3 +1,6 @@
+0.15.706 Dec 13, 2026
+- Fly test: the flight now moves by the server's real time each step, not a fixed 1/60 s, for a smoother glide; the log tells how evenly the server's steps come.
+
 0.15.705 Dec 13, 2026
 - FlameKit's block-look cubes: no more dark notches on every face, each block's cube has its own material, and a 0.5 m size (the game's smallest block).
 

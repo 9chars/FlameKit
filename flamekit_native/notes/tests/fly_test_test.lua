@@ -46,7 +46,14 @@ local W = {
   get = function(_, comp, id) local t = comps[comp] return t and t[id] or nil end,  -- (nil: not there, as the game's)
 }
 local function pos(id) return comps.CurrentTransform[id].transform.position end
+-- (0.15.706) the server's clock: 1/60 s a step unless a test says otherwise
+local now, step_len = 0, 1 / 60
+local real_clock = os.clock
+os.clock = function() return now end
 local F = dofile(mod .. "/features/fly_test.lua")
+os.clock = real_clock
+local tick0 = F.tick
+F.tick = function(w) now = now + step_len return tick0(w) end
 F.setup({ guard = function(_, fn) return fn end })
 check(cmd ~= nil, "the command is registered")
 
@@ -190,6 +197,29 @@ cmd(W, { "look", "213", "143" })
 check(replies[#replies]:find("3 cubes", 1, true) and replies[#replies]:find("2: material 213", 1, true), "look with materials: those")
 cmd(W, { "look", "12" })
 check(replies[#replies]:find("128 to 254", 1, true), "look with material 12: refused")
+cmd(W, { "off" })
+
+-- (0.15.706) uneven steps: the path follows the clock, not the number of steps
+player(nil)
+cmd(W, { "0" })
+F.tick(W)
+local deck = spawned[#spawned]
+for _ = 1, 60 * 15 do F.tick(W) end  -- boarding over
+for _ = 1, 60 * 4 do F.tick(W) end
+local y_even = pos(deck.id).y
+cmd(W, { "off" })
+cmd(W, { "0" })
+F.tick(W)
+deck = spawned[#spawned]
+step_len = 1 / 30
+for _ = 1, 30 * 15 do F.tick(W) end
+for _ = 1, 30 * 4 do F.tick(W) end
+check(math.abs(pos(deck.id).y - y_even) / M < 0.05, "steps of 1/30 s: after the same time, the same height (" .. pos(deck.id).y / M .. " / " .. y_even / M .. ")")
+step_len = 1 / 60
+local spaced = false
+for _ = 1, 400 do F.tick(W) end
+for _, l in ipairs(logs) do if l:find("ms apart (16.7 to 33.3)", 1, true) then spaced = true end end
+check(spaced, "the log tells how far apart the steps came")
 cmd(W, { "off" })
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
