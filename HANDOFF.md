@@ -8291,3 +8291,10 @@ D) log policy: summaries / change-only, no first-N caps on things that decide am
 - 0.15.699 (Lua only, DLL 1d69786c): /flamekit.flytest models: four FlameKit cubes with ModelResource {model} +
   ModelComponent {} + ModelRenderHint {} given at the spawn. Installed in both. Needs a restart. Next if a model shows:
   its origin vs the box (box centre (1,1,1) now), then the block textures on it (its material's textures).
+- 18:00 owner: "I'd want to build in small as 1 m cubes as well" (to do: a 1 m version; try ScaleComponent first).
+- 18:01 restart on 0.15.699 (owner "ok"); his game joined by itself. 18:02:30 /flamekit.flytest models: every spawn
+  with ModelResource + ModelComponent + ModelRenderHint REFUSED ("spawn_ex refused"); the fallbacks without parts gave
+  FlameKit's cubes with no model and no voxels: invisible (owner 18:02 "I did not see any appear").
+- 0.15.700 (DLL 16cb3d11): FlameKit's cube KEEPS ModelResource / ModelComponent / ModelRenderHint, its ModelResource
+  model = Prop_Collision_1x1x1's 7d903b36 (make_cube writes it; refuses when the ModelResource is not 16 B); models
+  spawns give only ModelResource {model}. Installed in both, check_install ok. Needs a restart.
